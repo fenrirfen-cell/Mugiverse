@@ -155,6 +155,7 @@ fun VoyageHost(actions: VoyageActions) {
                 VoyageScreen.PRIVACY -> PrivacyScreen(back, bottom)
                 VoyageScreen.APPEARANCE -> AppearanceMotionScreen(back, bottom)
                 VoyageScreen.RECAP -> VoyageRecapScreen(back, bottom)
+                VoyageScreen.MAP -> VoyageMapScreen(back, bottom)
             }
             }
         }
@@ -460,6 +461,7 @@ private fun CaptainsLogScreen(onBack: () -> Unit, bottom: androidx.compose.ui.un
                 // MugiVerse voyage extras for the mode you came from
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     VoyagePill("Voyage Recap", false, VoyageColors.Gold, Modifier.weight(1f)) { VoyageNav.open(VoyageScreen.RECAP) }
+                    VoyagePill("Voyage Map", false, VoyageColors.Gold, Modifier.weight(1f)) { VoyageNav.open(VoyageScreen.MAP) }
                 }
             }
         }
