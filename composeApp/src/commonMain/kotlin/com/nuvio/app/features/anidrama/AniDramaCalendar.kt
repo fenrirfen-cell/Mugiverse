@@ -87,9 +87,12 @@ internal fun AniDramaCalendarView(
 
     val monthStart = AniDramaTime.firstOfMonth(year, month)
     val monthDays = AniDramaTime.daysInMonth(year, month)
-    val weekStart = remember(selectedIso) {
+    val motion by com.nuvio.app.mugi.MugiMotion.settings.collectAsStateWithLifecycle()
+    // Monday first by default; Sunday first when chosen in Appearance & Motion
+    val shift = if (motion.weekStartsSunday) 1 else 0
+    val weekStart = remember(selectedIso, shift) {
         val day = AniDramaTime.epochDay(selectedIso) ?: 0L
-        AniDramaTime.isoFromEpochDay(day - AniDramaTime.weekdayOfEpochDay(day))
+        AniDramaTime.isoFromEpochDay(day - (AniDramaTime.weekdayOfEpochDay(day) + shift) % 7)
     }
     val rangeStart = if (weekView) weekStart else monthStart
     val rangeDays = if (weekView) 7 else monthDays
@@ -109,7 +112,7 @@ internal fun AniDramaCalendarView(
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = 6.dp, bottom = nuvioSafeBottomPadding(24.dp)),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(if (mugi) 4.dp else 8.dp),
         ) {
             item(key = "header") {
                 Row(
@@ -150,11 +153,21 @@ internal fun AniDramaCalendarView(
                     )
                 }
             }
+            item(key = "view-switch") {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    AniDramaSegmented(
+                        options = listOf("Month", "Week"),
+                        selectedIndex = if (weekView) 1 else 0,
+                        onSelect = { weekView = it == 1 },
+                        compact = true,
+                    )
+                }
+            }
             item(key = "grid") {
                 if (weekView) {
-                    WeekStrip(weekStart, selectedIso, todayIso, byDay) { selectedIso = it }
+                    WeekStrip(weekStart, selectedIso, todayIso, byDay, shift) { selectedIso = it }
                 } else {
-                    MonthGrid(monthStart, monthDays, selectedIso, todayIso, byDay) { selectedIso = it }
+                    MonthGrid(monthStart, monthDays, selectedIso, todayIso, byDay, shift) { selectedIso = it }
                 }
             }
             item(key = "legend") {
@@ -238,6 +251,11 @@ internal fun AniDramaCalendarView(
     }
 }
 
+private fun weekLetters(shift: Int): List<String> {
+    val monday = listOf("M", "T", "W", "T", "F", "S", "S")
+    return if (shift == 1) listOf("S") + monday.dropLast(1) else monday
+}
+
 @Composable
 private fun MonthGrid(
     monthStart: String,
@@ -245,14 +263,15 @@ private fun MonthGrid(
     selectedIso: String,
     todayIso: String,
     byDay: Map<String, List<AniDramaScheduleEntry>>,
+    shift: Int,
     onSelect: (String) -> Unit,
 ) {
-    val leading = AniDramaTime.weekdayOfIso(monthStart) ?: 0
+    val leading = ((AniDramaTime.weekdayOfIso(monthStart) ?: 0) + shift) % 7
     val cells = leading + days
     val rows = (cells + 6) / 7
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         Row(Modifier.fillMaxWidth()) {
-            listOf("M", "T", "W", "T", "F", "S", "S").forEach { label ->
+            weekLetters(shift).forEach { label ->
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
@@ -279,7 +298,7 @@ private fun MonthGrid(
                             modifier = Modifier.weight(1f),
                         )
                     } else {
-                        Spacer(Modifier.weight(1f).height(if (com.nuvio.app.mugi.mugiOn()) 48.dp else 42.dp))
+                        Spacer(Modifier.weight(1f).height(if (com.nuvio.app.mugi.mugiOn()) 44.dp else 42.dp))
                     }
                 }
             }
@@ -293,11 +312,12 @@ private fun WeekStrip(
     selectedIso: String,
     todayIso: String,
     byDay: Map<String, List<AniDramaScheduleEntry>>,
+    shift: Int,
     onSelect: (String) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         Row(Modifier.fillMaxWidth()) {
-            AniDramaTime.weekdayShort.forEach { label ->
+            weekLetters(shift).forEach { label ->
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
@@ -342,16 +362,17 @@ private fun DayCell(
         // MugiVerse: round day, purple when chosen, a thin gold ring on today, small dots for episodes
         Box(
             modifier = modifier
-                .height(48.dp)
+                .height(44.dp)
                 .clickable(onClickLabel = label) { onSelect(iso) },
             contentAlignment = Alignment.Center,
         ) {
             Column(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(38.dp)
                     .clip(CircleShape)
                     .then(if (selected) Modifier.background(MugiCal.PurpleDark) else Modifier)
-                    .then(if (today) Modifier.border(1.5.dp, MugiCal.Gold, CircleShape) else Modifier),
+                    // violet when chosen with a thin gold outline; today keeps its gold ring
+                    .then(if (today || selected) Modifier.border(if (today) 1.5.dp else 1.dp, MugiCal.Gold, CircleShape) else Modifier),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {

@@ -17,6 +17,8 @@ data class MugiMotionSettings(
     val sounds: Boolean = false,
     val reduceDecorations: Boolean = false,
     val lowPower: Boolean = false,
+    /** Calendars (Read and Ani-Drama) start the week on Sunday instead of Monday. */
+    val weekStartsSunday: Boolean = false,
 )
 
 object MugiMotion {
@@ -57,6 +59,9 @@ object MugiMotion {
         if (s.haptics) runCatching { haptic?.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
         if (s.sounds) runCatching { playClick?.invoke() }
     }
+
+    /** 0 = weeks start on Monday (default), 1 = on Sunday. */
+    fun weekShift(): Int = if (_settings.value.weekStartsSunday) 1 else 0
 
     private const val KEY = "mugi_motion"
 }

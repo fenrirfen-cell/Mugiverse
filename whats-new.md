@@ -2,6 +2,10 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build.
 
+- Calendars (Read and Ani-Drama) start on Monday; switch to Sunday in Appearance & Motion. Both have Month / Week views
+- Read's Upcoming calendar gets the MugiVerse look: walnut, gold dates, parchment day headings, gold-bordered covers, All / My Library, and a bell to be reminded on a book's expected day
+- Private Library books no longer appear on Read's Upcoming calendar while locked
+- Ani-Drama calendar is more compact, with a Month / Week switch and gold outlines on the chosen day
 - Surprise Me follows the mode you're in: Watch (All, Movies, TV Shows), Ani-Drama (All, Anime, K-Drama, C-Drama, J-Drama) or Read (All, Manga, Novels), in that mode's colour
 - Surprise Me in Read filters by chapters left instead of minutes, and never offers Private Library books
 - The treasure chest opens faster and more smoothly

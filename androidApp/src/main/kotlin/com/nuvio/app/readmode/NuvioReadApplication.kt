@@ -176,6 +176,7 @@ class NuvioReadApplication : App() {
         // Appearance & Motion reaches the Read side too
         EmbeddedHost.reduceMotion = { com.nuvio.app.mugi.MugiMotion.reduceMotion() }
         EmbeddedHost.showDecorations = { com.nuvio.app.mugi.MugiMotion.showDecorations() }
+        EmbeddedHost.weekStartsSunday = { com.nuvio.app.mugi.MugiMotion.settings.value.weekStartsSunday }
         com.nuvio.app.mugi.MugiMotion.playClick = {
             runCatching {
                 (getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager)
