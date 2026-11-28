@@ -1,0 +1,345 @@
+package com.nuvio.app.voyage
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.mugi_library_cabin
+import nuvio.composeapp.generated.resources.recap_gold_frame
+import nuvio.composeapp.generated.resources.recap_icon_book_stack
+import nuvio.composeapp.generated.resources.recap_icon_clapper
+import nuvio.composeapp.generated.resources.recap_icon_compass_star
+import nuvio.composeapp.generated.resources.recap_icon_crown
+import nuvio.composeapp.generated.resources.recap_icon_heart
+import nuvio.composeapp.generated.resources.recap_icon_masks
+import nuvio.composeapp.generated.resources.recap_icon_open_book
+import nuvio.composeapp.generated.resources.recap_icon_pocket_watch
+import nuvio.composeapp.generated.resources.recap_icon_red_book
+import nuvio.composeapp.generated.resources.recap_icon_swords
+import nuvio.composeapp.generated.resources.recap_icon_tv
+import nuvio.composeapp.generated.resources.recap_medallion
+import nuvio.composeapp.generated.resources.recap_parchment_laurel
+import nuvio.composeapp.generated.resources.recap_ribbon
+import nuvio.composeapp.generated.resources.recap_wood_plate
+import nuvio.composeapp.generated.resources.watch_ocean_map
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
+
+private val RecapGold = Color(0xFFE1B65E)
+private val RecapCream = Color(0xFFF4E4C4)
+private val RecapInk = Color(0xFF35200D)
+
+data class RecapMetric(val label: String, val value: String, val icon: DrawableResource)
+data class RecapGenre(val name: String, val percentage: Int, val icon: DrawableResource)
+
+data class VoyageRecapData(
+    val metrics: List<RecapMetric>,
+    val topTitle: String?,
+    val topTitleDetails: String,
+    val topTitleCover: String?,
+    val genres: List<RecapGenre>,
+    val milestone: String?,
+    val hasAnyData: Boolean,
+)
+
+private fun genreIcon(name: String): DrawableResource {
+    val n = name.lowercase()
+    return when {
+        "action" in n || "adventure" in n || "war" in n || "martial" in n -> Res.drawable.recap_icon_swords
+        "romance" in n || "love" in n -> Res.drawable.recap_icon_heart
+        "drama" in n || "comedy" in n || "slice" in n -> Res.drawable.recap_icon_masks
+        "fantasy" in n || "historical" in n || "isekai" in n -> Res.drawable.recap_icon_crown
+        "mystery" in n || "thriller" in n || "crime" in n || "horror" in n -> Res.drawable.recap_icon_red_book
+        else -> Res.drawable.recap_icon_compass_star
+    }
+}
+
+private fun hours(min: Long): String {
+    val tenths = (min * 10 + 30) / 60
+    return "${tenths / 10}.${tenths % 10} h"
+}
+
+/** Everything for one mode's recap; Watch, Ani-Drama and Read never mix. All numbers are real and local. */
+fun voyageRecap(inputs: VoyageInputs, mode: VoyageMode, range: VoyageRange): VoyageRecapData {
+    val stats = captainStats(inputs, mode, range)
+    val day = VoyageBridge.localDay
+    val start = VoyageBridge.rangeStartDay(range)
+    fun inRange(ms: Long) = ms > 0 && (start == null || day(ms) >= start)
+    val genreCount = HashMap<String, Int>()
+    var topTitle: String? = null
+    var topDetails = ""
+    var topCover: String? = null
+    val metrics: List<RecapMetric>
+    if (mode == VoyageMode.READ) {
+        val history = inputs.read?.history.orEmpty().filter { inRange(it.readAt) && it.chapterRead }
+        val byBook = history.groupingBy { it.mangaId }.eachCount()
+        val books = inputs.read?.books.orEmpty().associateBy { it.mangaId }
+        // books in the Private Library never appear here
+        val visible = byBook.filterKeys { id -> !VoyageBridge.isPrivateBook(id) }
+        visible.maxByOrNull { it.value }?.let { (id, n) ->
+            books[id]?.let { b ->
+                topTitle = b.title
+                topCover = b.coverUrl
+                topDetails = "$n chapter${if (n == 1) "" else "s"} read · ${if (b.isNovel) "Novel" else "Manga"}"
+            }
+        }
+        visible.forEach { (id, n) -> books[id]?.genres?.forEach { g -> val k = g.trim(); if (k.isNotEmpty()) genreCount[k] = (genreCount[k] ?: 0) + n } }
+        metrics = listOf(
+            RecapMetric("Chapters Read", "${stats.chaptersRead}", Res.drawable.recap_icon_open_book),
+            RecapMetric("Books Read", "${stats.booksCompleted}", Res.drawable.recap_icon_book_stack),
+            RecapMetric("Hours Read", hours(stats.readingMinutes), Res.drawable.recap_icon_pocket_watch),
+        )
+    } else {
+        val watched = inputs.watched.filter { voyageModeForWatch(it.id, it.type) == mode && inRange(it.markedAtEpochMs) }
+        val byTitle = watched.groupBy { it.id }
+        byTitle.maxByOrNull { it.value.size }?.let { (_, rows) ->
+            val first = rows.first()
+            topTitle = first.name
+            topCover = first.poster
+            val eps = rows.count { it.season != null && it.episode != null }
+            topDetails = if (first.type.equals("movie", true)) "Movie${first.releaseInfo?.let { " · $it" }.orEmpty()}" else "$eps episode${if (eps == 1) "" else "s"} watched"
+        }
+        val ids = byTitle.keys
+        inputs.library.filter { it.id in ids }.forEach { item -> item.genres.forEach { g -> val k = g.trim(); if (k.isNotEmpty()) genreCount[k] = (genreCount[k] ?: 0) + (byTitle[item.id]?.size ?: 1) } }
+        metrics = if (mode == VoyageMode.ANI_DRAMA) {
+            listOf(
+                RecapMetric("Episodes Watched", "${stats.animeEpisodesCompleted}", Res.drawable.recap_icon_tv),
+                RecapMetric("Titles Watched", "${byTitle.size}", Res.drawable.recap_icon_compass_star),
+                RecapMetric("Watch Hours", hours(stats.watchingMinutes), Res.drawable.recap_icon_pocket_watch),
+            )
+        } else {
+            listOf(
+                RecapMetric("Films Watched", "${stats.moviesCompleted}", Res.drawable.recap_icon_clapper),
+                RecapMetric("Episodes Watched", "${stats.episodesCompleted}", Res.drawable.recap_icon_tv),
+                RecapMetric("Watch Hours", hours(stats.watchingMinutes), Res.drawable.recap_icon_pocket_watch),
+            )
+        }
+    }
+    val total = genreCount.values.sum().coerceAtLeast(1)
+    val genres = genreCount.entries.sortedByDescending { it.value }.take(4).map { RecapGenre(it.key, (it.value * 100) / total, genreIcon(it.key)) }
+    // the latest bounty earned in this period for this mode
+    val milestone = bountyBoard(inputs)
+        .filter { it.unlockedAt?.let(::inRange) == true }
+        .filter { if (mode == VoyageMode.READ) it.definition.isReading() else !it.definition.isReading() && (mode == VoyageMode.ANI_DRAMA) == it.definition.animeOnly }
+        .maxByOrNull { it.unlockedAt ?: 0L }
+        ?.definition?.let { "${it.name}: ${it.description}" }
+    return VoyageRecapData(metrics, topTitle, topDetails, topCover, genres, milestone, stats.hasAnyData)
+}
+
+/**
+ * Voyage Recap for the mode you came from (Watch, Ani-Drama or Read), this month or this year.
+ * Supplied artwork with real text over it, on that mode's own background.
+ */
+@Composable
+internal fun VoyageRecapScreen(onBack: () -> Unit, bottom: androidx.compose.ui.unit.Dp) {
+    val mode = remember {
+        when {
+            VoyageNav.fromRead -> VoyageMode.READ
+            com.nuvio.app.mugi.MugiAniMode.on.value -> VoyageMode.ANI_DRAMA
+            else -> VoyageMode.WATCH
+        }
+    }
+    val accent = when (mode) {
+        VoyageMode.WATCH -> Color(0xFFC32B32)
+        VoyageMode.ANI_DRAMA -> Color(0xFF9547DA)
+        else -> RecapGold
+    }
+    var range by remember { mutableStateOf(VoyageRange.MONTH) }
+    val inputs = rememberInputs()
+    val showReading = LocalShowReading.current
+    val data = remember(inputs, mode, range) { voyageRecap(inputs, mode, range) }
+    val period = if (range == VoyageRange.YEAR) "Year" else "Month"
+    val noun = when (mode) { VoyageMode.READ -> "Reading"; VoyageMode.ANI_DRAMA -> "Ani-Drama"; else -> "Watching" }
+
+    Box(Modifier.fillMaxSize()) {
+        RecapBackground(mode)
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottom + 96.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            item(key = "back") {
+                Row(Modifier.fillMaxWidth()) { VoyageHeader("", onBack) }
+            }
+            item(key = "banner") {
+                // the ribbon banner with the title as real text
+                Box(Modifier.widthIn(max = 480.dp).fillMaxWidth().aspectRatio(1100f / 150f), contentAlignment = Alignment.Center) {
+                    Image(painterResource(Res.drawable.recap_ribbon), null, contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize())
+                    Text(
+                        "Your $period Voyage",
+                        color = RecapInk, fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 22.sp,
+                        maxLines = 1, modifier = Modifier.padding(bottom = 10.dp),
+                    )
+                }
+            }
+            item(key = "intro") {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("A look back at your $noun journey on MugiVerse.", color = RecapCream, textAlign = TextAlign.Center, fontSize = 14.sp)
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(VoyageRange.MONTH, VoyageRange.YEAR).forEach { r ->
+                            VoyagePill(if (r == VoyageRange.MONTH) "This month" else "This year", range == r, accent, borderColor = RecapGold.copy(alpha = if (range == r) 1f else 0.5f)) { range = r }
+                        }
+                    }
+                }
+            }
+            if (mode == VoyageMode.READ && !showReading) {
+                item(key = "private") { VoyageEmpty("Reading is private", "Unlock Read to see your reading recap.") }
+                return@LazyColumn
+            }
+            if (!data.hasAnyData) {
+                item(key = "empty") { VoyageEmpty("Nothing logged yet", "Your recap fills in as you ${if (mode == VoyageMode.READ) "read" else "watch"} this ${period.lowercase()}.") }
+            }
+            item(key = "metrics") {
+                // three numbers inside the gold frame
+                BoxWithConstraints(Modifier.widthIn(max = 520.dp).fillMaxWidth().aspectRatio(542f / 255f)) {
+                    Image(painterResource(Res.drawable.recap_gold_frame), null, contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize())
+                    Row(
+                        Modifier.matchParentSize().padding(horizontal = maxWidth * 0.07f, vertical = maxHeight * 0.17f)
+                            .clip(RoundedCornerShape(4.dp)).background(Color(0xB3061C25)),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        data.metrics.forEach { m ->
+                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Image(painterResource(m.icon), null, modifier = Modifier.size(28.dp))
+                                Text(m.value, color = RecapGold, fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 24.sp, maxLines = 1)
+                                Text(m.label, color = RecapCream, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 2, lineHeight = 13.sp)
+                            }
+                        }
+                    }
+                }
+            }
+            data.topTitle?.let { title ->
+                item(key = "top") {
+                    Row(Modifier.widthIn(max = 520.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Box(
+                            Modifier.size(96.dp, 130.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF14262E))
+                                .border(2.dp, RecapGold, RoundedCornerShape(8.dp)),
+                        ) {
+                            data.topTitleCover?.let { AsyncImage(model = it, contentDescription = title, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize()) }
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text("Top Title", color = RecapGold, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            // the title on the parchment strip with the laurel
+                            Box(Modifier.fillMaxWidth().heightIn(min = 44.dp), contentAlignment = Alignment.CenterStart) {
+                                Image(painterResource(Res.drawable.recap_parchment_laurel), null, contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize())
+                                Text(title, color = RecapInk, fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(start = 14.dp, end = 40.dp, top = 6.dp, bottom = 6.dp))
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(data.topTitleDetails, color = RecapCream.copy(alpha = 0.8f), fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
+            if (data.genres.isNotEmpty()) {
+                item(key = "genre-head") {
+                    Box(Modifier.widthIn(max = 520.dp).fillMaxWidth().aspectRatio(1000f / 158f), contentAlignment = Alignment.Center) {
+                        Image(painterResource(Res.drawable.recap_wood_plate), null, contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize())
+                        Text("Your Genre Voyage", color = RecapGold, fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                    }
+                }
+                data.genres.forEach { g ->
+                    item(key = "genre-${g.name}") {
+                        Row(Modifier.widthIn(max = 520.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Image(painterResource(g.icon), null, modifier = Modifier.size(26.dp))
+                            Text(g.name, color = RecapCream, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(92.dp))
+                            Box(Modifier.weight(1f).height(9.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF283B44))) {
+                                Box(Modifier.fillMaxWidth((g.percentage / 100f).coerceIn(0.02f, 1f)).height(9.dp).background(accent))
+                            }
+                            Text("${g.percentage}%", color = RecapCream, fontSize = 13.sp, modifier = Modifier.width(38.dp), textAlign = TextAlign.End)
+                        }
+                    }
+                }
+            }
+            data.milestone?.let { m ->
+                item(key = "milestone") {
+                    Row(
+                        Modifier.widthIn(max = 520.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0x99061C25))
+                            .border(1.dp, RecapGold, RoundedCornerShape(10.dp)).padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Image(painterResource(Res.drawable.recap_medallion), null, modifier = Modifier.size(width = 72.dp, height = 53.dp))
+                        Column(Modifier.padding(start = 12.dp)) {
+                            Text("Voyage Milestone Unlocked!", color = RecapGold, fontWeight = FontWeight.Bold)
+                            Text(m, color = RecapCream, fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
+            item(key = "log") {
+                Box(
+                    Modifier.clip(RoundedCornerShape(20.dp)).background(accent).border(1.dp, RecapGold, RoundedCornerShape(20.dp))
+                        .clickable(onClickLabel = "View Captain's Log") { VoyageNav.open(VoyageScreen.LOG) }
+                        .padding(horizontal = 22.dp, vertical = 10.dp),
+                ) {
+                    Text("View Captain's Log", color = RecapCream, fontWeight = FontWeight.Bold, fontStyle = FontStyle.Normal)
+                }
+            }
+        }
+    }
+}
+
+/** Each mode keeps its own nautical background: ocean map (Watch), purple sea (Ani-Drama), library cabin (Read). */
+@Composable
+private fun RecapBackground(mode: VoyageMode) {
+    val decorations = com.nuvio.app.mugi.MugiMotion.showDecorations()
+    Box(Modifier.fillMaxSize().background(if (mode == VoyageMode.READ) Color(0xFF1A100A) else Color(0xFF061C25))) {
+        if (decorations) {
+            Image(
+                painterResource(if (mode == VoyageMode.READ) Res.drawable.mugi_library_cabin else Res.drawable.watch_ocean_map),
+                null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize(),
+            )
+        }
+        // a wash for readability (purple for Ani-Drama)
+        Box(
+            Modifier.matchParentSize().background(
+                when (mode) {
+                    VoyageMode.ANI_DRAMA -> Color(0x8C2A0F45)
+                    VoyageMode.READ -> Color(0x99140A04)
+                    else -> Color(0x66030E14)
+                },
+            ),
+        )
+    }
+}

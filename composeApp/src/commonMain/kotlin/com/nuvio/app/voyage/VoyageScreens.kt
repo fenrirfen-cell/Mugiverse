@@ -154,6 +154,7 @@ fun VoyageHost(actions: VoyageActions) {
                 VoyageScreen.SURPRISE -> SurpriseScreen(actions, back, leave, bottom)
                 VoyageScreen.PRIVACY -> PrivacyScreen(back, bottom)
                 VoyageScreen.APPEARANCE -> AppearanceMotionScreen(back, bottom)
+                VoyageScreen.RECAP -> VoyageRecapScreen(back, bottom)
             }
             }
         }
@@ -172,7 +173,7 @@ private fun readIfAllowed(): ReadSnapshot? {
 }
 
 @Composable
-private fun rememberInputs(): VoyageInputs {
+internal fun rememberInputs(): VoyageInputs {
     val read = readIfAllowed()
     val watched by WatchedRepository.uiState.collectAsState()
     val series by WatchedRepository.fullyWatchedSeriesKeys.collectAsState()
@@ -455,6 +456,10 @@ private fun CaptainsLogScreen(onBack: () -> Unit, bottom: androidx.compose.ui.un
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     VoyageRange.entries.forEach { r -> VoyagePill(r.label, r == range, VoyageColors.Gold, Modifier.weight(1f)) { range = r } }
+                }
+                // MugiVerse voyage extras for the mode you came from
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    VoyagePill("Voyage Recap", false, VoyageColors.Gold, Modifier.weight(1f)) { VoyageNav.open(VoyageScreen.RECAP) }
                 }
             }
         }
