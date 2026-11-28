@@ -284,7 +284,11 @@ fun SearchScreen(
         stickyHeader {
             Box(modifier = Modifier.fillMaxWidth()) {
                 if (mugi) {
-                    com.nuvio.app.mugi.MugiSearchBackground(ani, Modifier.matchParentSize().nuvioConsumePointerEvents())
+                    com.nuvio.app.mugi.MugiSearchBackground(
+                        ani,
+                        Modifier.matchParentSize().nuvioConsumePointerEvents(),
+                        gradientHeightPx = with(androidx.compose.ui.platform.LocalDensity.current) { this@BoxWithConstraints.maxHeight.toPx() },
+                    )
                 } else {
                 Box(
                     modifier = Modifier
@@ -507,6 +511,12 @@ fun SearchScreen(
                             }
                         }
                     }
+                }
+            }
+            // MugiVerse: room so the last posters scroll clear of the floating navigation island
+            if (mugi) {
+                item(key = "mugi_bottom_room") {
+                    androidx.compose.foundation.layout.Spacer(Modifier.height(120.dp))
                 }
             }
         }

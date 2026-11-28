@@ -58,6 +58,7 @@ import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.mugi_parchment
 import nuvio.composeapp.generated.resources.parchment_banner
 import nuvio.composeapp.generated.resources.red_sailcloth
+import nuvio.composeapp.generated.resources.surprise_rope
 import org.jetbrains.compose.resources.painterResource
 
 /** MugiVerse Search (Watch in red and navy, Ani-Drama in violet). */
@@ -96,14 +97,16 @@ private val AniSailcloth = androidx.compose.ui.graphics.ColorFilter.colorMatrix(
 
 /** Navy (or violet) with the red (or violet) sailcloth artwork draped across the top right. */
 @Composable
-fun MugiSearchBackground(ani: Boolean, modifier: Modifier = Modifier, sail: Boolean = true) {
+fun MugiSearchBackground(ani: Boolean, modifier: Modifier = Modifier, sail: Boolean = true, gradientHeightPx: Float? = null) {
     val c = MugiScreenColors
     val top = if (ani) c.AniBackground else Color(0xFF0B1E2C)
     val mid = if (ani) Color(0xFF150B1F) else c.WatchBackground
+    // always spread over the whole screen height: the sticky header and the page behind it then
+    // show the same colour at every height (no hard line under the header)
     Box(
         modifier
             .fillMaxSize()
-            .drawBehind { drawRect(Brush.verticalGradient(listOf(top, mid, Color(0xFF03090E)))) },
+            .drawBehind { drawRect(Brush.verticalGradient(listOf(top, mid, Color(0xFF03090E)), startY = 0f, endY = gradientHeightPx ?: size.height)) },
     ) {
         if (sail && MugiMotion.showDecorations()) Image(
             painterResource(Res.drawable.red_sailcloth),
@@ -183,23 +186,28 @@ fun MugiSearchField(
 /** "Discover" written on the parchment, with a rope running behind it. */
 @Composable
 fun MugiDiscoverBanner(title: String, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().height(58.dp), contentAlignment = Alignment.Center) {
+    val rope = org.jetbrains.compose.resources.imageResource(Res.drawable.surprise_rope)
+    Box(modifier.fillMaxWidth().height(46.dp), contentAlignment = Alignment.Center) {
+        // the supplied twisted rope, its twist repeated across (never stretched)
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(8.dp)
+                .height(10.dp)
                 .drawBehind {
-                    // twisted rope: a brown core with diagonal strands
-                    drawRoundRect(Brush.verticalGradient(listOf(Color(0xFFB48A52), Color(0xFF6E4A22))), cornerRadius = CornerRadius(4.dp.toPx()))
-                    val step = 6.dp.toPx()
+                    val tileW = rope.width * (size.height / rope.height)
                     var x = 0f
                     while (x < size.width) {
-                        drawLine(Color(0x88402A10), Offset(x, size.height), Offset(x + step * 0.8f, 0f), 1.2f)
-                        x += step
+                        drawImage(
+                            rope,
+                            dstOffset = androidx.compose.ui.unit.IntOffset(x.toInt(), 0),
+                            dstSize = androidx.compose.ui.unit.IntSize(kotlin.math.ceil(tileW).toInt() + 1, size.height.toInt()),
+                        )
+                        x += tileW
                     }
                 },
         )
-        Box(Modifier.widthIn(min = 220.dp).height(54.dp), contentAlignment = Alignment.Center) {
+        // 25 % smaller parchment than before
+        Box(Modifier.widthIn(min = 165.dp).height(40.dp), contentAlignment = Alignment.Center) {
             Image(
                 painterResource(Res.drawable.parchment_banner),
                 contentDescription = null,
@@ -211,9 +219,9 @@ fun MugiDiscoverBanner(title: String, modifier: Modifier = Modifier) {
                 color = Color(0xFF38200F),
                 fontFamily = MugiPlayfair,
                 fontWeight = FontWeight.Bold,
-                fontSize = 26.sp,
+                fontSize = 20.sp,
                 maxLines = 1,
-                modifier = Modifier.padding(horizontal = 34.dp),
+                modifier = Modifier.padding(horizontal = 26.dp),
             )
         }
     }

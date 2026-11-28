@@ -431,44 +431,52 @@ fun WantedPoster(progress: BountyProgress, modifier: Modifier = Modifier, onClic
     val ink = Color(0xFF38200F)
     val target = progress.definition.target
     val current = progress.current.coerceAtMost(target)
+    // every poster has the parchment's own shape, so all of them are the same size
     Box(
         modifier
-            .heightIn(min = 210.dp)
+            .aspectRatio(400f / 545f)
             .clickable(onClickLabel = progress.definition.name, onClick = onClick),
     ) {
         // the weathered parchment (only the picture is muted while locked, never the whole poster)
         Image(painterResource(Res.drawable.bounty_parchment), contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize())
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp),
+            Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("WANTED", color = ink, fontFamily = VoyageDisplay, fontWeight = FontWeight.Bold, fontSize = 21.sp, letterSpacing = 1.sp, maxLines = 1)
-            Spacer(Modifier.height(4.dp))
-            BountyEmblemArt(progress.definition.emblem, earned, Modifier.size(84.dp))
+            Text("WANTED", color = ink, fontFamily = VoyageDisplay, fontWeight = FontWeight.Bold, fontSize = 20.sp, letterSpacing = 1.sp, maxLines = 1)
+            // the picture takes the room that's left, so pictures and titles line up across posters
+            Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 2.dp), contentAlignment = Alignment.Center) {
+                BountyEmblemArt(progress.definition.emblem, earned, Modifier.fillMaxHeight().aspectRatio(1f))
+            }
             Text(
                 progress.definition.name,
                 color = ink,
                 fontFamily = VoyageSerif,
                 fontWeight = FontWeight.Bold,
-                fontSize = 15.sp,
-                lineHeight = 17.sp,
+                fontSize = 14.sp,
+                lineHeight = 16.sp,
+                minLines = 2,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(8.dp))
-            if (earned) {
-                EarnedBountyRibbon()
-            } else {
-                Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(Color(0xFF80633C))) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth(progress.progress.coerceIn(0f, 1f))
-                            .fillMaxHeight()
-                            .background(Brush.horizontalGradient(listOf(Color(0xFFF0CD74), Color(0xFFD4A348)))),
-                    )
+            // the same footer room on every poster: the ribbon, or the progress
+            Box(Modifier.fillMaxWidth().height(44.dp), contentAlignment = Alignment.Center) {
+                if (earned) {
+                    EarnedBountyRibbon()
+                } else {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(Color(0xFF80633C))) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth(progress.progress.coerceIn(0f, 1f))
+                                    .fillMaxHeight()
+                                    .background(Brush.horizontalGradient(listOf(Color(0xFFF0CD74), Color(0xFFD4A348)))),
+                            )
+                        }
+                        Text("$current / $target", color = ink, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
+                    }
                 }
-                Text("$current / $target", color = ink, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
             }
         }
         if (!earned) {
@@ -476,20 +484,26 @@ fun WantedPoster(progress: BountyProgress, modifier: Modifier = Modifier, onClic
                 androidx.compose.material.icons.Icons.Rounded.Lock,
                 contentDescription = "Locked",
                 tint = Color(0xFF573C23),
-                modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).size(18.dp),
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 16.dp).size(16.dp),
             )
         }
     }
 }
 
-/** EARNED on the supplied red ribbon with gold laurels (the word is real text over the ribbon). */
+/** EARNED on the supplied red ribbon with gold laurels (the word is real text, centred on the ribbon's band). */
 @Composable
 fun EarnedBountyRibbon(modifier: Modifier = Modifier) {
-    BoxWithConstraints(modifier.width(132.dp).aspectRatio(475f / 320f)) {
+    // 30 % smaller than before (132 → 92 dp)
+    BoxWithConstraints(modifier.width(92.dp).aspectRatio(475f / 320f)) {
         Image(painterResource(Res.drawable.bounty_earned_ribbon), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.matchParentSize())
-        // the wide part of the ribbon runs from 61 % to 73 % of the height
-        Box(Modifier.fillMaxWidth().offset(y = maxHeight * 0.585f).height(maxHeight * 0.16f), contentAlignment = Alignment.Center) {
-            Text("EARNED", color = Color(0xFFFFE9B4), fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 1.sp, maxLines = 1)
+        // the ribbon's straight band, measured from the artwork: x 18–93 %, y 61–73 % (its centre is right of the middle)
+        Box(
+            Modifier
+                .offset(x = maxWidth * 0.18f, y = maxHeight * 0.61f)
+                .size(maxWidth * 0.75f, maxHeight * 0.12f),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("EARNED", color = Color(0xFFFFE9B4), fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 9.sp, letterSpacing = 0.5.sp, maxLines = 1, softWrap = false)
         }
     }
 }

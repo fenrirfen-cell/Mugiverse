@@ -2,6 +2,10 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build.
 
+- Bounties: every poster the same size, smaller EARNED ribbon with the word centred, the same footer room on each
+- Search: smaller Discover parchment on a real rope, gold-edged filters, no colour line under the header, room below the last posters
+- Surprise Me: smaller pick card under the lantern, less empty space around the chest
+- Read: books stand on the shelf surface, smaller chapter counters, chapter progress no longer wraps (it used to read like "1163/157"), and an empty category shows the red Add a book
 - Surprise Me: the All chip is crimson with a gold edge, and My List / Discover are parchment plaques on a rope
 - Read: a large Read title above Continue Reading
 - Read bookshelves rebuilt from the new artwork: full wooden shelf rows, books in red, blue, green, purple and brown leather frames with their covers inside, fabric bookmarks for reading status, and the red Add a book on the shelf

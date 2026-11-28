@@ -239,6 +239,7 @@ private fun MugiDiscoverFilters(
                 options = state.catalogOptions.map { option -> NuvioDropdownOption(key = option.key, label = option.catalogName) },
                 enabled = state.catalogOptions.isNotEmpty(),
                 onSelected = { onCatalogSelected(it.key) },
+                goldEdge = true,
             )
             val selectedCatalog = state.selectedCatalog
             val genreOptions = buildList {
@@ -254,6 +255,7 @@ private fun MugiDiscoverFilters(
                 options = genreOptions,
                 enabled = genreOptions.size > 1 || selectedCatalog?.genreRequired == true,
                 onSelected = { option -> onGenreSelected(option.key.ifBlank { null }) },
+                goldEdge = true,
             )
             // types that aren't in the capsule (e.g. channels) stay reachable
             val extra = state.typeOptions.filter { t -> types.none { it.equals(t, ignoreCase = true) } }
@@ -266,6 +268,7 @@ private fun MugiDiscoverFilters(
                     options = extra.map { NuvioDropdownOption(key = it, label = it.displayTypeLabel()) },
                     enabled = true,
                     onSelected = { onTypeSelected(it.key) },
+                    goldEdge = true,
                 )
             }
         }

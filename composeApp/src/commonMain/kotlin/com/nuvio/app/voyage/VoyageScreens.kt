@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -1153,7 +1154,7 @@ private fun SurpriseScreen(actions: VoyageActions, onBack: () -> Unit, leave: ()
         item(key = "chest") {
             BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 4.dp)) {
                 // the chest as large as the screen allows (the pick rises out of it)
-                val chestSize = minOf(maxWidth - 32.dp, 400.dp)
+                val chestSize = minOf(maxWidth - 40.dp, 380.dp)
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                     SurpriseChestStage(
                         chest = chest,
@@ -1241,17 +1242,33 @@ private fun SurpriseChestStage(
             rise.snapTo(1f)
         } else {
             rise.snapTo(0f)
-            rise.animateTo(1f, tween(500, easing = androidx.compose.animation.core.LinearEasing))
+            rise.animateTo(1f, tween(750, easing = androidx.compose.animation.core.LinearEasing))
         }
     }
     val t = rise.value
-    // card: 550 × 478 canvas units, centred; it rises from below the rim (top 436) to top 150 and
-    // stays tucked inside the box, so the chest front and keyhole remain in front of it
-    val cardW = 550f
-    val cardH = 478f
+    // card: 468 × 406 canvas units (15 % smaller than before), centred. It rises from inside the
+    // box (hidden behind the chest front) to top 275, just under the lantern, which stays in view;
+    // then the rest of the card slides out over the front so the whole pick can be read.
+    val cardW = 468f
+    val cardH = 406f
     val cardX = (724f - cardW) / 2f
-    val cardTop = 436f + (150f - 436f) * androidx.compose.animation.core.FastOutSlowInEasing.transform(t.coerceIn(0f, 1f))
-    Box(Modifier.size(size)) {
+    val easing = androidx.compose.animation.core.FastOutSlowInEasing
+    val riseEnd = 0.65f
+    val cardTop = 436f + (275f - 436f) * easing.transform((t / riseEnd).coerceIn(0f, 1f))
+    val clipBottom = if (t < riseEnd) 440f else 440f + (724f - 440f) * easing.transform(((t - riseEnd) / (1f - riseEnd)).coerceIn(0f, 1f))
+    // trim the frames' empty top and bottom margins (the canvas stays the same for every frame)
+    val trimTop = 18f
+    val trimBottom = 52f
+    Box(
+        Modifier
+            .size(size)
+            .layout { m, c ->
+                val p = m.measure(c)
+                val top = (p.height * trimTop / 724f).toInt()
+                val bottom = (p.height * trimBottom / 724f).toInt()
+                layout(p.width, p.height - top - bottom) { p.place(0, -top) }
+            },
+    ) {
         MugiTreasureChest(
             opening = chest != ChestAnimationState.CLOSED,
             animationKey = chestKey,
@@ -1261,10 +1278,11 @@ private fun SurpriseChestStage(
             onOpened = onOpened,
         )
         val p = pick
-        if (reveal && p != null) {
+        val showCard = reveal && p != null
+        if (showCard && t < riseEnd) {
             // inside the box: clipped at the rim, under the chest front
             Box(Modifier.size(size, u(440f)).clipToBounds()) {
-                SurpriseCard(p, visibleFraction = (440f - 150f) / cardH, modifier = Modifier.offset(u(cardX), u(cardTop)).size(u(cardW), u(cardH)))
+                SurpriseCard(p!!, modifier = Modifier.offset(u(cardX), u(cardTop)).size(u(cardW), u(cardH)))
             }
         }
         if (chest == ChestAnimationState.OPEN) {
@@ -1275,20 +1293,25 @@ private fun SurpriseChestStage(
                 modifier = Modifier.matchParentSize(),
             )
         }
+        if (showCard && t >= riseEnd) {
+            Box(Modifier.size(size, u(clipBottom)).clipToBounds()) {
+                SurpriseCard(p!!, modifier = Modifier.offset(u(cardX), u(cardTop)).size(u(cardW), u(cardH)))
+            }
+        }
     }
 }
 
 /** The pick on the parchment card: poster, title, type and year, genres, length, rating, description. */
 @Composable
-private fun SurpriseCard(p: SurpriseCandidate, visibleFraction: Float, modifier: Modifier) {
+private fun SurpriseCard(p: SurpriseCandidate, modifier: Modifier) {
     val ink = Color(0xFF38200F)
     val meta = p.meta
     Box(modifier) {
         Image(painterResource(Res.drawable.surprise_card_parchment), contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize())
         // the details sit in the part of the card that shows above the rim
-        Row(Modifier.fillMaxWidth().fillMaxHeight(visibleFraction).padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 6.dp)) {
+        Row(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)) {
             Box(
-                Modifier.fillMaxHeight().aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp))
+                Modifier.fillMaxHeight(0.8f).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp))
                     .border(1.dp, if (p.mode == VoyageMode.ANI_DRAMA) VoyageColors.Purple else VoyageColors.Gold, RoundedCornerShape(6.dp))
                     .background(Color(0xFF101D27)),
             ) {
@@ -1312,7 +1335,7 @@ private fun SurpriseCard(p: SurpriseCandidate, visibleFraction: Float, modifier:
                 ).joinToString("   ")
                 if (lengthAndRating.isNotBlank()) Text(lengthAndRating, color = ink, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 val about = meta?.description?.takeIf { it.isNotBlank() } ?: p.caption
-                about?.let { Text(it, color = ink.copy(alpha = 0.9f), fontSize = 11.sp, lineHeight = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                about?.let { Text(it, color = ink.copy(alpha = 0.9f), fontSize = 11.sp, lineHeight = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis) }
             }
         }
     }
