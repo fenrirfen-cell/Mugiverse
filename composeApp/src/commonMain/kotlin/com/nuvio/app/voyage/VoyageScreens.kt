@@ -1632,7 +1632,7 @@ private fun AppearanceMotionScreen(onBack: () -> Unit, bottom: androidx.compose.
                 MotionDivider()
                 MotionRow(androidx.compose.material.icons.Icons.Rounded.BatterySaver, "Low-power mode", "No animations or background details, to save battery", s.lowPower) { set(s.copy(lowPower = it)) }
                 MotionDivider()
-                MotionRow(androidx.compose.material.icons.Icons.Rounded.CalendarMonth, "Week starts on Sunday", "For the Read and Ani-Drama calendars (Monday when off)", s.weekStartsSunday) { set(s.copy(weekStartsSunday = it)) }
+                MotionRow(androidx.compose.material.icons.Icons.Rounded.DateRange, "Week starts on Sunday", "For the Read and Ani-Drama calendars (Monday when off)", s.weekStartsSunday) { set(s.copy(weekStartsSunday = it)) }
             }
         }
         item(key = "note") {
