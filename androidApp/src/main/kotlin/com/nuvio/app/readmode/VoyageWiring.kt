@@ -65,6 +65,7 @@ internal object VoyageWiring {
         }
         VoyageBridge.freeBytes = { runCatching { android.os.StatFs(app.filesDir.path).availableBytes }.getOrNull() }
 
+        VoyageBridge.isPrivateBook = { id -> runCatching { eu.kanade.tachiyomi.vault.Vault.isPrivate(id) }.getOrDefault(true) }
         VoyageBridge.readSnapshot = {
             withContext(Dispatchers.IO) {
                 val s = VoyageRead.snapshot()

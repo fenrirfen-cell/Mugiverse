@@ -405,6 +405,44 @@ internal object DramaRepository {
         details
     }
 
+    @Serializable
+    private data class OriginInfo(
+        @SerialName("origin_country") val originCountry: List<String> = emptyList(),
+        @SerialName("original_language") val originalLanguage: String? = null,
+        val genres: List<Named> = emptyList(),
+    )
+
+    @Serializable
+    private data class FindResult(@SerialName("tv_results") val tvResults: List<FindTv> = emptyList())
+
+    @Serializable
+    private data class FindTv(val id: Int)
+
+    private val regionCache = mutableMapOf<String, AniDramaRegion?>()
+
+    /**
+     * Which Ani-Drama shelf a TV show belongs to, from TMDB's country and language: Anime
+     * (Japanese animation), K-, C- or J-drama, or null for everything else. Takes a TMDB id, or an
+     * IMDb id when that's all a saved show has. Null when it can't be told (no data, offline).
+     */
+    suspend fun regionOf(tmdbId: Int?, imdbId: String?): AniDramaRegion? {
+        val cacheKey = tmdbId?.let { "tmdb:$it" } ?: imdbId ?: return null
+        if (regionCache.containsKey(cacheKey)) return regionCache[cacheKey]
+        val id = tmdbId ?: imdbId?.takeIf { it.startsWith("tt") }?.let { imdb ->
+            fetch<FindResult>("find/$imdb", mapOf("external_source" to "imdb_id"))?.tvResults?.firstOrNull()?.id
+        } ?: return null
+        val info = fetch<OriginInfo>("tv/$id", mapOf("language" to "en-US")) ?: return null
+        val animation = info.genres.any { it.id == 16 }
+        val region = when {
+            animation && "JP" in info.originCountry -> AniDramaRegion.Anime
+            animation -> null
+            else -> listOf(AniDramaRegion.KDrama, AniDramaRegion.CDrama, AniDramaRegion.JDrama)
+                .firstOrNull { it.country in info.originCountry && info.originalLanguage == it.languageCode }
+        }
+        regionCache[cacheKey] = region
+        return region
+    }
+
     private suspend fun details(id: Int): TvDetails? {
         detailCache[id]?.let { return it }
         val result = fetch<TvDetails>("tv/$id", mapOf("language" to language(), "append_to_response" to "external_ids"))

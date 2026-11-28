@@ -105,6 +105,8 @@ data class ReadDownload(
 
 /** Hooks the app fills in (Read data, opening Read screens, storage, the clock's local day). */
 object VoyageBridge {
+    /** True for books in the Private Library (never offered by Surprise Me). */
+    var isPrivateBook: (mangaId: Long) -> Boolean = { false }
     var readSnapshot: (suspend () -> ReadSnapshot)? = null
     var resumeRead: ((mangaId: Long, chapterId: Long) -> Unit)? = null
     var openReadBook: ((mangaId: Long) -> Unit)? = null

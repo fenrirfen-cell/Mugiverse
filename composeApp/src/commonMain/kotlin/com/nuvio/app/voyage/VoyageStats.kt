@@ -273,16 +273,50 @@ data class SurpriseCandidate(
     val meta: com.nuvio.app.features.home.MetaPreview? = null,
     val readMangaId: Long? = null,
     val caption: String? = null,
+    val kind: SurpriseKind? = null,
+    /** Chapters still to read (Read only; null when the book's chapter count isn't known). */
+    val chaptersLeft: Long? = null,
 )
 
+/** The type filters Surprise Me offers in each mode (All is always first). */
+enum class SurpriseKind(val label: String) {
+    MOVIES("Movies"), TV("TV Shows"),
+    ANIME("Anime"), KDRAMA("K-Drama"), CDRAMA("C-Drama"), JDRAMA("J-Drama"),
+    MANGA("Manga"), NOVELS("Novels"),
+    ;
+
+    companion object {
+        fun forMode(mode: VoyageMode): List<SurpriseKind> = when (mode) {
+            VoyageMode.WATCH -> listOf(MOVIES, TV)
+            VoyageMode.ANI_DRAMA -> listOf(ANIME, KDRAMA, CDRAMA, JDRAMA)
+            VoyageMode.READ -> listOf(MANGA, NOVELS)
+            VoyageMode.ALL -> emptyList()
+        }
+    }
+}
+
+/** Reading length for Read mode, from the number of chapters still to read. */
+enum class ReadingLength(val label: String, val range: LongRange?) {
+    ANY("Any", null), QUICK("≤ 10 ch", 1L..10L), MEDIUM("11–50 ch", 11L..50L), LONG("50+ ch", 51L..Long.MAX_VALUE),
+}
+
+/**
+ * Picks at random among items of [mode] only ([kind] null = All within that mode). Watch and
+ * Ani-Drama can limit by runtime; Read by chapters left (books without a known count only
+ * match "Any").
+ */
 fun chooseSurprise(
     candidates: List<SurpriseCandidate>,
     mode: VoyageMode,
+    kind: SurpriseKind?,
     maxMinutes: Int?,
+    length: ReadingLength,
     excludedIds: Set<String>,
 ): SurpriseCandidate? = candidates.filter { item ->
-    (mode == VoyageMode.ALL || item.mode == mode) &&
-        (maxMinutes == null || (item.durationMinutes != null && item.durationMinutes <= maxMinutes)) &&
+    item.mode == mode &&
+        (kind == null || item.kind == kind) &&
+        (mode == VoyageMode.READ || maxMinutes == null || (item.durationMinutes != null && item.durationMinutes <= maxMinutes)) &&
+        (mode != VoyageMode.READ || length.range == null || (item.chaptersLeft != null && item.chaptersLeft in length.range)) &&
         item.available && !item.completed && item.id !in excludedIds
 }.randomOrNull()
 

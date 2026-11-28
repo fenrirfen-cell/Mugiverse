@@ -583,12 +583,13 @@ fun MugiTreasureChest(
         if (reduceMotion) {
             frame = 2
         } else {
+            // quicker and smoother: short holds with overlapping crossfades (about 0.4 s in all)
             frame = 0
-            delay(120)
+            delay(40)
             frame = 1
-            delay(220)
+            delay(150)
             frame = 2
-            delay(220)
+            delay(170)
         }
         latestOnOpened()
     }
@@ -598,7 +599,7 @@ fun MugiTreasureChest(
             .then(if (onClick != null) Modifier.clickable(onClickLabel = "Open the chest", role = Role.Button, onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
-        Crossfade(targetState = frame, animationSpec = tween(if (reduceMotion) 0 else 100), label = "Treasure chest opening") { current ->
+        Crossfade(targetState = frame, animationSpec = tween(if (reduceMotion) 0 else 170, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "Treasure chest opening") { current ->
             Image(
                 painterResource(
                     when (current) {

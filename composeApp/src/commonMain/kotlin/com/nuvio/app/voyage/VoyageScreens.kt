@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -97,6 +98,7 @@ import com.nuvio.app.features.search.SearchRepository
 import com.nuvio.app.features.watched.WatchedRepository
 import com.nuvio.app.features.watchprogress.ContinueWatchingItem
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
 /** What the Watch side lets Voyage screens do. */
@@ -1040,9 +1042,19 @@ fun formatBytes(b: Long): String = when {
 
 @Composable
 private fun SurpriseScreen(actions: VoyageActions, onBack: () -> Unit, leave: () -> Unit, bottom: androidx.compose.ui.unit.Dp) {
-    var mode by remember { mutableStateOf(if (com.nuvio.app.mugi.MugiAniMode.on.value) VoyageMode.ANI_DRAMA else VoyageMode.ALL) }
+    // Surprise Me only offers the mode you came from: Read (opened from Read), Ani-Drama or Watch.
+    val mode = remember {
+        when {
+            VoyageNav.fromRead -> VoyageMode.READ
+            com.nuvio.app.mugi.MugiAniMode.on.value -> VoyageMode.ANI_DRAMA
+            else -> VoyageMode.WATCH
+        }
+    }
+    val accent = mode.accent()
+    var kind by remember { mutableStateOf<SurpriseKind?>(null) }
     var source by remember { mutableStateOf(SurpriseSource.MY_LIST) }
     var maxMinutes by remember { mutableStateOf<Int?>(null) }
+    var length by remember { mutableStateOf(ReadingLength.ANY) }
     // the chest: closed → opening (the pick is chosen but hidden) → open (the pick is revealed)
     var chest by remember { mutableStateOf(ChestAnimationState.CLOSED) }
     var chestKey by remember { mutableStateOf(0L) }
@@ -1056,52 +1068,97 @@ private fun SurpriseScreen(actions: VoyageActions, onBack: () -> Unit, leave: ()
     val series by WatchedRepository.fullyWatchedSeriesKeys.collectAsState()
     val home by HomeRepository.uiState.collectAsState()
     val discover by SearchRepository.discoverUiState.collectAsState()
-    var aniLatest by remember { mutableStateOf<List<MetaPreview>>(emptyList()) }
+    // Ani-Drama Discover: what aired lately on each shelf (anime, K-, C- and J-drama)
+    var aniLatest by remember { mutableStateOf<List<Pair<MetaPreview, com.nuvio.app.features.anidrama.AniDramaRegion>>>(emptyList()) }
+    // saved shows that TMDB says are anime or a K-, C- or J-drama (by country and language)
+    var regions by remember { mutableStateOf<Map<String, com.nuvio.app.features.anidrama.AniDramaRegion>>(emptyMap()) }
     val scope = rememberCoroutineScope()
     val reduceMotion = remember { com.nuvio.app.mugi.MugiStyle.reduceMotion() }
-    LaunchedEffect(source, mode) {
-        if (source == SurpriseSource.DISCOVER && (mode == VoyageMode.ANI_DRAMA || mode == VoyageMode.ALL) && aniLatest.isEmpty()) {
-            aniLatest = runCatching {
-                com.nuvio.app.features.anidrama.AnimeRepository.airingLatest()?.items.orEmpty().map { it.toMetaPreview() }
-            }.getOrDefault(emptyList())
+    LaunchedEffect(source) {
+        if (source == SurpriseSource.DISCOVER && mode != VoyageMode.READ && aniLatest.isEmpty()) {
+            aniLatest = kotlinx.coroutines.coroutineScope {
+                val anime = async {
+                    runCatching { com.nuvio.app.features.anidrama.AnimeRepository.airingLatest()?.items.orEmpty() }.getOrDefault(emptyList())
+                        .map { it.toMetaPreview() to com.nuvio.app.features.anidrama.AniDramaRegion.Anime }
+                }
+                val dramas = com.nuvio.app.features.anidrama.AniDramaRegion.entries.filter { it.isDrama }.map { region ->
+                    async {
+                        runCatching { com.nuvio.app.features.anidrama.DramaRepository.airingLatest(region)?.items.orEmpty() }.getOrDefault(emptyList())
+                            .map { it.toMetaPreview() to region }
+                    }
+                }
+                anime.await() + dramas.flatMap { it.await() }
+            }
         }
     }
-    val candidates = remember(source, read, library, watched, series, home, discover, aniLatest) {
+    LaunchedEffect(library.sections) {
+        if (mode == VoyageMode.READ) return@LaunchedEffect
+        // which saved shows are dramas (or anime saved under a TMDB/IMDb id); looked up once each
+        val shows = library.sections.flatMap { it.items }.distinctBy { it.id }
+            .filter { !it.type.equals("movie", true) && voyageModeForWatch(it.id, it.type, it.genres) != VoyageMode.ANI_DRAMA }
+            .take(120)
+        val permits = kotlinx.coroutines.sync.Semaphore(4)
+        kotlinx.coroutines.coroutineScope {
+            shows.map { li ->
+                async {
+                    permits.acquire()
+                    try {
+                        val tmdb = li.tmdbId ?: li.id.removePrefix("tmdb:").takeIf { li.id.startsWith("tmdb:") }?.toIntOrNull()
+                        val imdb = li.imdbId ?: li.id.takeIf { it.startsWith("tt") }
+                        runCatching { com.nuvio.app.features.anidrama.DramaRepository.regionOf(tmdb, imdb) }.getOrNull()?.let { li.id to it }
+                    } finally {
+                        permits.release()
+                    }
+                }
+            }.mapNotNull { it.await() }
+        }.takeIf { it.isNotEmpty() }?.let { found -> regions = regions + found }
+    }
+    val candidates = remember(source, read, library, watched, series, home, discover, aniLatest, regions) {
         val watchedIds = watched.items.map { it.id }.toSet()
-        fun MetaPreview.toCandidate(): SurpriseCandidate {
-            val m = voyageMode()
+        fun MetaPreview.toCandidate(known: com.nuvio.app.features.anidrama.AniDramaRegion? = null): SurpriseCandidate {
+            val region = known ?: regions[id] ?: if (voyageMode() == VoyageMode.ANI_DRAMA) com.nuvio.app.features.anidrama.AniDramaRegion.Anime else null
+            val k = when (region) {
+                com.nuvio.app.features.anidrama.AniDramaRegion.Anime -> SurpriseKind.ANIME
+                com.nuvio.app.features.anidrama.AniDramaRegion.KDrama -> SurpriseKind.KDRAMA
+                com.nuvio.app.features.anidrama.AniDramaRegion.CDrama -> SurpriseKind.CDRAMA
+                com.nuvio.app.features.anidrama.AniDramaRegion.JDrama -> SurpriseKind.JDRAMA
+                null -> if (type.equals("movie", true)) SurpriseKind.MOVIES else SurpriseKind.TV
+            }
             val done = (type.equals("movie", true) && id in watchedIds) || series.any { it.contains(id) }
-            return SurpriseCandidate(id = "m:$id", title = name, artwork = poster, mode = m, genre = genres.firstOrNull(),
-                durationMinutes = parseRuntimeMinutes(runtime), completed = done, available = true, meta = this,
-                caption = listOfNotNull(genres.firstOrNull(), releaseInfo).joinToString(" · "))
+            return SurpriseCandidate(id = "m:$id", title = name, artwork = poster, mode = if (region != null) VoyageMode.ANI_DRAMA else VoyageMode.WATCH,
+                genre = genres.firstOrNull(), durationMinutes = parseRuntimeMinutes(runtime), completed = done, available = true, meta = this,
+                caption = listOfNotNull(genres.firstOrNull(), releaseInfo).joinToString(" · "), kind = k)
         }
-        val books = read?.books.orEmpty()
+        // books in the Private Library are never offered
+        val books = read?.books.orEmpty().filter { !VoyageBridge.isPrivateBook(it.mangaId) }
+        fun ReadBook.toCandidate(caption: String) = SurpriseCandidate(
+            id = "b:$mangaId", title = title, artwork = coverUrl, mode = VoyageMode.READ, genre = genres.firstOrNull(),
+            durationMinutes = null, completed = false, available = true, readMangaId = mangaId, caption = caption,
+            kind = if (isNovel) SurpriseKind.NOVELS else SurpriseKind.MANGA,
+            chaptersLeft = (totalChapters - readCount).takeIf { totalChapters > 0 && it > 0 },
+        )
         when (source) {
             SurpriseSource.MY_LIST -> {
                 val w = library.sections.flatMap { it.items }.distinctBy { it.id }.map { li ->
-                    val meta = MetaPreview(id = li.id, type = li.type, name = li.name, poster = li.poster, releaseInfo = li.releaseInfo, genres = li.genres)
-                    meta.toCandidate()
+                    MetaPreview(id = li.id, type = li.type, name = li.name, poster = li.poster, releaseInfo = li.releaseInfo, genres = li.genres).toCandidate()
                 }
                 val r = books.filter { it.favorite && (it.totalChapters == 0L || it.readCount < it.totalChapters) }.map { b ->
-                    SurpriseCandidate(id = "b:${b.mangaId}", title = b.title, artwork = b.coverUrl, mode = VoyageMode.READ, genre = b.genres.firstOrNull(),
-                        durationMinutes = null, completed = false, available = true, readMangaId = b.mangaId,
-                        caption = listOfNotNull(b.genres.firstOrNull(), if (b.isNovel) "Novel" else "Manga", if (b.readCount > 0) "Ch. ${b.readCount + 1}" else "Not started").joinToString(" · "))
+                    b.toCandidate(listOfNotNull(b.genres.firstOrNull(), if (b.isNovel) "Novel" else "Manga", if (b.readCount > 0) "Ch. ${b.readCount + 1}" else "Not started").joinToString(" · "))
                 }
                 w + r
             }
             SurpriseSource.DISCOVER -> {
-                val metas = (home.heroItems + home.sections.flatMap { it.items } + discover.items + aniLatest).distinctBy { it.id }
-                val r = books.filter { it.readCount == 0L }.map { b ->
-                    SurpriseCandidate(id = "b:${b.mangaId}", title = b.title, artwork = b.coverUrl, mode = VoyageMode.READ, genre = b.genres.firstOrNull(),
-                        durationMinutes = null, completed = false, available = true, readMangaId = b.mangaId,
-                        caption = listOfNotNull(b.genres.firstOrNull(), "From your shelf, not started").joinToString(" · "))
-                }
-                metas.map { it.toCandidate() } + r
+                val tagged = aniLatest.map { (meta, region) -> meta.toCandidate(region) }
+                val taggedIds = aniLatest.mapTo(HashSet()) { it.first.id }
+                val metas = (home.heroItems + home.sections.flatMap { it.items } + discover.items).distinctBy { it.id }.filter { it.id !in taggedIds }
+                val r = books.filter { it.readCount == 0L }.map { b -> b.toCandidate(listOfNotNull(b.genres.firstOrNull(), "From your shelf, not started").joinToString(" · ")) }
+                (metas.map { it.toCandidate() } + tagged).distinctBy { it.id } + r
             }
         }
     }
     val showReading = LocalShowReading.current
-    if (!showReading && mode == VoyageMode.READ) mode = VoyageMode.ALL
+    // reading kept private: Read offers nothing until it's unlocked, and a shown book is put away
+    val readingHidden = mode == VoyageMode.READ && (!showReading || read == null)
     if (!showReading && pick?.mode == VoyageMode.READ) { pick = null; reveal = false; chest = ChestAnimationState.CLOSED }
     fun closeChest() {
         pick = null
@@ -1109,8 +1166,8 @@ private fun SurpriseScreen(actions: VoyageActions, onBack: () -> Unit, leave: ()
         chest = ChestAnimationState.CLOSED
     }
     val openChest: () -> Unit = openChest@{
-        if (chest == ChestAnimationState.OPENING) return@openChest // no double taps while it opens
-        val c = chooseSurprise(candidates, mode, maxMinutes, seen)
+        if (chest == ChestAnimationState.OPENING || readingHidden) return@openChest // no double taps while it opens
+        val c = chooseSurprise(candidates, mode, kind, maxMinutes, length, seen)
         if (c == null) {
             noMatch = true
         } else {
@@ -1137,7 +1194,20 @@ private fun SurpriseScreen(actions: VoyageActions, onBack: () -> Unit, leave: ()
         item(key = "head") { VoyageHeader("Surprise Me", onBack, decoration = { CompassRose(Modifier.size(80.dp)) }) }
         item(key = "mode") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-                VoyageModeChips(mode, { mode = it; closeChest() }, modes = if (showReading) VoyageMode.entries else VoyageMode.entries.filter { it != VoyageMode.READ }, crimsonAll = true)
+                // the current mode's types only (All = everything in this mode), in its accent colour
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    VoyagePill("All", kind == null, accent, borderColor = VoyageColors.Gold.copy(alpha = if (kind == null) 1f else 0.5f), unselectedBackground = Color(0xFF0B1E2C)) {
+                        kind = null; closeChest()
+                    }
+                    SurpriseKind.forMode(mode).forEach { k ->
+                        VoyagePill(k.label, kind == k, accent, borderColor = VoyageColors.Gold.copy(alpha = if (kind == k) 1f else 0.5f), unselectedBackground = Color(0xFF0B1E2C)) {
+                            kind = k; closeChest()
+                        }
+                    }
+                }
                 // My List / Discover: two parchment plaques on a rope (supplied artwork)
                 SurpriseSourcePlaques(
                     myList = source == SurpriseSource.MY_LIST,
@@ -1145,13 +1215,24 @@ private fun SurpriseScreen(actions: VoyageActions, onBack: () -> Unit, leave: ()
                     onDiscover = { source = SurpriseSource.DISCOVER; closeChest() },
                 )
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf<Int?>(null, 15, 30, 60).forEach { m ->
-                        VoyagePill(m?.let { "$it min" } ?: "Any", maxMinutes == m, VoyageColors.Burgundy, Modifier.weight(1f)) { maxMinutes = m; closeChest() }
+                    if (mode == VoyageMode.READ) {
+                        // reading length: chapters still to read (books with an unknown count only match Any)
+                        ReadingLength.entries.forEach { l ->
+                            VoyagePill(l.label, length == l, accent, Modifier.weight(1f)) { length = l; closeChest() }
+                        }
+                    } else {
+                        listOf<Int?>(null, 15, 30, 60).forEach { m ->
+                            VoyagePill(m?.let { "$it min" } ?: "Any", maxMinutes == m, accent, Modifier.weight(1f)) { maxMinutes = m; closeChest() }
+                        }
                     }
                 }
             }
         }
-        item(key = "chest") {
+        if (readingHidden) item(key = "private") {
+            Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                VoyageEmpty("Reading is private", "Unlock Read to let the chest pick from your shelf.")
+            }
+        } else item(key = "chest") {
             BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 4.dp)) {
                 // the chest as large as the screen allows (the pick rises out of it)
                 val chestSize = minOf(maxWidth - 40.dp, 380.dp)
@@ -1206,9 +1287,13 @@ private fun SurpriseScreen(actions: VoyageActions, onBack: () -> Unit, leave: ()
                 Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     VoyageEmpty(
                         "The chest is empty",
-                        if (maxMinutes != null) "Nothing here has a known length that short. Try another length or clear the filters." else "Nothing matches these filters yet. Clear them or try Discover.",
+                        when {
+                            mode == VoyageMode.READ && length != ReadingLength.ANY -> "Nothing here has a known length in that range. Try another length or clear the filters."
+                            mode != VoyageMode.READ && maxMinutes != null -> "Nothing here has a known length that short. Try another length or clear the filters."
+                            else -> "Nothing matches these filters yet. Clear them or try Discover."
+                        },
                     )
-                    VoyageButton("Clear filters", VoyageColors.Gold) { mode = VoyageMode.ALL; maxMinutes = null; seen.clear(); noMatch = false }
+                    VoyageButton("Clear filters", VoyageColors.Gold) { kind = null; maxMinutes = null; length = ReadingLength.ANY; seen.clear(); noMatch = false }
                 }
             }
         }
@@ -1242,7 +1327,7 @@ private fun SurpriseChestStage(
             rise.snapTo(1f)
         } else {
             rise.snapTo(0f)
-            rise.animateTo(1f, tween(750, easing = androidx.compose.animation.core.LinearEasing))
+            rise.animateTo(1f, tween(480, easing = androidx.compose.animation.core.LinearEasing))
         }
     }
     val t = rise.value

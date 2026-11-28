@@ -2,6 +2,9 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build.
 
+- Surprise Me follows the mode you're in: Watch (All, Movies, TV Shows), Ani-Drama (All, Anime, K-Drama, C-Drama, J-Drama) or Read (All, Manga, Novels), in that mode's colour
+- Surprise Me in Read filters by chapters left instead of minutes, and never offers Private Library books
+- The treasure chest opens faster and more smoothly
 - Reader: novels from Novel Fire (and other newer plugins) no longer fail with "Cannot read property 'ChapterNotFound'"; a missing chapter now shows a clear message
 - Switching to Read no longer sits on a black screen for 5 seconds
 - Three Tides now always plays visibly on a cold start instead of being skipped while the app loads
