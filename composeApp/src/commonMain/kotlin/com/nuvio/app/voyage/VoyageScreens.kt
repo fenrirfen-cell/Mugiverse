@@ -51,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -1632,7 +1633,7 @@ private fun AppearanceMotionScreen(onBack: () -> Unit, bottom: androidx.compose.
                 MotionDivider()
                 MotionRow(androidx.compose.material.icons.Icons.Rounded.BatterySaver, "Low-power mode", "No animations or background details, to save battery", s.lowPower) { set(s.copy(lowPower = it)) }
                 MotionDivider()
-                MotionRow(androidx.compose.material.icons.Icons.Rounded.DateRange, "Week starts on Sunday", "For the Read and Ani-Drama calendars (Monday when off)", s.weekStartsSunday) { set(s.copy(weekStartsSunday = it)) }
+                MotionRow(androidx.compose.material.icons.Icons.Rounded.CalendarMonth, "Week starts on Sunday", "For the Read and Ani-Drama calendars (Monday when off)", s.weekStartsSunday) { set(s.copy(weekStartsSunday = it)) }
             }
         }
         item(key = "note") {
