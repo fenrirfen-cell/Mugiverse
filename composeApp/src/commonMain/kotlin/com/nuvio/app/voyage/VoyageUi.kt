@@ -499,6 +499,8 @@ fun EarnedBountyRibbon(modifier: Modifier = Modifier) {
     // front band (artwork x 95–395, y 172–245 of 475×320 → centre 51.6 % / 65 %).
     BoxWithConstraints(modifier.fillMaxHeight().aspectRatio(475f / 320f)) {
         val density = LocalDensity.current
+        val w = maxWidth
+        val h = maxHeight
         Image(painterResource(Res.drawable.bounty_earned_ribbon), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.matchParentSize())
         Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
             Text(
@@ -506,12 +508,12 @@ fun EarnedBountyRibbon(modifier: Modifier = Modifier) {
                 color = Color(0xFFFFE9B4),
                 fontFamily = VoyageSerif,
                 fontWeight = FontWeight.Bold,
-                fontSize = with(density) { (maxHeight * 0.16f).toSp() },
-                lineHeight = with(density) { (maxHeight * 0.18f).toSp() },
+                fontSize = with(density) { (h * 0.16f).toSp() },
+                lineHeight = with(density) { (h * 0.18f).toSp() },
                 letterSpacing = 0.6.sp,
                 maxLines = 1,
                 softWrap = false,
-                modifier = Modifier.offset(x = maxWidth * 0.016f, y = maxHeight * 0.15f).wrapContentSize(unbounded = true),
+                modifier = Modifier.offset(x = w * 0.016f, y = h * 0.15f).wrapContentSize(unbounded = true),
             )
         }
     }
