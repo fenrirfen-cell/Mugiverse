@@ -1090,8 +1090,12 @@ fun HomeScreen(
                 }
             },
         ) {
+        // MugiVerse Watch: the ocean map behind the page (fixed to the screen, not the list)
+        val mugiWatchHome = com.nuvio.app.mugi.mugiWatchOn()
+        if (mugiWatchHome) com.nuvio.app.mugi.MugiWatchBackground(Modifier.matchParentSize())
         NuvioScreen(
             modifier = Modifier.fillMaxSize().then(heroStretchModifier),
+            background = if (mugiWatchHome) Color.Transparent else null,
             horizontalPadding = 0.dp,
             // With a CloudStream source picked, the mode-bar spacer already leaves room for the top
             // bar, so no extra top padding: the source pill sits right under FENRIR WATCH.

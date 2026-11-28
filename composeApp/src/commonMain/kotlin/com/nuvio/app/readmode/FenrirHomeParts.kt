@@ -52,6 +52,11 @@ private val MutedText = Color(0xFF8C8C98)
 /** Fenrir Home: a row title, a small grey "where it's from" line, and a round › for See all. */
 @Composable
 fun FenrirRowHeader(title: String, subtitle: String?, horizontalPadding: Dp, onSeeAll: (() -> Unit)?) {
+    if (com.nuvio.app.mugi.mugiWatchOn()) {
+        // MugiVerse Watch: title plates, medallions and a gold rope (supplied artwork)
+        com.nuvio.app.mugi.MugiWatchRowHeader(title, subtitle, horizontalPadding, onSeeAll)
+        return
+    }
     if (com.nuvio.app.mugi.mugiOn()) {
         com.nuvio.app.mugi.MugiRowHeader(title, subtitle, horizontalPadding, onSeeAll)
         return
@@ -105,6 +110,11 @@ class FenrirTopEntry(val key: String, val title: String, val image: String?, val
 /** "Top 10" row: posters with big outlined numbers beside them. */
 @Composable
 fun FenrirTop10Row(title: String, subtitle: String?, entries: List<FenrirTopEntry>, horizontalPadding: Dp) {
+    if (com.nuvio.app.mugi.mugiWatchOn()) {
+        // MugiVerse Watch: the engraved gold numbers beside gold-edged posters
+        com.nuvio.app.mugi.MugiTop10Row(title, subtitle, entries, horizontalPadding)
+        return
+    }
     if (entries.size < 3) return
     Column(Modifier.fillMaxWidth().padding(top = 18.dp)) {
         FenrirRowHeader(title, subtitle, horizontalPadding, onSeeAll = null)
@@ -181,7 +191,9 @@ fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, mod
             if (!pagerState.isScrollInProgress) pagerState.animateScrollToPage((pagerState.currentPage + 1) % pages.size)
         }
     }
-    val bg = androidx.compose.material3.MaterialTheme.colorScheme.background
+    val mugiWatch = com.nuvio.app.mugi.mugiWatchOn()
+    // MugiVerse Watch: the picture fades into the ocean map instead of the plain page colour
+    val bg = if (mugiWatch) com.nuvio.app.mugi.MugiWatchColors.Ocean else androidx.compose.material3.MaterialTheme.colorScheme.background
     Column(modifier.fillMaxWidth().fenrirUnderTopBar(topBarRoom)) {
         androidx.compose.foundation.pager.HorizontalPager(
             state = pagerState,
@@ -201,10 +213,15 @@ fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, mod
                             0.22f to Color.Transparent,
                             0.5f to Color.Transparent,
                             0.82f to bg.copy(alpha = 0.85f),
-                            1f to bg,
+                            1f to if (mugiWatch) bg.copy(alpha = 0.92f) else bg,
                         ),
                     ),
                 )
+                if (mugiWatch) {
+                    // small red sailcloth pennants in the top corners, under the header bar
+                    com.nuvio.app.mugi.MugiHeroSailcloth(Modifier.align(Alignment.TopEnd).padding(top = topBarRoom + 2.dp, end = 4.dp))
+                    com.nuvio.app.mugi.MugiHeroSailcloth(Modifier.align(Alignment.TopStart).padding(top = topBarRoom + 2.dp, start = 4.dp), mirrored = true)
+                }
                 Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 14.dp)) {
                     if (!p.tag.isNullOrBlank()) {
                         Text(
@@ -240,7 +257,9 @@ fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, mod
                     }
                     Spacer(Modifier.height(14.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Row(
+                        if (mugiWatch) {
+                            com.nuvio.app.mugi.MugiPlayButton(p.onPlay)
+                        } else Row(
                             Modifier.height(46.dp).width(180.dp).clip(RoundedCornerShape(23.dp)).background(Color.White).clickable(onClick = p.onPlay),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically,

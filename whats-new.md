@@ -2,6 +2,7 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build.
 
+- Watch home in the MugiVerse look: the ocean map behind the page, a crimson-and-gold Play button with red sailcloth on the banner, engraved gold Top 10 numbers, and title plates with compass or anchor medallions and a gold rope
 - Calendars (Read and Ani-Drama) start on Monday; switch to Sunday in Appearance & Motion. Both have Month / Week views
 - Read's Upcoming calendar gets the MugiVerse look: walnut, gold dates, parchment day headings, gold-bordered covers, All / My Library, and a bell to be reminded on a book's expected day
 - Private Library books no longer appear on Read's Upcoming calendar while locked
