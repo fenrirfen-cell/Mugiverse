@@ -198,8 +198,12 @@ fun NuvioScreenHeader(
                     Text(
                         text = currentTitle,
                         modifier = Modifier.fillMaxWidth(),
-                        style = MaterialTheme.typography.displayLarge,
-                        color = tokens.colors.textPrimary,
+                        style = if (LocalMugiSettingsLook.current) {
+                            MaterialTheme.typography.displayLarge.copy(fontFamily = com.nuvio.app.mugi.MugiCinzel)
+                        } else {
+                            MaterialTheme.typography.displayLarge
+                        },
+                        color = if (LocalMugiSettingsLook.current) MugiSettingsColors.BrightGold else tokens.colors.textPrimary,
                         textAlign = TextAlign.Start,
                     )
                 }
@@ -221,8 +225,12 @@ fun NuvioSectionLabel(
     Text(
         text = text,
         modifier = modifier,
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.nuvio.colors.textMuted,
+        style = if (LocalMugiSettingsLook.current) {
+            MaterialTheme.typography.labelMedium.copy(fontFamily = com.nuvio.app.mugi.MugiCinzel, letterSpacing = androidx.compose.ui.unit.TextUnit(1.2f, androidx.compose.ui.unit.TextUnitType.Sp))
+        } else {
+            MaterialTheme.typography.labelMedium
+        },
+        color = if (LocalMugiSettingsLook.current) MugiSettingsColors.Gold else MaterialTheme.nuvio.colors.textMuted,
         fontWeight = FontWeight.Bold,
     )
 }

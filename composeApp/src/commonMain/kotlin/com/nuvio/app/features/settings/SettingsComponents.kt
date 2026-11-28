@@ -147,8 +147,12 @@ internal fun TabletPageHeader(
             }
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineLarge,
-                color = tokens.colors.textPrimary,
+                style = if (com.nuvio.app.core.ui.LocalMugiSettingsLook.current) {
+                    MaterialTheme.typography.headlineLarge.copy(fontFamily = com.nuvio.app.mugi.MugiCinzel)
+                } else {
+                    MaterialTheme.typography.headlineLarge
+                },
+                color = if (com.nuvio.app.core.ui.LocalMugiSettingsLook.current) com.nuvio.app.core.ui.MugiSettingsColors.BrightGold else tokens.colors.textPrimary,
                 fontWeight = FontWeight.SemiBold,
             )
         }
@@ -368,6 +372,8 @@ internal fun SettingsSwitchRow(
                 checkedTrackColor = tokens.colors.accent,
                 uncheckedThumbColor = tokens.colors.textMuted,
                 uncheckedTrackColor = tokens.colors.borderDefault,
+                checkedBorderColor = if (com.nuvio.app.core.ui.LocalMugiSettingsLook.current) com.nuvio.app.core.ui.MugiSettingsColors.Gold else Color.Transparent,
+                uncheckedBorderColor = if (com.nuvio.app.core.ui.LocalMugiSettingsLook.current) com.nuvio.app.core.ui.MugiSettingsColors.Gold.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outline,
             ),
         )
     }

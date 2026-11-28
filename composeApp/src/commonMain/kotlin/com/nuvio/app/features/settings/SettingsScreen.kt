@@ -152,7 +152,7 @@ fun SettingsScreen(
     onTestUpdateBannerClick: (() -> Unit)? = null,
     onCollectionsClick: () -> Unit = {},
     onWatchPartyClick: () -> Unit = {},
-) {
+) = com.nuvio.app.core.ui.MugiSettingsTheme {
     BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
     ) {

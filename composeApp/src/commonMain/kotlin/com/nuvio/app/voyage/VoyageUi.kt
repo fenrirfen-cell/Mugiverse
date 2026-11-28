@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -461,7 +463,7 @@ fun WantedPoster(progress: BountyProgress, modifier: Modifier = Modifier, onClic
                 textAlign = TextAlign.Center,
             )
             // the same footer room on every poster: the ribbon, or the progress
-            Box(Modifier.fillMaxWidth().height(44.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().height(54.dp), contentAlignment = Alignment.Center) {
                 if (earned) {
                     EarnedBountyRibbon()
                 } else {
@@ -493,17 +495,24 @@ fun WantedPoster(progress: BountyProgress, modifier: Modifier = Modifier, onClic
 /** EARNED on the supplied red ribbon with gold laurels (the word is real text, centred on the ribbon's band). */
 @Composable
 fun EarnedBountyRibbon(modifier: Modifier = Modifier) {
-    // 30 % smaller than before (132 → 92 dp)
-    BoxWithConstraints(modifier.width(92.dp).aspectRatio(475f / 320f)) {
+    // Sized by the footer's height so it is never squeezed; the word sits on the ribbon's
+    // front band (artwork x 95–395, y 172–245 of 475×320 → centre 51.6 % / 65 %).
+    BoxWithConstraints(modifier.fillMaxHeight().aspectRatio(475f / 320f)) {
+        val density = LocalDensity.current
         Image(painterResource(Res.drawable.bounty_earned_ribbon), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.matchParentSize())
-        // the ribbon's straight band, measured from the artwork: x 18–93 %, y 61–73 % (its centre is right of the middle)
-        Box(
-            Modifier
-                .offset(x = maxWidth * 0.18f, y = maxHeight * 0.61f)
-                .size(maxWidth * 0.75f, maxHeight * 0.12f),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("EARNED", color = Color(0xFFFFE9B4), fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 9.sp, letterSpacing = 0.5.sp, maxLines = 1, softWrap = false)
+        Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
+            Text(
+                "EARNED",
+                color = Color(0xFFFFE9B4),
+                fontFamily = VoyageSerif,
+                fontWeight = FontWeight.Bold,
+                fontSize = with(density) { (maxHeight * 0.16f).toSp() },
+                lineHeight = with(density) { (maxHeight * 0.18f).toSp() },
+                letterSpacing = 0.6.sp,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.offset(x = maxWidth * 0.016f, y = maxHeight * 0.15f).wrapContentSize(unbounded = true),
+            )
         }
     }
 }

@@ -53,7 +53,19 @@ fun MugiVerseIntro(onFinished: () -> Unit, reduceMotion: Boolean = false) {
         if (reduceMotion) {
             kotlinx.coroutines.delay(700)
         } else {
-            timeline.animateTo(2450f, tween(durationMillis = 2450, easing = LinearEasing))
+            // Driven by drawn frames, not the wall clock: on a cold start the first second is busy
+            // and frames get dropped, which used to let the whole animation "play" unseen (a black
+            // screen, then straight to the profiles). Each frame advances at most 34 ms, so every
+            // part of Three Tides is actually shown.
+            var last = -1L
+            var t = 0f
+            while (t < 2450f) {
+                androidx.compose.runtime.withFrameNanos { now ->
+                    if (last >= 0) t = (t + ((now - last) / 1_000_000f).coerceAtMost(34f)).coerceAtMost(2450f)
+                    last = now
+                }
+                timeline.snapTo(t)
+            }
         }
         done()
     }

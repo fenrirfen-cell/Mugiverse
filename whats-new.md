@@ -2,6 +2,13 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build.
 
+- Reader: novels from Novel Fire (and other newer plugins) no longer fail with "Cannot read property 'ChapterNotFound'"; a missing chapter now shows a clear message
+- Switching to Read no longer sits on a black screen for 5 seconds
+- Three Tides now always plays visibly on a cold start instead of being skipped while the app loads
+- Settings (Watch and Read) use the MugiVerse look: gold headings, gold edges, mode colours. Turn off "MugiVerse look" for the Fenrir theme
+- Bounties: EARNED sits fully inside the red ribbon
+- Surprise Me: the card now sits inside the open chest, under the lantern, with the keyhole in view
+- Read: the page title sits inside the carved header, so Continue Reading starts higher
 - Bounties: every poster the same size, smaller EARNED ribbon with the word centred, the same footer room on each
 - Search: smaller Discover parchment on a real rope, gold-edged filters, no colour line under the header, room below the last posters
 - Surprise Me: smaller pick card under the lantern, less empty space around the chest

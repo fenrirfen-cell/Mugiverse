@@ -1246,16 +1246,14 @@ private fun SurpriseChestStage(
         }
     }
     val t = rise.value
-    // card: 468 × 406 canvas units (15 % smaller than before), centred. It rises from inside the
-    // box (hidden behind the chest front) to top 275, just under the lantern, which stays in view;
-    // then the rest of the card slides out over the front so the whole pick can be read.
-    val cardW = 468f
-    val cardH = 406f
+    // The card sits inside the open box: it rises from behind the chest front to just under the
+    // lantern (lantern ends ≈ y 265, rim ≈ y 430, keyhole 440–530), so the lantern and keyhole stay
+    // in view and the card's lower edge stays tucked behind the front.
+    val cardW = 500f
+    val cardH = 196f
     val cardX = (724f - cardW) / 2f
     val easing = androidx.compose.animation.core.FastOutSlowInEasing
-    val riseEnd = 0.65f
-    val cardTop = 436f + (275f - 436f) * easing.transform((t / riseEnd).coerceIn(0f, 1f))
-    val clipBottom = if (t < riseEnd) 440f else 440f + (724f - 440f) * easing.transform(((t - riseEnd) / (1f - riseEnd)).coerceIn(0f, 1f))
+    val cardTop = 446f + (262f - 446f) * easing.transform(t)
     // trim the frames' empty top and bottom margins (the canvas stays the same for every frame)
     val trimTop = 18f
     val trimBottom = 52f
@@ -1279,10 +1277,10 @@ private fun SurpriseChestStage(
         )
         val p = pick
         val showCard = reveal && p != null
-        if (showCard && t < riseEnd) {
+        if (showCard) {
             // inside the box: clipped at the rim, under the chest front
             Box(Modifier.size(size, u(440f)).clipToBounds()) {
-                SurpriseCard(p!!, modifier = Modifier.offset(u(cardX), u(cardTop)).size(u(cardW), u(cardH)))
+                SurpriseCard(p!!, hiddenBottom = u(34f), modifier = Modifier.offset(u(cardX), u(cardTop)).size(u(cardW), u(cardH)))
             }
         }
         if (chest == ChestAnimationState.OPEN) {
@@ -1293,49 +1291,44 @@ private fun SurpriseChestStage(
                 modifier = Modifier.matchParentSize(),
             )
         }
-        if (showCard && t >= riseEnd) {
-            Box(Modifier.size(size, u(clipBottom)).clipToBounds()) {
-                SurpriseCard(p!!, modifier = Modifier.offset(u(cardX), u(cardTop)).size(u(cardW), u(cardH)))
-            }
-        }
     }
 }
 
 /** The pick on the parchment card: poster, title, type and year, genres, length, rating, description. */
 @Composable
-private fun SurpriseCard(p: SurpriseCandidate, modifier: Modifier) {
+private fun SurpriseCard(p: SurpriseCandidate, hiddenBottom: androidx.compose.ui.unit.Dp, modifier: Modifier) {
     val ink = Color(0xFF38200F)
     val meta = p.meta
     Box(modifier) {
         Image(painterResource(Res.drawable.surprise_card_parchment), contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize())
         // the details sit in the part of the card that shows above the rim
-        Row(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)) {
+        Row(Modifier.fillMaxSize().padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = hiddenBottom + 4.dp)) {
             Box(
-                Modifier.fillMaxHeight(0.8f).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp))
+                Modifier.fillMaxHeight().aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp))
                     .border(1.dp, if (p.mode == VoyageMode.ANI_DRAMA) VoyageColors.Purple else VoyageColors.Gold, RoundedCornerShape(6.dp))
                     .background(Color(0xFF101D27)),
             ) {
                 p.artwork?.let { AsyncImage(model = it, contentDescription = p.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
             }
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(p.title, color = ink, fontFamily = VoyageSerif, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f).fillMaxHeight().clipToBounds(), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(p.title, color = ink, fontFamily = VoyageSerif, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val kind = when {
                     p.mode == VoyageMode.READ -> "Book"
                     meta?.type.equals("movie", true) -> "Movie"
                     p.mode == VoyageMode.ANI_DRAMA -> "Series"
                     else -> "Series"
                 }
-                Text(listOfNotNull(kind, meta?.releaseInfo?.takeIf { it.isNotBlank() }).joinToString(" • "), color = ink, fontSize = 11.5.sp, maxLines = 1)
+                Text(listOfNotNull(kind, meta?.releaseInfo?.takeIf { it.isNotBlank() }).joinToString(" • "), color = ink, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1)
                 val genres = (meta?.genres?.take(2)?.joinToString(", ") ?: p.genre)?.takeIf { it.isNotBlank() }
-                genres?.let { Text(it, color = ink, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                genres?.let { Text(it, color = ink, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 val lengthAndRating = listOfNotNull(
                     p.durationMinutes?.let { "⏱ ${formatMinutes(it.toLong())}" },
                     meta?.imdbRating?.takeIf { it.isNotBlank() }?.let { "★ $it / 10" },
                 ).joinToString("   ")
-                if (lengthAndRating.isNotBlank()) Text(lengthAndRating, color = ink, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                if (lengthAndRating.isNotBlank()) Text(lengthAndRating, color = ink, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 val about = meta?.description?.takeIf { it.isNotBlank() } ?: p.caption
-                about?.let { Text(it, color = ink.copy(alpha = 0.9f), fontSize = 11.sp, lineHeight = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis) }
+                about?.let { Text(it, color = ink.copy(alpha = 0.9f), fontSize = 10.5.sp, lineHeight = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             }
         }
     }

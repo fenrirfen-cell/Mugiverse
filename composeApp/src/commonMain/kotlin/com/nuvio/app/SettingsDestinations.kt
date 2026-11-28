@@ -32,7 +32,7 @@ internal fun SettingsDestination(
     content: @Composable (onBack: () -> Unit) -> Unit,
 ) {
     val onBack = rememberGuardedPopBackStack(navController, route)
-    content(onBack)
+    com.nuvio.app.core.ui.MugiSettingsTheme { content(onBack) }
 }
 
 @Composable
