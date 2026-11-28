@@ -2,6 +2,7 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build.
 
+- New Eternal Log Pose (Reading Log Pose on Read), from Captain's Log: the glass compass on the captain's desk and your progress toward the next waypoint in each kind of story
 - New Grand Line Map (from Captain's Log): your voyage between two islands for the mode you're in (Movies / TV Shows, Anime / Drama, Manga / Novels), with your ship sailing the gold route
 - New Voyage Recap (from Captain's Log): your month or year in Watch, Ani-Drama or Read, each kept separate, with top title, genre voyage and milestones
 - Watch home in the MugiVerse look: the ocean map behind the page, a crimson-and-gold Play button with red sailcloth on the banner, engraved gold Top 10 numbers, and title plates with compass or anchor medallions and a gold rope
