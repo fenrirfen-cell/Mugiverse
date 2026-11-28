@@ -1,6 +1,7 @@
 package com.nuvio.app.mugi
 
 import androidx.compose.foundation.Image
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -69,6 +70,7 @@ object MugiWatchColors {
 }
 
 /** True on the Watch side in the MugiVerse look (not Ani-Drama, not the Fenrir look). */
+@Composable
 fun mugiWatchOn(): Boolean = mugiOn() && !MugiAniMode.on.value
 
 /** The supplied ocean map behind the Watch home; fixed to the screen, not stretched along the list. */
