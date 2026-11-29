@@ -91,6 +91,35 @@ def scroll(px):
     time.sleep(2)
 
 
+def make_profile(folder):
+    # no account and no profile yet: Manage Profiles -> Add Profile -> name -> Create Profile -> pick it
+    if not tap_text("Manage Profiles", exact=True):
+        return
+    shot(folder, "00c_manage")
+    if not tap_text("Add Profile", exact=True):
+        return
+    shot(folder, "00d_add")
+    # type a name into the first text field
+    adb("shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1"); adb("pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1")
+    xml = open("/tmp/ui.xml", encoding="utf-8").read()
+    m = re.search(r'<node [^>]*class="android.widget.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
+    if m:
+        x1, y1, x2, y2 = map(int, m.groups())
+        adb(f"shell input tap {(x1+x2)//2} {(y1+y2)//2}"); time.sleep(1)
+        adb("shell input text Captain"); time.sleep(1)
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(1)
+    for _ in range(4):
+        if tap_text("Create Profile", exact=True):
+            break
+        scroll(900)
+    time.sleep(4)
+    shot(folder, "00e_created")
+    tap_text("Done", exact=True)
+    time.sleep(2)
+    tap_text("Captain", exact=True)
+    time.sleep(6)
+
+
 def get_past_setup():
     # first launch: permission prompts, intro, profile pick… tap whatever moves us forward
     for _ in range(12):
@@ -101,11 +130,6 @@ def get_past_setup():
                 break
         if not moved:
             # a profile picker shows profile names; tap the first big clickable if "Who's watching"
-            if any("watching" in (t + d).lower() for t, d, _, _ in nodes()):
-                w, h = size()
-                adb(f"shell input tap {w//3} {h//2}")
-                time.sleep(3)
-                continue
             break
 
 
@@ -121,6 +145,8 @@ def run(tag):
     get_past_setup()
     time.sleep(6)
     shot(f, "00b_after_setup")
+    if any("watching" in (t + d).lower() for t, d, _, _ in nodes()):
+        make_profile(f)
     get_past_setup()
     time.sleep(10)
     shot(f, "01_watch_home")
