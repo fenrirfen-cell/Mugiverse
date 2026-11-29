@@ -110,6 +110,34 @@ object TmdbService {
         }.getOrNull()
     }
 
+    private val backdropCache = HashMap<String, String?>()
+
+    /**
+     * A landscape backdrop with no words on it (TMDB images with no language), for banners that
+     * show the title separately. Null when there isn't one or it can't be fetched.
+     */
+    suspend fun textlessBackdrop(videoId: String, mediaType: String): String? {
+        val key = "$mediaType:$videoId"
+        backdropCache[key]?.let { return it }
+        if (backdropCache.containsKey(key)) return null
+        val type = normalizeMediaType(mediaType)
+        val tmdbId = ensureTmdbId(videoId, type) ?: return null
+        val apiKey = TmdbSettingsRepository.effectiveApiKey()
+        if (apiKey.isBlank()) return null
+        val body = fetch<TmdbImagesResponse>(
+            endpoint = "$type/$tmdbId/images",
+            apiKey = apiKey,
+            query = mapOf("include_image_language" to "null"),
+        )
+        val best = body?.backdrops.orEmpty()
+            .filter { it.iso6391 == null && it.width >= 1000 }
+            .maxByOrNull { it.voteAverage * 10 + it.voteCount.coerceAtMost(50) / 10.0 }
+            ?: body?.backdrops.orEmpty().firstOrNull { it.iso6391 == null }
+        val url = best?.filePath?.let { "https://image.tmdb.org/t/p/w1280$it" }
+        backdropCache[key] = url
+        return url
+    }
+
     internal fun normalizeMediaType(mediaType: String): String =
         when (mediaType.trim().lowercase()) {
             "movie", "film" -> "movie"
@@ -153,4 +181,18 @@ private data class TmdbExternalResult(
 @Serializable
 private data class TmdbExternalIdsResponse(
     @SerialName("imdb_id") val imdbId: String? = null,
+)
+
+
+@Serializable
+private data class TmdbImagesResponse(val backdrops: List<TmdbImage> = emptyList())
+
+@Serializable
+private data class TmdbImage(
+    @SerialName("file_path") val filePath: String? = null,
+    @SerialName("iso_639_1") val iso6391: String? = null,
+    val width: Int = 0,
+    val height: Int = 0,
+    @SerialName("vote_average") val voteAverage: Double = 0.0,
+    @SerialName("vote_count") val voteCount: Int = 0,
 )

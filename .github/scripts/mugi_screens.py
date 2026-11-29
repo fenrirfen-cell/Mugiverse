@@ -179,6 +179,12 @@ def run(tag):
     tap_text("Home", exact=True)
     time.sleep(15)
     shot(f, "01_watch_home")
+    # ten different banners: swipe the hero along
+    w, h = size()
+    for k in range(10):
+        adb(f"shell input swipe {int(w*0.85)} {int(h*0.3)} {int(w*0.15)} {int(h*0.3)} 300")
+        time.sleep(3)
+        shot(f, f"05_hero_{k:02d}")
     scroll(700); shot(f, "02_watch_home_scrolled")
     scroll(900); shot(f, "03_watch_home_more")
     scroll(-3000)
