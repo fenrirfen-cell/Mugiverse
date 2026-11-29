@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -292,7 +293,7 @@ internal fun MainTabsDestination(
             // Fenrir: the Watch / Ani-drama / Read bar sits on top of Home and Ani-drama.
             val showModeBar = ReadModeBridge.isAvailable &&
                 (selectedTab == AppScreenTab.Home || selectedTab == AppScreenTab.AniDrama)
-            if (!mugi || selectedTab != AppScreenTab.Home) {
+            if (!mugi || (selectedTab != AppScreenTab.Home && selectedTab != AppScreenTab.AniDrama)) {
                 androidx.compose.runtime.SideEffect { com.nuvio.app.mugi.MugiWatch.selectorShown.value = false }
             }
             // MugiVerse: the page slides with a mode switch (never blank), and scrolling here
@@ -371,7 +372,8 @@ internal fun MainTabsDestination(
                         // Watch's Home (not a CloudStream source's home): Movies / TV Shows in the header
                         val mugiSource by com.nuvio.app.readmode.FenrirSourceHome.selected.collectAsStateWithLifecycle()
                         val showKind = selectedTab == AppScreenTab.Home && mugiSource == null
-                        androidx.compose.runtime.SideEffect { com.nuvio.app.mugi.MugiWatch.selectorShown.value = false }
+                        val showAniPicker = selectedTab == AppScreenTab.AniDrama
+                        androidx.compose.runtime.SideEffect { com.nuvio.app.mugi.MugiWatch.selectorShown.value = showKind || showAniPicker }
                         com.nuvio.app.mugi.MugiTopBar(
                             mode = if (selectedTab == AppScreenTab.AniDrama) com.nuvio.app.mugi.MugiMode.ANI_DRAMA else com.nuvio.app.mugi.MugiMode.WATCH,
                             art = mugiArt,
@@ -380,26 +382,35 @@ internal fun MainTabsDestination(
                                 .align(Alignment.TopStart)
                                 .modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
                                 .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 2.dp),
-                            trailing = {
-                                // Surprise Me: the little treasure chest next to the bell
-                                com.nuvio.app.voyage.SurpriseChestButton(size = 30.dp)
-                                if (selectedTab == AppScreenTab.AniDrama) {
+                        )
+                        if (showKind || showAniPicker) {
+                            // Movies | TV Shows (Watch) or the category picker (Ani-Drama), on its own row under the header
+                            Box(
+                                Modifier
+                                    .align(Alignment.TopStart)
+                                    .modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
+                                    .fillMaxWidth()
+                                    .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 72.dp)
+                                    .height(46.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (showAniPicker) {
                                     val region by com.nuvio.app.mugi.MugiAniState.region.collectAsStateWithLifecycle()
                                     com.nuvio.app.mugi.AniDramaCategorySelector(
                                         categories = com.nuvio.app.features.anidrama.AniDramaRegion.entries.map { it.label },
                                         selectedIndex = region,
                                         onSelected = { com.nuvio.app.mugi.MugiAniState.region.value = it },
                                     )
-                                } else if (showKind) {
+                                } else {
                                     val kind by com.nuvio.app.mugi.MugiWatch.kind.collectAsStateWithLifecycle()
                                     com.nuvio.app.mugi.WatchKindSelector(
                                         value = kind,
                                         onChange = { com.nuvio.app.mugi.MugiWatch.kind.value = it },
-                                        compact = true,
+                                        modifier = Modifier.width(260.dp),
                                     )
                                 }
-                            },
-                        )
+                            }
+                        }
                         if (selectedTab == AppScreenTab.Home) {
                             com.nuvio.app.readmode.FenrirSourcePillOverlay(
                                 modifier = Modifier

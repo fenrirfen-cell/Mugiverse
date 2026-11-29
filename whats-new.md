@@ -2,6 +2,7 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build.
 
+- One wooden header for every mode: Log, Surprise and Alerts are always one tap away; Movies | TV and the Ani-Drama picker now sit on their own row
 - Leaving Read for Watch now always lands on Watch (it could land on Ani-Drama), and Ani-Drama lands on the tab you left
 - Mode switches no longer slide the page sideways, so there are no black gaps beside it; the new page fades in place
 - The island needs a clearer swipe (about 60dp) and cancels if the swipe turns up or down; the capsule is mode-coloured glass with gold trim, and the active dot is larger

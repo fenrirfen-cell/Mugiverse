@@ -333,7 +333,7 @@ fun ClearWaterBar(
                 // Swipe left / right anywhere on the island to switch mode. Only a clear sideways
                 // swipe that starts here counts; a tap that barely moves still opens its tab.
                 .pointerInput(Unit) {
-                    val slop = viewConfiguration.touchSlop
+                    val slop = 12.dp.toPx()
                     val commitPx = 60.dp.toPx()
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -523,7 +523,7 @@ private fun ModeDots(current: MugiMode, target: MugiMode?, progress: Float, modi
                 Modifier
                     .size((5f + 4f * lit).dp)
                     .clip(CircleShape)
-                    .background(androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.28f), accent, lit)),
+                    .background(androidx.compose.ui.graphics.lerp(accent.copy(alpha = 0.38f), accent, lit)),
             )
         }
     }

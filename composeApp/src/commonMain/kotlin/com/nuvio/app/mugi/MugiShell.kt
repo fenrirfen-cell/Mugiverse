@@ -3,6 +3,7 @@ package com.nuvio.app.mugi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,6 +37,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
@@ -52,6 +56,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.mugi_compass
+import nuvio.composeapp.generated.resources.mugi_chest_icon
+import nuvio.composeapp.generated.resources.mugi_log_ship
+import nuvio.composeapp.generated.resources.mugi_walnut_panel
 import nuvio.composeapp.generated.resources.mugi_library_cabin
 import nuvio.composeapp.generated.resources.mugi_logo
 import nuvio.composeapp.generated.resources.mugi_mode_anidrama
@@ -117,26 +124,83 @@ fun MugiTopBar(
     art: MugiArt,
     modifier: Modifier = Modifier,
     onSourcePicked: () -> Unit = {},
-    // Movies / TV Shows on Watch's Home, the category picker on Ani-Drama. Search is in the bottom bar.
+    // kept for callers; the Movies / TV and category pickers now sit in their own row below
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
-    Row(
-        modifier = modifier
+    // One walnut header for every mode: logo + ribbon on the left, Log · Surprise · Alerts on the right.
+    val panel = RoundedCornerShape(14.dp)
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        modifier
             .fillMaxWidth()
-            // a soft dark band so the logo and controls stay readable over bright artwork
-            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x99000000), Color(0x33000000), Color.Transparent)))
             .height(66.dp)
-            .padding(start = 14.dp, end = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = 8.dp, vertical = 2.dp),
     ) {
-        Box(Modifier.weight(1f)) {
-            // the logo opens the same source menu on Watch and Ani-Drama (▾ like READ ▾ on the Read
-            // side); a source picked from Ani-Drama opens on Watch's Home, where sources show
-            com.nuvio.app.readmode.FenrirWordmarkSourceButton(onPicked = onSourcePicked, label = { _ -> MugiLogoWithRibbon(mode, art.logo, dropdown = true) })
+        val narrow = maxWidth < 370.dp
+        Box(
+            Modifier
+                .matchParentSize()
+                .clip(panel)
+                .border(1.dp, Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF8A6526))), panel),
+        ) {
+            Image(painterResource(Res.drawable.mugi_walnut_panel), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color(0x14FFFFFF), Color(0x33000000)))))
         }
-        trailing()
-        MugiBell()
+        Row(
+            Modifier.matchParentSize().padding(start = 6.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                val scale = (maxWidth / 176.dp).coerceIn(0.6f, 1f)
+                Box(
+                    Modifier.graphicsLayer {
+                        scaleX = scale; scaleY = scale
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+                    },
+                ) {
+                    // the logo opens the same source menu on Watch and Ani-Drama
+                    com.nuvio.app.readmode.FenrirWordmarkSourceButton(onPicked = onSourcePicked, label = { _ -> MugiLogoWithRibbon(mode, art.logo, dropdown = true) })
+                }
+            }
+            Box(Modifier.width(1.dp).height(40.dp).background(MugiPalette.Gold.copy(alpha = 0.45f)))
+            MugiHeaderTile("Log", narrow, onClick = { com.nuvio.app.voyage.VoyageNav.open(com.nuvio.app.voyage.VoyageScreen.LOG) }) {
+                Image(painterResource(Res.drawable.mugi_log_ship), null, Modifier.size(width = 30.dp, height = 22.dp), contentScale = ContentScale.Fit)
+            }
+            MugiHeaderTile("Surprise", narrow, onClick = { com.nuvio.app.voyage.VoyageNav.open(com.nuvio.app.voyage.VoyageScreen.SURPRISE) }) {
+                Image(painterResource(Res.drawable.mugi_chest_icon), null, Modifier.size(width = 30.dp, height = 22.dp), contentScale = ContentScale.Fit)
+            }
+            MugiBell(narrow)
+        }
+    }
+}
+
+/** A brass-edged header button: icon with a small label (icon only on narrow screens). */
+@Composable
+fun MugiHeaderTile(
+    label: String,
+    narrow: Boolean,
+    onClick: () -> Unit,
+    badge: Boolean = false,
+    icon: @Composable () -> Unit,
+) {
+    val shape = RoundedCornerShape(11.dp)
+    Box(
+        Modifier
+            .size(width = if (narrow) 44.dp else 52.dp, height = 52.dp)
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(Color(0xFF3A2414), Color(0xFF1C110A))))
+            .border(1.dp, Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF7A5520))), shape)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            icon()
+            if (!narrow) {
+                Text(label, color = MugiPalette.Ivory, fontFamily = MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, lineHeight = 11.sp)
+            }
+        }
+        if (badge) Box(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp).size(8.dp).clip(CircleShape).background(Color(0xFFE44349)))
     }
 }
 
@@ -174,19 +238,13 @@ fun MugiLogoWithRibbon(mode: MugiMode, logo: Painter, dropdown: Boolean = false)
 
 /** Bell: a red dot when a new app version is ready; tap for Update (moved from the old mode pill). */
 @Composable
-private fun MugiBell() {
+private fun MugiBell(narrow: Boolean = false) {
     var open by remember { mutableStateOf(false) }
     val updater = com.nuvio.app.readmode.FenrirPullRefresh.updaterState?.collectAsStateWithLifecycle()?.value
     val update = updater?.update?.takeIf { updater.showDialog }
     Box {
-        Box(
-            Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Notifications") { open = true },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Rounded.Notifications, contentDescription = "Notifications", tint = Color(0xFFD9B26A), modifier = Modifier.size(25.dp))
-            if (update != null) {
-                Box(Modifier.align(Alignment.TopEnd).padding(top = 9.dp, end = 9.dp).size(9.dp).clip(CircleShape).background(Color(0xFFE44349)))
-            }
+        MugiHeaderTile("Alerts", narrow, onClick = { open = true }, badge = update != null) {
+            Icon(Icons.Rounded.Notifications, contentDescription = null, tint = Color(0xFFE9BE5A), modifier = Modifier.size(22.dp))
         }
         DropdownMenu(
             expanded = open,
