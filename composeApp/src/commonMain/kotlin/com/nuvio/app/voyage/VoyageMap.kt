@@ -154,10 +154,11 @@ internal fun VoyageMapScreen(onBack: () -> Unit, bottom: Dp) {
             val h = maxHeight
             val routeColor = if (mode == VoyageMode.ANI_DRAMA) Color(0xFFC79BF0) else MapGold
             // island centres (fractions of the space), the route passes from one to the other
-            val a = Offset(0.30f, 0.36f)
-            val b = Offset(0.72f, 0.56f)
-            val c1 = Offset(0.62f, 0.34f)
-            val c2 = Offset(0.30f, 0.66f)
+            // spread down the screen: first island upper left, second lower right, an S-shaped route
+            val a = Offset(0.29f, 0.33f)
+            val b = Offset(0.71f, 0.70f)
+            val c1 = Offset(0.85f, 0.36f)
+            val c2 = Offset(0.15f, 0.68f)
             fun point(t: Float): Offset {
                 val u = 1 - t
                 return Offset(
@@ -215,7 +216,7 @@ internal fun VoyageMapScreen(onBack: () -> Unit, bottom: Dp) {
                     Image(painterResource(Res.drawable.recap_ribbon), null, contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize())
                     Text(title, color = MapInk, fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.padding(bottom = 8.dp))
                 }
-                Text(subtitle, color = Color(0xFFF4E4C4), fontFamily = VoyageSerif, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
+                Text(subtitle, style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black, Offset(0f, 2f), 6f)), color = Color(0xFFF4E4C4), fontFamily = VoyageSerif, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
             }
         }
     }

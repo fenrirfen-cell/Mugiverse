@@ -211,7 +211,7 @@ private fun LogPoseScene(mode: VoyageMode, title: String, subtitle: String, onBa
                 Image(painterResource(Res.drawable.recap_ribbon), null, contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize())
                 Text(title, color = PoseInk, fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.padding(bottom = 8.dp))
             }
-            Text(subtitle, color = PoseCream, fontFamily = VoyageSerif, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
+            Text(subtitle, style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black, Offset(0f, 2f), 6f)), color = PoseCream, fontFamily = VoyageSerif, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
         }
     }
 }
