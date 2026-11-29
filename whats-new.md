@@ -2,6 +2,9 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build.
 
+- New Clear Water island with the Eternal Lens: swipe the lens up or down to roll between Watch, Ani-Drama and Read; tap it for the mode medallions
+- Watch and Read settings get a MugiVerse overview: Captain's Log, four categories and (Read) Private Library and Offline Voyage cards
+- Choose Your Source has the MugiVerse look in the current mode's colours
 - New Eternal Log Pose (Reading Log Pose on Read), from Captain's Log: the glass compass on the captain's desk and your progress toward the next waypoint in each kind of story
 - New Grand Line Map (from Captain's Log): your voyage between two islands for the mode you're in (Movies / TV Shows, Anime / Drama, Manga / Novels), with your ship sailing the gold route
 - New Voyage Recap (from Captain's Log): your month or year in Watch, Ani-Drama or Read, each kept separate, with top title, genre voyage and milestones
