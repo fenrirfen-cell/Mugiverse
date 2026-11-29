@@ -501,7 +501,7 @@ private fun CaptainsLogScreen(onBack: () -> Unit, bottom: androidx.compose.ui.un
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             "${stats.currentStreak} ${if (stats.currentStreak == 1) "day" else "days"}",
-                            color = VoyageColors.BrightGold, fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 38.sp, fontFeatureSettings = "lnum",
+                            color = VoyageColors.BrightGold, fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 38.sp, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "lnum"),
                         )
                         Text("Best voyage: ${stats.bestStreak} ${if (stats.bestStreak == 1) "day" else "days"}", color = VoyageColors.Ivory, fontSize = 15.sp)
                     }
