@@ -46,7 +46,8 @@ internal class ReadModeController(
         val activity = currentActivity?.get() ?: return
         val intent = Intent(activity, ReadActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-        activity.startActivity(intent, slideToRead(activity))
+        // the page slides the way you swiped the island (Read can be reached either way round)
+        activity.startActivity(intent, if (com.nuvio.app.mugi.MugiPageSlide.lastDir == -1) slideFromRead(activity) else slideToRead(activity))
     }
 
     /** From Settings → Sources on the Watch side: open the Read side on its extension list. */
@@ -64,7 +65,7 @@ internal class ReadModeController(
             .setComponent(watchComponent())
             .putExtra(EXTRA_OPEN_WATCH, true)
             .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-        activity.startActivity(intent, slideFromRead(activity))
+        activity.startActivity(intent, if (eu.kanade.tachiyomi.EmbeddedHost.lastSwitchDir == 1) slideToRead(activity) else slideFromRead(activity))
     }
 
     /** From the Read side's switch: go to the Watch side and open the Ani-drama tab. */

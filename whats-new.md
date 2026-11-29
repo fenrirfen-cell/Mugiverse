@@ -2,6 +2,8 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build.
 
+- The modes now cycle: from Read, swipe left to go round to Watch (Watch · Ani-Drama · Read · Watch), and from Watch swipe right for Read
+- Captain's Quarters (Read locked) has the Clear Water island under the door like every other screen; swipe it or tap the lens to go to Watch or Ani-Drama
 - Switch modes by swiping left or right anywhere on the Clear Water island: Watch · Ani-Drama · Read. A chip above the lens names where you're going; let go past the line to switch, or before it to cancel
 - The new mode's colour flows across the island as its tabs slide in, three dots under the lens show where you are, and the page slides over (no more black screens)
 - Mode switching never skips a mode, takes one switch per swipe, and ignores swipes right after you scroll

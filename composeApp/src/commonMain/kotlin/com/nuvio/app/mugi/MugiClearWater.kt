@@ -188,6 +188,8 @@ private class Roll(val from: MugiMode, val to: MugiMode, val dir: Int, val close
  */
 object MugiPageSlide {
     val shift = androidx.compose.runtime.mutableFloatStateOf(0f)
+    /** +1 when the last switch was a swipe left (new page from the right), -1 for a swipe right. */
+    var lastDir: Int = 1
 }
 
 /**
@@ -200,8 +202,9 @@ object MugiScrollGuard {
     val recentlyScrolled: Boolean get() = last?.let { it.elapsedNow().inWholeMilliseconds < 450 } == true
 }
 
-/** The neighbouring mode in the fixed order Watch · Ani-Drama · Read (no wrap-around). */
-fun mugiNeighbour(from: MugiMode, dir: Int): MugiMode? = MugiModeCycle.getOrNull(MugiModeCycle.indexOf(from) + dir)
+/** The neighbouring mode in the cycle Watch · Ani-Drama · Read · (Watch again). */
+fun mugiNeighbour(from: MugiMode, dir: Int): MugiMode? =
+    MugiModeCycle[(MugiModeCycle.indexOf(from) + dir + MugiModeCycle.size) % MugiModeCycle.size]
 
 @Composable
 fun ClearWaterBar(
@@ -253,6 +256,7 @@ fun ClearWaterBar(
         onPopoverChange(false)
         val from = shown
         roll = Roll(from, to, dir)
+        MugiPageSlide.lastDir = dir
         scope.launch {
             val reduce = MugiStyle.reduceMotion()
             launch {
@@ -298,8 +302,8 @@ fun ClearWaterBar(
     fun pick(target: MugiMode) {
         onPopoverChange(false)
         if (target == shown || !canEnter(target) || busy) return
-        val dir = if (MugiModeCycle.indexOf(target) > MugiModeCycle.indexOf(shown)) 1 else -1
-        commit(target, dir)
+        val steps = (MugiModeCycle.indexOf(target) - MugiModeCycle.indexOf(shown) + MugiModeCycle.size) % MugiModeCycle.size
+        commit(target, if (steps == 1) 1 else -1)
     }
 
     fun step(dir: Int) {
