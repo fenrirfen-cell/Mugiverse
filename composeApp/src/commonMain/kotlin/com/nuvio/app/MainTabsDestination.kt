@@ -390,7 +390,7 @@ internal fun MainTabsDestination(
                                     .align(Alignment.TopStart)
                                     .modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
                                     .fillMaxWidth()
-                                    .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 72.dp)
+                                    .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 92.dp)
                                     .height(46.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -417,7 +417,7 @@ internal fun MainTabsDestination(
                                     .align(Alignment.TopStart)
                                     .modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
                                     .padding(
-                                        top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 2.dp + 46.dp,
+                                        top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 2.dp + 62.dp,
                                         start = 150.dp,
                                         end = 100.dp,
                                     ),

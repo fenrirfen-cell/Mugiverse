@@ -12,6 +12,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.Image
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -490,14 +491,6 @@ private fun CaptainsLogScreen(onBack: () -> Unit, bottom: androidx.compose.ui.un
                 }
             }
         }
-        if (!stats.hasAnyData) {
-            item(key = "empty") {
-                VoyageEmpty(
-                    if (loading) "Opening the log…" else "Your log is still blank",
-                    if (showReading) "Read a chapter or watch something and your voyage starts here." else "Watch something and your voyage starts here.",
-                )
-            }
-        }
         item(key = "streak") {
             VoyageBrassPanel("Current voyage") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -508,9 +501,9 @@ private fun CaptainsLogScreen(onBack: () -> Unit, bottom: androidx.compose.ui.un
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             "${stats.currentStreak} ${if (stats.currentStreak == 1) "day" else "days"}",
-                            color = VoyageColors.BrightGold, fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 38.sp,
+                            color = VoyageColors.BrightGold, fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 38.sp, fontFeatureSettings = "lnum",
                         )
-                        Text("Best voyage: ${stats.bestStreak} ${if (stats.bestStreak == 1) "day" else "days"}", color = VoyageColors.Ivory, fontFamily = VoyageSerif, fontSize = 15.sp)
+                        Text("Best voyage: ${stats.bestStreak} ${if (stats.bestStreak == 1) "day" else "days"}", color = VoyageColors.Ivory, fontSize = 15.sp)
                     }
                 }
             }
@@ -559,15 +552,17 @@ private fun CaptainsLogScreen(onBack: () -> Unit, bottom: androidx.compose.ui.un
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                             Image(painterResource(icon), null, contentScale = ContentScale.Fit, modifier = Modifier.size(34.dp))
                             Spacer(Modifier.height(4.dp))
-                            Text(value, color = VoyageColors.BrightGold, fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1)
+                            Text(value, color = VoyageColors.BrightGold, fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1)
                             Text(label, color = VoyageColors.Ivory, fontSize = 12.sp, textAlign = TextAlign.Center, lineHeight = 14.sp)
                         }
                     }
                 }
             }
         }
-        item(key = "week-title") { VoyageSectionTitle(if (showReading || mode == VoyageMode.READ) "Weekly activity" else "Weekly activity (watching only)") }
-        item(key = "week") { WeekChart(stats.weeklyActivity) }
+        item(key = "week") {
+            val watchOnly = !showReading && mode != VoyageMode.READ
+            VoyageBrassPanel("Weekly activity", trailingTitle = if (watchOnly) "(watching only)" else null) { LogWeekChart(stats.weeklyActivity) }
+        }
         item(key = "genre") {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).woodPanel().padding(14.dp),
@@ -583,18 +578,26 @@ private fun CaptainsLogScreen(onBack: () -> Unit, bottom: androidx.compose.ui.un
         }
         item(key = "bounties") {
             val earned = board.count { it.unlocked }
-            Column(
+            Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
-                    .ropeFrame(18.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .clickable { VoyageNav.open(VoyageScreen.BOUNTIES) }
-                    .padding(vertical = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .woodPanel(14.dp)
+                    .brassFrame(14.dp)
+                    .clickable(onClickLabel = "Bounties") { VoyageNav.open(VoyageScreen.BOUNTIES) }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("$earned ${if (earned == 1) "Milestone" else "Milestones"} Earned", color = VoyageColors.BrightGold, fontFamily = VoyageDisplay, fontWeight = FontWeight.Bold, fontSize = 22.sp)
-                Text("See your bounties ›", color = VoyageColors.Ivory, fontSize = 13.sp)
+                Box(Modifier.size(width = 50.dp, height = 46.dp).graphicsLayer { rotationZ = -8f }, contentAlignment = Alignment.Center) {
+                    Image(painterResource(Res.drawable.bounty_parchment), null, contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize())
+                    Text("WANTED", color = Color(0xFF38200F), fontFamily = VoyageDisplay, fontWeight = FontWeight.Bold, fontSize = 8.sp, modifier = Modifier.align(Alignment.TopCenter).padding(top = 5.dp))
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Bounties", color = Color(0xFFF2D592), fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 26.sp)
+                    if (earned > 0) Text("$earned earned", color = VoyageColors.Secondary, fontSize = 13.sp)
+                }
+                Text("›", color = Color(0xFFF2D592), fontSize = 30.sp)
             }
         }
     }
@@ -1945,6 +1948,47 @@ private fun MyBountyScreen(onBack: () -> Unit, bottom: androidx.compose.ui.unit.
                     VoyageBrassPill("Save", true, Modifier.weight(1f)) { VoyagePhoto.setName(draft.trim()); editing = false }
                 }
             }
+        }
+    }
+}
+
+
+/** Hours per day this week on fine gold grid lines (real minutes, 0 when nothing). */
+@Composable
+private fun LogWeekChart(days: List<DailyVoyageActivity>) {
+    val totals = days.map { it.readingMinutes + it.watchingMinutes }
+    val maxH = ((totals.maxOrNull() ?: 0) / 60 + 1).coerceIn(4, 24)
+    val labels = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().height(130.dp)) {
+            Column(Modifier.fillMaxHeight().width(28.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                (maxH downTo 0).filter { it % (maxH / 4).coerceAtLeast(1) == 0 }.forEach { h ->
+                    Text("${h}h", color = VoyageColors.Ivory, fontSize = 11.sp, maxLines = 1)
+                }
+            }
+            Box(Modifier.weight(1f).fillMaxHeight().drawBehind {
+                val lines = 4
+                for (i in 0..lines) {
+                    val y = size.height * i / lines
+                    drawLine(Color(0x66D9B26A), Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
+                }
+                val slot = size.width / 7f
+                totals.forEachIndexed { i, m ->
+                    if (m > 0) {
+                        val hFrac = (m / 60f / maxH).coerceIn(0.03f, 1f)
+                        val bw = slot * 0.42f
+                        drawRoundRect(
+                            Brush.verticalGradient(listOf(Color(0xFFF2CF7A), Color(0xFFB0782E))),
+                            topLeft = Offset(slot * i + (slot - bw) / 2, size.height * (1 - hFrac)),
+                            size = androidx.compose.ui.geometry.Size(bw, size.height * hFrac),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()),
+                        )
+                    }
+                }
+            })
+        }
+        Row(Modifier.fillMaxWidth().padding(start = 28.dp, top = 4.dp)) {
+            labels.forEach { Text(it, color = VoyageColors.Ivory, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f)) }
         }
     }
 }

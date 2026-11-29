@@ -511,7 +511,7 @@ private fun SwitchChip(r: Roll, modifier: Modifier) {
 /** Three small dots: the lit one is the mode you're in, and the light moves as you swipe. */
 @Composable
 private fun ModeDots(current: MugiMode, target: MugiMode?, progress: Float, modifier: Modifier) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
         MugiModeCycle.forEach { m ->
             val lit = when (m) {
                 current -> if (target != null) 1f - progress else 1f
@@ -521,7 +521,7 @@ private fun ModeDots(current: MugiMode, target: MugiMode?, progress: Float, modi
             val accent = m.clearWaterAccent
             Box(
                 Modifier
-                    .size((9f + 3f * lit).dp)
+                    .size((11f + 3f * lit).dp)
                     .clip(CircleShape)
                     .background(accent)
                     .border((1.6f * lit).dp, Color(0xFFF6DA92).copy(alpha = lit), CircleShape),

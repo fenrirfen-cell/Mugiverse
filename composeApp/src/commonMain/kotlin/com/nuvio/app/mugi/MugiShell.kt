@@ -132,8 +132,8 @@ fun MugiTopBar(
     androidx.compose.foundation.layout.BoxWithConstraints(
         modifier
             .fillMaxWidth()
-            .height(66.dp)
-            .padding(horizontal = 8.dp, vertical = 2.dp),
+            .height(84.dp)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
     ) {
         val narrow = maxWidth < 370.dp
         Box(
@@ -164,10 +164,10 @@ fun MugiTopBar(
             }
             Box(Modifier.width(1.dp).height(40.dp).background(MugiPalette.Gold.copy(alpha = 0.45f)))
             MugiHeaderTile("Log", narrow, onClick = { com.nuvio.app.voyage.VoyageNav.open(com.nuvio.app.voyage.VoyageScreen.LOG) }) {
-                Image(painterResource(Res.drawable.mugi_log_ship), null, Modifier.size(width = 30.dp, height = 22.dp), contentScale = ContentScale.Fit)
+                Image(painterResource(Res.drawable.mugi_log_ship), null, Modifier.size(width = 38.dp, height = 30.dp), contentScale = ContentScale.Fit)
             }
             MugiHeaderTile("Surprise", narrow, onClick = { com.nuvio.app.voyage.VoyageNav.open(com.nuvio.app.voyage.VoyageScreen.SURPRISE) }) {
-                Image(painterResource(Res.drawable.mugi_chest_icon), null, Modifier.size(width = 30.dp, height = 22.dp), contentScale = ContentScale.Fit)
+                Image(painterResource(Res.drawable.mugi_chest_icon), null, Modifier.size(width = 38.dp, height = 30.dp), contentScale = ContentScale.Fit)
             }
             MugiBell(narrow)
         }
@@ -186,7 +186,7 @@ fun MugiHeaderTile(
     val shape = RoundedCornerShape(11.dp)
     Box(
         Modifier
-            .size(width = if (narrow) 44.dp else 52.dp, height = 52.dp)
+            .size(width = if (narrow) 48.dp else 60.dp, height = if (narrow) 56.dp else 64.dp)
             .clip(shape)
             .background(Brush.verticalGradient(listOf(Color(0xFF3A2414), Color(0xFF1C110A))))
             .border(1.dp, Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF7A5520))), shape)
@@ -197,7 +197,7 @@ fun MugiHeaderTile(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             icon()
             if (!narrow) {
-                Text(label, color = MugiPalette.Ivory, fontFamily = MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, lineHeight = 11.sp)
+                Text(label, color = MugiPalette.Ivory, fontFamily = MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, lineHeight = 13.sp)
             }
         }
         if (badge) Box(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp).size(8.dp).clip(CircleShape).background(Color(0xFFE44349)))
@@ -216,22 +216,25 @@ fun mugiSearch(onSearchTab: () -> Unit, inWatch: Boolean, onWatchHome: () -> Uni
 
 @Composable
 fun MugiLogoWithRibbon(mode: MugiMode, logo: Painter, dropdown: Boolean = false) {
-    Box(Modifier.width(176.dp).height(60.dp)) {
-        Image(logo, "MugiVerse", Modifier.width(168.dp).height(46.dp), contentScale = ContentScale.Fit)
+    Box(Modifier.width(176.dp).height(70.dp)) {
+        Image(logo, "MugiVerse", Modifier.width(172.dp).height(46.dp), contentScale = ContentScale.Fit)
+        // the mode on a glossy pill under the logo (Watch crimson, Ani-Drama purple)
+        val shape = RoundedCornerShape(50)
         Text(
             mode.title.uppercase() + if (dropdown) " ▾" else "",
-            color = MugiPalette.Ivory,
+            color = Color.White,
             fontFamily = MugiPlayfair,
             fontWeight = FontWeight.Bold,
-            fontSize = 10.sp,
-            letterSpacing = 1.sp,
+            fontSize = 14.sp,
+            letterSpacing = 0.5.sp,
             maxLines = 1,
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .offset(x = 38.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(Brush.verticalGradient(listOf(mode.accent, mode.accent.copy(red = mode.accent.red * 0.6f, green = mode.accent.green * 0.6f, blue = mode.accent.blue * 0.6f))))
-                .padding(horizontal = 14.dp, vertical = 1.dp),
+                .offset(x = 26.dp, y = (-2).dp)
+                .clip(shape)
+                .background(Brush.verticalGradient(listOf(mode.accent.copy(red = (mode.accent.red * 1.15f).coerceAtMost(1f)), mode.accent, mode.accent.copy(red = mode.accent.red * 0.6f, green = mode.accent.green * 0.6f, blue = mode.accent.blue * 0.6f))))
+                .border(0.8.dp, Color(0x66FFE2A8), shape)
+                .padding(horizontal = 18.dp, vertical = 2.dp),
         )
     }
 }
@@ -244,7 +247,7 @@ private fun MugiBell(narrow: Boolean = false) {
     val update = updater?.update?.takeIf { updater.showDialog }
     Box {
         MugiHeaderTile("Alerts", narrow, onClick = { open = true }, badge = update != null) {
-            Icon(Icons.Rounded.Notifications, contentDescription = null, tint = Color(0xFFE9BE5A), modifier = Modifier.size(22.dp))
+            Icon(Icons.Rounded.Notifications, contentDescription = null, tint = Color(0xFFF2C14E), modifier = Modifier.size(30.dp))
         }
         DropdownMenu(
             expanded = open,

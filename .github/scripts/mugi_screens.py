@@ -63,13 +63,22 @@ def nodes(folder="/tmp"):
 
 
 def tap_text(*labels, exact=False):
-    for t, d, x, y in nodes():
-        for l in labels:
-            hit = (t == l or d == l) if exact else (l.lower() in t.lower() or l.lower() in d.lower())
-            if hit and (t or d):
-                adb(f"shell input tap {x} {y}")
-                time.sleep(2.5)
-                return True
+    ns = nodes()
+    w, h = size()
+    # visible text first; descriptions only as a fallback, never the system's own Back/Home keys
+    for use_desc in (False, True):
+        for t, d, x, y in ns:
+            if y > h - 60:
+                continue
+            v = d if use_desc else t
+            if not v:
+                continue
+            for l in labels:
+                hit = (v == l) if exact else (l.lower() in v.lower())
+                if hit:
+                    adb(f"shell input tap {x} {y}")
+                    time.sleep(2.5)
+                    return True
     return False
 
 
@@ -149,7 +158,18 @@ def run(tag):
     if any("watching" in (t + d).lower() for t, d, _, _ in nodes()):
         make_profile(f)
     get_past_setup()
+    time.sleep(6)
+    # a catalog add-on so Home has something to show (Cinemeta, the public Stremio catalog)
+    adb('shell am start -a android.intent.action.VIEW -d "stremio://v3-cinemeta.strem.io/manifest.json"')
+    time.sleep(8)
+    shot(f, "00f_addon")
+    for label in ["Install", "Add", "Install add-on", "Confirm", "OK"]:
+        if tap_text(label, exact=True):
+            break
     time.sleep(10)
+    adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
+    tap_text("Home", exact=True)
+    time.sleep(15)
     shot(f, "01_watch_home")
     scroll(700); shot(f, "02_watch_home_scrolled")
     scroll(900); shot(f, "03_watch_home_more")

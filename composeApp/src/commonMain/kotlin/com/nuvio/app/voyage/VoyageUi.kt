@@ -807,7 +807,7 @@ fun VoyageBrassPill(label: String, selected: Boolean, modifier: Modifier = Modif
             )
             .border(1.2.dp, Brush.verticalGradient(BrassEdge), shape)
             .selectable(selected = selected, role = Role.Tab, onClick = { com.nuvio.app.mugi.MugiMotion.tap(haptic); onClick() })
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -815,7 +815,7 @@ fun VoyageBrassPill(label: String, selected: Boolean, modifier: Modifier = Modif
             color = if (selected) Color(0xFFFFF3D6) else Color(0xFFF0DDB2),
             fontFamily = VoyageSerif,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-            fontSize = 15.sp,
+            fontSize = if (label.length > 8) 13.sp else 15.sp,
             maxLines = 1,
             softWrap = false,
         )
