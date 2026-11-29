@@ -59,6 +59,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -177,7 +178,7 @@ private val FenrirPickerColors = PickerColors(
 @Composable
 private fun pickerColors(): PickerColors {
     if (!com.nuvio.app.mugi.mugiOn()) return FenrirPickerColors
-    val ani by com.nuvio.app.mugi.MugiAniMode.on.collectAsStateWithLifecycle()
+    val ani = com.nuvio.app.mugi.MugiAniMode.on.collectAsState().value
     val gold = Color(0xFFCBA45E)
     return if (ani) {
         PickerColors(
