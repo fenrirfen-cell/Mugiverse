@@ -594,6 +594,14 @@ private fun MobileSettingsScreen(
         }
 
         val watchPartyRowClick = watchPartyRow(onWatchPartyClick)
+        // MugiVerse: four categories on the first screen; Back closes an open category first
+        val mugiSettings = com.nuvio.app.mugi.mugiOn()
+        val mugiGroup by MugiSettingsNav.group.collectAsStateWithLifecycle()
+        com.nuvio.app.core.ui.PlatformBackHandler(enabled = mugiSettings && page == SettingsPage.Root && mugiGroup != null) {
+            MugiSettingsNav.group.value = null
+        }
+        LaunchedEffect(mugiGroup) { if (mugiGroup != null && page == SettingsPage.Root) listState.scrollToItem(0) }
+        androidx.compose.runtime.DisposableEffect(Unit) { onDispose { MugiSettingsNav.group.value = null } }
         NuvioScreen(
             modifier = Modifier.nestedScroll(rootSearchRevealConnection),
             listState = listState,
@@ -638,6 +646,12 @@ private fun MobileSettingsScreen(
                             onPageClick = { openSearchTarget(SettingsSearchTarget.Page(it)) },
                             onSwitchProfileClick = onSwitchProfile,
                             onWatchPartyClick = watchPartyRowClick,
+                            mugi = mugiSettings,
+                            mugiGroup = mugiGroup,
+                            onSearchClick = {
+                                rootSearchVisible = true
+                                rootSearchRevealAnimating = true
+                            },
                         )
                     }
                 }

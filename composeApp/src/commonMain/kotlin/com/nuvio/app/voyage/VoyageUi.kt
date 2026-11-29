@@ -646,6 +646,7 @@ fun CaptainsLogCard(modifier: Modifier = Modifier) {
         modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
+            .heightIn(min = 84.dp)
             .woodPanel(14.dp)
             .clickable(onClickLabel = "Open Captain's Log") { VoyageNav.open(VoyageScreen.LOG) }
             .padding(14.dp),
@@ -655,7 +656,7 @@ fun CaptainsLogCard(modifier: Modifier = Modifier) {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text("Captain's Log", color = Color(0xFFF2D592), fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            Text("Your streaks, stats and bounties", color = VoyageColors.Secondary, fontSize = 12.5.sp)
+            Text("Streaks, stats & bounties", color = VoyageColors.Secondary, fontSize = 13.sp)
         }
         Text("›", color = VoyageColors.Gold, fontSize = 24.sp)
     }
