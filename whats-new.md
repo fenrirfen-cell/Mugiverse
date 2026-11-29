@@ -2,6 +2,7 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build.
 
+- Watch home: catalog names on the title plates are no longer cut off; the plate widens, and very long names wrap
 - New Clear Water island with the Eternal Lens: swipe the lens up or down to roll between Watch, Ani-Drama and Read; tap it for the mode medallions
 - Watch and Read settings get a MugiVerse overview: Captain's Log, four categories and (Read) Private Library and Offline Voyage cards
 - Choose Your Source has the MugiVerse look in the current mode's colours

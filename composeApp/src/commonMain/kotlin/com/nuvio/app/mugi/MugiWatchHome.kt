@@ -157,40 +157,47 @@ fun MugiWatchRowHeader(title: String, subtitle: String?, horizontalPadding: Dp, 
     val parchment = style == PlateStyle.PARCHMENT_COMPASS
     Column(Modifier.fillMaxWidth().padding(horizontal = (horizontalPadding - 4.dp).coerceAtLeast(0.dp))) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Image(
-                painter = painterResource(if (style == PlateStyle.NAVY_ANCHOR) Res.drawable.watch_anchor_medallion else Res.drawable.watch_compass_medallion),
-                contentDescription = null,
-                modifier = Modifier.size(34.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Box(
-                Modifier.weight(1f, fill = false).heightIn(min = 34.dp).widthIn(min = 120.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
+            // medallion + plate take all the room up to "See all"; the plate grows with the name
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 Image(
-                    painter = painterResource(if (parchment) Res.drawable.watch_parchment_plate else Res.drawable.watch_navy_plate),
+                    painter = painterResource(if (style == PlateStyle.NAVY_ANCHOR) Res.drawable.watch_anchor_medallion else Res.drawable.watch_compass_medallion),
                     contentDescription = null,
-                    contentScale = ContentScale.FillBounds,
-                    modifier = Modifier.matchParentSize(),
+                    modifier = Modifier.size(34.dp),
                 )
-                Text(
-                    title,
-                    color = if (parchment) MugiWatchColors.Ink else MugiWatchColors.Cream,
-                    fontFamily = MugiPlayfair,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
-                )
+                Spacer(Modifier.width(6.dp))
+                Box(
+                    Modifier.weight(1f, fill = false).heightIn(min = 34.dp).widthIn(min = 120.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Image(
+                        painter = painterResource(if (parchment) Res.drawable.watch_parchment_plate else Res.drawable.watch_navy_plate),
+                        contentDescription = null,
+                        contentScale = ContentScale.FillBounds,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                    // long names wrap onto a second line rather than being cut off
+                    Text(
+                        title,
+                        color = if (parchment) MugiWatchColors.Ink else MugiWatchColors.Cream,
+                        fontFamily = MugiPlayfair,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        lineHeight = 19.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+                    )
+                }
             }
-            Spacer(Modifier.weight(1f, fill = true).widthIn(min = 8.dp))
             if (onSeeAll != null) {
+                Spacer(Modifier.width(6.dp))
                 Text(
                     "See all ›",
                     color = MugiWatchColors.Gold,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
                     modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "See all $title", onClick = onSeeAll)
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                 )
