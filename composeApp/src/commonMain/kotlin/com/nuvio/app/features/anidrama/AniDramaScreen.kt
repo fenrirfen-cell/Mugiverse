@@ -78,6 +78,20 @@ fun AniDramaScreen(
     onPosterClick: ((MetaPreview) -> Unit)? = null,
     onPosterLongClick: ((MetaPreview) -> Unit)? = null,
     onCatalogClick: ((HomeCatalogSection) -> Unit)? = null,
+    onContinueWatchingClick: ((com.nuvio.app.features.watchprogress.ContinueWatchingItem) -> Unit)? = null,
+) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalAniContinueClick provides onContinueWatchingClick) {
+        AniDramaScreenBody(modifier, onPosterClick, onPosterLongClick, onCatalogClick)
+    }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun AniDramaScreenBody(
+    modifier: Modifier,
+    onPosterClick: ((MetaPreview) -> Unit)?,
+    onPosterLongClick: ((MetaPreview) -> Unit)?,
+    onCatalogClick: ((HomeCatalogSection) -> Unit)?,
 ) {
     // MugiVerse: violet for every chosen control, purple-navy page.
     val mugi = com.nuvio.app.mugi.mugiOn()
@@ -740,6 +754,8 @@ private fun OverviewColumn(
         contentPadding = PaddingValues(top = 8.dp, bottom = nuvioSafeBottomPadding(24.dp)),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
+        // Continue Watching first (only this category's shows; hidden when empty)
+        item(key = "continue-$region") { AniDramaContinueRow(region) }
         shelves()
         if (addonSections.isNotEmpty()) {
             item(key = "addons-title") {

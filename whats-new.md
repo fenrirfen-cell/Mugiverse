@@ -2,6 +2,9 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build.
 
+- Privacy: choose when Read locks after you leave (Immediately, 30 sec, 2 min, 5 min or Manually); optional lock while reading; switching to Watch or Ani-Drama or locking your phone locks Read and the Private Library
+- Ani-Drama: Continue Watching row above Airing now (only that category's shows)
+- Read: Private Library cabinet beside the category; plaque text always fits; 3 books across on phones, more on foldables and tablets
 - Captain's Quarters: a single cabin door with a frosted porthole; after you unlock, the plaque reads UNLOCKED, the door swings open and you step into your library
 - One wooden header for every mode: Log, Surprise and Alerts are always one tap away; Movies | TV and the Ani-Drama picker now sit on their own row
 - Leaving Read for Watch now always lands on Watch (it could land on Ani-Drama), and Ani-Drama lands on the tab you left

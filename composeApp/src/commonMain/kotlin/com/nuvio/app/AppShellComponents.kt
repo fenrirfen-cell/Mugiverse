@@ -154,6 +154,7 @@ internal fun AppTabHost(
                     onPosterClick = actions.onPosterClick,
                     onPosterLongClick = actions.onPosterLongClick,
                     onCatalogClick = actions.onCatalogClick,
+                    onContinueWatchingClick = actions.onContinueWatchingClick,
                 )
             }
 

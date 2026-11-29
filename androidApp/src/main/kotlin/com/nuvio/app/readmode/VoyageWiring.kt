@@ -150,7 +150,10 @@ internal object VoyageWiring {
         // Lock again when MugiVerse goes to the background (reading privacy and the Private Library)
         app.registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
             private var started = 0
-            override fun onActivityStarted(a: android.app.Activity) { started++ }
+            override fun onActivityStarted(a: android.app.Activity) {
+                if (started == 0) runCatching { eu.kanade.tachiyomi.vault.Vault.onAppForeground() }
+                started++
+            }
             override fun onActivityStopped(a: android.app.Activity) {
                 started = (started - 1).coerceAtLeast(0)
                 if (started == 0 && !a.isChangingConfigurations) {
@@ -165,6 +168,17 @@ internal object VoyageWiring {
             override fun onActivityDestroyed(a: android.app.Activity) = Unit
         })
         runCatching { com.nuvio.app.voyage.ReadingPrivacy.ensureLoaded() }
+        // the phone's screen locking always locks Read and the Private Library (no timeout)
+        runCatching {
+            app.registerReceiver(
+                object : android.content.BroadcastReceiver() {
+                    override fun onReceive(c: android.content.Context, i: android.content.Intent) {
+                        runCatching { eu.kanade.tachiyomi.vault.Vault.onScreenOff() }
+                    }
+                },
+                android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF),
+            )
+        }
 
         runCatching { VoyageActivityLog.start() }
     }
