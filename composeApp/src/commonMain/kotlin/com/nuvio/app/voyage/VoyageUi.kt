@@ -70,6 +70,20 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.mugi_log_ship
+import nuvio.composeapp.generated.resources.mugi_log_pose_globe
+import nuvio.composeapp.generated.resources.recap_icon_pocket_watch
+import nuvio.composeapp.generated.resources.recap_icon_compass_star
+import nuvio.composeapp.generated.resources.recap_medallion
+import nuvio.composeapp.generated.resources.recap_icon_swords
+import nuvio.composeapp.generated.resources.recap_icon_crown
+import nuvio.composeapp.generated.resources.recap_icon_red_book
+import nuvio.composeapp.generated.resources.recap_icon_book_stack
+import nuvio.composeapp.generated.resources.recap_icon_open_book
+import nuvio.composeapp.generated.resources.recap_icon_masks
+import nuvio.composeapp.generated.resources.recap_icon_tv
+import nuvio.composeapp.generated.resources.recap_icon_heart
+import nuvio.composeapp.generated.resources.recap_icon_clapper
 import nuvio.composeapp.generated.resources.mugi_chest_closed
 import nuvio.composeapp.generated.resources.mugi_chest_half_open
 import nuvio.composeapp.generated.resources.mugi_chest_icon
@@ -436,7 +450,7 @@ fun WantedPoster(progress: BountyProgress, modifier: Modifier = Modifier, onClic
     // every poster has the parchment's own shape, so all of them are the same size
     Box(
         modifier
-            .aspectRatio(400f / 545f)
+            .aspectRatio(0.84f)
             .clickable(onClickLabel = progress.definition.name, onClick = onClick),
     ) {
         // the weathered parchment (only the picture is muted while locked, never the whole poster)
@@ -445,7 +459,7 @@ fun WantedPoster(progress: BountyProgress, modifier: Modifier = Modifier, onClic
             Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("WANTED", color = ink, fontFamily = VoyageDisplay, fontWeight = FontWeight.Bold, fontSize = 20.sp, letterSpacing = 1.sp, maxLines = 1)
+            Text("WANTED", color = ink, fontFamily = VoyageDisplay, fontWeight = FontWeight.Bold, fontSize = 17.sp, letterSpacing = 1.sp, maxLines = 1)
             // the picture takes the room that's left, so pictures and titles line up across posters
             Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 2.dp), contentAlignment = Alignment.Center) {
                 BountyEmblemArt(progress.definition.emblem, earned, Modifier.fillMaxHeight().aspectRatio(1f))
@@ -455,25 +469,31 @@ fun WantedPoster(progress: BountyProgress, modifier: Modifier = Modifier, onClic
                 color = ink,
                 fontFamily = VoyageSerif,
                 fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
-                lineHeight = 16.sp,
-                minLines = 2,
+                fontSize = 13.sp,
+                lineHeight = 15.sp,
+                minLines = 1,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
             )
             // the same footer room on every poster: the ribbon, or the progress
-            Box(Modifier.fillMaxWidth().height(54.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().height(40.dp), contentAlignment = Alignment.Center) {
                 if (earned) {
                     EarnedBountyRibbon()
                 } else {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(Color(0xFF80633C))) {
+                        // a recessed track with a bright gold fill
+                        Box(
+                            Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(7.dp).clip(CircleShape)
+                                .background(Brush.verticalGradient(listOf(Color(0xFF5E4426), Color(0xFF8A6A40))))
+                                .border(0.6.dp, Color(0x88392410), CircleShape),
+                        ) {
                             Box(
                                 Modifier
                                     .fillMaxWidth(progress.progress.coerceIn(0f, 1f))
                                     .fillMaxHeight()
-                                    .background(Brush.horizontalGradient(listOf(Color(0xFFF0CD74), Color(0xFFD4A348)))),
+                                    .clip(CircleShape)
+                                    .background(Brush.verticalGradient(listOf(Color(0xFFFFE08A), Color(0xFFE0A93A), Color(0xFFB37B1F)))),
                             )
                         }
                         Text("$current / $target", color = ink, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
@@ -544,6 +564,23 @@ fun BountyEmblemArt(emblem: BountyEmblem, earned: Boolean, modifier: Modifier = 
         BountyEmblem.COMPASS -> Res.drawable.bounty_compass
         BountyEmblem.CALENDAR -> Res.drawable.bounty_calendar
         BountyEmblem.CHEST -> Res.drawable.bounty_chest
+        BountyEmblem.CLAPPER -> Res.drawable.recap_icon_clapper
+        BountyEmblem.SHIP_WHEEL -> Res.drawable.mugi_ship_wheel
+        BountyEmblem.HEART -> Res.drawable.recap_icon_heart
+        BountyEmblem.TV -> Res.drawable.recap_icon_tv
+        BountyEmblem.GALLEON -> Res.drawable.sailing_ship
+        BountyEmblem.MASKS -> Res.drawable.recap_icon_masks
+        BountyEmblem.OPEN_BOOK -> Res.drawable.recap_icon_open_book
+        BountyEmblem.BOOK_STACK -> Res.drawable.recap_icon_book_stack
+        BountyEmblem.RED_BOOK -> Res.drawable.recap_icon_red_book
+        BountyEmblem.CROWN -> Res.drawable.recap_icon_crown
+        BountyEmblem.SWORDS -> Res.drawable.recap_icon_swords
+        BountyEmblem.MEDALLION -> Res.drawable.recap_medallion
+        BountyEmblem.COMPASS_STAR -> Res.drawable.recap_icon_compass_star
+        BountyEmblem.POCKET_WATCH -> Res.drawable.recap_icon_pocket_watch
+        BountyEmblem.LOG_POSE -> Res.drawable.mugi_log_pose_globe
+        BountyEmblem.LANTERN -> Res.drawable.mugi_lantern
+        BountyEmblem.PLAIN_SHIP -> Res.drawable.mugi_log_ship
     }
     Image(
         painterResource(res),
@@ -723,5 +760,138 @@ fun PrivacySettingsEntry(modifier: Modifier = Modifier) {
             )
         }
         Text("›", color = VoyageColors.Gold, fontSize = 24.sp)
+    }
+}
+
+/* ───────────── brass & walnut pieces (Captain's Log, Bounties) ───────────── */
+
+private val BrassEdge = listOf(Color(0xFFF6DA92), Color(0xFFC79A45), Color(0xFF7E5822))
+
+/** A thin double brass edge with small rivets in the corners (drawn over the content). */
+fun Modifier.brassFrame(radius: Dp = 12.dp, rivets: Boolean = true): Modifier = this.drawWithContent {
+    drawContent()
+    val r = radius.toPx()
+    val edge = Brush.verticalGradient(BrassEdge)
+    drawRoundRect(edge, cornerRadius = CornerRadius(r), style = Stroke(1.6.dp.toPx()))
+    val i = 4.dp.toPx()
+    drawRoundRect(
+        Color(0x88E2BD72),
+        topLeft = Offset(i, i),
+        size = Size(size.width - 2 * i, size.height - 2 * i),
+        cornerRadius = CornerRadius((r - i).coerceAtLeast(0f)),
+        style = Stroke(0.7.dp.toPx()),
+    )
+    if (rivets && size.width > 60.dp.toPx() && size.height > 40.dp.toPx()) {
+        val d = 9.dp.toPx()
+        listOf(Offset(d, d), Offset(size.width - d, d), Offset(d, size.height - d), Offset(size.width - d, size.height - d)).forEach { c ->
+            drawCircle(Brush.radialGradient(listOf(Color(0xFFFFE7A8), Color(0xFF9C6E2A)), center = c - Offset(1f, 1f), radius = 3.2.dp.toPx()), radius = 2.6.dp.toPx(), center = c)
+        }
+    }
+}
+
+/** Walnut button with a brass edge; picked = warm amber glow (Captain's Log filters). */
+@Composable
+fun VoyageBrassPill(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(50)
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    Box(
+        modifier
+            .height(40.dp)
+            .clip(shape)
+            .background(
+                if (selected) {
+                    Brush.verticalGradient(listOf(Color(0xFFE9AE4E), Color(0xFFB06A1E), Color(0xFF7C4612)))
+                } else {
+                    Brush.verticalGradient(listOf(Color(0xFF2C190C), Color(0xFF170C05)))
+                },
+            )
+            .border(1.2.dp, Brush.verticalGradient(BrassEdge), shape)
+            .selectable(selected = selected, role = Role.Tab, onClick = { com.nuvio.app.mugi.MugiMotion.tap(haptic); onClick() })
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            color = if (selected) Color(0xFFFFF3D6) else Color(0xFFF0DDB2),
+            fontFamily = VoyageSerif,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+            fontSize = 15.sp,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+/** Illustrated shortcut tile (art on the left, two-line label). */
+@Composable
+fun VoyageArtShortcut(label: String, art: org.jetbrains.compose.resources.DrawableResource, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Row(
+        modifier
+            .height(64.dp)
+            .woodPanel(10.dp)
+            .brassFrame(10.dp, rivets = false)
+            .clickable(onClickLabel = label, onClick = onClick)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Image(painterResource(art), null, contentScale = ContentScale.Fit, modifier = Modifier.size(width = 40.dp, height = 40.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(
+            label.replace(" ", "\n"),
+            color = Color(0xFFF4E5C7),
+            fontFamily = VoyageSerif,
+            fontSize = 13.sp,
+            lineHeight = 15.sp,
+            maxLines = 2,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/** Screen title inside a brass-framed walnut panel, back arrow above, picture on the right. */
+@Composable
+fun VoyageFramedHeader(title: String, onBack: () -> Unit, decoration: (@Composable () -> Unit)? = null) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, end = 12.dp, top = 8.dp)
+            .woodPanel(14.dp)
+            .brassFrame(14.dp)
+            .heightIn(min = 112.dp),
+    ) {
+        if (com.nuvio.app.mugi.MugiMotion.showDecorations()) decoration?.let { Box(Modifier.align(Alignment.CenterEnd).padding(end = 10.dp)) { it() } }
+        Column(Modifier.padding(start = 10.dp, top = 6.dp, bottom = 12.dp)) {
+            Box(
+                Modifier.size(44.dp).clip(CircleShape).clickable(onClickLabel = "Back", onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Color(0xFFF2D592))
+            }
+            Text(title, color = Color(0xFFF2D592), fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 32.sp, modifier = Modifier.padding(start = 6.dp))
+        }
+    }
+}
+
+/** A brass-framed walnut panel with a spaced-out small-caps title. */
+@Composable
+fun VoyageBrassPanel(title: String?, modifier: Modifier = Modifier, trailingTitle: String? = null, content: @Composable () -> Unit) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 7.dp)
+            .woodPanel(14.dp)
+            .brassFrame(14.dp)
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (title != null) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(title.uppercase(), color = VoyageColors.Gold, fontFamily = VoyageDisplay, fontSize = 13.sp, letterSpacing = 3.sp, modifier = Modifier.weight(1f), textAlign = if (trailingTitle == null) TextAlign.Center else TextAlign.Start)
+                trailingTitle?.let { Text(it, color = VoyageColors.Secondary, fontFamily = VoyageSerif, fontStyle = FontStyle.Italic, fontSize = 12.sp) }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+        content()
     }
 }

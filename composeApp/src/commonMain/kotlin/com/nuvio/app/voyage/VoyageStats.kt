@@ -167,7 +167,10 @@ enum class BountyType {
     GENRES_EXPLORED, LANGUAGES_EXPLORED, CONTENT_COMPLETED, OFFLINE_ITEMS,
 }
 
-enum class BountyEmblem { BOOKS, LIBRARY, FILM, SHIP, ANIME, GLOBE, COMPASS, CALENDAR, CHEST }
+enum class BountyEmblem {
+    BOOKS, LIBRARY, FILM, SHIP, ANIME, GLOBE, COMPASS, CALENDAR, CHEST,
+    CLAPPER, SHIP_WHEEL, HEART, TV, GALLEON, MASKS, OPEN_BOOK, BOOK_STACK, RED_BOOK, CROWN, SWORDS, MEDALLION, COMPASS_STAR, POCKET_WATCH, LOG_POSE, LANTERN, PLAIN_SHIP,
+}
 
 data class BountyDefinition(
     val id: String,
@@ -196,34 +199,34 @@ data class BountyProgress(val definition: BountyDefinition, val current: Long, v
 val BOUNTIES = listOf(
     // Watch
     BountyDefinition("film_deckhand", "Film Deckhand", "Complete 5 movies", BountyType.MOVIES_COMPLETED, 5, 100_000, BountyEmblem.FILM),
-    BountyDefinition("film_captain", "Film Captain", "Complete 25 movies", BountyType.MOVIES_COMPLETED, 25, 2_000_000, BountyEmblem.FILM),
-    BountyDefinition("film_admiral", "Film Admiral", "Complete 250 movies", BountyType.MOVIES_COMPLETED, 250, 50_000_000, BountyEmblem.FILM),
-    BountyDefinition("film_legend", "Silver Screen Legend", "Complete 1,000 movies", BountyType.MOVIES_COMPLETED, 1_000, 500_000_000, BountyEmblem.FILM),
+    BountyDefinition("film_captain", "Film Captain", "Complete 25 movies", BountyType.MOVIES_COMPLETED, 25, 2_000_000, BountyEmblem.CLAPPER),
+    BountyDefinition("film_admiral", "Film Admiral", "Complete 250 movies", BountyType.MOVIES_COMPLETED, 250, 50_000_000, BountyEmblem.SHIP_WHEEL),
+    BountyDefinition("film_legend", "Silver Screen Legend", "Complete 1,000 movies", BountyType.MOVIES_COMPLETED, 1_000, 500_000_000, BountyEmblem.HEART),
     BountyDefinition("episode_sailor", "Episode Sailor", "Complete 100 episodes", BountyType.EPISODES_COMPLETED, 100, 1_000_000, BountyEmblem.SHIP),
-    BountyDefinition("episode_voyager", "Episode Voyager", "Complete 1,000 episodes", BountyType.EPISODES_COMPLETED, 1_000, 30_000_000, BountyEmblem.SHIP),
-    BountyDefinition("episode_legend", "Endless Voyager", "Complete 5,000 episodes", BountyType.EPISODES_COMPLETED, 5_000, 500_000_000, BountyEmblem.SHIP),
+    BountyDefinition("episode_voyager", "Episode Voyager", "Complete 1,000 episodes", BountyType.EPISODES_COMPLETED, 1_000, 30_000_000, BountyEmblem.TV),
+    BountyDefinition("episode_legend", "Endless Voyager", "Complete 5,000 episodes", BountyType.EPISODES_COMPLETED, 5_000, 500_000_000, BountyEmblem.GALLEON),
     // Ani-Drama
     BountyDefinition("anime_navigator", "Anime Navigator", "Complete 100 anime episodes", BountyType.EPISODES_COMPLETED, 100, 5_000_000, BountyEmblem.ANIME, animeOnly = true),
-    BountyDefinition("anime_master", "Anime Grandmaster", "Complete 1,000 anime episodes", BountyType.EPISODES_COMPLETED, 1_000, 100_000_000, BountyEmblem.ANIME, animeOnly = true),
+    BountyDefinition("anime_master", "Anime Grandmaster", "Complete 1,000 anime episodes", BountyType.EPISODES_COMPLETED, 1_000, 100_000_000, BountyEmblem.MASKS, animeOnly = true),
     // Read
     BountyDefinition("bookworm", "Bookworm", "Read 100 chapters", BountyType.CHAPTERS_READ, 100, 500_000, BountyEmblem.BOOKS),
-    BountyDefinition("chapter_sailor", "Chapter Sailor", "Read 1,000 chapters", BountyType.CHAPTERS_READ, 1_000, 5_000_000, BountyEmblem.BOOKS),
-    BountyDefinition("chapter_admiral", "Chapter Admiral", "Read 10,000 chapters", BountyType.CHAPTERS_READ, 10_000, 100_000_000, BountyEmblem.BOOKS),
-    BountyDefinition("chapter_legend", "Living Library", "Read 50,000 chapters", BountyType.CHAPTERS_READ, 50_000, 800_000_000, BountyEmblem.BOOKS),
+    BountyDefinition("chapter_sailor", "Chapter Sailor", "Read 1,000 chapters", BountyType.CHAPTERS_READ, 1_000, 5_000_000, BountyEmblem.OPEN_BOOK),
+    BountyDefinition("chapter_admiral", "Chapter Admiral", "Read 10,000 chapters", BountyType.CHAPTERS_READ, 10_000, 100_000_000, BountyEmblem.BOOK_STACK),
+    BountyDefinition("chapter_legend", "Living Library", "Read 50,000 chapters", BountyType.CHAPTERS_READ, 50_000, 800_000_000, BountyEmblem.RED_BOOK),
     BountyDefinition("librarian", "Librarian", "Complete 50 books", BountyType.BOOKS_COMPLETED, 50, 20_000_000, BountyEmblem.LIBRARY),
-    BountyDefinition("grand_librarian", "Grand Librarian", "Complete 500 books", BountyType.BOOKS_COMPLETED, 500, 300_000_000, BountyEmblem.LIBRARY),
+    BountyDefinition("grand_librarian", "Grand Librarian", "Complete 500 books", BountyType.BOOKS_COMPLETED, 500, 300_000_000, BountyEmblem.CROWN),
     BountyDefinition("polyglot", "Polyglot", "Read in 3 different languages", BountyType.LANGUAGES_EXPLORED, 3, 2_000_000, BountyEmblem.GLOBE),
     // Everywhere
-    BountyDefinition("grand_line", "Grand Line", "Complete 100 titles across Watch and Read", BountyType.CONTENT_COMPLETED, 100, 30_000_000, BountyEmblem.SHIP),
-    BountyDefinition("new_world", "New World", "Complete 1,000 titles across Watch and Read", BountyType.CONTENT_COMPLETED, 1_000, 1_000_000_000, BountyEmblem.SHIP),
+    BountyDefinition("grand_line", "Grand Line", "Complete 100 titles across Watch and Read", BountyType.CONTENT_COMPLETED, 100, 30_000_000, BountyEmblem.SWORDS),
+    BountyDefinition("new_world", "New World", "Complete 1,000 titles across Watch and Read", BountyType.CONTENT_COMPLETED, 1_000, 1_000_000_000, BountyEmblem.MEDALLION),
     BountyDefinition("genre_explorer", "Genre Explorer", "Explore 10 genres", BountyType.GENRES_EXPLORED, 10, 2_000_000, BountyEmblem.COMPASS),
-    BountyDefinition("genre_cartographer", "Genre Cartographer", "Explore 30 genres", BountyType.GENRES_EXPLORED, 30, 40_000_000, BountyEmblem.COMPASS),
+    BountyDefinition("genre_cartographer", "Genre Cartographer", "Explore 30 genres", BountyType.GENRES_EXPLORED, 30, 40_000_000, BountyEmblem.COMPASS_STAR),
     BountyDefinition("voyage_veteran", "Voyage Veteran", "Be active on 30 different days", BountyType.ACTIVE_DAYS, 30, 3_000_000, BountyEmblem.CALENDAR),
-    BountyDefinition("centurion", "Centurion", "Be active on 100 different days", BountyType.ACTIVE_DAYS, 100, 50_000_000, BountyEmblem.CALENDAR),
-    BountyDefinition("year_at_sea", "A Year at Sea", "Be active on 365 different days", BountyType.ACTIVE_DAYS, 365, 400_000_000, BountyEmblem.CALENDAR),
-    BountyDefinition("legendary_voyage", "Legendary Voyage", "Be active on 1,000 different days", BountyType.ACTIVE_DAYS, 1_000, 1_200_000_000, BountyEmblem.CALENDAR),
+    BountyDefinition("centurion", "Centurion", "Be active on 100 different days", BountyType.ACTIVE_DAYS, 100, 50_000_000, BountyEmblem.POCKET_WATCH),
+    BountyDefinition("year_at_sea", "A Year at Sea", "Be active on 365 different days", BountyType.ACTIVE_DAYS, 365, 400_000_000, BountyEmblem.LOG_POSE),
+    BountyDefinition("legendary_voyage", "Legendary Voyage", "Be active on 1,000 different days", BountyType.ACTIVE_DAYS, 1_000, 1_200_000_000, BountyEmblem.LANTERN),
     BountyDefinition("offline_explorer", "Offline Explorer", "Prepare 10 items for offline use", BountyType.OFFLINE_ITEMS, 10, 1_000_000, BountyEmblem.CHEST),
-    BountyDefinition("offline_quartermaster", "Quartermaster", "Prepare 200 items for offline use", BountyType.OFFLINE_ITEMS, 200, 20_000_000, BountyEmblem.CHEST),
+    BountyDefinition("offline_quartermaster", "Quartermaster", "Prepare 200 items for offline use", BountyType.OFFLINE_ITEMS, 200, 20_000_000, BountyEmblem.PLAIN_SHIP),
 )
 
 /** Pirate ranks by total bounty (fictional points). */
@@ -386,10 +389,22 @@ object VoyagePhoto {
     /** Set by the Android app: opens the system photo picker. */
     var request: (() -> Unit)? = null
 
+    /** Set by the Android app: shares a picture of the poster. */
+    var share: ((androidx.compose.ui.graphics.ImageBitmap) -> Unit)? = null
+
+    /** The name on your poster ("CAPTAIN …"). */
+    val name = kotlinx.coroutines.flow.MutableStateFlow("")
+
+    fun setName(value: String) {
+        name.value = value.take(18)
+        runCatching { VoyageBridge.save("voyage_wanted_name", name.value) }
+    }
+
     fun ensureLoaded() {
         if (loaded) return
         loaded = true
         path.value = runCatching { VoyageBridge.load(KEY) }.getOrNull()?.takeIf { it.isNotBlank() }
+        name.value = runCatching { VoyageBridge.load("voyage_wanted_name") }.getOrNull().orEmpty()
     }
 
     fun set(newPath: String?) {

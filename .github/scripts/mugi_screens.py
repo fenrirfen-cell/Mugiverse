@@ -75,7 +75,9 @@ def tap_text(*labels, exact=False):
 
 def swipe_bar(direction):
     w, h = size()
-    y = h - int(h * 0.055)
+    # the island bar: the row holding the Home / Library tab labels (clear of the system gesture area)
+    ys = [y for t, d, x, y in nodes() if (t or d) in ("Home", "Library", "Search", "Updates", "Settings", "History", "Browse", "My List") and y > h * 0.75]
+    y = min(ys) if ys else h - int(h * 0.12)
     if direction == "left":
         adb(f"shell input swipe {int(w*0.8)} {y} {int(w*0.2)} {y} 350")
     else:
@@ -93,7 +95,7 @@ def get_past_setup():
     # first launch: permission prompts, intro, profile pick… tap whatever moves us forward
     for _ in range(12):
         moved = False
-        for label in ["Allow", "Skip", "Continue", "Get started", "Not now", "Later", "OK", "Got it", "Close", "Done"]:
+        for label in ["Continue Without Account", "Allow", "Skip", "Continue", "Get started", "Not now", "Later", "OK", "Got it", "Close", "Done", "Let's go", "Start"]:
             if tap_text(label, exact=True):
                 moved = True
                 break
@@ -114,7 +116,10 @@ def run(tag):
     time.sleep(14)
     shot(f, "00_launch")
     get_past_setup()
-    time.sleep(8)
+    time.sleep(6)
+    shot(f, "00b_after_setup")
+    get_past_setup()
+    time.sleep(10)
     shot(f, "01_watch_home")
     scroll(700); shot(f, "02_watch_home_scrolled")
     scroll(900); shot(f, "03_watch_home_more")
@@ -125,6 +130,10 @@ def run(tag):
     scroll(900); shot(f, "11_captains_log_more")
     if tap_text("Bounties"):
         shot(f, "12_bounties"); scroll(1000); shot(f, "13_bounties_more")
+        scroll(-3000)
+        if tap_text("My Bounty"):
+            shot(f, "13b_my_bounty"); scroll(900); shot(f, "13c_my_bounty_more")
+            adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
     adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
     adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
     for name in ["Voyage Recap", "Voyage Map", "Log Pose"]:

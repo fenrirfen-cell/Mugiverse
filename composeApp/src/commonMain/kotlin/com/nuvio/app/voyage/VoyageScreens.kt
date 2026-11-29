@@ -12,6 +12,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -74,6 +77,21 @@ import nuvio.composeapp.generated.resources.surprise_button_blue
 import nuvio.composeapp.generated.resources.surprise_rope
 import nuvio.composeapp.generated.resources.surprise_plaque
 import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.recap_ribbon
+import nuvio.composeapp.generated.resources.wanted_parchment
+import nuvio.composeapp.generated.resources.wanted_silhouette
+import nuvio.composeapp.generated.resources.wanted_laurel
+import nuvio.composeapp.generated.resources.recap_icon_compass_star
+import nuvio.composeapp.generated.resources.recap_icon_book_stack
+import nuvio.composeapp.generated.resources.recap_icon_open_book
+import nuvio.composeapp.generated.resources.recap_icon_masks
+import nuvio.composeapp.generated.resources.recap_icon_pocket_watch
+import nuvio.composeapp.generated.resources.recap_icon_tv
+import nuvio.composeapp.generated.resources.recap_icon_clapper
+import nuvio.composeapp.generated.resources.mugi_log_pose_globe
+import nuvio.composeapp.generated.resources.island_movies
+import nuvio.composeapp.generated.resources.island_manga
+import nuvio.composeapp.generated.resources.voyage_icon_scrolls
 import nuvio.composeapp.generated.resources.bounty_parchment
 import androidx.compose.material.icons.filled.Person
 import org.jetbrains.compose.resources.painterResource
@@ -159,6 +177,7 @@ fun VoyageHost(actions: VoyageActions) {
                 VoyageScreen.RECAP -> VoyageRecapScreen(back, bottom)
                 VoyageScreen.MAP -> VoyageMapScreen(back, bottom)
                 VoyageScreen.LOG_POSE -> VoyageLogPoseScreen(back, bottom)
+                VoyageScreen.MY_BOUNTY -> MyBountyScreen(back, bottom)
             }
             }
         }
@@ -445,27 +464,29 @@ private fun CaptainsLogScreen(onBack: () -> Unit, bottom: androidx.compose.ui.un
     val board = remember(inputs, showReading) { bountyBoard(inputs).filter { showReading || !it.definition.isReading() } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
         item(key = "head") {
-            VoyageHeader(
-                "Captain's Log",
-                onBack,
-                subtitle = if (showReading) "Your reading and watching, kept on this phone only" else "🔒 Watching only · reading is private",
-                decoration = { VoyageShip(Modifier.size(width = 96.dp, height = 84.dp)) },
-            )
+            VoyageFramedHeader("Captain's Log", onBack, decoration = { VoyageShip(Modifier.size(width = 110.dp, height = 96.dp)) })
+            if (!showReading) {
+                Text(
+                    "🔒  Watching only · Reading is private",
+                    color = Color(0xFFE8D5AE), fontFamily = VoyageSerif, fontStyle = FontStyle.Italic, fontSize = 16.sp,
+                    modifier = Modifier.padding(start = 20.dp, top = 10.dp),
+                )
+            }
         }
         item(key = "filters") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                VoyageModeChips(mode, { mode = it }, modes = if (showReading) VoyageMode.entries else VoyageMode.entries.filter { it != VoyageMode.READ })
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    VoyageRange.entries.forEach { r -> VoyagePill(r.label, r == range, VoyageColors.Gold, Modifier.weight(1f)) { range = r } }
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.padding(top = 10.dp)) {
+                val modes = if (showReading) VoyageMode.entries else VoyageMode.entries.filter { it != VoyageMode.READ }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    modes.forEach { m -> VoyageBrassPill(m.label, m == mode, Modifier.weight(1f)) { mode = m } }
                 }
-                // MugiVerse voyage extras for the mode you came from
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    VoyagePill("Voyage Recap", false, VoyageColors.Gold, Modifier.weight(1f)) { VoyageNav.open(VoyageScreen.RECAP) }
-                    VoyagePill("Voyage Map", false, VoyageColors.Gold, Modifier.weight(1f)) { VoyageNav.open(VoyageScreen.MAP) }
-                    VoyagePill("Log Pose", false, VoyageColors.Gold, Modifier.weight(1f)) { VoyageNav.open(VoyageScreen.LOG_POSE) }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    VoyageRange.entries.forEach { r -> VoyageBrassPill(r.label, r == range, Modifier.weight(1f)) { range = r } }
+                }
+                // Voyage Recap, Voyage Map and Log Pose, with their own pictures
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    VoyageArtShortcut("Voyage Recap", Res.drawable.voyage_icon_scrolls, Modifier.weight(1f)) { VoyageNav.open(VoyageScreen.RECAP) }
+                    VoyageArtShortcut("Voyage Map", if (mode == VoyageMode.READ) Res.drawable.island_manga else Res.drawable.island_movies, Modifier.weight(1f)) { VoyageNav.open(VoyageScreen.MAP) }
+                    VoyageArtShortcut("Log Pose", Res.drawable.mugi_log_pose_globe, Modifier.weight(1f)) { VoyageNav.open(VoyageScreen.LOG_POSE) }
                 }
             }
         }
@@ -473,47 +494,79 @@ private fun CaptainsLogScreen(onBack: () -> Unit, bottom: androidx.compose.ui.un
             item(key = "empty") {
                 VoyageEmpty(
                     if (loading) "Opening the log…" else "Your log is still blank",
-                    "Read a chapter or watch something and your voyage starts here. Watching time is counted from now on.",
+                    if (showReading) "Read a chapter or watch something and your voyage starts here." else "Watch something and your voyage starts here.",
                 )
             }
         }
         item(key = "streak") {
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).woodPanel().padding(vertical = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text("CURRENT VOYAGE", color = VoyageColors.Gold, fontFamily = VoyageDisplay, fontSize = 13.sp, letterSpacing = 3.sp)
+            VoyageBrassPanel("Current voyage") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    // the little sailing ship instead of a flame: days in a row at sea
-                    VoyageShip(Modifier.size(38.dp), small = true)
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        "${stats.currentStreak} ${if (stats.currentStreak == 1) "day" else "days"}",
-                        color = VoyageColors.BrightGold,
-                        fontFamily = VoyageSerif,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 36.sp,
-                    )
+                    VoyageShip(Modifier.size(width = 84.dp, height = 74.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Box(Modifier.width(1.dp).height(58.dp).background(VoyageColors.Gold.copy(alpha = 0.5f)))
+                    Spacer(Modifier.width(16.dp))
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            "${stats.currentStreak} ${if (stats.currentStreak == 1) "day" else "days"}",
+                            color = VoyageColors.BrightGold, fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 38.sp,
+                        )
+                        Text("Best voyage: ${stats.bestStreak} ${if (stats.bestStreak == 1) "day" else "days"}", color = VoyageColors.Ivory, fontFamily = VoyageSerif, fontSize = 15.sp)
+                    }
                 }
-                Text("Best voyage: ${stats.bestStreak} ${if (stats.bestStreak == 1) "day" else "days"}", color = VoyageColors.Ivory, fontSize = 13.sp)
             }
         }
         item(key = "stats") {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).woodPanel().padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            // only the numbers that belong to the chosen mode; reading never shows unless Read is open
+            val watchOnly = !showReading
+            val cells: List<Triple<org.jetbrains.compose.resources.DrawableResource, String, String>> = when (mode) {
+                VoyageMode.WATCH -> listOf(
+                    Triple(Res.drawable.recap_icon_clapper, stats.moviesCompleted.toString(), "movies"),
+                    Triple(Res.drawable.recap_icon_tv, stats.episodesCompleted.toString(), "TV episodes"),
+                    Triple(Res.drawable.recap_icon_pocket_watch, formatMinutes(stats.watchingMinutes), "watch time"),
+                )
+                VoyageMode.ANI_DRAMA -> listOf(
+                    Triple(Res.drawable.recap_icon_masks, maxOf(stats.animeEpisodesCompleted, stats.episodesCompleted).toString(), "episodes"),
+                    Triple(Res.drawable.recap_icon_pocket_watch, formatMinutes(stats.watchingMinutes), "watch time"),
+                    Triple(Res.drawable.recap_icon_compass_star, stats.activeDays.toString(), "days at sea"),
+                )
+                VoyageMode.READ -> listOf(
+                    Triple(Res.drawable.recap_icon_open_book, stats.chaptersRead.toString(), "chapters"),
+                    Triple(Res.drawable.recap_icon_book_stack, stats.booksCompleted.toString(), "books finished"),
+                    Triple(Res.drawable.recap_icon_pocket_watch, formatMinutes(stats.readingMinutes), "reading time"),
+                )
+                VoyageMode.ALL -> if (watchOnly) listOf(
+                    Triple(Res.drawable.recap_icon_clapper, stats.moviesCompleted.toString(), "movies"),
+                    Triple(Res.drawable.recap_icon_tv, stats.episodesCompleted.toString(), "TV episodes"),
+                    Triple(Res.drawable.recap_icon_masks, stats.animeEpisodesCompleted.toString(), "anime episodes"),
+                    Triple(Res.drawable.recap_icon_pocket_watch, formatMinutes(stats.watchingMinutes), "watch time"),
+                ) else listOf(
+                    Triple(Res.drawable.recap_icon_open_book, stats.chaptersRead.toString(), "chapters"),
+                    Triple(Res.drawable.recap_icon_clapper, stats.moviesCompleted.toString(), "movies"),
+                    Triple(Res.drawable.recap_icon_tv, (stats.episodesCompleted + stats.animeEpisodesCompleted).toString(), "episodes"),
+                    Triple(Res.drawable.recap_icon_pocket_watch, formatMinutes(stats.watchingMinutes + stats.readingMinutes), "total time"),
+                )
+            }
+            VoyageBrassPanel(
+                when {
+                    mode == VoyageMode.READ -> "Reading statistics"
+                    mode == VoyageMode.ALL && watchOnly -> "Watching-only statistics"
+                    mode == VoyageMode.ALL -> "Voyage statistics"
+                    else -> "${mode.label} statistics"
+                },
+            ) {
                 Row(Modifier.fillMaxWidth()) {
-                    VoyageStatCell(stats.chaptersRead.toString(), "chapters")
-                    VoyageStatCell(formatMinutes(stats.readingMinutes), "reading")
-                    VoyageStatCell(formatMinutes(stats.watchingMinutes), "watching")
-                }
-                Row(Modifier.fillMaxWidth()) {
-                    VoyageStatCell(stats.booksCompleted.toString(), "books\nfinished")
-                    VoyageStatCell(stats.moviesCompleted.toString(), "movies")
-                    VoyageStatCell(stats.episodesCompleted.toString(), "TV\nepisodes")
-                    VoyageStatCell(stats.animeEpisodesCompleted.toString(), "anime\nepisodes")
+                    cells.forEach { (icon, value, label) ->
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Image(painterResource(icon), null, contentScale = ContentScale.Fit, modifier = Modifier.size(34.dp))
+                            Spacer(Modifier.height(4.dp))
+                            Text(value, color = VoyageColors.BrightGold, fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1)
+                            Text(label, color = VoyageColors.Ivory, fontSize = 12.sp, textAlign = TextAlign.Center, lineHeight = 14.sp)
+                        }
+                    }
                 }
             }
         }
-        item(key = "week-title") { VoyageSectionTitle("This week") }
+        item(key = "week-title") { VoyageSectionTitle(if (showReading || mode == VoyageMode.READ) "Weekly activity" else "Weekly activity (watching only)") }
         item(key = "week") { WeekChart(stats.weeklyActivity) }
         item(key = "genre") {
             Row(
@@ -613,12 +666,54 @@ private fun BountiesScreen(onBack: () -> Unit, bottom: androidx.compose.ui.unit.
             else -> 2
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
-            item(key = "head") { VoyageHeader("Bounties", onBack, subtitle = "Complete challenges, earn rewards, and grow your pirate reputation!", decoration = { VoyageWheel(Modifier.size(84.dp)) }) }
+            item(key = "head") {
+                VoyageFramedHeader("Bounties", onBack, decoration = { VoyageWheel(Modifier.size(88.dp)) })
+                Text(
+                    "Complete challenges, earn rewards, and grow your pirate reputation!",
+                    color = Color(0xFFE8D5AE), fontFamily = VoyageSerif, fontStyle = FontStyle.Italic, fontSize = 15.sp,
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp),
+                )
+            }
             item(key = "total") {
-                MyBountyCard(total = total, earned = board.count { it.unlocked })
+                val earned = board.count { it.unlocked }
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).woodPanel(14.dp).brassFrame(14.dp).padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                            Image(painterResource(Res.drawable.wanted_laurel), null, Modifier.size(width = 16.dp, height = 28.dp), contentScale = ContentScale.Fit)
+                            Text(" $earned earned ", color = VoyageColors.BrightGold, fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1)
+                            Image(painterResource(Res.drawable.wanted_laurel), null, Modifier.size(width = 16.dp, height = 28.dp).graphicsLayer { scaleX = -1f }, contentScale = ContentScale.Fit)
+                        }
+                        Box(Modifier.width(1.dp).height(40.dp).background(VoyageColors.Gold.copy(alpha = 0.5f)))
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(formatBounty(total), color = VoyageColors.BrightGold, fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1)
+                            Text("bounty points", color = VoyageColors.Ivory, fontFamily = VoyageSerif, fontSize = 14.sp)
+                        }
+                    }
+                    Text("Bounty points are just for fun; they have no money value.", color = VoyageColors.Secondary, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+                }
+            }
+            item(key = "my-bounty") {
+                val rank = PirateRank.from(total)
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).woodPanel(14.dp).brassFrame(14.dp)
+                        .clickable(onClickLabel = "My Bounty") { VoyageNav.open(VoyageScreen.MY_BOUNTY) }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    MyWantedThumb(Modifier.size(width = 44.dp, height = 56.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("My Bounty", color = Color(0xFFF2D592), fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                        Text("${rank.title} · your own Wanted poster", color = VoyageColors.Secondary, fontSize = 13.sp, maxLines = 1)
+                    }
+                    Text("›", color = VoyageColors.Gold, fontSize = 26.sp)
+                }
             }
             items(board.chunked(cols), key = { row -> row.first().definition.id }) { row ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 7.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     row.forEach { p -> WantedPoster(p, Modifier.weight(1f)) { open = p } }
                     repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                 }
@@ -1693,73 +1788,163 @@ private fun MotionRow(
 }
 
 
-/** Your own compact Wanted card: silhouette or your photo, rank, total and the way to the next rank. */
+
+
+/** Your poster's picture: your photo, or the sepia pirate silhouette. */
 @Composable
-private fun MyBountyCard(total: Long, earned: Int) {
+private fun MyWantedThumb(modifier: Modifier = Modifier) {
     remember { VoyagePhoto.ensureLoaded() }
     val photo by VoyagePhoto.path.collectAsState()
+    Box(modifier.clip(RoundedCornerShape(3.dp)).border(1.dp, Color(0xFF6B4A22), RoundedCornerShape(3.dp))) {
+        val p = photo
+        if (p != null) {
+            coil3.compose.AsyncImage(model = "file://$p", contentDescription = "Your photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        } else {
+            Image(painterResource(Res.drawable.wanted_silhouette), "Pirate silhouette", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+    }
+}
+
+/** My Bounty: your own Wanted poster (photo or silhouette, name, bounty, rank) and the way to the next rank. */
+@Composable
+private fun MyBountyScreen(onBack: () -> Unit, bottom: androidx.compose.ui.unit.Dp) {
+    val inputs = rememberInputs()
+    val showReading = LocalShowReading.current
+    val board = remember(inputs, showReading) { bountyBoard(inputs).filter { showReading || !it.definition.isReading() } }
+    val total = safeBountyTotal(board)
     val rank = PirateRank.from(total)
     val next = rank.next
-    var menu by remember { mutableStateOf(false) }
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).ropeFrame(22.dp).padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box {
-            Box(
-                Modifier
-                    .size(width = 92.dp, height = 122.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .clickable(onClickLabel = "Change Wanted photo") { menu = true },
-            ) {
-                Image(painterResource(Res.drawable.bounty_parchment), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
-                Column(Modifier.fillMaxSize().padding(horizontal = 9.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("WANTED", color = Color(0xFF3A2414), fontFamily = VoyageDisplay, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
-                    Box(
-                        Modifier.fillMaxWidth().weight(1f).padding(vertical = 3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x33604020)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        val p = photo
-                        if (p != null) {
-                            coil3.compose.AsyncImage(model = "file://$p", contentDescription = "Your photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                        } else {
-                            androidx.compose.material3.Icon(
-                                androidx.compose.material.icons.Icons.Filled.Person,
-                                contentDescription = "Silhouette",
-                                tint = Color(0xAA3A2414),
-                                modifier = Modifier.fillMaxSize(0.85f),
+    remember { VoyagePhoto.ensureLoaded() }
+    val name by VoyagePhoto.name.collectAsState()
+    var editing by remember { mutableStateOf(false) }
+    val poster = androidx.compose.ui.graphics.rememberGraphicsLayer()
+    val scope = rememberCoroutineScope()
+    val ink = Color(0xFF2E1A0B)
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom + 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        item(key = "head") { VoyageFramedHeader("My Bounty", onBack, decoration = { VoyageShip(Modifier.size(width = 110.dp, height = 96.dp)) }) }
+        item(key = "poster") {
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), contentAlignment = Alignment.Center) {
+                val pw = minOf(maxWidth, 420.dp)
+                val u = pw / 100f
+                Box(
+                    Modifier
+                        .width(pw)
+                        .aspectRatio(499f / 720f)
+                        .drawWithContent {
+                            poster.record { this@drawWithContent.drawContent() }
+                            drawLayer(poster)
+                        },
+                ) {
+                    Image(painterResource(Res.drawable.wanted_parchment), null, contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize())
+                    Column(Modifier.fillMaxSize().padding(horizontal = u * 9f, vertical = u * 6f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("WANTED", color = ink, fontFamily = VoyageDisplay, fontWeight = FontWeight.Black, fontSize = (u.value * 15f).sp, letterSpacing = 1.sp, maxLines = 1)
+                        // the picture window, with the photo button
+                        Box(
+                            Modifier.fillMaxWidth(0.86f).aspectRatio(328f / 346f)
+                                .border(u * 0.6f, Color(0xFF5B3A18), RectangleShape)
+                                .padding(u * 0.6f),
+                        ) {
+                            MyWantedThumb(Modifier.fillMaxSize())
+                            if (VoyagePhoto.request != null) {
+                                Box(
+                                    Modifier.align(Alignment.TopEnd).padding(u * 2f).size(u * 11f).clip(CircleShape)
+                                        .background(Color(0xCC2A1709)).border(1.dp, VoyageColors.Gold, CircleShape)
+                                        .clickable(onClickLabel = "Choose photo") { VoyagePhoto.request?.invoke() },
+                                    contentAlignment = Alignment.Center,
+                                ) { Text("📷", fontSize = (u.value * 5f).sp) }
+                            }
+                        }
+                        Spacer(Modifier.height(u * 2f))
+                        // the name on the ribbon
+                        Box(Modifier.fillMaxWidth().aspectRatio(1100f / 150f), contentAlignment = Alignment.Center) {
+                            Image(painterResource(Res.drawable.recap_ribbon), null, contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize())
+                            Text(
+                                ("Captain " + name.ifBlank { "of MugiVerse" }).uppercase(),
+                                color = ink, fontFamily = VoyageDisplay, fontWeight = FontWeight.Bold,
+                                fontSize = (u.value * 5.6f).sp, maxLines = 1, softWrap = false,
+                                modifier = Modifier.padding(bottom = u * 1.5f),
                             )
                         }
+                        // the bounty between two laurels
+                        Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                            Image(painterResource(Res.drawable.wanted_laurel), null, Modifier.height(u * 17f).width(u * 9.7f), contentScale = ContentScale.Fit)
+                            Text(
+                                "฿ " + formatBounty(total),
+                                color = ink, fontFamily = VoyageSerif, fontWeight = FontWeight.Black,
+                                fontSize = (u.value * (if (total >= 1_000_000_000L) 8.5f else 10.5f)).sp, maxLines = 1, softWrap = false,
+                                modifier = Modifier.padding(horizontal = u * 1.5f),
+                            )
+                            Image(painterResource(Res.drawable.wanted_laurel), null, Modifier.height(u * 17f).width(u * 9.7f).graphicsLayer { scaleX = -1f }, contentScale = ContentScale.Fit)
+                        }
                     }
-                    Text("฿ ${formatBounty(total)}", color = Color(0xFF3A2414), fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 9.sp, maxLines = 1)
-                }
-            }
-            androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                if (VoyagePhoto.request != null) {
-                    androidx.compose.material3.DropdownMenuItem(text = { Text("Choose a photo") }, onClick = { menu = false; VoyagePhoto.request?.invoke() })
-                }
-                if (photo != null) {
-                    androidx.compose.material3.DropdownMenuItem(text = { Text("Use the silhouette") }, onClick = { menu = false; VoyagePhoto.set(null) })
+                    // rank on a brass-edged plate overlapping the bottom edge
+                    Box(
+                        Modifier.align(Alignment.BottomCenter).offset(y = u * 3f).height(u * 11f).fillMaxWidth(0.6f)
+                            .clip(RoundedCornerShape(u * 2f))
+                            .background(Brush.verticalGradient(listOf(Color(0xFF3A2414), Color(0xFF1C110A))))
+                            .border(1.dp, Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF7A5520))), RoundedCornerShape(u * 2f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("◆   ${rank.title}   ◆", color = Color(0xFFF4E5C7), fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = (u.value * 5.4f).sp, maxLines = 1)
+                    }
                 }
             }
         }
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text("My Bounty", color = VoyageColors.Secondary, fontFamily = VoyageSerif, fontSize = 13.sp)
-            Text(rank.title, color = VoyageColors.BrightGold, fontFamily = VoyageDisplay, fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1)
-            Text("฿ ${formatBounty(total)} · $earned ${if (earned == 1) "milestone" else "milestones"}", color = VoyageColors.Ivory, fontFamily = VoyageSerif, fontSize = 13.sp, maxLines = 1)
-            if (next != null) {
-                val span = (next.threshold - rank.threshold).coerceAtLeast(1L)
-                val f = ((total - rank.threshold).coerceIn(0L, span).toDouble() / span).toFloat()
-                Spacer(Modifier.height(8.dp))
-                Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x33FFFFFF))) {
-                    Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(VoyageColors.Gold))
+        item(key = "progress") {
+            Column(Modifier.fillMaxWidth().widthIn(max = 460.dp).padding(horizontal = 24.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                val f = if (next == null) 1f else {
+                    val span = (next.threshold - rank.threshold).coerceAtLeast(1L)
+                    ((total - rank.threshold).coerceIn(0L, span).toDouble() / span).toFloat()
                 }
-                Text("Next: ${next.title} at ฿ ${formatBounty(next.threshold)}", color = VoyageColors.Secondary, fontSize = 11.sp, maxLines = 1)
-            } else {
-                Text("The highest rank on the seas", color = VoyageColors.Gold, fontSize = 11.sp)
+                Box(
+                    Modifier.fillMaxWidth().height(16.dp).clip(CircleShape)
+                        .background(Color(0xFF241509)).border(1.dp, Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF7A5520))), CircleShape)
+                        .padding(2.dp),
+                ) {
+                    Box(Modifier.fillMaxWidth(f).fillMaxHeight().clip(CircleShape).background(Brush.verticalGradient(listOf(Color(0xFFFFE08A), Color(0xFFE6AA2E), Color(0xFFB37B1F)))))
+                }
+                Text(
+                    if (next != null) "Next rank: ${next.title} · ${formatBounty(next.threshold)}" else "Pirate King: the highest rank on the seas",
+                    color = VoyageColors.Ivory, fontFamily = VoyageSerif, fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp), textAlign = TextAlign.Center,
+                )
+                Text("— Reputation points · no monetary value —", color = VoyageColors.Secondary, fontFamily = VoyageSerif, fontStyle = FontStyle.Italic, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
             }
-            Text("Just for fun: points have no money value.", color = VoyageColors.Secondary, fontSize = 10.sp)
+        }
+        item(key = "buttons") {
+            Column(Modifier.fillMaxWidth().widthIn(max = 460.dp).padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                VoyageBrassPill("✎   Edit poster", false, Modifier.fillMaxWidth().height(52.dp)) { editing = true }
+                if (VoyagePhoto.share != null) {
+                    VoyageBrassPill("⤴   Share poster", false, Modifier.fillMaxWidth().height(52.dp)) {
+                        scope.launch { runCatching { VoyagePhoto.share?.invoke(poster.toImageBitmap()) } }
+                    }
+                }
+            }
+        }
+    }
+    if (editing) {
+        var draft by remember { mutableStateOf(name) }
+        Dialog(onDismissRequest = { editing = false }) {
+            Column(Modifier.fillMaxWidth().woodPanel(16.dp).brassFrame(16.dp).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Edit poster", color = Color(0xFFF2D592), fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                androidx.compose.material3.OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it.take(18) },
+                    singleLine = true,
+                    label = { Text("Name after \"Captain\"") },
+                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = VoyageColors.Ivory, unfocusedTextColor = VoyageColors.Ivory,
+                        focusedBorderColor = VoyageColors.Gold, unfocusedBorderColor = VoyageColors.Gold.copy(alpha = 0.6f),
+                        focusedLabelColor = VoyageColors.Gold, unfocusedLabelColor = VoyageColors.Secondary, cursorColor = VoyageColors.Gold,
+                    ),
+                )
+                if (VoyagePhoto.request != null) VoyageBrassPill("Choose photo", false, Modifier.fillMaxWidth()) { VoyagePhoto.request?.invoke() }
+                val hasPhoto by VoyagePhoto.path.collectAsState()
+                if (hasPhoto != null) VoyageBrassPill("Use the silhouette", false, Modifier.fillMaxWidth()) { VoyagePhoto.set(null) }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    VoyageBrassPill("Cancel", false, Modifier.weight(1f)) { editing = false }
+                    VoyageBrassPill("Save", true, Modifier.weight(1f)) { VoyagePhoto.setName(draft.trim()); editing = false }
+                }
+            }
         }
     }
 }

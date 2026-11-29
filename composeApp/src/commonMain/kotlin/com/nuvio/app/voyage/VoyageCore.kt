@@ -156,7 +156,7 @@ enum class VoyageRange(val label: String, val phrase: String) {
 
 /* ───────────── which Voyage screen is open ───────────── */
 
-enum class VoyageScreen { CONTINUE, LOG, BOUNTIES, OFFLINE, SURPRISE, PRIVACY, APPEARANCE, RECAP, MAP, LOG_POSE }
+enum class VoyageScreen { CONTINUE, LOG, BOUNTIES, OFFLINE, SURPRISE, PRIVACY, APPEARANCE, RECAP, MAP, LOG_POSE, MY_BOUNTY }
 
 object VoyageNav {
     private val _screen = MutableStateFlow<VoyageScreen?>(null)

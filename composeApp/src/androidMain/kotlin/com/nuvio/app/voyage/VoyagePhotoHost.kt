@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.asAndroidBitmap
 import java.io.File
 
 /**
@@ -35,8 +36,23 @@ fun VoyagePhotoHost() {
             }
         }.start()
     }
+    val activityContext = LocalContext.current
     DisposableEffect(launcher) {
         VoyagePhoto.request = { launcher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-        onDispose { VoyagePhoto.request = null }
+        VoyagePhoto.share = { image ->
+            runCatching {
+                val dir = File(context.cacheDir, "wanted").apply { mkdirs() }
+                val file = File(dir, "my_wanted_poster.png")
+                file.outputStream().use { image.asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
+                val uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = "image/png"
+                    putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                activityContext.startActivity(android.content.Intent.createChooser(send, "Share poster"))
+            }
+        }
+        onDispose { VoyagePhoto.request = null; VoyagePhoto.share = null }
     }
 }
