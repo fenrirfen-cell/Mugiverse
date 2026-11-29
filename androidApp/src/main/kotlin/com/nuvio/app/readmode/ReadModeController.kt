@@ -61,6 +61,12 @@ internal class ReadModeController(
 
     /** From the Read side (called by Tsundoku's switch). */
     fun openWatch(activity: Activity) {
+        // tell the Watch side to show Watch (not whatever mode it was last on)
+        com.nuvio.app.mugi.MugiModeRequest.request(com.nuvio.app.mugi.MugiMode.WATCH)
+        bringWatchToFront(activity)
+    }
+
+    private fun bringWatchToFront(activity: Activity) {
         val intent = Intent()
             .setComponent(watchComponent())
             .putExtra(EXTRA_OPEN_WATCH, true)
@@ -70,8 +76,12 @@ internal class ReadModeController(
 
     /** From the Read side's switch: go to the Watch side and open the Ani-drama tab. */
     fun openAniDrama(activity: Activity) {
-        com.nuvio.app.features.anidrama.AniDramaBridge.requestOpen()
-        openWatch(activity)
+        if (com.nuvio.app.mugi.MugiModeRequest.handledByMugi) {
+            com.nuvio.app.mugi.MugiModeRequest.request(com.nuvio.app.mugi.MugiMode.ANI_DRAMA)
+        } else {
+            com.nuvio.app.features.anidrama.AniDramaBridge.requestOpen()
+        }
+        bringWatchToFront(activity)
     }
 
     /**

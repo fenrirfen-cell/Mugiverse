@@ -121,8 +121,14 @@ fun MugiTopBar(
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
-        modifier = modifier.fillMaxWidth().height(66.dp).padding(start = 14.dp, end = 12.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            // a soft dark band so the logo and controls stay readable over bright artwork
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x99000000), Color(0x33000000), Color.Transparent)))
+            .height(66.dp)
+            .padding(start = 14.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(Modifier.weight(1f)) {
             // the logo opens the same source menu on Watch and Ani-Drama (▾ like READ ▾ on the Read
@@ -130,7 +136,6 @@ fun MugiTopBar(
             com.nuvio.app.readmode.FenrirWordmarkSourceButton(onPicked = onSourcePicked, label = { _ -> MugiLogoWithRibbon(mode, art.logo, dropdown = true) })
         }
         trailing()
-        Spacer(Modifier.width(4.dp))
         MugiBell()
     }
 }

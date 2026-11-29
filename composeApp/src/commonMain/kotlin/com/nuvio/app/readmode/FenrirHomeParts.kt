@@ -197,31 +197,44 @@ fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, mod
     Column(modifier.fillMaxWidth().fenrirUnderTopBar(topBarRoom)) {
         androidx.compose.foundation.pager.HorizontalPager(
             state = pagerState,
-            modifier = Modifier.fillMaxWidth().height(height + topBarRoom),
+            // MugiVerse Watch: about 20% shorter, so more of Continue Watching shows beneath it
+            modifier = Modifier.fillMaxWidth().height((if (mugiWatch) height * 0.8f else height) + topBarRoom),
             key = { pages[it].key },
         ) { i ->
             val p = pages[i]
             Box(Modifier.fillMaxSize().clickable(onClick = p.onInfo)) {
                 if (!p.image.isNullOrBlank()) {
-                    AsyncImage(model = p.image, contentDescription = p.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    AsyncImage(
+                        model = p.image, contentDescription = p.title, contentScale = ContentScale.Crop,
+                        // keep faces (usually in the upper middle of a backdrop) in the shorter banner
+                        alignment = if (mugiWatch) androidx.compose.ui.BiasAlignment(0f, -0.3f) else Alignment.Center,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
                 // dark at the top (behind the bar) and fading into the page at the bottom
                 Box(
                     Modifier.fillMaxSize().background(
-                        androidx.compose.ui.graphics.Brush.verticalGradient(
-                            0f to bg.copy(alpha = 0.75f),
-                            0.22f to Color.Transparent,
-                            0.5f to Color.Transparent,
-                            0.82f to bg.copy(alpha = 0.85f),
-                            1f to if (mugiWatch) bg.copy(alpha = 0.92f) else bg,
-                        ),
+                        if (mugiWatch) {
+                            // a long, gradual fade into the ocean below
+                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                0f to bg.copy(alpha = 0.7f),
+                                0.2f to Color.Transparent,
+                                0.45f to Color.Transparent,
+                                0.7f to bg.copy(alpha = 0.55f),
+                                0.88f to bg.copy(alpha = 0.88f),
+                                1f to bg,
+                            )
+                        } else {
+                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                0f to bg.copy(alpha = 0.75f),
+                                0.22f to Color.Transparent,
+                                0.5f to Color.Transparent,
+                                0.82f to bg.copy(alpha = 0.85f),
+                                1f to bg,
+                            )
+                        },
                     ),
                 )
-                if (mugiWatch) {
-                    // small red sailcloth pennants in the top corners, under the header bar
-                    com.nuvio.app.mugi.MugiHeroSailcloth(Modifier.align(Alignment.TopEnd).padding(top = topBarRoom + 2.dp, end = 4.dp))
-                    com.nuvio.app.mugi.MugiHeroSailcloth(Modifier.align(Alignment.TopStart).padding(top = topBarRoom + 2.dp, start = 4.dp), mirrored = true)
-                }
                 Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 14.dp)) {
                     if (!p.tag.isNullOrBlank()) {
                         Text(

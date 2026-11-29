@@ -82,8 +82,11 @@ fun MugiWatchBackground(modifier: Modifier = Modifier) {
                 painter = painterResource(Res.drawable.watch_ocean_map),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
+                // the map stays a quiet backdrop, never competing with text and posters
+                alpha = 0.6f,
                 modifier = Modifier.matchParentSize(),
             )
+            Box(Modifier.matchParentSize().background(Color(0x40041418)))
         }
     }
 }
@@ -105,11 +108,11 @@ fun MugiHeroSailcloth(modifier: Modifier = Modifier, mirrored: Boolean = false) 
 /** Crimson-and-gold Play button for the hero. */
 @Composable
 fun MugiPlayButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(23.dp)
+    val shape = RoundedCornerShape(20.dp)
     Row(
         modifier
-            .height(46.dp)
-            .width(168.dp)
+            .height(40.dp)
+            .width(160.dp)
             .clip(shape)
             .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(MugiWatchColors.Crimson, MugiWatchColors.CrimsonDark)))
             .border(1.5.dp, MugiWatchColors.Gold, shape)
@@ -182,10 +185,10 @@ fun MugiWatchRowHeader(title: String, subtitle: String?, horizontalPadding: Dp, 
                         fontFamily = MugiPlayfair,
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp,
-                        lineHeight = 19.sp,
+                        lineHeight = 18.sp,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 5.dp),
                     )
                 }
             }

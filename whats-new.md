@@ -2,6 +2,11 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build.
 
+- Leaving Read for Watch now always lands on Watch (it could land on Ani-Drama), and Ani-Drama lands on the tab you left
+- Mode switches no longer slide the page sideways, so there are no black gaps beside it; the new page fades in place
+- The island needs a clearer swipe (about 60dp) and cancels if the swipe turns up or down; the capsule is mode-coloured glass with gold trim, and the active dot is larger
+- Watch banner about 20% shorter with better cropping and a softer fade; red curtains removed; slimmer Play button
+- Header has a soft dark band and even spacing; the ocean map is dimmer behind content; more room under the island for the last row
 - The modes now cycle: from Read, swipe left to go round to Watch (Watch · Ani-Drama · Read · Watch), and from Watch swipe right for Read
 - Captain's Quarters (Read locked) has the Clear Water island under the door like every other screen; swipe it or tap the lens to go to Watch or Ani-Drama
 - Switch modes by swiping left or right anywhere on the Clear Water island: Watch · Ani-Drama · Read. A chip above the lens names where you're going; let go past the line to switch, or before it to cancel

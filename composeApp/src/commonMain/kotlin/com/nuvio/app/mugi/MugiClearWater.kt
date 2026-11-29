@@ -202,6 +202,17 @@ object MugiScrollGuard {
     val recentlyScrolled: Boolean get() = last?.let { it.elapsedNow().inWholeMilliseconds < 450 } == true
 }
 
+/**
+ * Which mode the Watch side should show when Read hands back to it (swipe or lens). Without this,
+ * leaving Read for Watch landed on whatever mode the Watch side was last on (often Ani-Drama).
+ */
+object MugiModeRequest {
+    val pending = kotlinx.coroutines.flow.MutableStateFlow<MugiMode?>(null)
+    /** True while the MugiVerse bar is on screen (so it, not the old Ani-drama switch, handles requests). */
+    var handledByMugi: Boolean = false
+    fun request(mode: MugiMode) { pending.value = mode }
+}
+
 /** The neighbouring mode in the cycle Watch · Ani-Drama · Read · (Watch again). */
 fun mugiNeighbour(from: MugiMode, dir: Int): MugiMode? =
     MugiModeCycle[(MugiModeCycle.indexOf(from) + dir + MugiModeCycle.size) % MugiModeCycle.size]
@@ -241,11 +252,12 @@ fun ClearWaterBar(
         }
     }
 
-    fun slidePageIn(dir: Int) {
+    // the new mode's page fades up in place (it never slides, so there's never a gap beside it)
+    fun slidePageIn(@Suppress("UNUSED_PARAMETER") dir: Int) {
         if (MugiStyle.reduceMotion()) { MugiPageSlide.shift.value = 0f; return }
         scope.launch {
-            val a = Animatable(0.22f * dir)
-            a.animateTo(0f, tween(260, easing = FastOutSlowInEasing)) { MugiPageSlide.shift.value = value }
+            val a = Animatable(0.4f)
+            a.animateTo(0f, tween(240, easing = FastOutSlowInEasing)) { MugiPageSlide.shift.value = value }
         }
     }
 
@@ -290,10 +302,6 @@ fun ClearWaterBar(
         val r = roll ?: return
         scope.launch {
             launch { needle.animateTo(nearestAngle(needle.value, MugiModeCycle.indexOf(r.from)), tween(180)) }
-            launch {
-                val a = Animatable(MugiPageSlide.shift.value)
-                a.animateTo(0f, tween(180)) { MugiPageSlide.shift.value = value }
-            }
             progress.animateTo(0f, tween(180))
             if (roll === r) roll = null
         }
@@ -326,7 +334,7 @@ fun ClearWaterBar(
                 // swipe that starts here counts; a tap that barely moves still opens its tab.
                 .pointerInput(Unit) {
                     val slop = viewConfiguration.touchSlop
-                    val commitPx = 56.dp.toPx()
+                    val commitPx = 60.dp.toPx()
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         if (busy || popOpen || MugiScrollGuard.recentlyScrolled) return@awaitEachGesture
@@ -354,6 +362,8 @@ fun ClearWaterBar(
                                     onPopoverChange(false)
                                 }
                             }
+                            // a swipe that turns mostly vertical (or diagonal) is cancelled
+                            if (dragging && abs(dy) > abs(dx) * 0.9f) target = null
                             if (dragging) {
                                 event.changes.forEach { it.consume() }       // the tabs and lens don't see it
                                 val along = (-dx * dir).coerceAtLeast(0f)
@@ -361,7 +371,6 @@ fun ClearWaterBar(
                                 scope.launch { progress.snapTo(p) }
                                 if (target != null) {
                                     scope.launch { needle.snapTo(nearestAngle(needle.value, MugiModeCycle.indexOf(shown)) + 120f * dir * p) }
-                                    if (!MugiStyle.reduceMotion()) MugiPageSlide.shift.value = -0.18f * dir * p
                                     val over = along >= commitPx
                                     if (over && !ticked) { ticked = true; MugiMotion.tap(haptic) }
                                     if (!over) ticked = false
@@ -451,8 +460,16 @@ fun ClearWaterBar(
             // where you are: Watch • Ani-Drama • Read, just under the lens
             ModeDots(current = shown, target = r?.takeIf { !it.closed }?.to, progress = p, modifier = Modifier.align(Alignment.BottomCenter).offset(y = 7.dp))
             // the destination chip just above the lens: "‹ Ani-Drama" / "Watch ›"
-            if (r != null && (p > 0.02f || r.closed)) {
-                SwitchChip(r, Modifier.align(Alignment.TopCenter).offset(y = (-34).dp))
+            // remembers the last swipe so the capsule can fade out smoothly after it ends
+            var chipRoll by remember { mutableStateOf<Roll?>(null) }
+            if (r != null) chipRoll = r
+            androidx.compose.animation.AnimatedVisibility(
+                visible = r != null && (p > 0.02f || r.closed),
+                enter = androidx.compose.animation.fadeIn(tween(120)) + androidx.compose.animation.scaleIn(tween(120), initialScale = 0.9f),
+                exit = androidx.compose.animation.fadeOut(tween(160)) + androidx.compose.animation.scaleOut(tween(160), targetScale = 0.9f),
+                modifier = Modifier.align(Alignment.TopCenter).offset(y = (-34).dp),
+            ) {
+                chipRoll?.let { SwitchChip(it, Modifier) }
             }
             if (popoverOpen) {
                 EternalLensPopover(
@@ -469,29 +486,25 @@ fun ClearWaterBar(
     }
 }
 
-/** The small chip naming where the swipe leads; greyed when that mode isn't available. */
+/** The compact capsule naming where the swipe leads: mode-coloured glass, thin gold trim. */
 @Composable
 private fun SwitchChip(r: Roll, modifier: Modifier) {
-    val name = (r.name ?: r.to).title
+    val mode = r.name ?: r.to
     val label = when {
-        r.name == null -> "No mode that way"
-        r.closed -> "$name unavailable"
-        r.dir == 1 -> "‹  $name"
-        else -> "$name  ›"
+        r.closed -> mode.title
+        r.dir == 1 -> "‹  ${mode.title}"
+        else -> "${mode.title}  ›"
     }
-    val accent = if (r.closed) Color(0xFF8A8A8A) else r.to.clearWaterAccent
+    val glass = if (r.closed) Color(0xCC3A3A40) else mode.clearWaterAccent.copy(alpha = 0.78f)
     Box(
         modifier
             .clip(RoundedCornerShape(50))
-            .background(Color(0xF0140C1C))
-            .border(1.dp, accent, RoundedCornerShape(50))
-            .padding(horizontal = 14.dp, vertical = 5.dp),
+            .background(Color(0xB3100A14))
+            .background(glass)
+            .border(0.75.dp, Color(0xFFD6AF65), RoundedCornerShape(50))
+            .padding(horizontal = 16.dp, vertical = 5.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
-            Spacer(Modifier.width(7.dp))
-            Text(label, color = MugiPalette.Ivory, fontFamily = MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
-        }
+        Text(label, color = MugiPalette.Ivory.copy(alpha = if (r.closed) 0.6f else 1f), fontFamily = MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
     }
 }
 
@@ -508,7 +521,7 @@ private fun ModeDots(current: MugiMode, target: MugiMode?, progress: Float, modi
             val accent = m.clearWaterAccent
             Box(
                 Modifier
-                    .size((5f + 2f * lit).dp)
+                    .size((5f + 4f * lit).dp)
                     .clip(CircleShape)
                     .background(androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.28f), accent, lit)),
             )

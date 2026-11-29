@@ -120,6 +120,18 @@ internal fun MainTabsDestination(
         }
         androidx.compose.runtime.SideEffect {
             com.nuvio.app.mugi.MugiAniMode.on.value = mugi && mugiMode == com.nuvio.app.mugi.MugiMode.ANI_DRAMA
+            com.nuvio.app.mugi.MugiModeRequest.handledByMugi = mugi
+        }
+        // Read handed back to Watch or Ani-Drama: show exactly that mode, on the tab it was left on
+        val mugiRequest by com.nuvio.app.mugi.MugiModeRequest.pending.collectAsStateWithLifecycle()
+        androidx.compose.runtime.LaunchedEffect(mugiRequest) {
+            val want = mugiRequest ?: return@LaunchedEffect
+            com.nuvio.app.mugi.MugiModeRequest.pending.value = null
+            if (want == com.nuvio.app.mugi.MugiMode.READ) return@LaunchedEffect
+            val home = if (want == com.nuvio.app.mugi.MugiMode.ANI_DRAMA) AppScreenTab.AniDrama else AppScreenTab.Home
+            val last = mugiLastTab[want]
+            mugiMode = want
+            onTabSelected(if (last == null || last == AppScreenTab.Home || last == AppScreenTab.AniDrama) home else last)
         }
         var mugiMenuOpen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
         val fenrirNavItems = listOfNotNull(
@@ -305,7 +317,7 @@ internal fun MainTabsDestination(
                     ),
             ) {
                 CompositionLocalProvider(
-                    LocalNuvioBottomNavigationOverlayPadding provides if (useNativeBottomTabs) 49.dp else if (fenrirBar) 88.dp else if (!isTabletLayout && navBarStyleSetting != NavBarStyle.CLASSIC) 72.dp else 0.dp,
+                    LocalNuvioBottomNavigationOverlayPadding provides if (useNativeBottomTabs) 49.dp else if (mugi) 108.dp else if (fenrirBar) 88.dp else if (!isTabletLayout && navBarStyleSetting != NavBarStyle.CLASSIC) 72.dp else 0.dp,
                     LocalNuvioNavBarScrollState provides navBarScrollState,
                 ) {
                     val tabScheme = androidx.compose.material3.MaterialTheme.colorScheme
@@ -325,9 +337,7 @@ internal fun MainTabsDestination(
                             .then(
                                 if (mugi) {
                                     Modifier.graphicsLayer {
-                                        val s = com.nuvio.app.mugi.MugiPageSlide.shift.value
-                                        translationX = s * size.width
-                                        alpha = 1f - kotlin.math.abs(s) * 1.4f
+                                        alpha = 1f - kotlin.math.abs(com.nuvio.app.mugi.MugiPageSlide.shift.value)
                                     }
                                 } else {
                                     Modifier
