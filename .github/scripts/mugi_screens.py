@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""Opens MugiVerse on an emulator and saves screenshots of the main screens (for comparing with the
+design references). Run inside the emulator runner. Writes PNGs + UI dumps to ./screens/<size>/."""
+import os, re, subprocess, sys, time
+
+PKG = sys.argv[1]
+OUT = "screens"
+
+
+def sh(cmd, check=False):
+    r = subprocess.run(cmd, shell=True, capture_output=True, text=True)
+    if check and r.returncode:
+        print(r.stdout, r.stderr)
+    return r.stdout
+
+
+def adb(cmd):
+    return sh("adb " + cmd)
+
+
+def size():
+    m = re.findall(r"(\d+)x(\d+)", adb("shell wm size"))
+    w, h = map(int, m[-1])
+    return w, h
+
+
+def shot(folder, name):
+    os.makedirs(folder, exist_ok=True)
+    time.sleep(1.5)
+    sh(f"adb exec-out screencap -p > {folder}/{name}.png")
+    adb("shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1")
+    adb(f"pull /sdcard/ui.xml {folder}/{name}.xml >/dev/null 2>&1")
+    print("shot", folder, name)
+
+
+def nodes(folder="/tmp"):
+    adb("shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1")
+    adb("pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1")
+    try:
+        xml = open("/tmp/ui.xml", encoding="utf-8").read()
+    except Exception:
+        return []
+    out = []
+    for m in re.finditer(r'<node [^>]*>', xml):
+        n = m.group(0)
+        t = re.search(r' text="([^"]*)"', n).group(1)
+        d = re.search(r' content-desc="([^"]*)"', n).group(1)
+        b = re.search(r' bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
+        if b:
+            x1, y1, x2, y2 = map(int, b.groups())
+            out.append((t, d, (x1 + x2) // 2, (y1 + y2) // 2))
+    return out
+
+
+def tap_text(*labels, exact=False):
+    for t, d, x, y in nodes():
+        for l in labels:
+            hit = (t == l or d == l) if exact else (l.lower() in t.lower() or l.lower() in d.lower())
+            if hit and (t or d):
+                adb(f"shell input tap {x} {y}")
+                time.sleep(2.5)
+                return True
+    return False
+
+
+def swipe_bar(direction):
+    w, h = size()
+    y = h - int(h * 0.055)
+    if direction == "left":
+        adb(f"shell input swipe {int(w*0.8)} {y} {int(w*0.2)} {y} 350")
+    else:
+        adb(f"shell input swipe {int(w*0.2)} {y} {int(w*0.8)} {y} 350")
+    time.sleep(3.5)
+
+
+def scroll(px):
+    w, h = size()
+    adb(f"shell input swipe {w//2} {int(h*0.7)} {w//2} {int(h*0.7)-px} 600")
+    time.sleep(2)
+
+
+def get_past_setup():
+    # first launch: permission prompts, intro, profile pick… tap whatever moves us forward
+    for _ in range(12):
+        moved = False
+        for label in ["Allow", "Skip", "Continue", "Get started", "Not now", "Later", "OK", "Got it", "Close", "Done"]:
+            if tap_text(label, exact=True):
+                moved = True
+                break
+        if not moved:
+            # a profile picker shows profile names; tap the first big clickable if "Who's watching"
+            if any("watching" in (t + d).lower() for t, d, _, _ in nodes()):
+                w, h = size()
+                adb(f"shell input tap {w//3} {h//2}")
+                time.sleep(3)
+                continue
+            break
+
+
+def run(tag):
+    f = f"{OUT}/{tag}"
+    adb(f"shell am force-stop {PKG}")
+    adb(f"shell monkey -p {PKG} -c android.intent.category.LAUNCHER 1")
+    time.sleep(14)
+    shot(f, "00_launch")
+    get_past_setup()
+    time.sleep(8)
+    shot(f, "01_watch_home")
+    scroll(700); shot(f, "02_watch_home_scrolled")
+    scroll(900); shot(f, "03_watch_home_more")
+    scroll(-3000)
+    tap_text("TV Shows", exact=True); shot(f, "04_watch_tv")
+    tap_text("Movies", exact=True)
+    tap_text("Log", exact=True); shot(f, "10_captains_log")
+    scroll(900); shot(f, "11_captains_log_more")
+    if tap_text("Bounties"):
+        shot(f, "12_bounties"); scroll(1000); shot(f, "13_bounties_more")
+    adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+    adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+    for name in ["Voyage Recap", "Voyage Map", "Log Pose"]:
+        tap_text("Log", exact=True)
+        if tap_text(name):
+            shot(f, "14_" + name.replace(" ", "_").lower())
+            adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+    tap_text("Surprise", exact=True); shot(f, "15_surprise")
+    adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+    tap_text("Settings", exact=True); shot(f, "16_watch_settings")
+    tap_text("Home", exact=True)
+    swipe_bar("right")  # Watch -> Ani-Drama
+    time.sleep(4); shot(f, "20_anidrama")
+    scroll(800); shot(f, "21_anidrama_scrolled")
+    swipe_bar("right")  # Ani-Drama -> Read
+    time.sleep(8); shot(f, "30_read")
+    scroll(800); shot(f, "31_read_scrolled")
+    tap_text("More", exact=True); shot(f, "32_read_more")
+    adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
+    swipe_bar("right")  # Read -> Watch (cycle)
+    time.sleep(5); shot(f, "40_back_to_watch")
+
+
+if __name__ == "__main__":
+    adb(f"shell pm grant {PKG} android.permission.POST_NOTIFICATIONS")
+    adb("shell settings put global window_animation_scale 1")
+    # phone, Fold cover and Fold inner sizes
+    for tag, wm, dens in [("phone", "1080x2400", 420), ("fold_cover", "904x2316", 420), ("fold_inner", "1812x2176", 420)]:
+        adb(f"shell wm size {wm}")
+        adb(f"shell wm density {dens}")
+        time.sleep(3)
+        try:
+            run(tag)
+        except Exception as e:
+            print("failed", tag, e)
+    adb("shell wm size reset"); adb("shell wm density reset")
