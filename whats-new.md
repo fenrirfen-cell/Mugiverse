@@ -2,6 +2,11 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build.
 
+- Ani-Drama home: nautical background across the whole screen, a compact centred Anime picker, smaller gold-edged filters with Genres, Upcoming and Calendar on their own row, curved parchment titles with See all on the right, three gold-bordered cards across, black-and-gold rating and DUB/SUB badges
+- Grand Line Map: title above the islands, a smaller ship that sails along a thin dotted route, and two island cards at the bottom
+- Read: the Continue Reading heading no longer crops, Resume sits beside the book, the full Private Library label shows, and the last row clears the nav bar
+- Captain's Log: new Voyage Map picture; Ani-Drama shows anime episodes, drama episodes and watch time (K-, C- and J-dramas now count as Ani-Drama)
+- Voyage Recap: a compact brass stats panel replaces the big frame; Watch shows films, TV episodes and watch time, Ani-Drama shows anime and drama episodes, Read shows chapters, books and reading time; gold genre bars, a parchment milestone, amber for Read, and a small ship with "Your voyage awaits" when it's empty
 - Look matched to the final designs: wooden header, Watch banner under Movies | TV, rope Continue Watching cards, Captain's Log and Bounties panels, your own Wanted poster, Captain's Quarters floor, compact navy source picker
 - Bounties: new rank ladder from New Sailor to Pirate King, more milestone tiers so every rank can be reached, new original bounty icons, and your own Wanted card with a silhouette or a photo you pick
 - Recap: titled with the real month or year ("Your November Voyage"), and "Your voyage awaits" when there's nothing yet

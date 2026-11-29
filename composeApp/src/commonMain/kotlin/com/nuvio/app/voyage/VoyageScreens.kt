@@ -93,6 +93,7 @@ import nuvio.composeapp.generated.resources.mugi_log_pose_globe
 import nuvio.composeapp.generated.resources.island_movies
 import nuvio.composeapp.generated.resources.island_manga
 import nuvio.composeapp.generated.resources.voyage_icon_scrolls
+import nuvio.composeapp.generated.resources.voyage_icon_map
 import nuvio.composeapp.generated.resources.bounty_parchment
 import androidx.compose.material.icons.filled.Person
 import org.jetbrains.compose.resources.painterResource
@@ -462,6 +463,8 @@ private fun CaptainsLogScreen(onBack: () -> Unit, bottom: androidx.compose.ui.un
     val showReading = LocalShowReading.current
     if (!showReading && mode == VoyageMode.READ) mode = VoyageMode.ALL
     val stats = remember(inputs, mode, range) { captainStats(inputs, mode, range) }
+    val dramaIds = rememberDramaIds(inputs)
+    val split = remember(inputs, mode, range, dramaIds) { watchSplit(inputs, range, dramaIds, mode) }
     val board = remember(inputs, showReading) { bountyBoard(inputs).filter { showReading || !it.definition.isReading() } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
         item(key = "head") {
@@ -486,7 +489,7 @@ private fun CaptainsLogScreen(onBack: () -> Unit, bottom: androidx.compose.ui.un
                 // Voyage Recap, Voyage Map and Log Pose, with their own pictures
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     VoyageArtShortcut("Voyage Recap", Res.drawable.voyage_icon_scrolls, Modifier.weight(1f)) { VoyageNav.open(VoyageScreen.RECAP) }
-                    VoyageArtShortcut("Voyage Map", if (mode == VoyageMode.READ) Res.drawable.island_manga else Res.drawable.island_movies, Modifier.weight(1f)) { VoyageNav.open(VoyageScreen.MAP) }
+                    VoyageArtShortcut("Voyage Map", Res.drawable.voyage_icon_map, Modifier.weight(1f)) { VoyageNav.open(VoyageScreen.MAP) }
                     VoyageArtShortcut("Log Pose", Res.drawable.mugi_log_pose_globe, Modifier.weight(1f)) { VoyageNav.open(VoyageScreen.LOG_POSE) }
                 }
             }
@@ -513,14 +516,14 @@ private fun CaptainsLogScreen(onBack: () -> Unit, bottom: androidx.compose.ui.un
             val watchOnly = !showReading
             val cells: List<Triple<org.jetbrains.compose.resources.DrawableResource, String, String>> = when (mode) {
                 VoyageMode.WATCH -> listOf(
-                    Triple(Res.drawable.recap_icon_clapper, stats.moviesCompleted.toString(), "movies"),
-                    Triple(Res.drawable.recap_icon_tv, stats.episodesCompleted.toString(), "TV episodes"),
+                    Triple(Res.drawable.recap_icon_clapper, split.movies.toString(), "films"),
+                    Triple(Res.drawable.recap_icon_tv, split.tvEpisodes.toString(), "TV episodes"),
                     Triple(Res.drawable.recap_icon_pocket_watch, formatMinutes(stats.watchingMinutes), "watch time"),
                 )
                 VoyageMode.ANI_DRAMA -> listOf(
-                    Triple(Res.drawable.recap_icon_masks, maxOf(stats.animeEpisodesCompleted, stats.episodesCompleted).toString(), "episodes"),
+                    Triple(Res.drawable.recap_icon_tv, split.animeEpisodes.toString(), "anime episodes"),
+                    Triple(Res.drawable.recap_icon_masks, split.dramaEpisodes.toString(), "drama episodes"),
                     Triple(Res.drawable.recap_icon_pocket_watch, formatMinutes(stats.watchingMinutes), "watch time"),
-                    Triple(Res.drawable.recap_icon_compass_star, stats.activeDays.toString(), "days at sea"),
                 )
                 VoyageMode.READ -> listOf(
                     Triple(Res.drawable.recap_icon_open_book, stats.chaptersRead.toString(), "chapters"),

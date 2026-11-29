@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontStyle
@@ -42,7 +43,8 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.mugi_library_cabin
-import nuvio.composeapp.generated.resources.recap_gold_frame
+import nuvio.composeapp.generated.resources.bounty_parchment
+import nuvio.composeapp.generated.resources.sailing_ship_small
 import nuvio.composeapp.generated.resources.recap_icon_book_stack
 import nuvio.composeapp.generated.resources.recap_icon_clapper
 import nuvio.composeapp.generated.resources.recap_icon_compass_star
@@ -97,8 +99,9 @@ private fun hours(min: Long): String {
 }
 
 /** Everything for one mode's recap; Watch, Ani-Drama and Read never mix. All numbers are real and local. */
-fun voyageRecap(inputs: VoyageInputs, mode: VoyageMode, range: VoyageRange): VoyageRecapData {
+fun voyageRecap(inputs: VoyageInputs, mode: VoyageMode, range: VoyageRange, dramaIds: Set<String> = emptySet()): VoyageRecapData {
     val stats = captainStats(inputs, mode, range)
+    val split = watchSplit(inputs, range, dramaIds, mode)
     val day = VoyageBridge.localDay
     val start = VoyageBridge.rangeStartDay(range)
     fun inRange(ms: Long) = ms > 0 && (start == null || day(ms) >= start)
@@ -124,10 +127,14 @@ fun voyageRecap(inputs: VoyageInputs, mode: VoyageMode, range: VoyageRange): Voy
         metrics = listOf(
             RecapMetric("Chapters Read", "${stats.chaptersRead}", Res.drawable.recap_icon_open_book),
             RecapMetric("Books Read", "${stats.booksCompleted}", Res.drawable.recap_icon_book_stack),
-            RecapMetric("Hours Read", hours(stats.readingMinutes), Res.drawable.recap_icon_pocket_watch),
+            RecapMetric("Reading Time", hours(stats.readingMinutes), Res.drawable.recap_icon_pocket_watch),
         )
     } else {
-        val watched = inputs.watched.filter { voyageModeForWatch(it.id, it.type) == mode && inRange(it.markedAtEpochMs) }
+        // Ani-Drama = anime + K/C/J-dramas; Watch = everything else
+        val watched = inputs.watched.filter {
+            val m = if (it.id in dramaIds) VoyageMode.ANI_DRAMA else voyageModeForWatch(it.id, it.type)
+            m == mode && inRange(it.markedAtEpochMs)
+        }
         val byTitle = watched.groupBy { it.id }
         byTitle.maxByOrNull { it.value.size }?.let { (_, rows) ->
             val first = rows.first()
@@ -140,15 +147,15 @@ fun voyageRecap(inputs: VoyageInputs, mode: VoyageMode, range: VoyageRange): Voy
         inputs.library.filter { it.id in ids }.forEach { item -> item.genres.forEach { g -> val k = g.trim(); if (k.isNotEmpty()) genreCount[k] = (genreCount[k] ?: 0) + (byTitle[item.id]?.size ?: 1) } }
         metrics = if (mode == VoyageMode.ANI_DRAMA) {
             listOf(
-                RecapMetric("Episodes Watched", "${stats.animeEpisodesCompleted}", Res.drawable.recap_icon_tv),
-                RecapMetric("Titles Watched", "${byTitle.size}", Res.drawable.recap_icon_compass_star),
-                RecapMetric("Watch Hours", hours(stats.watchingMinutes), Res.drawable.recap_icon_pocket_watch),
+                RecapMetric("Anime Episodes", "${split.animeEpisodes}", Res.drawable.recap_icon_tv),
+                RecapMetric("Drama Episodes", "${split.dramaEpisodes}", Res.drawable.recap_icon_masks),
+                RecapMetric("Watch Time", hours(stats.watchingMinutes), Res.drawable.recap_icon_pocket_watch),
             )
         } else {
             listOf(
-                RecapMetric("Films Watched", "${stats.moviesCompleted}", Res.drawable.recap_icon_clapper),
-                RecapMetric("Episodes Watched", "${stats.episodesCompleted}", Res.drawable.recap_icon_tv),
-                RecapMetric("Watch Hours", hours(stats.watchingMinutes), Res.drawable.recap_icon_pocket_watch),
+                RecapMetric("Films Watched", "${split.movies}", Res.drawable.recap_icon_clapper),
+                RecapMetric("TV Episodes", "${split.tvEpisodes}", Res.drawable.recap_icon_tv),
+                RecapMetric("Watch Time", hours(stats.watchingMinutes), Res.drawable.recap_icon_pocket_watch),
             )
         }
     }
@@ -160,7 +167,8 @@ fun voyageRecap(inputs: VoyageInputs, mode: VoyageMode, range: VoyageRange): Voy
         .filter { if (mode == VoyageMode.READ) it.definition.isReading() else !it.definition.isReading() && (mode == VoyageMode.ANI_DRAMA) == it.definition.animeOnly }
         .maxByOrNull { it.unlockedAt ?: 0L }
         ?.definition?.let { "${it.name}: ${it.description}" }
-    return VoyageRecapData(metrics, topTitle, topDetails, topCover, genres, milestone, stats.hasAnyData)
+    val any = stats.hasAnyData || (mode != VoyageMode.READ && (split.movies + split.tvEpisodes + split.animeEpisodes + split.dramaEpisodes > 0 || topTitle != null))
+    return VoyageRecapData(metrics, topTitle, topDetails, topCover, genres, milestone, any)
 }
 
 /**
@@ -179,12 +187,13 @@ internal fun VoyageRecapScreen(onBack: () -> Unit, bottom: androidx.compose.ui.u
     val accent = when (mode) {
         VoyageMode.WATCH -> Color(0xFFC32B32)
         VoyageMode.ANI_DRAMA -> Color(0xFF9547DA)
-        else -> RecapGold
+        else -> Color(0xFFE39A2D) // amber
     }
     var range by remember { mutableStateOf(VoyageRange.MONTH) }
     val inputs = rememberInputs()
     val showReading = LocalShowReading.current
-    val data = remember(inputs, mode, range) { voyageRecap(inputs, mode, range) }
+    val dramaIds = rememberDramaIds(inputs)
+    val data = remember(inputs, mode, range, dramaIds) { voyageRecap(inputs, mode, range, dramaIds) }
     val period = if (range == VoyageRange.YEAR) "Year" else "Month"
     // the real month / year in the title: "Your November Voyage", "Your 2026 Voyage"
     val titleWhen = remember(range) {
@@ -230,30 +239,14 @@ internal fun VoyageRecapScreen(onBack: () -> Unit, bottom: androidx.compose.ui.u
                 item(key = "private") { VoyageEmpty("Reading is private", "Unlock Read to see your reading recap.") }
                 return@LazyColumn
             }
+            item(key = "metrics") { RecapStatsPanel(data.metrics, accent) }
             if (!data.hasAnyData) {
-                item(key = "empty") { VoyageEmpty("Your voyage awaits", when (mode) {
-                    VoyageMode.READ -> "Open a chapter and your ${period.lowercase()}'s recap starts filling in."
-                    VoyageMode.ANI_DRAMA -> "Watch an episode of anime or drama and your ${period.lowercase()}'s recap starts filling in."
-                    else -> "Watch a movie or an episode and your ${period.lowercase()}'s recap starts filling in."
-                }) }
-            }
-            item(key = "metrics") {
-                // three numbers inside the gold frame
-                BoxWithConstraints(Modifier.widthIn(max = 520.dp).fillMaxWidth().aspectRatio(542f / 255f)) {
-                    Image(painterResource(Res.drawable.recap_gold_frame), null, contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize())
-                    Row(
-                        Modifier.matchParentSize().padding(horizontal = maxWidth * 0.07f, vertical = maxHeight * 0.17f)
-                            .clip(RoundedCornerShape(4.dp)).background(Color(0xB3061C25)),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        data.metrics.forEach { m ->
-                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Image(painterResource(m.icon), null, modifier = Modifier.size(28.dp))
-                                Text(m.value, color = RecapGold, fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 24.sp, maxLines = 1)
-                                Text(m.label, color = RecapCream, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 2, lineHeight = 13.sp)
-                            }
-                        }
-                    }
+                item(key = "empty") {
+                    RecapEmpty(when (mode) {
+                        VoyageMode.READ -> "Start reading a manga or novel and your ${period.lowercase()}'s recap fills in here."
+                        VoyageMode.ANI_DRAMA -> "Start watching an anime or a drama and your ${period.lowercase()}'s recap fills in here."
+                        else -> "Start watching a film or a show and your ${period.lowercase()}'s recap fills in here."
+                    })
                 }
             }
             data.topTitle?.let { title ->
@@ -291,8 +284,8 @@ internal fun VoyageRecapScreen(onBack: () -> Unit, bottom: androidx.compose.ui.u
                         Row(Modifier.widthIn(max = 520.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Image(painterResource(g.icon), null, modifier = Modifier.size(26.dp))
                             Text(g.name, color = RecapCream, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(92.dp))
-                            Box(Modifier.weight(1f).height(9.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF283B44))) {
-                                Box(Modifier.fillMaxWidth((g.percentage / 100f).coerceIn(0.02f, 1f)).height(9.dp).background(accent))
+                            Box(Modifier.weight(1f).height(9.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF1C1712)).border(0.5.dp, RecapGold.copy(alpha = 0.4f), RoundedCornerShape(6.dp))) {
+                                Box(Modifier.fillMaxWidth((g.percentage / 100f).coerceIn(0.02f, 1f)).height(9.dp).clip(RoundedCornerShape(6.dp)).background(Brush.horizontalGradient(listOf(Color(0xFF9A6A22), RecapGold, Color(0xFFF7DE95)))))
                             }
                             Text("${g.percentage}%", color = RecapCream, fontSize = 13.sp, modifier = Modifier.width(38.dp), textAlign = TextAlign.End)
                         }
@@ -301,22 +294,22 @@ internal fun VoyageRecapScreen(onBack: () -> Unit, bottom: androidx.compose.ui.u
             }
             data.milestone?.let { m ->
                 item(key = "milestone") {
-                    Row(
-                        Modifier.widthIn(max = 520.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0x99061C25))
-                            .border(1.dp, RecapGold, RoundedCornerShape(10.dp)).padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Image(painterResource(Res.drawable.recap_medallion), null, modifier = Modifier.size(width = 72.dp, height = 53.dp))
-                        Column(Modifier.padding(start = 12.dp)) {
-                            Text("Voyage Milestone Unlocked!", color = RecapGold, fontWeight = FontWeight.Bold)
-                            Text(m, color = RecapCream, fontSize = 13.sp)
+                    // parchment with the compass medal
+                    Box(Modifier.widthIn(max = 520.dp).fillMaxWidth().heightIn(min = 84.dp)) {
+                        Image(painterResource(Res.drawable.bounty_parchment), null, contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize().clip(RoundedCornerShape(8.dp)))
+                        Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Image(painterResource(Res.drawable.recap_medallion), null, modifier = Modifier.size(width = 70.dp, height = 52.dp))
+                            Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                                Text("Voyage Milestone Unlocked!", color = RecapInk, fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                Text(m, color = RecapInk.copy(alpha = 0.85f), fontSize = 13.sp, lineHeight = 16.sp)
+                            }
                         }
                     }
                 }
             }
             item(key = "log") {
                 Box(
-                    Modifier.clip(RoundedCornerShape(20.dp)).background(accent).border(1.dp, RecapGold, RoundedCornerShape(20.dp))
+                    Modifier.clip(RoundedCornerShape(20.dp)).background(Brush.verticalGradient(listOf(accent, accent.copy(alpha = 0.75f)))).border(1.5.dp, Brush.verticalGradient(listOf(Color(0xFFF7DE95), Color(0xFF9A6A22))), RoundedCornerShape(20.dp))
                         .clickable(onClickLabel = "View Captain's Log") { VoyageNav.open(VoyageScreen.LOG) }
                         .padding(horizontal = 22.dp, vertical = 10.dp),
                 ) {
@@ -324,6 +317,44 @@ internal fun VoyageRecapScreen(onBack: () -> Unit, bottom: androidx.compose.ui.u
                 }
             }
         }
+    }
+}
+
+/** Compact brass-edged panel: three numbers with dividers. */
+@Composable
+private fun RecapStatsPanel(metrics: List<RecapMetric>, accent: Color) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier.widthIn(max = 520.dp).fillMaxWidth()
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(Color(0xF01A1410), Color(0xF00E0A08))))
+            .border(2.dp, Brush.verticalGradient(listOf(Color(0xFFF7DE95), Color(0xFFB8862E), Color(0xFF6E4A18))), shape)
+            .padding(3.dp)
+            .border(0.75.dp, RecapGold.copy(alpha = 0.45f), RoundedCornerShape(9.dp))
+            .padding(vertical = 12.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        metrics.forEachIndexed { i, m ->
+            if (i > 0) Box(Modifier.width(1.dp).height(52.dp).background(Brush.verticalGradient(listOf(Color.Transparent, RecapGold.copy(alpha = 0.6f), Color.Transparent))))
+            Column(Modifier.weight(1f).padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Image(painterResource(m.icon), null, modifier = Modifier.size(24.dp))
+                Text(m.value, color = RecapGold, fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1)
+                Text(m.label, color = RecapCream, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 2, lineHeight = 13.sp)
+                Box(Modifier.padding(top = 4.dp).width(18.dp).height(2.dp).clip(RoundedCornerShape(1.dp)).background(accent))
+            }
+        }
+    }
+}
+
+/** Nothing yet in this period: a small ship and a nudge to start. */
+@Composable
+private fun RecapEmpty(message: String) {
+    Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(top = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Image(painterResource(Res.drawable.sailing_ship_small), null, modifier = Modifier.size(width = 84.dp, height = 80.dp))
+        Spacer(Modifier.height(6.dp))
+        Text("Your voyage awaits", color = RecapGold, fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+        Spacer(Modifier.height(4.dp))
+        Text(message, color = RecapCream.copy(alpha = 0.85f), fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 12.dp))
     }
 }
 

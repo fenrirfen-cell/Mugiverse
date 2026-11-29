@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.parchment_banner
+import nuvio.composeapp.generated.resources.parchment_ribbon
 import nuvio.composeapp.generated.resources.sailing_ship_small
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.shape.CircleShape
@@ -63,15 +64,17 @@ fun MugiResumeRail(art:MugiArt,mode:MugiMode,entries:List<ResumeUi>,
 
 /** A heading on the parchment scroll (Continue Watching, Airing Now…), sized to its words. */
 @Composable
-fun MugiParchmentTab(title: String, modifier: Modifier = Modifier) {
-    Box(modifier.height(42.dp).widthIn(min = 120.dp), contentAlignment = Alignment.Center) {
+fun MugiParchmentTab(title: String, modifier: Modifier = Modifier, curved: Boolean = false) {
+    // curved = the Ani-Drama ribbon (gently arched, swallow-tail ends); straight scroll elsewhere
+    Box(modifier.height(if (curved) 40.dp else 42.dp).widthIn(min = 120.dp), contentAlignment = Alignment.Center) {
         Image(
-            org.jetbrains.compose.resources.painterResource(Res.drawable.parchment_banner),
+            org.jetbrains.compose.resources.painterResource(if (curved) Res.drawable.parchment_ribbon else Res.drawable.parchment_banner),
             null, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds,
         )
         Text(
-            title, color = Color(0xFF2A160A), fontFamily = MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = 18.sp,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 26.dp),
+            title, color = Color(0xFF2A160A), fontFamily = MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = if (curved) 17.sp else 18.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = if (curved) 30.dp else 26.dp, end = if (curved) 30.dp else 26.dp, bottom = if (curved) 3.dp else 0.dp),
         )
     }
 }

@@ -1,5 +1,9 @@
 package com.nuvio.app.mugi
 
+import androidx.compose.ui.draw.paint
+import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.anidrama_nautical_background
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -106,8 +111,10 @@ fun MugiRowHeader(title: String, subtitle: String?, horizontalPadding: androidx.
         Modifier.fillMaxWidth().padding(start = (horizontalPadding - 6.dp).coerceAtLeast(0.dp), end = (horizontalPadding - 8.dp).coerceAtLeast(0.dp)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MugiParchmentTab(title, Modifier.weight(1f, fill = false))
-        Spacer(Modifier.weight(0.01f))
+        // the ribbon keeps its own width on the left; See all always sits at the right edge
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            MugiParchmentTab(title, curved = true)
+        }
         if (onSeeAll != null) {
             Text(
                 "See all ›",
@@ -145,13 +152,14 @@ object MugiAniState {
     val region = kotlinx.coroutines.flow.MutableStateFlow(0)
 }
 
-fun Modifier.aniDramaPremiumBackground(): Modifier = background(
-    androidx.compose.ui.graphics.Brush.verticalGradient(
-        0f to AniDramaColors.BackgroundTop,
-        0.45f to Color(0xFF140C20),
-        1f to AniDramaColors.BackgroundBottom,
-    ),
-)
+/** The Ani-Drama nautical chart (purple sea, compass, coastlines) behind the whole screen. */
+@Composable
+fun Modifier.aniDramaPremiumBackground(): Modifier = this
+    .background(AniDramaColors.BackgroundBottom)
+    .paint(
+        org.jetbrains.compose.resources.painterResource(Res.drawable.anidrama_nautical_background),
+        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+    )
 
 /** "Anime ▾" in the header: opens Anime · K-Drama · C-Drama · J-Drama. */
 @Composable
@@ -162,16 +170,17 @@ fun AniDramaCategorySelector(categories: List<String>, selectedIndex: Int, onSel
     Box {
         Row(
             Modifier
-                .heightIn(min = 48.dp)
-                .padding(vertical = 4.dp)
+                .height(40.dp)
+                .widthIn(min = 176.dp)
                 .clip(shape)
-                .background(AniDramaColors.Surface)
-                .border(1.dp, AniDramaColors.Gold, shape)
+                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF2A1838), Color(0xFF180E22))))
+                .border(1.5.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF9A7230))), shape)
                 .clickable(role = Role.DropdownList, onClickLabel = "Choose category") { expanded = true }
-                .padding(start = 14.dp, end = 8.dp),
+                .padding(start = 18.dp, end = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
         ) {
-            Text(selected, color = AniDramaColors.Ivory, fontFamily = MugiPlayfair, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
+            Text(selected, color = AniDramaColors.Ivory, fontFamily = MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp))
             Icon(
                 if (expanded) Icons.Rounded.ArrowDropUp else Icons.Rounded.ArrowDropDown,
                 contentDescription = null,
@@ -206,26 +215,29 @@ fun AniDramaCategorySelector(categories: List<String>, selectedIndex: Int, onSel
 }
 
 @Composable
-fun AniDramaFilterChip(label: String, selected: Boolean, onClick: () -> Unit, icon: ImageVector? = null, trailing: ImageVector? = null) {
-    val shape = RoundedCornerShape(12.dp)
+fun AniDramaFilterChip(label: String, selected: Boolean, onClick: () -> Unit, icon: ImageVector? = null, trailing: ImageVector? = null, modifier: Modifier = Modifier) {
+    // small pill with a gold edge; the chosen one is violet with a brighter gold edge
+    val shape = RoundedCornerShape(50)
+    val gold = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF9A7230)))
     Row(
-        Modifier
-            .heightIn(min = 44.dp)
+        modifier
+            .height(34.dp)
             .clip(shape)
             .background(
                 if (selected) androidx.compose.ui.graphics.Brush.verticalGradient(listOf(AniDramaColors.Purple, AniDramaColors.PurpleDark))
-                else androidx.compose.ui.graphics.SolidColor(AniDramaColors.Surface),
+                else androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xE62A1838), Color(0xE6180E22))),
             )
-            .border(1.dp, if (selected) Color(0xFFB86CFF) else AniDramaColors.Divider, shape)
+            .border(if (selected) 1.5.dp else 1.dp, if (selected) gold else androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xCCD4AF65), Color(0x998A6526))), shape)
             .clickable(role = Role.Tab, onClickLabel = label, onClick = onClick)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
     ) {
         icon?.let {
-            Icon(it, contentDescription = null, tint = AniDramaColors.Ivory, modifier = Modifier.size(15.dp))
+            Icon(it, contentDescription = null, tint = if (selected) AniDramaColors.Ivory else AniDramaColors.Gold, modifier = Modifier.size(15.dp))
             Spacer(Modifier.width(5.dp))
         }
-        Text(label, color = AniDramaColors.Ivory, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Text(label, color = AniDramaColors.Ivory, fontFamily = MugiPlayfair, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         trailing?.let {
             Icon(it, contentDescription = null, tint = AniDramaColors.Gold, modifier = Modifier.size(18.dp))
         }
@@ -256,9 +268,12 @@ fun MugiAniFilterRow(
             item.offset + item.size <= state.layoutInfo.viewportEndOffset
         if (!fullyVisible) state.animateScrollToItem((target - 1).coerceAtLeast(0))
     }
+    val dedicated = listOf("Genres", "Upcoming", "Calendar")
+    val second = labels.withIndex().filter { it.value in dedicated }.sortedBy { dedicated.indexOf(it.value) }
+    androidx.compose.foundation.layout.Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     androidx.compose.foundation.lazy.LazyRow(
         state = state,
-        modifier = modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -303,10 +318,22 @@ fun MugiAniFilterRow(
             }
         }
         labels.forEachIndexed { i, label ->
+            if (label in dedicated) return@forEachIndexed
             item(key = "chip-$label") {
                 AniDramaFilterChip(label = label, selected = i == selected, onClick = { onSelect(i) }, icon = chipIcon(label))
             }
         }
+    }
+    if (second.isNotEmpty()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            second.forEach { (i, label) ->
+                AniDramaFilterChip(label = label, selected = i == selected, onClick = { onSelect(i) }, icon = chipIcon(label), modifier = Modifier.weight(1f))
+            }
+        }
+    }
     }
 }
 
@@ -315,9 +342,10 @@ fun EpisodeLanguageBadge(isDub: Boolean) {
     Box(
         Modifier
             .clip(RoundedCornerShape(5.dp))
-            .background(if (isDub) AniDramaColors.PurpleDark else Color(0xFF3F354B))
-            .padding(horizontal = 6.dp, vertical = 3.dp),
+            .background(Color(0xE60B0710))
+            .border(1.dp, Color(0xFFD4AF65), RoundedCornerShape(5.dp))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
     ) {
-        Text(if (isDub) "DUB" else "SUB", color = AniDramaColors.Ivory, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Text(if (isDub) "DUB" else "SUB", color = Color(0xFFF1CF7E), fontSize = 10.sp, fontWeight = FontWeight.Bold)
     }
 }
