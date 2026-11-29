@@ -2,6 +2,7 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build.
 
+- Captain's Quarters: a single cabin door with a frosted porthole; after you unlock, the plaque reads UNLOCKED, the door swings open and you step into your library
 - One wooden header for every mode: Log, Surprise and Alerts are always one tap away; Movies | TV and the Ani-Drama picker now sit on their own row
 - Leaving Read for Watch now always lands on Watch (it could land on Ani-Drama), and Ani-Drama lands on the tab you left
 - Mode switches no longer slide the page sideways, so there are no black gaps beside it; the new page fades in place
