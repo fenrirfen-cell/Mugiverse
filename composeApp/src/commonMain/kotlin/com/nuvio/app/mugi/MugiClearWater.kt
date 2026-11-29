@@ -76,6 +76,12 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.offset
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.Res
@@ -169,12 +175,34 @@ fun readPreviewRow(): ClearWaterRow = ClearWaterRow(
     ),
 )
 
-private class Roll(val from: MugiMode, val to: MugiMode, val dir: Int)
+private class Roll(val from: MugiMode, val to: MugiMode, val dir: Int, val closed: Boolean = false, val name: MugiMode? = to)
 
 /**
  * The bar. [rowFor] gives the tabs to draw for a mode; [canEnter] says which modes are available;
  * [onModeSettled] runs once the roll lands on a new mode (switch tabs / open Read there).
  */
+/**
+ * The page slide that goes with a mode switch: the page drifts with your finger while you swipe
+ * the island, and the new mode's page slides in from the side once it switches. Read by the
+ * content area (as a fraction of its width), so the screen never goes blank.
+ */
+object MugiPageSlide {
+    val shift = androidx.compose.runtime.mutableFloatStateOf(0f)
+}
+
+/**
+ * Set by the content area while the page scrolls or flings; the island ignores swipes that start
+ * within half a second of that, so a scroll can never turn into a mode switch.
+ */
+object MugiScrollGuard {
+    private var last: kotlin.time.TimeMark? = null
+    fun scrolled() { last = kotlin.time.TimeSource.Monotonic.markNow() }
+    val recentlyScrolled: Boolean get() = last?.let { it.elapsedNow().inWholeMilliseconds < 450 } == true
+}
+
+/** The neighbouring mode in the fixed order Watch · Ani-Drama · Read (no wrap-around). */
+fun mugiNeighbour(from: MugiMode, dir: Int): MugiMode? = MugiModeCycle.getOrNull(MugiModeCycle.indexOf(from) + dir)
+
 @Composable
 fun ClearWaterBar(
     mode: MugiMode,
@@ -191,13 +219,18 @@ fun ClearWaterBar(
     val haptic = LocalHapticFeedback.current
     val currentMode by rememberUpdatedState(mode)
     val settle by rememberUpdatedState(onModeSettled)
-    // the mode the bar shows (it leads `mode` while rolling)
+    val enter by rememberUpdatedState(canEnter)
+    val popOpen by rememberUpdatedState(popoverOpen)
+    // the mode the bar shows (it leads `mode` while switching)
     var shown by remember { mutableStateOf(mode) }
+    // the swipe in progress: from, to (or `to == from` when that way is closed) and direction
     var roll by remember { mutableStateOf<Roll?>(null) }
     val progress = remember { Animatable(0f) }
     val needle = remember { Animatable(MugiModeCycle.indexOf(mode) * 120f) }
+    // after a switch, swipes wait until the new mode is actually on screen (one switch per swipe)
+    var busy by remember { mutableStateOf(false) }
 
-    // the app changed mode on its own (a tab, Back, returning from Read): follow it without rolling
+    // the app changed mode on its own (a tab, Back, returning from Read): follow it without animating
     LaunchedEffect(mode) {
         if (roll == null && shown != mode) {
             shown = mode
@@ -205,48 +238,73 @@ fun ClearWaterBar(
         }
     }
 
-    fun next(from: MugiMode, dir: Int): MugiMode? {
-        var i = MugiModeCycle.indexOf(from)
-        repeat(MugiModeCycle.size - 1) {
-            i = (i + dir + MugiModeCycle.size) % MugiModeCycle.size
-            if (canEnter(MugiModeCycle[i])) return MugiModeCycle[i]
+    fun slidePageIn(dir: Int) {
+        if (MugiStyle.reduceMotion()) { MugiPageSlide.shift.value = 0f; return }
+        scope.launch {
+            val a = Animatable(0.22f * dir)
+            a.animateTo(0f, tween(260, easing = FastOutSlowInEasing)) { MugiPageSlide.shift.value = value }
         }
-        return null
     }
 
-    fun startRoll(dir: Int) {
-        if (roll != null) return                       // one roll at a time; extra swipes are ignored
-        val to = next(shown, dir) ?: return
-        val from = shown
+    // finish a switch to [to]; [dir] is +1 for forward (swiped left), -1 for back (swiped right)
+    fun commit(to: MugiMode, dir: Int) {
+        if (busy) return
+        busy = true
         onPopoverChange(false)
+        val from = shown
+        roll = Roll(from, to, dir)
         scope.launch {
             val reduce = MugiStyle.reduceMotion()
-            roll = Roll(from, to, dir)
-            progress.snapTo(0f)
             launch {
-                needle.animateTo(needle.value + 120f * dir, if (reduce) tween(0) else tween(ROLL_MS, easing = FastOutSlowInEasing))
+                needle.animateTo(nearestAngle(needle.value, MugiModeCycle.indexOf(from)) + 120f * dir, if (reduce) tween(0) else tween(220, easing = FastOutSlowInEasing))
             }
-            progress.animateTo(1f, if (reduce) tween(0) else tween(ROLL_MS, easing = FastOutSlowInEasing))
+            progress.animateTo(1f, if (reduce) tween(0) else tween(200, easing = FastOutSlowInEasing))
             shown = to
             roll = null
+            progress.snapTo(0f)
             MugiMotion.tap(haptic)
             settle(to)
             if (to == MugiMode.READ) {
-                // Read opens in its own screen; once it's up, put this bar back on the mode it was on
+                // Read opens in its own screen (sliding in); once it's up, put this bar back
+                MugiPageSlide.shift.value = 0f
                 delay(900)
-                if (roll == null) {
-                    shown = currentMode
-                    needle.snapTo(nearestAngle(needle.value, MugiModeCycle.indexOf(currentMode)))
+                shown = currentMode
+                needle.snapTo(nearestAngle(needle.value, MugiModeCycle.indexOf(currentMode)))
+            } else {
+                slidePageIn(dir)
+                // wait for the new mode to be on screen before taking another swipe
+                kotlinx.coroutines.withTimeoutOrNull(1500) {
+                    androidx.compose.runtime.snapshotFlow { currentMode }.first { it == to }
                 }
+                delay(120)
             }
+            busy = false
+        }
+    }
+
+    fun cancel() {
+        val r = roll ?: return
+        scope.launch {
+            launch { needle.animateTo(nearestAngle(needle.value, MugiModeCycle.indexOf(r.from)), tween(180)) }
+            launch {
+                val a = Animatable(MugiPageSlide.shift.value)
+                a.animateTo(0f, tween(180)) { MugiPageSlide.shift.value = value }
+            }
+            progress.animateTo(0f, tween(180))
+            if (roll === r) roll = null
         }
     }
 
     fun pick(target: MugiMode) {
         onPopoverChange(false)
-        if (target == shown || !canEnter(target)) return
-        val fwd = (MugiModeCycle.indexOf(target) - MugiModeCycle.indexOf(shown) + 3) % 3
-        startRoll(if (fwd == 1) 1 else -1)
+        if (target == shown || !canEnter(target) || busy) return
+        val dir = if (MugiModeCycle.indexOf(target) > MugiModeCycle.indexOf(shown)) 1 else -1
+        commit(target, dir)
+    }
+
+    fun step(dir: Int) {
+        val to = mugiNeighbour(shown, dir) ?: return
+        if (canEnter(to)) commit(to, dir)
     }
 
     val islandH = 64.dp
@@ -255,72 +313,143 @@ fun ClearWaterBar(
         modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 12.dp, vertical = 6.dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
-        Box(Modifier.widthIn(max = 560.dp).fillMaxWidth().height(lensSize + 4.dp), contentAlignment = Alignment.BottomCenter) {
+        Box(
+            Modifier
+                .widthIn(max = 560.dp)
+                .fillMaxWidth()
+                .height(lensSize + 4.dp)
+                // Swipe left / right anywhere on the island to switch mode. Only a clear sideways
+                // swipe that starts here counts; a tap that barely moves still opens its tab.
+                .pointerInput(Unit) {
+                    val slop = viewConfiguration.touchSlop
+                    val commitPx = 56.dp.toPx()
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        if (busy || popOpen || MugiScrollGuard.recentlyScrolled) return@awaitEachGesture
+                        val full = (size.width * 0.42f).coerceAtLeast(commitPx * 1.6f)
+                        var dx = 0f
+                        var dy = 0f
+                        var dir = 0
+                        var target: MugiMode? = null
+                        var dragging = false
+                        var ticked = false
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            val d = change.positionChange()
+                            dx += d.x
+                            dy += d.y
+                            if (!dragging) {
+                                if (abs(dy) > slop * 1.5f && abs(dy) > abs(dx)) break   // vertical: not ours
+                                if (abs(dx) > slop && abs(dx) > abs(dy) * 1.5f) {
+                                    dragging = true
+                                    dir = if (dx < 0) 1 else -1               // left = forward
+                                    val from = shown
+                                    target = mugiNeighbour(from, dir)?.takeIf { enter(it) }
+                                    roll = Roll(from, target ?: from, dir, closed = target == null, name = mugiNeighbour(from, dir))
+                                    onPopoverChange(false)
+                                }
+                            }
+                            if (dragging) {
+                                event.changes.forEach { it.consume() }       // the tabs and lens don't see it
+                                val along = (-dx * dir).coerceAtLeast(0f)
+                                val p = if (target == null) (along / full * 0.5f).coerceAtMost(0.5f) else (along / full).coerceIn(0f, 1f)
+                                scope.launch { progress.snapTo(p) }
+                                if (target != null) {
+                                    scope.launch { needle.snapTo(nearestAngle(needle.value, MugiModeCycle.indexOf(shown)) + 120f * dir * p) }
+                                    if (!MugiStyle.reduceMotion()) MugiPageSlide.shift.value = -0.18f * dir * p
+                                    val over = along >= commitPx
+                                    if (over && !ticked) { ticked = true; MugiMotion.tap(haptic) }
+                                    if (!over) ticked = false
+                                }
+                            }
+                            if (!change.pressed) break
+                        }
+                        if (dragging) {
+                            val t = target
+                            if (t != null && (-dx * dir) >= commitPx) commit(t, dir) else cancel()
+                        }
+                    }
+                },
+            contentAlignment = Alignment.BottomCenter,
+        ) {
             val r = roll
             val p = progress.value
             val fromArt = islandArt(r?.from ?: shown)
             val toArt = islandArt(r?.to ?: shown)
-            val rippleColor = (r?.to ?: shown).clearWaterAccent
-            // the glass: crossfade between the two tints while rolling, ripple from the lens outward
+            // the glass: the new mode's colour wipes in from the side you're swiping toward
             Box(
                 Modifier
                     .fillMaxWidth()
                     .height(islandH)
+                    // no mode that way: the island gives a little and bounces back
+                    .graphicsLayer { if (r != null && r.closed) translationX = -r.dir * p * 30.dp.toPx() }
                     .drawBehind {
-                        if (r == null) {
-                            drawPillSlices(fromArt)
-                        } else {
-                            drawPillSlices(fromArt, 1f - p)
-                            drawPillSlices(toArt, p)
-                            if (!MugiStyle.reduceMotion() && p in 0.01f..0.99f) {
-                                val radius = size.width * 0.55f * p
-                                drawCircle(
-                                    rippleColor.copy(alpha = 0.28f * (1f - p)),
-                                    radius = radius,
-                                    center = Offset(size.width / 2, size.height / 2),
-                                    style = Stroke(width = 2.dp.toPx()),
-                                )
+                        drawPillSlices(fromArt)
+                        if (r != null && !r.closed && p > 0f) {
+                            // the new colour flows in from the side you're swiping toward, with a soft edge
+                            val w = size.width
+                            val edge = w * p
+                            val feather = 22.dp.toPx()
+                            val bands = 6
+                            if (r.dir == 1) {
+                                clipRect(left = w - edge, right = w) { drawPillSlices(toArt) }
+                                for (i in 1..bands) {
+                                    val l = w - edge - feather * i / bands
+                                    clipRect(left = l, right = l + feather / bands) { drawPillSlices(toArt, alpha = 1f - i / (bands + 1f)) }
+                                }
+                            } else {
+                                clipRect(left = 0f, right = edge) { drawPillSlices(toArt) }
+                                for (i in 1..bands) {
+                                    val l = edge + feather * (i - 1) / bands
+                                    clipRect(left = l, right = l + feather / bands) { drawPillSlices(toArt, alpha = 1f - i / (bands + 1f)) }
+                                }
                             }
                         }
                     }
                     .clip(RoundedCornerShape(32.dp)),
             ) {
-                val h = with(LocalDensity.current) { islandH.toPx() }
                 if (r == null) {
-                    TabsRow(rowFor(shown), interactive = !popoverOpen, Modifier.fillMaxSize())
+                    TabsRow(rowFor(shown), interactive = !popoverOpen && !busy, Modifier.fillMaxSize())
                 } else {
-                    // barrel: the old row turns away over the top (or bottom), the new one turns in
-                    val outRow = rowFor(r.from)
-                    val inRow = if (r.to == MugiMode.READ) readPreviewRow() else rowFor(r.to)
+                    // the old tabs slide out as the new mode's tabs slide in, so the island is never empty
+                    val travel = with(LocalDensity.current) { 120.dp.toPx() }
                     TabsRow(
-                        outRow, interactive = false,
+                        rowFor(r.from), interactive = false,
                         Modifier.fillMaxSize().graphicsLayer {
-                            cameraDistance = 12f * density
-                            rotationX = 90f * p * r.dir
-                            translationY = -h * 0.5f * p * r.dir
-                            alpha = 1f - p
+                            if (!r.closed) {
+                                alpha = (1f - p * 1.3f).coerceIn(0f, 1f)
+                                translationX = -r.dir * p * travel
+                            }
                         },
                     )
-                    TabsRow(
-                        inRow, interactive = false,
-                        Modifier.fillMaxSize().graphicsLayer {
-                            cameraDistance = 12f * density
-                            rotationX = -90f * (1f - p) * r.dir
-                            translationY = h * 0.5f * (1f - p) * r.dir
-                            alpha = p
-                        },
-                    )
+                    if (!r.closed) {
+                        val inRow = if (r.to == MugiMode.READ) readPreviewRow() else rowFor(r.to)
+                        TabsRow(
+                            inRow, interactive = false,
+                            Modifier.fillMaxSize().graphicsLayer {
+                                alpha = ((p - 0.15f) / 0.6f).coerceIn(0f, 1f)
+                                translationX = r.dir * (1f - p) * travel
+                            },
+                        )
+                    }
                 }
             }
             EternalLens(
                 mode = r?.from ?: shown,
-                toMode = r?.to,
+                toMode = r?.to?.takeIf { !r.closed },
                 progress = p,
                 needleAngle = needle.value,
-                onTap = { onPopoverChange(!popoverOpen) },
-                onSwipe = { dir -> startRoll(dir) },
+                onTap = { if (!busy) onPopoverChange(!popoverOpen) },
+                onSwipe = { dir -> step(dir) },
                 modifier = Modifier.align(Alignment.TopCenter).size(lensSize),
             )
+            // where you are: Watch • Ani-Drama • Read, just under the lens
+            ModeDots(current = shown, target = r?.takeIf { !it.closed }?.to, progress = p, modifier = Modifier.align(Alignment.BottomCenter).offset(y = 7.dp))
+            // the destination chip just above the lens: "‹ Ani-Drama" / "Watch ›"
+            if (r != null && (p > 0.02f || r.closed)) {
+                SwitchChip(r, Modifier.align(Alignment.TopCenter).offset(y = (-34).dp))
+            }
             if (popoverOpen) {
                 EternalLensPopover(
                     current = shown,
@@ -332,6 +461,53 @@ fun ClearWaterBar(
                     gapPx = with(LocalDensity.current) { 8.dp.roundToPx() },
                 )
             }
+        }
+    }
+}
+
+/** The small chip naming where the swipe leads; greyed when that mode isn't available. */
+@Composable
+private fun SwitchChip(r: Roll, modifier: Modifier) {
+    val name = (r.name ?: r.to).title
+    val label = when {
+        r.name == null -> "No mode that way"
+        r.closed -> "$name unavailable"
+        r.dir == 1 -> "‹  $name"
+        else -> "$name  ›"
+    }
+    val accent = if (r.closed) Color(0xFF8A8A8A) else r.to.clearWaterAccent
+    Box(
+        modifier
+            .clip(RoundedCornerShape(50))
+            .background(Color(0xF0140C1C))
+            .border(1.dp, accent, RoundedCornerShape(50))
+            .padding(horizontal = 14.dp, vertical = 5.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
+            Spacer(Modifier.width(7.dp))
+            Text(label, color = MugiPalette.Ivory, fontFamily = MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
+        }
+    }
+}
+
+/** Three small dots: the lit one is the mode you're in, and the light moves as you swipe. */
+@Composable
+private fun ModeDots(current: MugiMode, target: MugiMode?, progress: Float, modifier: Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+        MugiModeCycle.forEach { m ->
+            val lit = when (m) {
+                current -> if (target != null) 1f - progress else 1f
+                target -> progress
+                else -> 0f
+            }
+            val accent = m.clearWaterAccent
+            Box(
+                Modifier
+                    .size((5f + 2f * lit).dp)
+                    .clip(CircleShape)
+                    .background(androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.28f), accent, lit)),
+            )
         }
     }
 }
@@ -409,31 +585,10 @@ fun EternalLens(
     Box(
         modifier
             .clip(CircleShape)
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    var dy = 0f
-                    var dx = 0f
-                    var fired = false
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        val d = change.positionChange()
-                        dy += d.y
-                        dx += d.x
-                        if (!fired && abs(dy) > threshold && abs(dy) > abs(dx)) {
-                            fired = true
-                            swipe(if (dy < 0) 1 else -1)     // up = forward
-                        }
-                        if (fired) change.consume()
-                        if (!change.pressed) break
-                    }
-                    if (!fired && abs(dy) < slop && abs(dx) < slop) tap()
-                }
-            }
+            .pointerInput(Unit) { detectTapGestures(onTap = { tap() }) }
             .semantics {
                 role = Role.Button
-                contentDescription = "Eternal Lens, ${mode.title}. Swipe up or down to change mode"
+                contentDescription = "Eternal Lens, ${mode.title}. Swipe the island left or right to change mode"
                 onClick(label = "Choose mode") { tap(); true }
                 customActions = listOf(
                     CustomAccessibilityAction("Next mode") { swipe(1); true },

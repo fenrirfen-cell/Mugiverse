@@ -283,7 +283,27 @@ internal fun MainTabsDestination(
             if (!mugi || selectedTab != AppScreenTab.Home) {
                 androidx.compose.runtime.SideEffect { com.nuvio.app.mugi.MugiWatch.selectorShown.value = false }
             }
-            Box(modifier = Modifier.fillMaxSize()) {
+            // MugiVerse: the page slides with a mode switch (never blank), and scrolling here
+            // briefly stops the island from taking swipes
+            val mugiScrollGuard = androidx.compose.runtime.remember {
+                object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+                    override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                        if (consumed.y != 0f || available.y != 0f) com.nuvio.app.mugi.MugiScrollGuard.scrolled()
+                        return androidx.compose.ui.geometry.Offset.Zero
+                    }
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (mugi) {
+                            Modifier.nestedScroll(mugiScrollGuard)
+                        } else {
+                            Modifier
+                        },
+                    ),
+            ) {
                 CompositionLocalProvider(
                     LocalNuvioBottomNavigationOverlayPadding provides if (useNativeBottomTabs) 49.dp else if (fenrirBar) 88.dp else if (!isTabletLayout && navBarStyleSetting != NavBarStyle.CLASSIC) 72.dp else 0.dp,
                     LocalNuvioNavBarScrollState provides navBarScrollState,
@@ -301,6 +321,18 @@ internal fun MainTabsDestination(
                         actions = tabActions,
                         modifier = Modifier
                             .fillMaxSize()
+                            // MugiVerse: only the page slides with a mode switch; header and island stay put
+                            .then(
+                                if (mugi) {
+                                    Modifier.graphicsLayer {
+                                        val s = com.nuvio.app.mugi.MugiPageSlide.shift.value
+                                        translationX = s * size.width
+                                        alpha = 1f - kotlin.math.abs(s) * 1.4f
+                                    }
+                                } else {
+                                    Modifier
+                                },
+                            )
                             .then(if (isTabletLayout || navBarStyleSetting != NavBarStyle.CLASSIC || showModeBar || fenrirBar) Modifier.hazeSource(state = navBarHazeState) else Modifier)
                             .then(if (fenrirBar) Modifier.nestedScroll(com.nuvio.app.readmode.FenrirBarScroll.connection) else Modifier)
                             .then(if (navBarStyleSetting == NavBarStyle.ADAPTIVE) Modifier.nestedScroll(navBarScrollState.nestedScrollConnection) else Modifier)

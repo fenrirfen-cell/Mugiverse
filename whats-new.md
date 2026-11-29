@@ -2,6 +2,9 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build.
 
+- Switch modes by swiping left or right anywhere on the Clear Water island: Watch · Ani-Drama · Read. A chip above the lens names where you're going; let go past the line to switch, or before it to cancel
+- The new mode's colour flows across the island as its tabs slide in, three dots under the lens show where you are, and the page slides over (no more black screens)
+- Mode switching never skips a mode, takes one switch per swipe, and ignores swipes right after you scroll
 - Watch home: catalog names on the title plates are no longer cut off; the plate widens, and very long names wrap
 - New Clear Water island with the Eternal Lens: swipe the lens up or down to roll between Watch, Ani-Drama and Read; tap it for the mode medallions
 - Watch and Read settings get a MugiVerse overview: Captain's Log, four categories and (Read) Private Library and Offline Voyage cards

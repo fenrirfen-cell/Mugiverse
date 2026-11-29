@@ -46,7 +46,7 @@ internal class ReadModeController(
         val activity = currentActivity?.get() ?: return
         val intent = Intent(activity, ReadActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-        activity.startActivity(intent, fade(activity))
+        activity.startActivity(intent, slideToRead(activity))
     }
 
     /** From Settings → Sources on the Watch side: open the Read side on its extension list. */
@@ -64,7 +64,7 @@ internal class ReadModeController(
             .setComponent(watchComponent())
             .putExtra(EXTRA_OPEN_WATCH, true)
             .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-        activity.startActivity(intent, fade(activity))
+        activity.startActivity(intent, slideFromRead(activity))
     }
 
     /** From the Read side's switch: go to the Watch side and open the Ani-drama tab. */
@@ -102,6 +102,13 @@ internal class ReadModeController(
     private fun fade(activity: Activity): Bundle =
         ActivityOptions.makeCustomAnimation(activity, android.R.anim.fade_in, android.R.anim.fade_out)
             .toBundle()
+
+    /** MugiVerse: Read sits to the right of Watch / Ani-Drama, so going there slides left, and back. */
+    private fun slideToRead(activity: Activity): Bundle =
+        ActivityOptions.makeCustomAnimation(activity, com.nuvio.android.R.anim.mugi_slide_in_right, com.nuvio.android.R.anim.mugi_slide_out_left).toBundle()
+
+    private fun slideFromRead(activity: Activity): Bundle =
+        ActivityOptions.makeCustomAnimation(activity, com.nuvio.android.R.anim.mugi_slide_in_left, com.nuvio.android.R.anim.mugi_slide_out_right).toBundle()
 
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
         // Back on the root of either main screen leaves the app (like pressing Home) instead of
