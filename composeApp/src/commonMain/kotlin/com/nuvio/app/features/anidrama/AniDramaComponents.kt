@@ -58,10 +58,11 @@ internal fun AniDramaPosterTile(
     Column(
         modifier = modifier.then(
             if (mugi) {
+                // gold-bordered card on the chart background
                 Modifier
                     .clip(cardShape)
-                    .background(com.nuvio.app.mugi.AniDramaColors.CardBackground)
-                    .border(1.dp, com.nuvio.app.mugi.AniDramaColors.CardBorder, cardShape)
+                    .background(Color(0xF0140B1E))
+                    .border(1.5.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF9A7230))), cardShape)
             } else {
                 Modifier
             },
@@ -92,7 +93,12 @@ internal fun AniDramaPosterTile(
                 )
             }
             item.badge?.let { badge ->
-                PosterBadge(text = badge, modifier = Modifier.align(Alignment.TopStart).padding(5.dp), mugi = mugi)
+                val score = mugi && badge.firstOrNull()?.isDigit() == true
+                PosterBadge(
+                    text = if (score) "★ $badge" else badge,
+                    modifier = Modifier.align(if (score) Alignment.TopEnd else Alignment.TopStart).padding(5.dp),
+                    mugi = mugi,
+                )
             }
             item.rank?.let { rank ->
                 Text(
@@ -109,7 +115,12 @@ internal fun AniDramaPosterTile(
                         .padding(horizontal = 6.dp, vertical = 1.dp),
                 )
             }
-            if (showDubBadge && item.hasEnglishDub) {
+            if (mugi && showDubBadge) {
+                // DUB when an English dub exists, otherwise SUB (black and gold)
+                Box(Modifier.align(Alignment.BottomEnd).padding(5.dp)) {
+                    com.nuvio.app.mugi.EpisodeLanguageBadge(isDub = item.hasEnglishDub)
+                }
+            } else if (showDubBadge && item.hasEnglishDub) {
                 PosterBadge(
                     text = "DUB",
                     modifier = Modifier.align(Alignment.TopEnd).padding(5.dp),
@@ -120,22 +131,22 @@ internal fun AniDramaPosterTile(
         }
         if (mugi) {
             val serif = com.nuvio.app.mugi.MugiPlayfair
-            Column(Modifier.padding(start = 9.dp, end = 2.dp, top = 7.dp, bottom = 5.dp)) {
+            Column(Modifier.padding(start = 8.dp, end = 2.dp, top = 6.dp, bottom = 4.dp)) {
                 Text(
                     text = item.title,
                     fontFamily = serif,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
-                    lineHeight = 15.sp,
+                    fontSize = 12.sp,
+                    lineHeight = 14.sp,
                     color = com.nuvio.app.mugi.AniDramaColors.Ivory,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = item.caption.orEmpty(),
                         fontSize = 11.sp,
-                        color = com.nuvio.app.mugi.AniDramaColors.Secondary,
+                        color = com.nuvio.app.mugi.AniDramaColors.Gold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -178,22 +189,15 @@ private fun PosterBadge(text: String, modifier: Modifier = Modifier, accent: Boo
     if (mugi) {
         Text(
             text = text,
-            color = if (accent) Color.White else com.nuvio.app.mugi.AniDramaColors.Ivory,
-            fontSize = if (accent) 11.sp else 12.sp,
+            color = Color(0xFFF1CF7E),
+            fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             modifier = modifier
-                .clip(RoundedCornerShape(6.dp))
-                .background(
-                    if (accent) {
-                        androidx.compose.ui.graphics.Brush.verticalGradient(
-                            listOf(com.nuvio.app.mugi.AniDramaColors.Purple, com.nuvio.app.mugi.AniDramaColors.PurpleDark),
-                        )
-                    } else {
-                        androidx.compose.ui.graphics.SolidColor(Color.Black.copy(alpha = 0.85f))
-                    },
-                )
-                .padding(horizontal = 6.dp, vertical = 3.dp),
+                .clip(RoundedCornerShape(7.dp))
+                .background(Color(0xE60B0710))
+                .border(1.dp, Color(0xFFD4AF65), RoundedCornerShape(7.dp))
+                .padding(horizontal = 6.dp, vertical = 2.dp),
         )
         return
     }
@@ -308,18 +312,23 @@ internal fun AniDramaShelf(
         }
         Spacer(Modifier.height(8.dp))
         when {
-            items.isNotEmpty() -> LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                items(items, key = { it.key }) { item ->
-                    AniDramaPosterTile(
-                        item = item,
-                        onClick = { onItemClick(item) },
-                        onLongClick = { onItemLongClick(item) },
-                        showDubBadge = showDubBadge,
-                        modifier = Modifier.width(tileWidth),
-                    )
+            items.isNotEmpty() -> androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                // MugiVerse: three cards across on phones (wider screens keep a comfortable size and show more)
+                val mugiWidth = if (maxWidth < 600.dp) ((maxWidth - 32.dp - 20.dp) / 3).coerceIn(96.dp, 150.dp) else 150.dp
+                val width = if (com.nuvio.app.mugi.mugiOn()) mugiWidth else tileWidth
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(items, key = { it.key }) { item ->
+                        AniDramaPosterTile(
+                            item = item,
+                            onClick = { onItemClick(item) },
+                            onLongClick = { onItemLongClick(item) },
+                            showDubBadge = showDubBadge,
+                            modifier = Modifier.width(width),
+                        )
+                    }
                 }
             }
             loading -> AniDramaLoading(Modifier.fillMaxWidth().height(tileWidth * 1.5f))

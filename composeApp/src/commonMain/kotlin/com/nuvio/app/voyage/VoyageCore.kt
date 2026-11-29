@@ -254,7 +254,7 @@ object VoyageActivityLog {
                         if (delta in 1_000L..15L * 60_000L) {
                             val day = VoyageBridge.localDay(e.lastUpdatedEpochMs.takeIf { it > 0 } ?: nowMs())
                             val slot = days.getOrPut(day) { longArrayOf(0, 0) }
-                            if (voyageModeForWatch(e.parentMetaId, e.parentMetaType) == VoyageMode.ANI_DRAMA) slot[1] += delta else slot[0] += delta
+                            if (voyageModeForWatch(e.parentMetaId, e.parentMetaType) == VoyageMode.ANI_DRAMA || VoyageDramas.isDrama(e.parentMetaId)) slot[1] += delta else slot[0] += delta
                             changed = true
                         }
                     }
