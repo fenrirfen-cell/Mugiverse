@@ -95,7 +95,7 @@ def get_past_setup():
     # first launch: permission prompts, intro, profile pick… tap whatever moves us forward
     for _ in range(12):
         moved = False
-        for label in ["Continue Without Account", "Allow", "Skip", "Continue", "Get started", "Not now", "Later", "OK", "Got it", "Close", "Done", "Let's go", "Start"]:
+        for label in ["Wait", "Continue Without Account", "Allow", "Skip", "Continue", "Get started", "Not now", "Later", "OK", "Got it", "Close", "Done", "Let's go", "Start"]:
             if tap_text(label, exact=True):
                 moved = True
                 break
@@ -111,6 +111,9 @@ def get_past_setup():
 
 def run(tag):
     f = f"{OUT}/{tag}"
+    # let the emulator settle (the launcher is often busy right after boot)
+    time.sleep(20)
+    tap_text("Wait", exact=True)
     adb(f"shell am force-stop {PKG}")
     adb(f"shell monkey -p {PKG} -c android.intent.category.LAUNCHER 1")
     time.sleep(14)
