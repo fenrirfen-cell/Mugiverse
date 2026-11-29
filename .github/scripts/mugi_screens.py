@@ -3,7 +3,17 @@
 design references). Run inside the emulator runner. Writes PNGs + UI dumps to ./screens/<size>/."""
 import os, re, subprocess, sys, time
 
-PKG = sys.argv[1]
+def find_pkg():
+    out = subprocess.run("adb shell pm list packages -3", shell=True, capture_output=True, text=True).stdout
+    pk = [l.split(":", 1)[1].strip() for l in out.splitlines() if ":" in l]
+    for p in pk:
+        if any(k in p for k in ("nuvio", "fenrir", "mugi")):
+            return p
+    return pk[0] if pk else ""
+
+
+PKG = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] else find_pkg()
+print("package", PKG)
 OUT = "screens"
 
 

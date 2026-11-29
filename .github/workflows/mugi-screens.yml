@@ -11,7 +11,7 @@ on:
         default: ""
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   screens:
@@ -45,11 +45,14 @@ jobs:
           disable-animations: false
           script: |
             adb install -r -g app.apk
-            PKG=$($ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/aapt dump badging app.apk | sed -n "s/package: name='\([^']*\)'.*/\1/p")
-            echo "package $PKG"
-            python3 .github/scripts/mugi_screens.py "$PKG"
-      - uses: actions/upload-artifact@v4
+            python3 .github/scripts/mugi_screens.py
+      - name: Save screenshots to the mugi-screens branch
         if: always()
-        with:
-          name: mugi-screens
-          path: screens/
+        run: |
+          cd screens
+          git init -q -b mugi-screens
+          git config user.name "fenrir-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "Screenshots ${{ inputs.tag }} (run ${{ github.run_number }})"
+          git push -f -q "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" mugi-screens
