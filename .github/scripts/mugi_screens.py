@@ -215,7 +215,7 @@ if __name__ == "__main__":
     adb(f"shell pm grant {PKG} android.permission.POST_NOTIFICATIONS")
     adb("shell settings put global window_animation_scale 1")
     # phone, Fold cover and Fold inner sizes
-    for tag, wm, dens in [("phone", "1080x2400", 420), ("fold_cover", "904x2316", 420), ("fold_inner", "1812x2176", 420)]:
+    for tag, wm, dens in [("phone", "1080x2400", 420), ("fold_cover", "904x2316", 420), ("fold_inner", "1812x2176", 420), ("tablet", "1600x2560", 320)]:
         adb(f"shell wm size {wm}")
         adb(f"shell wm density {dens}")
         time.sleep(3)

@@ -192,6 +192,11 @@ fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, mod
         }
     }
     val mugiWatch = com.nuvio.app.mugi.mugiWatchOn()
+    if (mugiWatch) {
+        // MugiVerse Watch: the banner sits below the header and Movies | TV, never behind them
+        MugiWatchHero(pages, pagerState, modifier)
+        return
+    }
     // MugiVerse Watch: the picture fades into the ocean map instead of the plain page colour
     val bg = if (mugiWatch) com.nuvio.app.mugi.MugiWatchColors.Ocean else androidx.compose.material3.MaterialTheme.colorScheme.background
     Column(modifier.fillMaxWidth().fenrirUnderTopBar(topBarRoom)) {
@@ -351,5 +356,114 @@ private fun HeroRoundButton(icon: androidx.compose.ui.graphics.vector.ImageVecto
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(22.dp))
+    }
+}
+
+
+/**
+ * MugiVerse Watch hero: the backdrop at its own proportions (only lightly cropped, faces kept),
+ * fading into the ocean at the bottom; the title (logo when there is one), details, rating and
+ * Play / Add / Info centred beneath it.
+ */
+@Composable
+private fun MugiWatchHero(pages: List<FenrirHeroPage>, pagerState: androidx.compose.foundation.pager.PagerState, modifier: Modifier) {
+    val bg = com.nuvio.app.mugi.MugiWatchColors.Ocean
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
+        val wide = maxWidth >= 600.dp
+        // a 16:9 picture needs width × 0.56; a little taller on phones so the faces have room
+        val imageH = if (wide) (maxWidth * 0.42f).coerceAtMost(440.dp) else maxWidth * 0.72f
+        Column(Modifier.fillMaxWidth()) {
+            androidx.compose.foundation.pager.HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxWidth(),
+                key = { pages[it].key },
+            ) { i ->
+                val p = pages[i]
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.fillMaxWidth().height(imageH).clickable(onClick = p.onInfo)) {
+                        if (!p.image.isNullOrBlank()) {
+                            AsyncImage(
+                                model = p.image, contentDescription = p.title,
+                                contentScale = ContentScale.Crop,
+                                alignment = androidx.compose.ui.BiasAlignment(0f, -0.35f),
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        // soft edges at the top, a long fade into the ocean at the bottom
+                        Box(
+                            Modifier.fillMaxSize().background(
+                                androidx.compose.ui.graphics.Brush.verticalGradient(
+                                    0f to bg.copy(alpha = 0.35f),
+                                    0.12f to Color.Transparent,
+                                    0.55f to Color.Transparent,
+                                    0.78f to bg.copy(alpha = 0.55f),
+                                    0.92f to bg.copy(alpha = 0.9f),
+                                    1f to bg,
+                                ),
+                            ),
+                        )
+                        if (!p.tag.isNullOrBlank()) {
+                            Text(
+                                p.tag, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp,
+                                modifier = Modifier.align(Alignment.TopStart).padding(14.dp).clip(RoundedCornerShape(14.dp))
+                                    .background(Color(0xFFE53844)).padding(horizontal = 12.dp, vertical = 5.dp),
+                            )
+                        }
+                        if (!p.logo.isNullOrBlank()) {
+                            AsyncImage(
+                                model = p.logo, contentDescription = p.title, contentScale = ContentScale.Fit,
+                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).fillMaxWidth(0.62f).height(86.dp),
+                            )
+                        } else {
+                            Text(
+                                p.title, color = Color(0xFFFFF0CF), fontSize = 32.sp, lineHeight = 35.sp,
+                                fontFamily = com.nuvio.app.mugi.MugiPlayfair, fontWeight = FontWeight.Bold,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 24.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
+                    if (!p.meta.isNullOrBlank()) {
+                        Text(
+                            p.meta, color = Color(0xFFF1E4C8), fontSize = 16.sp, fontFamily = com.nuvio.app.mugi.MugiPlayfair,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+                        )
+                    }
+                    p.rating?.let {
+                        Text(
+                            "★ $it", color = Color(0xFF1A1206), fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFFF4C430)).padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                    Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        com.nuvio.app.mugi.MugiPlayButton(p.onPlay)
+                        if (p.onToggleSave != null) {
+                            Spacer(Modifier.width(14.dp))
+                            HeroRoundButton(
+                                if (p.saved == true) androidx.compose.material.icons.Icons.Rounded.Check else androidx.compose.material.icons.Icons.Rounded.Add,
+                                if (p.saved == true) "Remove from My list" else "Add to My list",
+                                p.onToggleSave,
+                                gold = true,
+                            )
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        HeroRoundButton(androidx.compose.material.icons.Icons.Rounded.Info, "Details", p.onInfo, gold = true)
+                    }
+                }
+            }
+            if (pages.size > 1) {
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.Center) {
+                    pages.indices.forEach { i ->
+                        val on = i == pagerState.currentPage
+                        Box(
+                            Modifier.padding(horizontal = 4.dp).size(9.dp).clip(CircleShape)
+                                .background(if (on) Color(0xFFE0262E) else Color(0xFF6E7A80)),
+                        )
+                    }
+                }
+            }
+        }
     }
 }

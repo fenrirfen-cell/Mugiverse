@@ -42,6 +42,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.paint
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -84,6 +86,7 @@ import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.mugi_walnut_panel
 import nuvio.composeapp.generated.resources.surprise_nautical_map
 import com.nuvio.app.features.home.MetaPreview
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -188,7 +191,7 @@ private fun pickerColors(): PickerColors {
         )
     } else {
         PickerColors(
-            mugi = true, background = Color(0xFF061D23), surface = Color(0xFF102D33), selected = Color(0xFF581C23),
+            mugi = true, background = Color(0xFF0A1424), surface = Color(0xFF13213A), selected = Color(0xFF8A1A26),
             border = gold, title = Color(0xFFF1D18D), text = Color(0xFFF5E8CC), secondary = Color(0xFFC3BAAC),
             accent = gold, primaryButton = Color(0xFFA91D2B), buttonBorder = gold, divider = gold.copy(alpha = 0.35f),
         )
@@ -231,7 +234,7 @@ private fun FenrirSourcePickerPanel(
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val pc = pickerColors()
     val mugiMap: androidx.compose.ui.graphics.ImageBitmap? =
-        if (pc.mugi) org.jetbrains.compose.resources.imageResource(Res.drawable.surprise_nautical_map) else null
+        null // MugiVerse: plain midnight navy (no map tint)
     // MugiVerse: fade + scale in (220ms); straight in when motion is reduced
     val appear = remember { androidx.compose.animation.core.Animatable(if (!pc.mugi || com.nuvio.app.mugi.MugiStyle.reduceMotion()) 1f else 0f) }
     androidx.compose.runtime.LaunchedEffect(Unit) { appear.animateTo(1f, androidx.compose.animation.core.tween(220)) }
@@ -249,6 +252,9 @@ private fun FenrirSourcePickerPanel(
         ) {
             // A floating glass card under the wordmark, like the preview: compact rows.
             val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            // MugiVerse: never taller than about 55% of the screen; long lists scroll inside
+            val windowH = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height
+            val maxCardH = with(androidx.compose.ui.platform.LocalDensity.current) { windowH.toDp() } * 0.55f
             val shape = RoundedCornerShape(if (pc.mugi) 22.dp else 26.dp)
             Column(
                 Modifier
@@ -259,6 +265,7 @@ private fun FenrirSourcePickerPanel(
                                 .padding(top = top + 62.dp, bottom = bottomInset + 24.dp)
                                 .fillMaxWidth(0.92f)
                                 .widthIn(max = 480.dp)
+                                .heightIn(max = maxCardH)
                                 .graphicsLayer {
                                     alpha = appear.value
                                     val sc = 0.94f + 0.06f * appear.value
@@ -290,12 +297,38 @@ private fun FenrirSourcePickerPanel(
                             }
                         } else Modifier,
                     )
-                    .border(1.dp, pc.border, shape)
+                    .then(
+                        if (pc.mugi) {
+                            Modifier.border(1.6.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFF6DA92), Color(0xFFC79A45), Color(0xFF7E5822))), shape)
+                        } else {
+                            Modifier.border(1.dp, pc.border, shape)
+                        },
+                    )
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                     .padding(if (pc.mugi) 12.dp else 8.dp),
             ) {
                 if (pc.mugi) {
-                    Row(Modifier.fillMaxWidth().padding(start = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // the wooden header strip with a gold edge underneath
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp)
+                            .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp, bottomStart = 4.dp, bottomEnd = 4.dp))
+                            .paint(
+                                org.jetbrains.compose.resources.painterResource(Res.drawable.mugi_walnut_panel),
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            )
+                            .drawWithContent {
+                                drawContent()
+                                drawRect(
+                                    androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0x00F6DA92), Color(0xFFE2B95E), Color(0x00F6DA92))),
+                                    topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - 1.5.dp.toPx()),
+                                    size = androidx.compose.ui.geometry.Size(size.width, 1.5.dp.toPx()),
+                                )
+                            }
+                            .padding(start = 12.dp, top = 2.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
                             "Choose Your Source",
                             color = pc.title,
