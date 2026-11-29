@@ -186,6 +186,11 @@ internal fun VoyageRecapScreen(onBack: () -> Unit, bottom: androidx.compose.ui.u
     val showReading = LocalShowReading.current
     val data = remember(inputs, mode, range) { voyageRecap(inputs, mode, range) }
     val period = if (range == VoyageRange.YEAR) "Year" else "Month"
+    // the real month / year in the title: "Your November Voyage", "Your 2026 Voyage"
+    val titleWhen = remember(range) {
+        val (y, m) = recapYearMonth(VoyageBridge.localDay(nowMs()))
+        if (range == VoyageRange.YEAR) y.toString() else RecapMonths[m - 1]
+    }
     val noun = when (mode) { VoyageMode.READ -> "Reading"; VoyageMode.ANI_DRAMA -> "Ani-Drama"; else -> "Watching" }
 
     Box(Modifier.fillMaxSize()) {
@@ -204,7 +209,7 @@ internal fun VoyageRecapScreen(onBack: () -> Unit, bottom: androidx.compose.ui.u
                 Box(Modifier.widthIn(max = 480.dp).fillMaxWidth().aspectRatio(1100f / 150f), contentAlignment = Alignment.Center) {
                     Image(painterResource(Res.drawable.recap_ribbon), null, contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize())
                     Text(
-                        "Your $period Voyage",
+                        "Your $titleWhen Voyage",
                         color = RecapInk, fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 22.sp,
                         maxLines = 1, modifier = Modifier.padding(bottom = 10.dp),
                     )
@@ -226,7 +231,11 @@ internal fun VoyageRecapScreen(onBack: () -> Unit, bottom: androidx.compose.ui.u
                 return@LazyColumn
             }
             if (!data.hasAnyData) {
-                item(key = "empty") { VoyageEmpty("Nothing logged yet", "Your recap fills in as you ${if (mode == VoyageMode.READ) "read" else "watch"} this ${period.lowercase()}.") }
+                item(key = "empty") { VoyageEmpty("Your voyage awaits", when (mode) {
+                    VoyageMode.READ -> "Open a chapter and your ${period.lowercase()}'s recap starts filling in."
+                    VoyageMode.ANI_DRAMA -> "Watch an episode of anime or drama and your ${period.lowercase()}'s recap starts filling in."
+                    else -> "Watch a movie or an episode and your ${period.lowercase()}'s recap starts filling in."
+                }) }
             }
             item(key = "metrics") {
                 // three numbers inside the gold frame
@@ -342,4 +351,20 @@ private fun RecapBackground(mode: VoyageMode) {
             ),
         )
     }
+}
+
+
+private val RecapMonths = listOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
+
+/** Year and month (1–12) of an epoch day (days since 1970-01-01). */
+private fun recapYearMonth(epochDay: Long): Pair<Int, Int> {
+    val z = epochDay + 719_468
+    val era = (if (z >= 0) z else z - 146_096) / 146_097
+    val doe = z - era * 146_097
+    val yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365
+    val doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    val mp = (5 * doy + 2) / 153
+    val m = (if (mp < 10) mp + 3 else mp - 9).toInt()
+    val y = (yoe + era * 400 + if (m <= 2) 1 else 0).toInt()
+    return y to m
 }

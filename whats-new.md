@@ -2,6 +2,9 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build.
 
+- Bounties: new rank ladder from New Sailor to Pirate King, more milestone tiers so every rank can be reached, new original bounty icons, and your own Wanted card with a silhouette or a photo you pick
+- Recap: titled with the real month or year ("Your November Voyage"), and "Your voyage awaits" when there's nothing yet
+- Voyage Map: smaller islands and ship so nothing overlaps
 - Privacy: choose when Read locks after you leave (Immediately, 30 sec, 2 min, 5 min or Manually); optional lock while reading; switching to Watch or Ani-Drama or locking your phone locks Read and the Private Library
 - Ani-Drama: Continue Watching row above Airing now (only that category's shows)
 - Read: Private Library cabinet beside the category; plaque text always fits; 3 books across on phones, more on foldables and tablets

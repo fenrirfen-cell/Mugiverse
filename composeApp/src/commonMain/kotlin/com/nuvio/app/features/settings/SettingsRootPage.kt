@@ -340,7 +340,7 @@ internal fun FenrirUpdatesGroup(isTablet: Boolean) {
 internal enum class MugiSettingsGroup(val title: String, val subtitle: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
     AccountPrivacy("Account & Privacy", "Profiles, sync and privacy", Icons.Outlined.ManageAccounts),
     AppearanceLayout("Appearance & Layout", "Themes, navigation and motion", Icons.Outlined.AutoAwesome),
-    MediaSources("Media & Sources", "Playback and tracking", Icons.Outlined.VideoLibrary),
+    MediaSources("Content & Services", "Sources, discovery, playback and tracking", Icons.Outlined.VideoLibrary),
     AppNotifications("App & Notifications", "Alerts, advanced settings and about", Icons.Outlined.Notifications),
 }
 

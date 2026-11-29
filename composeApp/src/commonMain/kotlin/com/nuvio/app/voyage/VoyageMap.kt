@@ -176,7 +176,7 @@ internal fun VoyageMapScreen(onBack: () -> Unit, bottom: Dp) {
                     t += 0.028f
                 }
             }
-            val islandW = minOf(w * 0.5f, 260.dp)
+            val islandW = minOf(w * 0.4f, 240.dp)
             listOf(a to islands[0], b to islands[1]).forEach { (pos, island) ->
                 Column(
                     Modifier
@@ -195,7 +195,7 @@ internal fun VoyageMapScreen(onBack: () -> Unit, bottom: Dp) {
             val tilt by rock.animateFloat(-3f, 3f, infiniteRepeatable(tween(2200, easing = LinearEasing), RepeatMode.Reverse), label = "tilt")
             val bob by rock.animateFloat(0f, 1f, infiniteRepeatable(tween(1700, easing = LinearEasing), RepeatMode.Reverse), label = "bob")
             val sp = point(along)
-            val shipW = minOf(w * 0.36f, 170.dp)
+            val shipW = minOf(w * 0.15f, 96.dp).coerceAtLeast(56.dp)
             Box(
                 Modifier
                     .offset(x = w * sp.x - shipW / 2, y = h * sp.y - shipW * 0.8f + (if (reduce) 0f else bob * 5f).dp)

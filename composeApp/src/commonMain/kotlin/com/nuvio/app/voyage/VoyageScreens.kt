@@ -74,6 +74,8 @@ import nuvio.composeapp.generated.resources.surprise_button_blue
 import nuvio.composeapp.generated.resources.surprise_rope
 import nuvio.composeapp.generated.resources.surprise_plaque
 import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.bounty_parchment
+import androidx.compose.material.icons.filled.Person
 import org.jetbrains.compose.resources.painterResource
 import androidx.compose.ui.draw.clip
 import com.nuvio.app.features.anidrama.toMetaPreview
@@ -602,7 +604,7 @@ private fun BountiesScreen(onBack: () -> Unit, bottom: androidx.compose.ui.unit.
     val showReading = LocalShowReading.current
     val board = remember(inputs, showReading) { bountyBoard(inputs).filter { showReading || !it.definition.isReading() } }
     var open by remember { mutableStateOf<BountyProgress?>(null) }
-    val total = board.filter { it.unlocked }.sumOf { it.definition.reward }
+    val total = safeBountyTotal(board)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // two posters across on phones, more on tablets and unfolded foldables
         val cols = when {
@@ -613,15 +615,7 @@ private fun BountiesScreen(onBack: () -> Unit, bottom: androidx.compose.ui.unit.
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
             item(key = "head") { VoyageHeader("Bounties", onBack, subtitle = "Complete challenges, earn rewards, and grow your pirate reputation!", decoration = { VoyageWheel(Modifier.size(84.dp)) }) }
             item(key = "total") {
-                Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).ropeFrame(22.dp).padding(vertical = 14.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    val earned = board.count { it.unlocked }
-                    Text("$earned ${if (earned == 1) "Milestone" else "Milestones"} Earned", color = VoyageColors.BrightGold, fontFamily = VoyageDisplay, fontWeight = FontWeight.Bold, fontSize = 22.sp)
-                    Text("Total bounty: ฿ ${formatBounty(total)}", color = VoyageColors.Ivory, fontFamily = VoyageSerif, fontSize = 14.sp)
-                    Text("Bounty points are just for fun: they have no money value.", color = VoyageColors.Secondary, fontSize = 11.sp)
-                }
+                MyBountyCard(total = total, earned = board.count { it.unlocked })
             }
             items(board.chunked(cols), key = { row -> row.first().definition.id }) { row ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1695,5 +1689,77 @@ private fun MotionRow(
                 uncheckedTrackColor = Color(0xFF29343D),
             ),
         )
+    }
+}
+
+
+/** Your own compact Wanted card: silhouette or your photo, rank, total and the way to the next rank. */
+@Composable
+private fun MyBountyCard(total: Long, earned: Int) {
+    remember { VoyagePhoto.ensureLoaded() }
+    val photo by VoyagePhoto.path.collectAsState()
+    val rank = PirateRank.from(total)
+    val next = rank.next
+    var menu by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).ropeFrame(22.dp).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box {
+            Box(
+                Modifier
+                    .size(width = 92.dp, height = 122.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .clickable(onClickLabel = "Change Wanted photo") { menu = true },
+            ) {
+                Image(painterResource(Res.drawable.bounty_parchment), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+                Column(Modifier.fillMaxSize().padding(horizontal = 9.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("WANTED", color = Color(0xFF3A2414), fontFamily = VoyageDisplay, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
+                    Box(
+                        Modifier.fillMaxWidth().weight(1f).padding(vertical = 3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x33604020)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val p = photo
+                        if (p != null) {
+                            coil3.compose.AsyncImage(model = "file://$p", contentDescription = "Your photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        } else {
+                            androidx.compose.material3.Icon(
+                                androidx.compose.material.icons.Icons.Filled.Person,
+                                contentDescription = "Silhouette",
+                                tint = Color(0xAA3A2414),
+                                modifier = Modifier.fillMaxSize(0.85f),
+                            )
+                        }
+                    }
+                    Text("฿ ${formatBounty(total)}", color = Color(0xFF3A2414), fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 9.sp, maxLines = 1)
+                }
+            }
+            androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                if (VoyagePhoto.request != null) {
+                    androidx.compose.material3.DropdownMenuItem(text = { Text("Choose a photo") }, onClick = { menu = false; VoyagePhoto.request?.invoke() })
+                }
+                if (photo != null) {
+                    androidx.compose.material3.DropdownMenuItem(text = { Text("Use the silhouette") }, onClick = { menu = false; VoyagePhoto.set(null) })
+                }
+            }
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text("My Bounty", color = VoyageColors.Secondary, fontFamily = VoyageSerif, fontSize = 13.sp)
+            Text(rank.title, color = VoyageColors.BrightGold, fontFamily = VoyageDisplay, fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1)
+            Text("฿ ${formatBounty(total)} · $earned ${if (earned == 1) "milestone" else "milestones"}", color = VoyageColors.Ivory, fontFamily = VoyageSerif, fontSize = 13.sp, maxLines = 1)
+            if (next != null) {
+                val span = (next.threshold - rank.threshold).coerceAtLeast(1L)
+                val f = ((total - rank.threshold).coerceIn(0L, span).toDouble() / span).toFloat()
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x33FFFFFF))) {
+                    Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(VoyageColors.Gold))
+                }
+                Text("Next: ${next.title} at ฿ ${formatBounty(next.threshold)}", color = VoyageColors.Secondary, fontSize = 11.sp, maxLines = 1)
+            } else {
+                Text("The highest rank on the seas", color = VoyageColors.Gold, fontSize = 11.sp)
+            }
+            Text("Just for fun: points have no money value.", color = VoyageColors.Secondary, fontSize = 10.sp)
+        }
     }
 }
