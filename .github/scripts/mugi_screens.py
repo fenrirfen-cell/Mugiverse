@@ -138,6 +138,7 @@ def run(tag):
     # let the emulator settle (the launcher is often busy right after boot)
     time.sleep(20)
     tap_text("Wait", exact=True)
+    adb("shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS")
     adb(f"shell am force-stop {PKG}")
     adb(f"shell monkey -p {PKG} -c android.intent.category.LAUNCHER 1")
     time.sleep(14)
@@ -188,6 +189,9 @@ def run(tag):
 
 
 if __name__ == "__main__":
+    # the emulator's launcher is slow on CI and keeps raising "isn't responding": hide those dialogs
+    adb("shell settings put global hide_error_dialogs 1")
+    adb("shell settings put global anr_show_background 0")
     adb(f"shell pm grant {PKG} android.permission.POST_NOTIFICATIONS")
     adb("shell settings put global window_animation_scale 1")
     # phone, Fold cover and Fold inner sizes
