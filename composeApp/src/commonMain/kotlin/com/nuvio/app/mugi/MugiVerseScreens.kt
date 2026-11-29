@@ -4,6 +4,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.parchment_banner
+import nuvio.composeapp.generated.resources.sailing_ship_small
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Brush
@@ -63,7 +66,7 @@ fun MugiResumeRail(art:MugiArt,mode:MugiMode,entries:List<ResumeUi>,
 fun MugiParchmentTab(title: String, modifier: Modifier = Modifier) {
     Box(modifier.height(42.dp).widthIn(min = 120.dp), contentAlignment = Alignment.Center) {
         Image(
-            org.jetbrains.compose.resources.painterResource(nuvio.composeapp.generated.resources.Res.drawable.parchment_banner),
+            org.jetbrains.compose.resources.painterResource(Res.drawable.parchment_banner),
             null, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds,
         )
         Text(
@@ -133,7 +136,7 @@ fun MugiShipProgress(progress: Float, accent: Color, modifier: Modifier = Modifi
             Box(Modifier.fillMaxWidth(v).fillMaxHeight().clip(CircleShape).background(Brush.horizontalGradient(listOf(accent.copy(alpha = 0.85f), accent))))
         }
         Image(
-            org.jetbrains.compose.resources.painterResource(nuvio.composeapp.generated.resources.Res.drawable.sailing_ship_small),
+            org.jetbrains.compose.resources.painterResource(Res.drawable.sailing_ship_small),
             null,
             contentScale = ContentScale.Fit,
             modifier = Modifier.align(Alignment.BottomStart).offset(x = ((maxWidth - ship) * v)).size(ship),

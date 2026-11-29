@@ -322,7 +322,7 @@ fun ClearWaterBar(
     val islandH = 64.dp
     val lensSize = 72.dp
     Box(
-        modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 24.dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
         Box(
@@ -458,7 +458,7 @@ fun ClearWaterBar(
                 modifier = Modifier.align(Alignment.TopCenter).size(lensSize),
             )
             // where you are: Watch • Ani-Drama • Read, just under the lens
-            ModeDots(current = shown, target = r?.takeIf { !it.closed }?.to, progress = p, modifier = Modifier.align(Alignment.BottomCenter).offset(y = 7.dp))
+            ModeDots(current = shown, target = r?.takeIf { !it.closed }?.to, progress = p, modifier = Modifier.align(Alignment.BottomCenter).offset(y = 20.dp))
             // the destination chip just above the lens: "‹ Ani-Drama" / "Watch ›"
             // remembers the last swipe so the capsule can fade out smoothly after it ends
             var chipRoll by remember { mutableStateOf<Roll?>(null) }
@@ -521,9 +521,10 @@ private fun ModeDots(current: MugiMode, target: MugiMode?, progress: Float, modi
             val accent = m.clearWaterAccent
             Box(
                 Modifier
-                    .size((5f + 4f * lit).dp)
+                    .size((9f + 3f * lit).dp)
                     .clip(CircleShape)
-                    .background(androidx.compose.ui.graphics.lerp(accent.copy(alpha = 0.38f), accent, lit)),
+                    .background(accent)
+                    .border((1.6f * lit).dp, Color(0xFFF6DA92).copy(alpha = lit), CircleShape),
             )
         }
     }
