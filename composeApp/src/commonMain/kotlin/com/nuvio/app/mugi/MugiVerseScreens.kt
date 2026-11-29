@@ -4,6 +4,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import com.nuvio.app.voyage.ropeFrame
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -29,38 +35,109 @@ data class ResumeUi(val id:String,val title:String,val subtitle:String,val remai
 fun MugiResumeRail(art:MugiArt,mode:MugiMode,entries:List<ResumeUi>,
                    thumbnail:@Composable (ResumeUi)->Unit,onResume:(String)->Unit,onMenu:(String)->Unit,
                    title:String="Continue Watching", onSeeAll:(() -> Unit)? = null) {
-    if(entries.isEmpty()) return // honor existing empty-state behavior if needed
+    if(entries.isEmpty()) return
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        // Do not hard-code a device type. Wide screens show individual separated cards.
-        val cardWidth = if(maxWidth<420.dp) maxWidth-24.dp else minOf(350.dp,maxWidth*.47f)
+        // one card fills the phone's width; wide screens show two side by side
+        val cardWidth = if (maxWidth < 600.dp) maxWidth - 24.dp else minOf(420.dp, maxWidth * .47f)
         Column {
-            androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                ParchmentLabel("▶ $title",art.parchment,Modifier.padding(start=14.dp,bottom=2.dp).width(210.dp).height(36.dp))
-                androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                MugiParchmentTab(title)
+                Spacer(Modifier.weight(1f))
                 if (onSeeAll != null) {
-                    // MugiVerse Continue: everything unfinished from Watch, Ani-Drama and Read
-                    Text("See all ›", color = MugiPalette.Gold, fontSize = 14.sp, modifier = Modifier.clickable(onClickLabel = "See all to continue", onClick = onSeeAll).padding(horizontal = 16.dp, vertical = 12.dp))
+                    Text("See all ›", color = MugiPalette.Gold, fontFamily = MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                        modifier = Modifier.clickable(onClickLabel = "See all to continue", onClick = onSeeAll).padding(horizontal = 12.dp, vertical = 10.dp))
                 }
             }
-            LazyRow(contentPadding=PaddingValues(horizontal=8.dp),horizontalArrangement=Arrangement.spacedBy(14.dp)) {
-                items(entries,key={it.id}) { item ->
-                    RopeResumeCard(art,Modifier.width(cardWidth)) {
-                        Box(Modifier.width(92.dp).height(72.dp).clip(RoundedCornerShape(8.dp))) { thumbnail(item) }
-                        Spacer(Modifier.width(9.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(item.title,color=MugiPalette.Ivory,fontSize=14.sp,maxLines=1)
-                            Text(item.subtitle,color=MugiPalette.Muted,fontSize=11.sp,maxLines=1)
-                            SailingProgress(item.progress,mode.accent)
-                            Text(item.remaining,color=MugiPalette.Muted,fontSize=10.sp,maxLines=1)
-                        }
-                        Column(horizontalAlignment=Alignment.CenterHorizontally) {
-                            Text("▶",color=MugiPalette.Ivory,fontSize=20.sp,modifier=Modifier.size(44.dp).clickable(onClickLabel="Resume ${item.title}"){onResume(item.id)}.wrapContentSize())
-                            Text("⋮",color=MugiPalette.Ivory,fontSize=18.sp,modifier=Modifier.size(44.dp).clickable(onClickLabel="Options for ${item.title}"){onMenu(item.id)}.wrapContentSize())
-                        }
+            Spacer(Modifier.height(4.dp))
+            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(entries, key = { it.id }) { item ->
+                    MugiRopeResumeCard(item, mode, Modifier.width(cardWidth), thumbnail = { thumbnail(item) }, onResume = { onResume(item.id) }, onMenu = { onMenu(item.id) })
+                }
+            }
+        }
+    }
+}
+
+/** A heading on the parchment scroll (Continue Watching, Airing Now…), sized to its words. */
+@Composable
+fun MugiParchmentTab(title: String, modifier: Modifier = Modifier) {
+    Box(modifier.height(42.dp).widthIn(min = 120.dp), contentAlignment = Alignment.Center) {
+        Image(
+            org.jetbrains.compose.resources.painterResource(nuvio.composeapp.generated.resources.Res.drawable.parchment_banner),
+            null, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds,
+        )
+        Text(
+            title, color = Color(0xFF2A160A), fontFamily = MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = 18.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 26.dp),
+        )
+    }
+}
+
+/** One Continue Watching card in a rope frame: picture, title, episode, progress with a little ship, time left and Play. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun MugiRopeResumeCard(item: ResumeUi, mode: MugiMode, modifier: Modifier = Modifier, thumbnail: @Composable () -> Unit, onResume: () -> Unit, onMenu: () -> Unit) {
+    val accent = if (mode == MugiMode.ANI_DRAMA) Color(0xFF9B5CFF) else Color(0xFFE0262E)
+    Box(
+        modifier
+            .height(118.dp)
+            .ropeFrame(16.dp)
+            .padding(7.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xF00D1A22), Color(0xF0081218))).let { if (mode == MugiMode.ANI_DRAMA) Brush.verticalGradient(listOf(Color(0xF0221236), Color(0xF0150B24))) else it })
+            .combinedClickable(onClickLabel = "Resume ${item.title}", onClick = onResume, onLongClick = onMenu),
+    ) {
+        Row(Modifier.fillMaxSize().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.fillMaxHeight().aspectRatio(16f / 10f).clip(RoundedCornerShape(8.dp))
+                    .border(1.dp, Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF8A6526))), RoundedCornerShape(8.dp)),
+            ) { thumbnail() }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
+                Row(verticalAlignment = Alignment.Top) {
+                    Column(Modifier.weight(1f)) {
+                        Text(item.title, color = Color(0xFFF7EBD2), fontFamily = MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (item.subtitle.isNotBlank()) Text(item.subtitle, color = Color(0xFFD9CDB4), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    // Play in a gold ring
+                    Box(
+                        Modifier.size(38.dp).clip(CircleShape)
+                            .background(Color(0xFF111A20))
+                            .border(2.dp, Brush.verticalGradient(listOf(Color(0xFFF6DA92), Color(0xFFB0812F))), CircleShape)
+                            .clickable(onClickLabel = "Play ${item.title}", onClick = onResume),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("▶", color = Color(0xFFF2D592), fontSize = 15.sp) }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    MugiShipProgress(item.progress, accent, Modifier.weight(1f))
+                    if (item.remaining.isNotBlank()) {
+                        Spacer(Modifier.width(8.dp))
+                        Text(item.remaining, color = Color(0xFFF1E4C8), fontSize = 13.sp, maxLines = 1)
                     }
                 }
             }
         }
+    }
+}
+
+/** Progress line in the mode's colour with the little sailing ship at the real position. */
+@Composable
+fun MugiShipProgress(progress: Float, accent: Color, modifier: Modifier = Modifier) {
+    val v = progress.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+    BoxWithConstraints(modifier.height(26.dp)) {
+        val ship = 26.dp
+        Box(
+            Modifier.align(Alignment.BottomStart).padding(bottom = 4.dp).fillMaxWidth().height(6.dp).clip(CircleShape)
+                .background(Color(0xFF3A4048)),
+        ) {
+            Box(Modifier.fillMaxWidth(v).fillMaxHeight().clip(CircleShape).background(Brush.horizontalGradient(listOf(accent.copy(alpha = 0.85f), accent))))
+        }
+        Image(
+            org.jetbrains.compose.resources.painterResource(nuvio.composeapp.generated.resources.Res.drawable.sailing_ship_small),
+            null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.align(Alignment.BottomStart).offset(x = ((maxWidth - ship) * v)).size(ship),
+        )
     }
 }
 

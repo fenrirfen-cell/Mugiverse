@@ -101,19 +101,25 @@ private fun chipIcon(label: String): ImageVector = when (label.lowercase()) {
  */
 @Composable
 fun MugiRowHeader(title: String, subtitle: String?, horizontalPadding: androidx.compose.ui.unit.Dp, onSeeAll: (() -> Unit)?) {
-    val t = title.lowercase()
-    val sub = subtitle.orEmpty().lowercase()
-    val glyph = if ("trend" in t || "stream" in sub || "stream" in t) CatalogGlyph.TELESCOPE else CatalogGlyph.COMPASS
-    val parchment = if (t.startsWith("top 10") || t.startsWith("top 100")) rememberMugiArt().parchment else null
-    MugiCatalogHeader(
-        title = title,
-        subtitle = subtitle,
-        glyph = glyph,
-        accent = androidx.compose.material3.MaterialTheme.colorScheme.primary,
-        parchment = parchment,
-        onSeeAll = onSeeAll,
-        modifier = Modifier.padding(horizontal = (horizontalPadding - 16.dp).coerceAtLeast(0.dp)),
-    )
+    // Ani-Drama rows: the name on a parchment scroll, "See all ›" in gold on the right
+    Row(
+        Modifier.fillMaxWidth().padding(start = (horizontalPadding - 6.dp).coerceAtLeast(0.dp), end = (horizontalPadding - 8.dp).coerceAtLeast(0.dp)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MugiParchmentTab(title, Modifier.weight(1f, fill = false))
+        Spacer(Modifier.weight(0.01f))
+        if (onSeeAll != null) {
+            Text(
+                "See all ›",
+                color = AniDramaColors.Gold,
+                fontFamily = MugiPlayfair,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+                maxLines = 1,
+                modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "See all $title", onClick = onSeeAll).padding(horizontal = 10.dp, vertical = 8.dp),
+            )
+        }
+    }
 }
 
 // ---------------------------------------------------------------- Ani-Drama polish

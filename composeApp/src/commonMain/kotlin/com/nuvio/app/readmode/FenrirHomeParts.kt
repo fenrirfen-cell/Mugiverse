@@ -198,7 +198,7 @@ fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, mod
         androidx.compose.foundation.pager.HorizontalPager(
             state = pagerState,
             // MugiVerse Watch: about 20% shorter, so more of Continue Watching shows beneath it
-            modifier = Modifier.fillMaxWidth().height((if (mugiWatch) height * 0.8f else height) + topBarRoom),
+            modifier = Modifier.fillMaxWidth().height((if (mugiWatch) height * 0.7f else height) + topBarRoom),
             key = { pages[it].key },
         ) { i ->
             val p = pages[i]
@@ -217,11 +217,12 @@ fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, mod
                         if (mugiWatch) {
                             // a long, gradual fade into the ocean below
                             androidx.compose.ui.graphics.Brush.verticalGradient(
-                                0f to bg.copy(alpha = 0.7f),
-                                0.2f to Color.Transparent,
-                                0.45f to Color.Transparent,
-                                0.7f to bg.copy(alpha = 0.55f),
-                                0.88f to bg.copy(alpha = 0.88f),
+                                0f to bg.copy(alpha = 0.55f),
+                                0.18f to Color.Transparent,
+                                0.4f to Color.Transparent,
+                                0.62f to bg.copy(alpha = 0.35f),
+                                0.8f to bg.copy(alpha = 0.78f),
+                                0.93f to bg.copy(alpha = 0.96f),
                                 1f to bg,
                             )
                         } else {
@@ -235,6 +236,16 @@ fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, mod
                         },
                     ),
                 )
+                if (mugiWatch) {
+                    // soft shade behind the words on the left, melting into the picture
+                    Box(
+                        Modifier.fillMaxSize().background(
+                            androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                0f to bg.copy(alpha = 0.72f), 0.45f to bg.copy(alpha = 0.25f), 0.7f to Color.Transparent,
+                            ),
+                        ),
+                    )
+                }
                 Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 14.dp)) {
                     if (!p.tag.isNullOrBlank()) {
                         Text(
@@ -249,11 +260,19 @@ fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, mod
                             modifier = Modifier.fillMaxWidth(0.7f).height(70.dp),
                         )
                     } else {
-                        Text(p.title, color = Color.White, fontSize = 30.sp, lineHeight = 33.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (mugiWatch) {
+                            Text(p.title, color = Color(0xFFFFF0CF), fontSize = 32.sp, lineHeight = 35.sp, fontFamily = com.nuvio.app.mugi.MugiPlayfair, fontWeight = FontWeight.Bold, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(0.62f))
+                        } else {
+                            Text(p.title, color = Color.White, fontSize = 30.sp, lineHeight = 33.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                     if (!p.meta.isNullOrBlank()) {
                         Spacer(Modifier.height(6.dp))
-                        Text(p.meta, color = Color(0xFFCDCDD7), fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (mugiWatch) {
+                            Text(p.meta, color = Color(0xFFF1E4C8), fontSize = 14.sp, fontFamily = com.nuvio.app.mugi.MugiPlayfair, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        } else {
+                            Text(p.meta, color = Color(0xFFCDCDD7), fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                     if (p.rating != null || p.audio != null) {
                         Spacer(Modifier.height(8.dp))
@@ -287,10 +306,11 @@ fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, mod
                                 if (p.saved == true) androidx.compose.material.icons.Icons.Rounded.Check else androidx.compose.material.icons.Icons.Rounded.Add,
                                 if (p.saved == true) "Remove from My list" else "Add to My list",
                                 p.onToggleSave,
+                                gold = mugiWatch,
                             )
                         }
                         Spacer(Modifier.width(10.dp))
-                        HeroRoundButton(androidx.compose.material.icons.Icons.Rounded.Info, "Details", p.onInfo)
+                        HeroRoundButton(androidx.compose.material.icons.Icons.Rounded.Info, "Details", p.onInfo, gold = mugiWatch)
                     }
                 }
             }
@@ -300,8 +320,8 @@ fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, mod
                 pages.indices.forEach { i ->
                     val on = i == pagerState.currentPage
                     Box(
-                        Modifier.padding(horizontal = 3.dp).size(if (on) 7.dp else 6.dp).clip(CircleShape)
-                            .background(if (on) Color.White else Color(0xFF5A5A66)),
+                        Modifier.padding(horizontal = if (mugiWatch) 4.dp else 3.dp).size(if (mugiWatch) 9.dp else if (on) 7.dp else 6.dp).clip(CircleShape)
+                            .background(if (mugiWatch) (if (on) Color(0xFFE0262E) else Color(0xFF6E7A80)) else if (on) Color.White else Color(0xFF5A5A66)),
                     )
                 }
             }
@@ -310,7 +330,20 @@ fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, mod
 }
 
 @Composable
-private fun HeroRoundButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
+private fun HeroRoundButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit, gold: Boolean = false) {
+    if (gold) {
+        // MugiVerse: dark round button with a gold ring and a gold symbol
+        Box(
+            Modifier.size(44.dp).clip(CircleShape)
+                .background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(Color(0xFF1B2A30), Color(0xFF0A1418))))
+                .border(2.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFF6DA92), Color(0xFFB0812F))), CircleShape)
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = description, tint = Color(0xFFF2D592), modifier = Modifier.size(24.dp))
+        }
+        return
+    }
     Box(
         Modifier.size(46.dp).clip(CircleShape).background(Color(0x99282832))
             .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)

@@ -66,6 +66,16 @@ internal fun AniDramaContinueRow(region: AniDramaRegion) {
         }
     }
     if (items.isEmpty()) return
+    if (com.nuvio.app.mugi.mugiOn()) {
+        // the approved rope cards with purple progress and the little ship
+        com.nuvio.app.mugi.MugiContinueWatching(
+            items = items,
+            mode = com.nuvio.app.mugi.MugiMode.ANI_DRAMA,
+            onItemClick = { open?.invoke(it) },
+            onItemLongPress = null,
+        )
+        return
+    }
     Column(Modifier.fillMaxWidth()) {
         if (com.nuvio.app.mugi.mugiOn()) {
             com.nuvio.app.mugi.MugiRowHeader("Continue Watching", null, 16.dp, null)

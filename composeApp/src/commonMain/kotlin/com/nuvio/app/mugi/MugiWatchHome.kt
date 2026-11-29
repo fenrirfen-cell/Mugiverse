@@ -108,11 +108,11 @@ fun MugiHeroSailcloth(modifier: Modifier = Modifier, mirrored: Boolean = false) 
 /** Crimson-and-gold Play button for the hero. */
 @Composable
 fun MugiPlayButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(23.dp)
     Row(
         modifier
-            .height(40.dp)
-            .width(160.dp)
+            .height(46.dp)
+            .width(150.dp)
             .clip(shape)
             .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(MugiWatchColors.Crimson, MugiWatchColors.CrimsonDark)))
             .border(1.5.dp, MugiWatchColors.Gold, shape)
@@ -123,11 +123,11 @@ fun MugiPlayButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
         androidx.compose.material3.Icon(
             androidx.compose.material.icons.Icons.Rounded.PlayArrow,
             contentDescription = null,
-            tint = MugiWatchColors.BrightGold,
-            modifier = Modifier.size(24.dp),
+            tint = Color.White,
+            modifier = Modifier.size(28.dp),
         )
         Spacer(Modifier.width(6.dp))
-        Text("Play", color = MugiWatchColors.Cream, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = MugiPlayfair)
+        Text("Play", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = MugiPlayfair)
     }
 }
 
@@ -156,64 +156,62 @@ private fun plateFor(title: String, subtitle: String?): PlateStyle {
  */
 @Composable
 fun MugiWatchRowHeader(title: String, subtitle: String?, horizontalPadding: Dp, onSeeAll: (() -> Unit)?) {
-    val style = plateFor(title, subtitle)
-    val parchment = style == PlateStyle.PARCHMENT_COMPASS
-    Column(Modifier.fillMaxWidth().padding(horizontal = (horizontalPadding - 4.dp).coerceAtLeast(0.dp))) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            // medallion + plate take all the room up to "See all"; the plate grows with the name
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Image(
-                    painter = painterResource(if (style == PlateStyle.NAVY_ANCHOR) Res.drawable.watch_anchor_medallion else Res.drawable.watch_compass_medallion),
-                    contentDescription = null,
-                    modifier = Modifier.size(34.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Box(
-                    Modifier.weight(1f, fill = false).heightIn(min = 34.dp).widthIn(min = 120.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    Image(
-                        painter = painterResource(if (parchment) Res.drawable.watch_parchment_plate else Res.drawable.watch_navy_plate),
-                        contentDescription = null,
-                        contentScale = ContentScale.FillBounds,
-                        modifier = Modifier.matchParentSize(),
-                    )
-                    // long names wrap onto a second line rather than being cut off
-                    Text(
-                        title,
-                        color = if (parchment) MugiWatchColors.Ink else MugiWatchColors.Cream,
-                        fontFamily = MugiPlayfair,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
-                        lineHeight = 18.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 5.dp),
-                    )
-                }
-            }
-            if (onSeeAll != null) {
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    "See all ›",
-                    color = MugiWatchColors.Gold,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "See all $title", onClick = onSeeAll)
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                )
-            }
-        }
-        if (MugiMotion.showDecorations()) {
-            Image(
-                painter = painterResource(Res.drawable.watch_rope_divider),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.padding(start = 30.dp, top = 2.dp).width(170.dp).height(17.dp),
+    // the same for every row: the catalog's name in gold serif, centred between two engraved gold
+    // lines with diamond ends; "See all" small at the right
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = (horizontalPadding - 2.dp).coerceAtLeast(0.dp), vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MugiOrnamentLine(Modifier.weight(1f), toRight = false)
+        Text(
+            title,
+            color = Color(0xFFF2CF7A),
+            fontFamily = MugiPlayfair,
+            fontWeight = FontWeight.Bold,
+            fontSize = 20.sp,
+            lineHeight = 23.sp,
+            maxLines = 2,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 10.dp).widthIn(max = 250.dp),
+        )
+        MugiOrnamentLine(Modifier.weight(1f), toRight = true)
+        if (onSeeAll != null) {
+            Text(
+                "See all ›",
+                color = MugiWatchColors.Gold,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(start = 4.dp).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "See all $title", onClick = onSeeAll)
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
             )
         }
+    }
+}
+
+/** A fine gold line that fades out away from the title and ends in a small diamond beside it. */
+@Composable
+fun MugiOrnamentLine(modifier: Modifier, toRight: Boolean) {
+    androidx.compose.foundation.Canvas(modifier.height(14.dp)) {
+        val y = size.height / 2
+        val gold = Color(0xFFE2B95E)
+        val d = 4.5.dp.toPx()
+        val near = if (toRight) d * 1.6f else size.width - d * 1.6f
+        val far = if (toRight) size.width else 0f
+        drawLine(
+            androidx.compose.ui.graphics.Brush.horizontalGradient(
+                if (toRight) listOf(gold, gold.copy(alpha = 0f)) else listOf(gold.copy(alpha = 0f), gold),
+                startX = minOf(near, far), endX = maxOf(near, far),
+            ),
+            androidx.compose.ui.geometry.Offset(near, y), androidx.compose.ui.geometry.Offset(far, y), strokeWidth = 1.4.dp.toPx(),
+        )
+        val cx = if (toRight) d else size.width - d
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(cx, y - d); lineTo(cx + d, y); lineTo(cx, y + d); lineTo(cx - d, y); close()
+        }
+        drawPath(path, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFFFE6A0), Color(0xFFB0812F)), startY = y - d, endY = y + d))
     }
 }
 
@@ -227,8 +225,8 @@ private val rankArt = listOf(
 fun MugiRankPoster(rank: Int, poster: String?, title: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .width(if (rank == 10) 160.dp else 148.dp)
-            .height(165.dp)
+            .width(if (rank == 10) 138.dp else 126.dp)
+            .height(146.dp)
             .clickable(onClick = onClick)
             .semantics { contentDescription = "Rank $rank, $title" },
     ) {
@@ -239,14 +237,14 @@ fun MugiRankPoster(rank: Int, poster: String?, title: String, onClick: () -> Uni
             alignment = Alignment.BottomStart,
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .width(if (rank == 10) 74.dp else 58.dp)
-                .height(98.dp),
+                .width(if (rank == 10) 52.dp else 40.dp)
+                .height(68.dp),
         )
         Box(
             Modifier
                 .align(Alignment.CenterEnd)
-                .width(105.dp)
-                .height(158.dp)
+                .width(96.dp)
+                .height(142.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .background(Color(0xFF0B2530))
                 .border(1.dp, MugiWatchColors.Gold, RoundedCornerShape(8.dp)),

@@ -59,12 +59,13 @@ fun MugiContinueWatching(
         val left = when {
             item.durationMs <= 0 -> if (item.isNextUp) "Up next" else ""
             leftMs >= 3_600_000 -> "${leftMs / 3_600_000}h ${(leftMs % 3_600_000) / 60_000}m left"
-            else -> "${(leftMs / 60_000).coerceAtLeast(1)}m left"
+            else -> "${(leftMs / 60_000).coerceAtLeast(1)} min left"
         }
+        val ep = if (item.seasonNumber != null && item.episodeNumber != null) "S${item.seasonNumber} E${item.episodeNumber}" else null
         ResumeUi(
             id = "${item.parentMetaId}:${item.videoId}",
             title = item.title,
-            subtitle = item.subtitle,
+            subtitle = listOfNotNull(ep, item.episodeTitle?.takeIf { it.isNotBlank() }).joinToString(" • ").ifBlank { item.subtitle },
             remaining = left,
             progress = fraction,
         )
