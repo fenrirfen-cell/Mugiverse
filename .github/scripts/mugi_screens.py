@@ -142,6 +142,14 @@ def get_past_setup():
             break
 
 
+def ensure_app():
+    focus = adb("shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'")
+    if PKG not in focus:
+        print("app not in front, relaunching:", focus.strip()[:160])
+        adb(f"shell monkey -p {PKG} -c android.intent.category.LAUNCHER 1")
+        time.sleep(10)
+
+
 def run(tag):
     f = f"{OUT}/{tag}"
     # let the emulator settle (the launcher is often busy right after boot)
@@ -167,7 +175,7 @@ def run(tag):
         if tap_text(label, exact=True):
             break
     time.sleep(10)
-    adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
+    ensure_app()
     tap_text("Home", exact=True)
     time.sleep(15)
     shot(f, "01_watch_home")
@@ -195,6 +203,7 @@ def run(tag):
     tap_text("Surprise", exact=True); shot(f, "15_surprise")
     adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
     tap_text("Settings", exact=True); shot(f, "16_watch_settings")
+    ensure_app()
     tap_text("Home", exact=True)
     swipe_bar("right")  # Watch -> Ani-Drama
     time.sleep(4); shot(f, "20_anidrama")
