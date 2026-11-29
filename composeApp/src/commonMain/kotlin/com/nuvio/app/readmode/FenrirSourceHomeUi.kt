@@ -178,7 +178,7 @@ private val FenrirPickerColors = PickerColors(
 @Composable
 private fun pickerColors(): PickerColors {
     if (!com.nuvio.app.mugi.mugiOn()) return FenrirPickerColors
-    val ani = com.nuvio.app.mugi.MugiAniMode.on.collectAsState().value
+    val ani = com.nuvio.app.mugi.MugiAniMode.on.value
     val gold = Color(0xFFCBA45E)
     return if (ani) {
         PickerColors(
