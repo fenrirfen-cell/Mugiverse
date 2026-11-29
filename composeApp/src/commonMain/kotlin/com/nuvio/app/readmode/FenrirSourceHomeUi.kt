@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -40,6 +41,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -50,6 +52,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
@@ -79,6 +82,8 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.surprise_nautical_map
 import com.nuvio.app.features.home.MetaPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -144,6 +149,53 @@ fun FenrirWordmarkSourceButton(
     }
 }
 
+/**
+ * Colours of the "choose what Home shows" menu. Fenrir keeps its dark glass; MugiVerse uses the
+ * Choose Your Source look in the current mode's colours (Watch teal + red, Ani-Drama purple).
+ */
+private data class PickerColors(
+    val mugi: Boolean,
+    val background: Color,
+    val surface: Color,
+    val selected: Color,
+    val border: Color,
+    val title: Color,
+    val text: Color,
+    val secondary: Color,
+    val accent: Color,          // checkmarks, "Check sources", picked name
+    val primaryButton: Color,
+    val buttonBorder: Color,
+    val divider: Color,
+)
+
+private val FenrirPickerColors = PickerColors(
+    mugi = false, background = Color(0xF71C1C22), surface = Color(0xFF24242C), selected = Red.copy(alpha = 0.14f),
+    border = Color.White.copy(alpha = 0.18f), title = Color.White, text = Color.White, secondary = Color(0xFF9A9AA6),
+    accent = Red, primaryButton = Red, buttonBorder = Color(0xFF34343F), divider = Color(0xFF3A3A46),
+)
+
+@Composable
+private fun pickerColors(): PickerColors {
+    if (!com.nuvio.app.mugi.mugiOn()) return FenrirPickerColors
+    val ani by com.nuvio.app.mugi.MugiAniMode.on.collectAsStateWithLifecycle()
+    val gold = Color(0xFFCBA45E)
+    return if (ani) {
+        PickerColors(
+            mugi = true, background = Color(0xFF160D25), surface = Color(0xFF251635), selected = Color(0xFF462369),
+            border = gold, title = Color(0xFFF1D18D), text = Color(0xFFF5E8CC), secondary = Color(0xFFC3BAAC),
+            accent = gold, primaryButton = Color(0xFF783BB1), buttonBorder = gold, divider = gold.copy(alpha = 0.35f),
+        )
+    } else {
+        PickerColors(
+            mugi = true, background = Color(0xFF061D23), surface = Color(0xFF102D33), selected = Color(0xFF581C23),
+            border = gold, title = Color(0xFFF1D18D), text = Color(0xFFF5E8CC), secondary = Color(0xFFC3BAAC),
+            accent = gold, primaryButton = Color(0xFFA91D2B), buttonBorder = gold, divider = gold.copy(alpha = 0.35f),
+        )
+    }
+}
+
+private val LocalPickerColors = androidx.compose.runtime.staticCompositionLocalOf { FenrirPickerColors }
+
 private data class PickerEntry(val source: FenrirHomeSource, val key: String, val pinned: Boolean, val aniyomi: Boolean)
 
 @Composable
@@ -176,6 +228,13 @@ private fun FenrirSourcePickerPanel(
     val csHidden = remember(csState, flags, selected) { entries(cs, false, hidden = true) }
     val ayHidden = remember(ayState, flags, selected) { entries(ay, true, hidden = true) }
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val pc = pickerColors()
+    val mugiMap: androidx.compose.ui.graphics.ImageBitmap? =
+        if (pc.mugi) org.jetbrains.compose.resources.imageResource(Res.drawable.surprise_nautical_map) else null
+    // MugiVerse: fade + scale in (220ms); straight in when motion is reduced
+    val appear = remember { androidx.compose.animation.core.Animatable(if (!pc.mugi || com.nuvio.app.mugi.MugiStyle.reduceMotion()) 1f else 0f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { appear.animateTo(1f, androidx.compose.animation.core.tween(220)) }
+    androidx.compose.runtime.CompositionLocalProvider(LocalPickerColors provides pc) {
     Popup(
         alignment = Alignment.TopStart,
         onDismissRequest = onDismiss,
@@ -184,21 +243,74 @@ private fun FenrirSourcePickerPanel(
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.45f))
+                .background(Color.Black.copy(alpha = (if (pc.mugi) 0.55f else 0.45f) * appear.value))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
         ) {
             // A floating glass card under the wordmark, like the preview: compact rows.
             val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val shape = RoundedCornerShape(if (pc.mugi) 22.dp else 26.dp)
             Column(
                 Modifier
-                    .padding(top = top + 62.dp, start = 12.dp, end = 40.dp, bottom = bottomInset + 24.dp)
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(26.dp))
-                    .background(Color(0xF71C1C22))
-                    .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(26.dp))
+                    .then(
+                        if (pc.mugi) {
+                            Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = top + 62.dp, bottom = bottomInset + 24.dp)
+                                .fillMaxWidth(0.92f)
+                                .widthIn(max = 480.dp)
+                                .graphicsLayer {
+                                    alpha = appear.value
+                                    val sc = 0.94f + 0.06f * appear.value
+                                    scaleX = sc
+                                    scaleY = sc
+                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
+                                }
+                        } else {
+                            Modifier.padding(top = top + 62.dp, start = 12.dp, end = 40.dp, bottom = bottomInset + 24.dp).fillMaxWidth()
+                        },
+                    )
+                    .clip(shape)
+                    .background(pc.background)
+                    .then(
+                        if (pc.mugi) {
+                            Modifier.drawBehind {
+                                // faint nautical map in the upper-right corner
+                                val img = mugiMap
+                                if (img != null) {
+                                    val w = size.width * 0.55f
+                                    val h = w * img.height / img.width
+                                    drawImage(
+                                        img,
+                                        dstOffset = androidx.compose.ui.unit.IntOffset((size.width - w).toInt(), 0),
+                                        dstSize = androidx.compose.ui.unit.IntSize(w.toInt(), h.toInt()),
+                                        alpha = 0.16f,
+                                    )
+                                }
+                            }
+                        } else Modifier,
+                    )
+                    .border(1.dp, pc.border, shape)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-                    .padding(8.dp),
+                    .padding(if (pc.mugi) 12.dp else 8.dp),
             ) {
+                if (pc.mugi) {
+                    Row(Modifier.fillMaxWidth().padding(start = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Choose Your Source",
+                            color = pc.title,
+                            fontSize = 24.sp,
+                            fontFamily = com.nuvio.app.mugi.MugiPlayfair,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Box(
+                            Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Close", onClick = onDismiss),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Close", tint = pc.text, modifier = Modifier.size(24.dp))
+                        }
+                    }
+                }
                 // Groups fold up so the list stays short and the buttons always show.
                 var csOpen by remember { mutableStateOf(false) }
                 var ayOpen by remember { mutableStateOf(false) }
@@ -212,7 +324,8 @@ private fun FenrirSourcePickerPanel(
                                 .fillMaxWidth()
                                 .padding(horizontal = 6.dp, vertical = 4.dp)
                                 .clip(RoundedCornerShape(16.dp))
-                                .border(1.dp, Red.copy(alpha = 0.85f), RoundedCornerShape(16.dp))
+                                .then(if (pc.mugi) Modifier.background(pc.surface) else Modifier)
+                                .border(1.dp, if (pc.mugi) pc.border else Red.copy(alpha = 0.85f), RoundedCornerShape(16.dp))
                                 .clickable {
                                     onDismiss()
                                     FenrirForYou.show()
@@ -221,18 +334,23 @@ private fun FenrirSourcePickerPanel(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(
-                                Modifier.size(34.dp).clip(CircleShape).background(Color(0xFF2D2D38)),
+                                Modifier.size(34.dp).clip(CircleShape).background(if (pc.mugi) pc.background else Color(0xFF2D2D38)),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color(0xFFFF6B73), modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = if (pc.mugi) pc.title else Color(0xFFFF6B73), modifier = Modifier.size(18.dp))
                             }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Text("For you", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                                Text("Picks based on what you watch", color = Muted, fontSize = 12.sp)
+                                if (pc.mugi) {
+                                    Text("For You", color = pc.title, fontSize = 17.sp, fontFamily = com.nuvio.app.mugi.MugiPlayfair, fontWeight = FontWeight.Bold)
+                                    Text("Picks based on what you watch", color = pc.text, fontSize = 13.sp)
+                                } else {
+                                    Text("For you", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("Picks based on what you watch", color = Muted, fontSize = 12.sp)
+                                }
                             }
                         }
-                        Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).height(1.dp).background(Color(0xFF3A3A46)))
+                        Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).height(1.dp).background(pc.divider))
                     }
                     if (noPlugins) {
                         item {
@@ -285,9 +403,12 @@ private fun FenrirSourcePickerPanel(
                         val checking by FenrirSourceHealth.running.collectAsStateWithLifecycle()
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.weight(1f)) { GroupLabel("Show on home") }
+                            if (pc.mugi) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = null, tint = pc.accent, modifier = Modifier.padding(top = 6.dp).size(18.dp))
+                            }
                             Text(
                                 if (checking) "Checking…" else "Check sources",
-                                color = Red,
+                                color = pc.accent,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier
@@ -300,7 +421,7 @@ private fun FenrirSourcePickerPanel(
                     }
                     item {
                         MenuRow(
-                            name = "Nuvio home",
+                            name = if (pc.mugi) "Nuvio Home" else "Nuvio home",
                             subtitle = "Stremio add-on catalogs",
                             iconUrl = null,
                             letter = null,
@@ -350,7 +471,7 @@ private fun FenrirSourcePickerPanel(
                     }
                 }
                 if (!noPlugins) {
-                Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).height(1.dp).background(Color(0xFF2A2A34)))
+                Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).height(1.dp).background(if (pc.mugi) pc.divider else Color(0xFF2A2A34)))
                 Row(
                     Modifier.fillMaxWidth().padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -359,31 +480,39 @@ private fun FenrirSourcePickerPanel(
                     Box(
                         Modifier
                             .weight(1f)
-                            .height(40.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(Color(0xFF22222A))
-                            .border(1.dp, Color(0xFF34343F), RoundedCornerShape(20.dp))
+                            .height(if (pc.mugi) 48.dp else 40.dp)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(if (pc.mugi) pc.surface else Color(0xFF22222A))
+                            .border(1.dp, pc.buttonBorder, RoundedCornerShape(24.dp))
                             .clickable { onDismiss(); FenrirSourcesHub.open() },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("Manage sources", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Manage sources", color = pc.text, fontSize = if (pc.mugi) 16.sp else 13.sp, fontWeight = FontWeight.SemiBold,
+                            fontFamily = if (pc.mugi) com.nuvio.app.mugi.MugiPlayfair else null, maxLines = 1,
+                        )
                     }
                     Box(
                         Modifier
                             .weight(1f)
-                            .height(40.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(Red)
+                            .height(if (pc.mugi) 48.dp else 40.dp)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(pc.primaryButton)
+                            .then(if (pc.mugi) Modifier.border(1.dp, pc.buttonBorder, RoundedCornerShape(24.dp)) else Modifier)
                             .clickable { onDismiss(); FenrirSourcesHub.openAdd() },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("+ Add extensions", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(
+                            "+ Add extensions", color = pc.text, fontSize = if (pc.mugi) 16.sp else 13.sp, fontWeight = FontWeight.SemiBold,
+                            fontFamily = if (pc.mugi) com.nuvio.app.mugi.MugiPlayfair else null, maxLines = 1,
+                        )
                     }
                 }
                 }
             }
         }
     }
+}
 }
 
 /** One compact row of the FENRIR WATCH ▾ menu (50dp, small icon), as in the preview. */
@@ -398,12 +527,14 @@ private fun MenuRow(
     trailing: (@Composable () -> Unit)? = null,
     health: FenrirSourceHealth.Status? = null,
 ) {
+    val pc = LocalPickerColors.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(42.dp)
+            .then(if (pc.mugi) Modifier.heightIn(min = 56.dp) else Modifier.height(42.dp))
             .clip(RoundedCornerShape(16.dp))
-            .background(if (selected) Red.copy(alpha = 0.14f) else Color.Transparent)
+            .background(if (selected) pc.selected else Color.Transparent)
+            .then(if (pc.mugi && selected) Modifier.border(1.dp, pc.border.copy(alpha = 0.7f), RoundedCornerShape(16.dp)) else Modifier)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -435,7 +566,11 @@ private fun MenuRow(
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(name, color = Color.White, fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                name, color = pc.text, fontSize = if (pc.mugi) 17.sp else 14.sp,
+                fontFamily = if (pc.mugi) com.nuvio.app.mugi.MugiPlayfair else null,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
             Text(
                 when (health) {
                     FenrirSourceHealth.Status.Broken -> "Not working right now"
@@ -443,13 +578,13 @@ private fun MenuRow(
                     FenrirSourceHealth.Status.Checking -> "$subtitle · checking…"
                     else -> subtitle
                 },
-                color = if (health == FenrirSourceHealth.Status.Broken) Color(0xFFFF6B73) else Color(0xFF9A9AA6),
-                fontSize = 10.5.sp,
+                color = if (health == FenrirSourceHealth.Status.Broken) Color(0xFFFF6B73) else pc.secondary,
+                fontSize = if (pc.mugi) 13.sp else 10.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = Red, modifier = Modifier.size(18.dp))
+        if (selected) Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = pc.accent, modifier = Modifier.size(if (pc.mugi) 24.dp else 18.dp))
         trailing?.invoke()
     }
 }
@@ -565,6 +700,69 @@ private fun GroupHeader(
     showingHidden: Boolean = false,
     onToggleHidden: () -> Unit = {},
 ) {
+    val pc = LocalPickerColors.current
+    val turn by androidx.compose.animation.core.animateFloatAsState(
+        if (open) 180f else 0f,
+        androidx.compose.animation.core.tween(if (com.nuvio.app.mugi.MugiStyle.reduceMotion()) 0 else 200),
+        label = "chevron",
+    )
+    if (pc.mugi) {
+        // "CloudStream  (31 sources)  ⌄" with a gold divider under it
+        Column {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable(onClick = onToggle, onClickLabel = if (open) "Collapse $title" else "Expand $title")
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(title, color = pc.title, fontSize = 20.sp, fontFamily = com.nuvio.app.mugi.MugiPlayfair, fontWeight = FontWeight.Bold, maxLines = 1)
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    if (count == 1) "1 source" else "$count sources",
+                    color = pc.text,
+                    fontSize = 13.sp,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(pc.surface)
+                        .border(1.dp, pc.border.copy(alpha = 0.35f), CircleShape)
+                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                )
+                if (brokenCount > 0) {
+                    Text(" · $brokenCount not working", color = Color(0xFFFF8A8A), fontSize = 12.sp, maxLines = 1)
+                }
+                Spacer(Modifier.weight(1f))
+                if (hiddenCount > 0) {
+                    Row(
+                        Modifier
+                            .clip(CircleShape)
+                            .background(if (showingHidden) pc.selected else pc.surface)
+                            .clickable(onClick = onToggleHidden)
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.Visibility, contentDescription = "Show hidden", tint = pc.text, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("$hiddenCount", color = pc.text, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Spacer(Modifier.width(6.dp))
+                }
+                Icon(
+                    Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = pc.accent,
+                    modifier = Modifier.size(24.dp).graphicsLayer { rotationZ = turn },
+                )
+            }
+            if (pickedName != null) {
+                Text("On home now: $pickedName", color = pc.accent, fontSize = 12.sp, modifier = Modifier.padding(start = 10.dp, bottom = 4.dp))
+            }
+            Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp).height(1.dp).background(pc.divider))
+        }
+        return
+    }
     Row(
         Modifier
             .fillMaxWidth()
@@ -614,6 +812,17 @@ private fun GroupHeader(
 
 @Composable
 private fun GroupLabel(text: String) {
+    val pc = LocalPickerColors.current
+    if (pc.mugi) {
+        // "Show on Home" in sentence-ish title case, cream
+        Text(
+            text.split(" ").joinToString(" ") { w -> if (w.length > 2) w.replaceFirstChar { it.uppercase() } else w },
+            color = pc.text,
+            fontSize = 16.sp,
+            modifier = Modifier.padding(start = 10.dp, top = 8.dp, end = 10.dp, bottom = 4.dp),
+        )
+        return
+    }
     Text(
         text.uppercase(),
         color = Muted,

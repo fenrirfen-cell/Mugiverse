@@ -16,6 +16,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.build.AppVersionConfig
 import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.mugi_logo
 import nuvio.composeapp.generated.resources.about_licenses_attributions_subtitle
 import nuvio.composeapp.generated.resources.about_supporters_contributors_subtitle
 import nuvio.composeapp.generated.resources.compose_about_made_with
@@ -108,10 +109,20 @@ internal fun LazyListScope.settingsFooterContent(isTablet: Boolean) {
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = if (isTablet) 20.dp else 16.dp),
         ) {
-            MemberBrandWordmark(
-                height = if (isTablet) 30.dp else 26.dp,
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-            )
+            if (com.nuvio.app.mugi.mugiOn()) {
+                // MugiVerse: its own logo above "Made with ♥ by Tapframe and friends" and the version
+                androidx.compose.foundation.Image(
+                    org.jetbrains.compose.resources.painterResource(Res.drawable.mugi_logo),
+                    contentDescription = "MugiVerse",
+                    modifier = Modifier.align(Alignment.CenterHorizontally).height(if (isTablet) 48.dp else 40.dp),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                )
+            } else {
+                MemberBrandWordmark(
+                    height = if (isTablet) 30.dp else 26.dp,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                )
+            }
             androidx.compose.foundation.layout.Spacer(
                 modifier = Modifier.height(if (isTablet) 10.dp else 8.dp),
             )

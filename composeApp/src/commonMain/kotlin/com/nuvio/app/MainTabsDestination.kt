@@ -108,12 +108,15 @@ internal fun MainTabsDestination(
         val mugiStyleOn by com.nuvio.app.mugi.MugiStyle.enabled.collectAsStateWithLifecycle()
         val mugi = fenrirBar && mugiStyleOn && ReadModeBridge.isAvailable
         var mugiMode by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(com.nuvio.app.mugi.MugiMode.WATCH) }
+        val mugiLastTab = androidx.compose.runtime.remember { mutableMapOf<com.nuvio.app.mugi.MugiMode, AppScreenTab>() }
         androidx.compose.runtime.LaunchedEffect(selectedTab) {
             when (selectedTab) {
                 AppScreenTab.Home -> mugiMode = com.nuvio.app.mugi.MugiMode.WATCH
                 AppScreenTab.AniDrama -> mugiMode = com.nuvio.app.mugi.MugiMode.ANI_DRAMA
                 else -> Unit
             }
+            // each mode remembers where you were, so rolling back lands there again
+            mugiLastTab[mugiMode] = selectedTab
         }
         androidx.compose.runtime.SideEffect {
             com.nuvio.app.mugi.MugiAniMode.on.value = mugi && mugiMode == com.nuvio.app.mugi.MugiMode.ANI_DRAMA
@@ -447,28 +450,8 @@ internal fun MainTabsDestination(
                     androidx.compose.runtime.LaunchedEffect(selectedTab) { com.nuvio.app.readmode.FenrirBarScroll.reset() }
                     val mugiArt = com.nuvio.app.mugi.rememberMugiArt()
                     val inAni = mugiMode == com.nuvio.app.mugi.MugiMode.ANI_DRAMA
-                    // the compass menu over everything but the bar (so the compass can close it)
-                    com.nuvio.app.mugi.MugiModeMenu(
-                        mode = mugiMode,
-                        art = mugiArt,
-                        expanded = mugiMenuOpen,
-                        onExpandedChange = { mugiMenuOpen = it },
-                        available = { it != com.nuvio.app.mugi.MugiMode.ANI_DRAMA || aniDramaAvailable },
-                        onPick = { picked ->
-                            when (picked) {
-                                com.nuvio.app.mugi.MugiMode.WATCH -> onTabSelected(AppScreenTab.Home)
-                                com.nuvio.app.mugi.MugiMode.ANI_DRAMA -> onTabSelected(AppScreenTab.AniDrama)
-                                com.nuvio.app.mugi.MugiMode.READ -> ReadModeBridge.openRead?.invoke()
-                            }
-                        },
-                        extras = listOf(
-                            com.nuvio.app.mugi.MugiMenuAction(
-                                label = "Assistant",
-                                icon = Icons.Rounded.AutoAwesome,
-                                onClick = { com.nuvio.app.assistant.AssistantController.show() },
-                            ),
-                        ),
-                    )
+                    val mugiListIcon = org.jetbrains.compose.resources.painterResource(Res.drawable.sidebar_library)
+                    val mugiHomeLabel = stringResource(Res.string.compose_nav_home)
                     val islandHidden by androidx.compose.animation.core.animateFloatAsState(
                         targetValue = if (com.nuvio.app.readmode.FenrirBarScroll.visible || mugiMenuOpen) 0f else 1f,
                         animationSpec = androidx.compose.animation.core.tween(260),
@@ -482,26 +465,35 @@ internal fun MainTabsDestination(
                                 alpha = 1f - islandHidden
                             },
                     ) {
-                        com.nuvio.app.mugi.MugiBottomBar(
-                            mode = mugiMode,
-                            art = mugiArt,
-                            menuOpen = mugiMenuOpen,
-                            onCompass = { mugiMenuOpen = !mugiMenuOpen },
-                            items = listOfNotNull(
+                        // Clear Water island + Eternal Lens: swipe the lens to roll between modes, tap it for the popover
+                        val mugiSwitch: (com.nuvio.app.mugi.MugiMode) -> Unit = { picked ->
+                            when (picked) {
+                                com.nuvio.app.mugi.MugiMode.READ -> ReadModeBridge.openRead?.invoke()
+                                else -> {
+                                    val home = if (picked == com.nuvio.app.mugi.MugiMode.ANI_DRAMA) AppScreenTab.AniDrama else AppScreenTab.Home
+                                    val last = mugiLastTab[picked]
+                                    mugiMode = picked
+                                    onTabSelected(if (last == null || last == AppScreenTab.Home || last == AppScreenTab.AniDrama) home else last)
+                                }
+                            }
+                        }
+                        val mugiItemsFor: (com.nuvio.app.mugi.MugiMode) -> List<com.nuvio.app.mugi.MugiNavItem> = { m ->
+                            val ani = m == com.nuvio.app.mugi.MugiMode.ANI_DRAMA
+                            val here = m == mugiMode
+                            listOf(
                                 com.nuvio.app.mugi.MugiNavItem(
-                                    label = stringResource(Res.string.compose_nav_home),
-                                    selected = selectedTab == AppScreenTab.Home || selectedTab == AppScreenTab.AniDrama,
-                                    onClick = { onTabSelected(if (inAni && aniDramaAvailable) AppScreenTab.AniDrama else AppScreenTab.Home) },
+                                    label = mugiHomeLabel,
+                                    selected = here && (selectedTab == AppScreenTab.Home || selectedTab == AppScreenTab.AniDrama),
+                                    onClick = { onTabSelected(if (ani && aniDramaAvailable) AppScreenTab.AniDrama else AppScreenTab.Home) },
                                     icon = Icons.Filled.Home,
                                 ),
-                                // Search sits where Assistant was; Assistant moved into the compass menu.
                                 com.nuvio.app.mugi.MugiNavItem(
                                     label = "Search",
-                                    selected = selectedTab == AppScreenTab.Search,
+                                    selected = here && selectedTab == AppScreenTab.Search,
                                     onClick = {
                                         com.nuvio.app.mugi.mugiSearch(
                                             onSearchTab = { onTabSelected(AppScreenTab.Search) },
-                                            inWatch = !inAni,
+                                            inWatch = !ani,
                                             onWatchHome = { if (selectedTab != AppScreenTab.Home) onTabSelected(AppScreenTab.Home) },
                                         )
                                     },
@@ -509,15 +501,37 @@ internal fun MainTabsDestination(
                                 ),
                                 com.nuvio.app.mugi.MugiNavItem(
                                     label = "My List",
-                                    selected = selectedTab == AppScreenTab.Library,
+                                    selected = here && selectedTab == AppScreenTab.Library,
                                     onClick = { onTabSelected(AppScreenTab.Library) },
-                                    painter = org.jetbrains.compose.resources.painterResource(Res.drawable.sidebar_library),
+                                    painter = mugiListIcon,
                                 ),
                                 com.nuvio.app.mugi.MugiNavItem(
                                     label = "Settings",
-                                    selected = selectedTab == AppScreenTab.Settings,
+                                    selected = here && selectedTab == AppScreenTab.Settings,
                                     onClick = { onTabSelected(AppScreenTab.Settings) },
                                     icon = Icons.Rounded.Settings,
+                                ),
+                            )
+                        }
+                        com.nuvio.app.mugi.ClearWaterBar(
+                            mode = mugiMode,
+                            art = mugiArt,
+                            rowFor = { com.nuvio.app.mugi.ClearWaterRow(it, mugiItemsFor(it)) },
+                            canEnter = {
+                                when (it) {
+                                    com.nuvio.app.mugi.MugiMode.ANI_DRAMA -> aniDramaAvailable
+                                    com.nuvio.app.mugi.MugiMode.READ -> ReadModeBridge.isAvailable
+                                    else -> true
+                                }
+                            },
+                            onModeSettled = mugiSwitch,
+                            popoverOpen = mugiMenuOpen,
+                            onPopoverChange = { mugiMenuOpen = it },
+                            extras = listOf(
+                                com.nuvio.app.mugi.MugiMenuAction(
+                                    label = "Assistant",
+                                    icon = Icons.Rounded.AutoAwesome,
+                                    onClick = { com.nuvio.app.assistant.AssistantController.show() },
                                 ),
                             ),
                         )
