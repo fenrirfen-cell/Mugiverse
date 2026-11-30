@@ -139,7 +139,16 @@ fun voyageRecap(inputs: VoyageInputs, mode: VoyageMode, range: VoyageRange, dram
         byTitle.maxByOrNull { it.value.size }?.let { (_, rows) ->
             val first = rows.first()
             topTitle = first.name
-            topCover = first.poster
+            // the poster: watched rows often have none (episodes), so look in progress, library and
+            // Continue Watching too; IMDb titles can fall back to the public poster service
+            val id = first.id
+            topCover = rows.firstNotNullOfOrNull { it.poster?.takeIf { p -> p.isNotBlank() } }
+                ?: inputs.progress.firstNotNullOfOrNull { e -> e.poster?.takeIf { e.parentMetaId == id && it.isNotBlank() } }
+                ?: inputs.library.firstOrNull { it.id == id }?.let { it.poster ?: it.banner }
+                ?: VoyageData.watchContinue.value.firstOrNull { it.parentMetaId == id }?.let { it.poster ?: it.rawPosterUrl ?: it.imageUrl }
+                ?: id.substringBefore(':').takeIf { it.startsWith("tt") }?.let { "https://images.metahub.space/poster/medium/$it/img" }
+                ?: id.removePrefix("kitsu:").substringBefore(':').takeIf { id.startsWith("kitsu:") && it.all(Char::isDigit) }
+                    ?.let { "https://media.kitsu.app/anime/poster_images/$it/medium.jpg" }
             val eps = rows.count { it.season != null && it.episode != null }
             topDetails = if (first.type.equals("movie", true)) "Movie${first.releaseInfo?.let { " · $it" }.orEmpty()}" else "$eps episode${if (eps == 1) "" else "s"} watched"
         }
