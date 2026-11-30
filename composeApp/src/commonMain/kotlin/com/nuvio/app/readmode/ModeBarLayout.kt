@@ -152,7 +152,12 @@ fun ModeBarBackground(modifier: Modifier = Modifier) {
  * the wordmark. At the very top Home's banner still shows behind the bar.
  */
 @Composable
-fun FenrirTopBackdrop(withSourceLine: Boolean, modifier: Modifier = Modifier) {
+fun FenrirTopBackdrop(
+    withSourceLine: Boolean,
+    modifier: Modifier = Modifier,
+    solidHeight: androidx.compose.ui.unit.Dp? = null,
+    color: Color = Color(0xFF0B0B0F),
+) {
     val shown by animateFloatAsState(
         targetValue = if (ModeBarScroll.scrolled) 1f else 0f,
         animationSpec = tween(200),
@@ -160,9 +165,9 @@ fun FenrirTopBackdrop(withSourceLine: Boolean, modifier: Modifier = Modifier) {
     )
     if (shown <= 0f) return
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val solid = statusBar + 14.dp + 46.dp + (if (withSourceLine) 24.dp else 6.dp)
+    val solid = solidHeight ?: (statusBar + 14.dp + 46.dp + (if (withSourceLine) 24.dp else 6.dp))
     val fade = 28.dp
-    val bg = Color(0xFF0B0B0F)
+    val bg = color
     Box(
         modifier = modifier
             .fillMaxWidth()

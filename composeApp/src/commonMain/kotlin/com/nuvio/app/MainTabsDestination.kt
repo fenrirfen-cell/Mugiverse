@@ -319,12 +319,21 @@ internal fun MainTabsDestination(
                         },
                     ),
             ) {
-                // MugiVerse: the island's whole footprint (lens, dots and the phone's own bottom bar, as
-                // measured) is kept out of the page: pages end above it and are clipped there, so nothing
-                // scrolls under it, and the phone's inset isn't added a second time by the pages.
-                val mugiFootprint = if (mugi) {
-                    com.nuvio.app.mugi.MugiBarSpace.height.value.takeIf { it > 0.dp }?.plus(6.dp)
-                        ?: (126.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
+                // MugiVerse: pages end above the island while it shows, and get the space back smoothly
+                // as it slides away (one shared hide state drives both the island and this space).
+                val islandHidden by androidx.compose.animation.core.animateFloatAsState(
+                    targetValue = if (com.nuvio.app.readmode.FenrirBarScroll.visible || mugiMenuOpen) 0f else 1f,
+                    animationSpec = androidx.compose.animation.core.tween(260),
+                    label = "mugiBarHidden",
+                )
+                val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                val extraBottomSpace = if (mugi) {
+                    val measuredHeight = com.nuvio.app.mugi.MugiBarSpace.height.value.takeIf { it > 0.dp }
+                        ?: (126.dp + navInset)
+                    val visibleFraction = (1f - islandHidden).coerceIn(0f, 1f)
+                    val requiredBottomSpace = navInset +
+                        ((measuredHeight - navInset + 6.dp).coerceAtLeast(0.dp) * visibleFraction)
+                    (requiredBottomSpace - innerPadding.calculateBottomPadding()).coerceAtLeast(0.dp)
                 } else 0.dp
                 if (mugi) {
                     // the mode's own background continues behind the floating island
@@ -367,7 +376,7 @@ internal fun MainTabsDestination(
                             .then(if (fenrirBar) Modifier.nestedScroll(com.nuvio.app.readmode.FenrirBarScroll.connection) else Modifier)
                             .then(if (navBarStyleSetting == NavBarStyle.ADAPTIVE) Modifier.nestedScroll(navBarScrollState.nestedScrollConnection) else Modifier)
                             .padding(innerPadding)
-                            .then(if (mugi) Modifier.padding(bottom = mugiFootprint).clipToBounds() else Modifier)
+                            .then(if (mugi) Modifier.padding(bottom = extraBottomSpace).clipToBounds() else Modifier)
                             .then(if (selectedTab == AppScreenTab.Home && ReadModeBridge.isAvailable) Modifier.nestedScroll(ModeBarScroll.connection) else Modifier),
                     )
                     }
@@ -378,7 +387,19 @@ internal fun MainTabsDestination(
                     androidx.compose.runtime.LaunchedEffect(selectedTab) { ModeBarScroll.reset() }
                     // Soft fade behind the switch; Home content scrolls underneath it.
                     ModeBarBackground()
-                    if (fenrirStyleOn) {
+                    if (fenrirStyleOn && mugi) {
+                        // MugiVerse: posters never show through the header or the Movies/TV selector
+                        val mugiPickedSrc by com.nuvio.app.readmode.FenrirSourceHome.selected.collectAsStateWithLifecycle()
+                        val withSelector = (selectedTab == AppScreenTab.Home && mugiPickedSrc == null) || selectedTab == AppScreenTab.AniDrama
+                        com.nuvio.app.readmode.FenrirTopBackdrop(
+                            withSourceLine = false,
+                            solidHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 2.dp + 84.dp + (if (withSelector) 6.dp + 46.dp else 0.dp),
+                            color = if (selectedTab == AppScreenTab.AniDrama) com.nuvio.app.mugi.AniDramaColors.BackgroundBottom else com.nuvio.app.mugi.MugiWatchColors.Ocean,
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .modeBarHideable(modeBarHiddenFraction(), modeBarHeight()),
+                        )
+                    } else if (fenrirStyleOn) {
                         val fenrirSourcePicked by com.nuvio.app.readmode.FenrirSourceHome.selected.collectAsStateWithLifecycle()
                         com.nuvio.app.readmode.FenrirTopBackdrop(
                             withSourceLine = selectedTab == AppScreenTab.Home && fenrirSourcePicked != null,
@@ -525,11 +546,6 @@ internal fun MainTabsDestination(
                     val inAni = mugiMode == com.nuvio.app.mugi.MugiMode.ANI_DRAMA
                     val mugiListIcon = org.jetbrains.compose.resources.painterResource(Res.drawable.sidebar_library)
                     val mugiHomeLabel = stringResource(Res.string.compose_nav_home)
-                    val islandHidden by androidx.compose.animation.core.animateFloatAsState(
-                        targetValue = if (com.nuvio.app.readmode.FenrirBarScroll.visible || mugiMenuOpen) 0f else 1f,
-                        animationSpec = androidx.compose.animation.core.tween(260),
-                        label = "mugiBarHidden",
-                    )
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
