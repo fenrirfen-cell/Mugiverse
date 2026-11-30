@@ -29,7 +29,12 @@ def adb(cmd):
 
 
 def size():
-    m = re.findall(r"(\d+)x(\d+)", adb("shell wm size"))
+    m = []
+    for _ in range(10):
+        m = re.findall(r"(\d+)x(\d+)", adb("shell wm size"))
+        if m:
+            break
+        adb("wait-for-device"); time.sleep(5)
     w, h = map(int, m[-1])
     return w, h
 
@@ -70,7 +75,7 @@ def tap_text(*labels, exact=False):
         for t, d, x, y in ns:
             if y > h - 60:
                 continue
-            v = d if use_desc else t
+            v = " ".join((d if use_desc else t).split())  # "Voyage\nRecap" -> "Voyage Recap"
             if not v:
                 continue
             for l in labels:
@@ -248,21 +253,21 @@ def run(tag):
     tap_text("Settings", exact=True); shot(f, "16_watch_settings")
     back_to_home()
     tap_text("Home", exact=True)
-    swipe_bar("right")  # Watch -> Ani-Drama
+    swipe_bar("left")  # Watch -> Ani-Drama
     time.sleep(6); shot(f, "20_anidrama")
     scroll(800); shot(f, "21_anidrama_scrolled")
     scroll(-3000)
     tap_text("Log", exact=True); shot(f, "22_anidrama_log")
     adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
     voyage_shots(f, "23_anidrama_")
-    swipe_bar("right")  # Ani-Drama -> Read
+    swipe_bar("left")  # Ani-Drama -> Read
     time.sleep(8)
     past_read_setup(f)
     time.sleep(4); shot(f, "30_read")
     scroll(800); shot(f, "31_read_scrolled")
     tap_text("More", exact=True); shot(f, "32_read_more")
     adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
-    swipe_bar("right")  # Read -> Watch (cycle)
+    swipe_bar("left")  # Read -> Watch (cycle)
     time.sleep(5); shot(f, "40_back_to_watch")
 
 
