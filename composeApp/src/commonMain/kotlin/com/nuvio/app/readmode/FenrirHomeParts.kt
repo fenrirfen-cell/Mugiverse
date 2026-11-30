@@ -174,6 +174,8 @@ class FenrirHeroPage(
     val onInfo: () -> Unit,
     val saved: Boolean? = null,
     val onToggleSave: (() -> Unit)? = null,
+    /** True when [image] is a wide background with no words on it (so the title may go over it). */
+    val imageTextless: Boolean = false,
 )
 
 /**
@@ -390,13 +392,15 @@ private fun MugiWatchHero(pages: List<FenrirHeroPage>, pagerState: androidx.comp
                     value = runCatching { com.nuvio.app.features.tmdb.TmdbService.textlessBackdrop(id, type) }.getOrNull()
                 }
                 val image = textless ?: p.image
+                // the title goes over the picture only when the picture itself has no words on it
+                val wordFree = textless != null || p.imageTextless
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.width(imageW).height(imageH).clickable(onClick = p.onInfo)) {
                         if (!image.isNullOrBlank()) {
                             AsyncImage(
                                 model = image, contentDescription = p.title,
                                 // a 16:9 picture in a 16:9 box: shown whole; anything else is fitted, not zoomed
-                                contentScale = if (textless != null) ContentScale.Crop else ContentScale.Fit,
+                                contentScale = if (wordFree) ContentScale.Crop else ContentScale.Fit,
                                 modifier = Modifier.fillMaxSize(),
                             )
                         }
@@ -428,12 +432,12 @@ private fun MugiWatchHero(pages: List<FenrirHeroPage>, pagerState: androidx.comp
                             )
                         }
                         // the title once: the logo over the fade, only when the picture has no words
-                        if (textless != null && !p.logo.isNullOrBlank()) {
+                        if (wordFree && !p.logo.isNullOrBlank()) {
                             AsyncImage(
                                 model = p.logo, contentDescription = p.title, contentScale = ContentScale.Fit,
                                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp).fillMaxWidth(0.5f).height(imageH * 0.26f),
                             )
-                        } else if (textless != null) {
+                        } else if (wordFree) {
                             Text(
                                 p.title, color = Color(0xFFFFF0CF), fontSize = 24.sp, lineHeight = 27.sp,
                                 fontFamily = com.nuvio.app.mugi.MugiPlayfair, fontWeight = FontWeight.Bold,
