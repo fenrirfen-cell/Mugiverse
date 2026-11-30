@@ -167,7 +167,7 @@ def back_to_home():
 
 def past_read_setup(f):
     # the reader's first-run setup (theme, storage folder, permissions): tap through it once
-    for i in range(14):
+    for i in range(24):
         ns = nodes()
         texts = " ".join((t + " " + d) for t, d, _, _ in ns)
         if "Welcome" not in texts and "storage" not in texts.lower() and "Next" not in texts and "Get started" not in texts and "USE THIS FOLDER" not in texts.upper():
@@ -182,7 +182,7 @@ def past_read_setup(f):
                 tap_text("OK", exact=True) or tap_text("Ok", exact=True)
                 time.sleep(3)
                 continue
-        for label in ["Select a folder", "USE THIS FOLDER", "Use this folder", "ALLOW", "Allow", "Get started", "Next"]:
+        for label in ["ALLOW", "Allow", "USE THIS FOLDER", "Use this folder", "Select a folder", "Get started", "Next"]:
             if tap_text(label, exact=True):
                 break
         else:

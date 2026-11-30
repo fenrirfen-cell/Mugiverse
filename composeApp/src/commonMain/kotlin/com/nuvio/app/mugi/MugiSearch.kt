@@ -100,6 +100,7 @@ private val AniSailcloth = androidx.compose.ui.graphics.ColorFilter.colorMatrix(
 /** Navy (or violet) with the red (or violet) sailcloth artwork draped across the top right. */
 @Composable
 fun MugiSearchBackground(ani: Boolean, modifier: Modifier = Modifier, sail: Boolean = true, gradientHeightPx: Float? = null) {
+    if (MugiAppStyle.modern) { Box(modifier.fillMaxSize().background(MugiModern.Background)); return }
     val c = MugiScreenColors
     val top = if (ani) c.AniBackground else Color(0xFF0B1E2C)
     val mid = if (ani) Color(0xFF150B1F) else c.WatchBackground
@@ -127,10 +128,10 @@ fun MugiSearchBackground(ani: Boolean, modifier: Modifier = Modifier, sail: Bool
 fun MugiSearchTitle(title: String, modifier: Modifier = Modifier) {
     Text(
         title,
-        color = Color(0xFFF2D592),
+        color = if (MugiAppStyle.modern) MugiModern.Text else Color(0xFFF2D592),
         fontFamily = MugiCinzel,
         fontWeight = FontWeight.Bold,
-        fontSize = 30.sp,
+        fontSize = if (MugiAppStyle.modern) 28.sp else 30.sp,
         maxLines = 1,
         modifier = modifier,
     )
@@ -153,12 +154,19 @@ fun MugiSearchField(
             .fillMaxWidth()
             .height(52.dp)
             .clip(shape)
-            .background(Brush.verticalGradient(if (ani) listOf(Color(0xFF4A1D70), c.DarkPurple) else listOf(Color(0xFF6E1820), c.DarkRed)))
-            .border(1.5.dp, c.Gold, shape)
+            .then(
+                if (MugiAppStyle.modern) {
+                    // Modern: dark field with the world's colour as its outline
+                    Modifier.background(MugiModern.Surface).border(1.5.dp, if (ani) MugiMode.ANI_DRAMA.accent else MugiMode.WATCH.accent, shape)
+                } else {
+                    Modifier.background(Brush.verticalGradient(if (ani) listOf(Color(0xFF4A1D70), c.DarkPurple) else listOf(Color(0xFF6E1820), c.DarkRed)))
+                        .border(1.5.dp, c.Gold, shape)
+                },
+            )
             .padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Rounded.Search, contentDescription = null, tint = c.Gold, modifier = Modifier.size(26.dp))
+        Icon(Icons.Rounded.Search, contentDescription = null, tint = if (MugiAppStyle.modern) MugiModern.Text else c.Gold, modifier = Modifier.size(26.dp))
         Spacer(Modifier.width(12.dp))
         Box(Modifier.weight(1f)) {
             if (query.isEmpty()) {
@@ -188,6 +196,11 @@ fun MugiSearchField(
 /** "Discover" written on the parchment, with a rope running behind it. */
 @Composable
 fun MugiDiscoverBanner(title: String, modifier: Modifier = Modifier) {
+    if (MugiAppStyle.modern) {
+        // Modern: a plain section heading
+        Text(title, color = MugiModern.Text, fontWeight = FontWeight.Bold, fontSize = 20.sp, maxLines = 1, modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp))
+        return
+    }
     val rope = org.jetbrains.compose.resources.imageResource(Res.drawable.surprise_rope)
     Box(modifier.fillMaxWidth().height(46.dp), contentAlignment = Alignment.Center) {
         // the supplied twisted rope, its twist repeated across (never stretched)
@@ -275,6 +288,10 @@ fun MugiSegmentedSelector(
 /** "Cinemeta • Movies" in gold italic serif with a thin line. */
 @Composable
 fun MugiProviderLabel(text: String, modifier: Modifier = Modifier) {
+    if (MugiAppStyle.modern) {
+        Text(text, color = MugiModern.Muted, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier.fillMaxWidth())
+        return
+    }
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
             text,

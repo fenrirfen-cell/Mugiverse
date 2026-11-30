@@ -1,5 +1,6 @@
 package com.nuvio.app.mugi
 
+import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -103,6 +104,27 @@ fun MugiEmptyState(
     onAction: (() -> Unit)? = null,
 ) {
     val ani = MugiAniMode.on.value
+    if (MugiAppStyle.modern) {
+        // Modern: a simple icon, a plain title and message, and an accent button
+        val acc = if (ani) MugiMode.ANI_DRAMA.accent else MugiMode.WATCH.accent
+        Column(
+            modifier.fillMaxWidth().padding(vertical = 32.dp, horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Bookmarks, contentDescription = null, tint = MugiModern.Muted, modifier = Modifier.size(48.dp))
+            Text(title, color = MugiModern.Text, fontWeight = FontWeight.Bold, fontSize = 20.sp, textAlign = TextAlign.Center)
+            Text(message, color = MugiModern.Muted, fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
+            if (actionLabel != null && onAction != null) {
+                Box(
+                    Modifier.padding(top = 6.dp).heightIn(min = 44.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+                        .background(acc).clickable(onClick = onAction).padding(horizontal = 20.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text(actionLabel, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
+            }
+        }
+        return
+    }
     val accent = if (ani) Color(0xFFC9A6F2) else Color(0xFFF2D592)
     Column(
         modifier.fillMaxWidth().padding(vertical = 24.dp, horizontal = 12.dp),
