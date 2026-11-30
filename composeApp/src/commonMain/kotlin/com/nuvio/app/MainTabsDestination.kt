@@ -455,7 +455,8 @@ internal fun MainTabsDestination(
                                     com.nuvio.app.mugi.WatchKindSelector(
                                         value = kind,
                                         onChange = { com.nuvio.app.mugi.MugiWatch.kind.value = it },
-                                        modifier = Modifier.width(260.dp),
+                                        // Modern: across the width like the reference; Voyage: the centred capsule
+                                        modifier = if (com.nuvio.app.mugi.MugiAppStyle.modern) Modifier.fillMaxWidth() else Modifier.width(260.dp),
                                     )
                                 }
                             }

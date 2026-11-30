@@ -174,6 +174,14 @@ def past_read_setup(f):
             return
         if i == 0:
             shot(f, "29_read_setup")
+        # the folder picker won't use its top level: make a folder, then use it
+        if "Can't use this folder" in texts or "CREATE NEW FOLDER" in texts.upper():
+            if tap_text("CREATE NEW FOLDER", exact=True) or tap_text("Create new folder", exact=True):
+                time.sleep(2)
+                adb("shell input text MugiRead"); time.sleep(1)
+                tap_text("OK", exact=True) or tap_text("Ok", exact=True)
+                time.sleep(3)
+                continue
         for label in ["Select a folder", "USE THIS FOLDER", "Use this folder", "ALLOW", "Allow", "Get started", "Next"]:
             if tap_text(label, exact=True):
                 break
@@ -251,6 +259,9 @@ def run(tag):
     tap_text("Surprise", exact=True); shot(f, "15_surprise")
     adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
     tap_text("Settings", exact=True); shot(f, "16_watch_settings")
+    scroll(900); shot(f, "16b_watch_settings_more")
+    tap_text("Search", exact=True); time.sleep(3); shot(f, "17_watch_search")
+    tap_text("My List", exact=True); time.sleep(3); shot(f, "18_watch_list")
     back_to_home()
     tap_text("Home", exact=True)
     swipe_bar("left")  # Watch -> Ani-Drama
@@ -260,13 +271,25 @@ def run(tag):
     tap_text("Log", exact=True); shot(f, "22_anidrama_log")
     adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
     voyage_shots(f, "23_anidrama_")
+    tap_text("Search", exact=True); time.sleep(3); shot(f, "24_anidrama_search")
+    tap_text("My List", exact=True); time.sleep(3); shot(f, "25_anidrama_list")
+    tap_text("Settings", exact=True); time.sleep(3); shot(f, "26_anidrama_settings")
+    tap_text("Home", exact=True); time.sleep(2)
     swipe_bar("left")  # Ani-Drama -> Read
     time.sleep(8)
     past_read_setup(f)
     time.sleep(4); shot(f, "30_read")
     scroll(800); shot(f, "31_read_scrolled")
+    scroll(-3000)
+    if tap_text("Sources ›", exact=True) or tap_text("Sources"):
+        time.sleep(2); shot(f, "30b_read_quick_sources")
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
     tap_text("More", exact=True); shot(f, "32_read_more")
     adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
+    for i, tab in enumerate(["Updates", "History", "Browse"]):
+        if tap_text(tab, exact=True):
+            time.sleep(4); shot(f, f"3{3 + i}_read_{tab.lower()}")
+    tap_text("Library", exact=True); time.sleep(2)
     swipe_bar("left")  # Read -> Watch (cycle)
     time.sleep(5); shot(f, "40_back_to_watch")
 

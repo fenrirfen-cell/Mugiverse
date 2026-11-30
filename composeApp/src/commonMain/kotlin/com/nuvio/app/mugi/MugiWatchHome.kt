@@ -211,6 +211,23 @@ private val rankArt = listOf(
 /** One Top 10 entry: the engraved gold number, partly beside the poster (gold-edged). */
 @Composable
 fun MugiRankPoster(rank: Int, poster: String?, title: String, onClick: () -> Unit) {
+    if (MugiAppStyle.modern) {
+        // Modern: a plain rounded poster with a bold number in the corner
+        Box(
+            Modifier.width(104.dp).height(146.dp).clip(RoundedCornerShape(10.dp)).background(MugiModern.Surface)
+                .clickable(onClick = onClick).semantics { contentDescription = "Rank $rank, $title" },
+        ) {
+            if (!poster.isNullOrBlank()) {
+                AsyncImage(model = poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+            }
+            Text(
+                "$rank", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(6.dp))
+                    .background(MugiMode.WATCH.accent).padding(horizontal = 7.dp, vertical = 1.dp),
+            )
+        }
+        return
+    }
     Box(
         modifier = Modifier
             .width(if (rank == 10) 138.dp else 126.dp)

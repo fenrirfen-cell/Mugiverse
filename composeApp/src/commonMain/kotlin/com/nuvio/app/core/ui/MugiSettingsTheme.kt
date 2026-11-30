@@ -17,7 +17,7 @@ object MugiSettingsColors {
     private val modern get() = com.nuvio.app.mugi.MugiAppStyle.modern
     private val world get() = if (com.nuvio.app.mugi.MugiAniMode.on.value) com.nuvio.app.mugi.MugiMode.ANI_DRAMA else com.nuvio.app.mugi.MugiMode.WATCH
     val Gold get() = if (modern) com.nuvio.app.mugi.MugiModern.Border else Color(0xFFD4AF65)
-    val BrightGold get() = if (modern) world.accent else Color(0xFFF2D592)
+    val BrightGold get() = if (modern) com.nuvio.app.mugi.MugiModern.Text else Color(0xFFF2D592)
     val Ivory get() = if (modern) com.nuvio.app.mugi.MugiModern.Text else Color(0xFFF5E8D0)
     val Navy get() = if (modern) com.nuvio.app.mugi.MugiModern.Background else Color(0xFF06141E)
     val Panel get() = if (modern) com.nuvio.app.mugi.MugiModern.Surface else Color(0xFF0B1E2C)

@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.material.icons.outlined.CardGiftcard
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.DropdownMenu
@@ -474,19 +475,17 @@ fun MugiModernBrand(mode: MugiMode, dropdown: Boolean = false) {
             Spacer(Modifier.width(6.dp))
             Text("MugiVerse", color = MugiModern.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
+        val ink = if (mode == MugiMode.READ) Color.Black else Color.White
         Row(
             Modifier
                 .padding(start = 2.dp)
                 .clip(RoundedCornerShape(50))
                 .background(mode.accent)
-                .padding(horizontal = 14.dp, vertical = 3.dp),
+                .padding(start = 18.dp, end = if (dropdown) 8.dp else 18.dp, top = 2.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                mode.title.uppercase(), color = if (mode == MugiMode.READ) Color.Black else Color.White,
-                fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp, maxLines = 1,
-            )
-            if (dropdown) Text(" ▾", color = if (mode == MugiMode.READ) Color.Black else Color.White, fontSize = 12.sp)
+            Text(mode.title.uppercase(), color = ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp, maxLines = 1)
+            if (dropdown) Icon(Icons.Rounded.ArrowDropDown, contentDescription = null, tint = ink, modifier = Modifier.size(22.dp))
         }
     }
 }

@@ -174,30 +174,16 @@ object MugiAniState {
 /** "Anime | Asian Drama" under the header: royal purple when chosen, gold rim, like Movies | TV Shows. */
 @Composable
 fun AniDramaKindSelector(selectedIndex: Int, onSelected: (Int) -> Unit, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(50)
-    val drama = selectedIndex != 0
+    // a compact centred dropdown: Anime, or one of the Asian drama kinds
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Row(
-            Modifier.widthIn(max = 320.dp).fillMaxWidth(0.86f).height(44.dp)
-                .clip(shape)
-                .background(Color(0xCC180E22))
-                .border(1.5.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFF6DA92), Color(0xFFB0812F))), shape)
-                .padding(3.dp),
-        ) {
-            listOf("Anime" to false, "Asian Drama" to true).forEach { (label, isDrama) ->
-                val on = isDrama == drama
-                Box(
-                    Modifier.weight(1f).fillMaxHeight().clip(shape)
-                        .then(if (on) Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFA24BEA), Color(0xFF5E159E)))) else Modifier)
-                        .clickable(role = Role.Tab, onClickLabel = label) {
-                            if (isDrama && !drama) onSelected(MugiAniState.lastDrama) else if (!isDrama && drama) onSelected(0)
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(label, color = if (on) Color.White else AniDramaColors.Ivory, fontFamily = MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1)
-                }
-            }
-        }
+        AniDramaCategorySelector(
+            categories = com.nuvio.app.features.anidrama.AniDramaRegion.entries.map { it.label },
+            selectedIndex = selectedIndex,
+            onSelected = { i ->
+                if (i != 0) MugiAniState.lastDrama = i
+                onSelected(i)
+            },
+        )
     }
 }
 
@@ -230,7 +216,7 @@ fun AniDramaCategorySelector(categories: List<String>, selectedIndex: Int, onSel
                 .widthIn(min = 176.dp)
                 .clip(shape)
                 .background(if (modern) androidx.compose.ui.graphics.SolidColor(MugiModern.Surface) else androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF2A1838), Color(0xFF180E22))))
-                .border(if (modern) 1.dp else 1.5.dp, if (modern) androidx.compose.ui.graphics.SolidColor(MugiModern.Border) else androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF9A7230))), shape)
+                .border(1.5.dp, if (modern) androidx.compose.ui.graphics.SolidColor(MugiMode.ANI_DRAMA.accent) else androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF9A7230))), shape)
                 .clickable(role = Role.DropdownList, onClickLabel = "Choose category") { expanded = true }
                 .padding(start = 18.dp, end = 10.dp),
             verticalAlignment = Alignment.CenterVertically,

@@ -18,6 +18,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Brush
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.ManageAccounts
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.VideoLibrary
@@ -388,7 +394,42 @@ private fun LazyListScope.mugiSettingsRootContent(
     item(key = "mugi-settings-title") {
         MugiSettingsTitle(group, onSearchClick)
     }
-    if (group == null) {
+    if (group == null && com.nuvio.app.mugi.MugiAppStyle.modern) {
+        // Modern: one clean list (same pages and controls as before, sorted like the reference)
+        item(key = "modern-log") {
+            ModernSettingsCard {
+                ModernSettingsRow("Captain's Log", Icons.AutoMirrored.Rounded.MenuBook) { com.nuvio.app.voyage.VoyageNav.open(com.nuvio.app.voyage.VoyageScreen.LOG) }
+            }
+        }
+        item(key = "modern-appearance") {
+            ModernSettingsHeading("Appearance")
+            ModernSettingsCard {
+                AppStyleInlineRow()
+                ModernDivider()
+                ModernSettingsRow("Appearance", Icons.Outlined.AutoAwesome) { onPageClick(SettingsPage.Appearance) }
+                ModernDivider()
+                ModernSettingsRow("Motion & layout", Icons.Outlined.Tune) { MugiSettingsNav.group.value = MugiSettingsGroup.AppearanceLayout }
+            }
+        }
+        item(key = "modern-rest") {
+            Spacer(Modifier.height(10.dp))
+            ModernSettingsCard {
+                ModernSettingsRow("Account & Profiles", Icons.Outlined.ManageAccounts) { MugiSettingsNav.group.value = MugiSettingsGroup.AccountPrivacy }
+                ModernDivider()
+                ModernSettingsRow("Sources & Tracking", Icons.Outlined.VideoLibrary) { MugiSettingsNav.group.value = MugiSettingsGroup.MediaSources }
+                ModernDivider()
+                ModernSettingsRow("Playback", Icons.Outlined.PlayCircle) { onPageClick(SettingsPage.Playback) }
+                ModernDivider()
+                ModernSettingsRow("Notifications", Icons.Outlined.Notifications) { MugiSettingsNav.group.value = MugiSettingsGroup.AppNotifications }
+                ModernDivider()
+                ModernSettingsRow("Privacy", Icons.Outlined.Shield) { MugiSettingsNav.group.value = MugiSettingsGroup.AccountPrivacy }
+                ModernDivider()
+                ModernSettingsRow("Advanced", Icons.Outlined.Settings) { MugiSettingsNav.group.value = MugiSettingsGroup.AppNotifications }
+                ModernDivider()
+                ModernSettingsRow("About", Icons.Outlined.Info) { onPageClick(SettingsPage.About) }
+            }
+        }
+    } else if (group == null) {
         item(key = "mugi-captains-log") { com.nuvio.app.voyage.CaptainsLogCard() }
         // App Style right under the Log: Modern or Voyage, for the whole app
         item(key = "mugi-app-style") {
@@ -491,9 +532,11 @@ private fun MugiSettingsTitle(group: MugiSettingsGroup?, onSearchClick: (() -> U
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = MugiSettingsColors.Gold)
             }
         }
-        Text(
+        if (com.nuvio.app.mugi.MugiAppStyle.modern && group == null) {
+            Spacer(Modifier.weight(1f))
+        } else Text(
             group?.title ?: "Settings",
-            color = MugiSettingsColors.Gold,
+            color = if (com.nuvio.app.mugi.MugiAppStyle.modern) MugiSettingsColors.Text else MugiSettingsColors.Gold,
             fontSize = if (group == null) 28.sp else 22.sp,
             fontFamily = com.nuvio.app.mugi.MugiPlayfair,
             fontWeight = FontWeight.Bold,
@@ -597,6 +640,72 @@ private fun AppStyleRow() {
                     onClick = { com.nuvio.app.mugi.MugiAppStyle.set(s) },
                     label = { Text(s.title) },
                     modifier = Modifier.heightIn(min = 48.dp),
+                )
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun ModernSettingsHeading(text: String) {
+    Text(
+        text, color = com.nuvio.app.mugi.MugiModern.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 6.dp),
+    )
+}
+
+@Composable
+private fun ModernSettingsCard(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    androidx.compose.foundation.layout.Column(
+        Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth()
+            .clip(shape).background(com.nuvio.app.mugi.MugiModern.Surface)
+            .border(1.dp, com.nuvio.app.mugi.MugiModern.Border, shape),
+        content = content,
+    )
+}
+
+@Composable
+private fun ModernDivider() {
+    androidx.compose.foundation.layout.Box(Modifier.padding(start = 56.dp).fillMaxWidth().height(1.dp).background(com.nuvio.app.mugi.MugiModern.Border))
+}
+
+@Composable
+private fun ModernSettingsRow(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(onClickLabel = title, onClick = onClick).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = com.nuvio.app.mugi.MugiModern.Text, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(18.dp))
+        Text(title, color = com.nuvio.app.mugi.MugiModern.Text, fontSize = 16.sp, modifier = Modifier.weight(1f), maxLines = 1)
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = com.nuvio.app.mugi.MugiModern.Muted)
+    }
+}
+
+/** App Style with Modern | Voyage right in the row (Modern settings). */
+@Composable
+private fun AppStyleInlineRow() {
+    val style = com.nuvio.app.mugi.MugiAppStyle.style
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.Brush, contentDescription = null, tint = com.nuvio.app.mugi.MugiModern.Text, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(18.dp))
+        Text("App Style", color = com.nuvio.app.mugi.MugiModern.Text, fontSize = 16.sp, modifier = Modifier.weight(1f), maxLines = 1)
+        Row(Modifier.clip(RoundedCornerShape(50)).border(1.dp, com.nuvio.app.mugi.MugiModern.Border, RoundedCornerShape(50))) {
+            com.nuvio.app.mugi.AppStyle.entries.forEach { s ->
+                val on = style == s
+                Text(
+                    (if (on) "✓ " else "") + s.title,
+                    color = if (on) androidx.compose.ui.graphics.Color.White else com.nuvio.app.mugi.MugiModern.Text,
+                    fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(50))
+                        .background(if (on) com.nuvio.app.mugi.MugiMode.WATCH.accent else androidx.compose.ui.graphics.Color.Transparent)
+                        .clickable(onClickLabel = s.title) { com.nuvio.app.mugi.MugiAppStyle.set(s) }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                 )
             }
         }
