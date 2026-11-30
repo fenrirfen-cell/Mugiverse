@@ -124,7 +124,7 @@ object TmdbService {
         val tmdbId = ensureTmdbId(videoId, type) ?: return null
         val apiKey = TmdbSettingsRepository.effectiveApiKey()
         if (apiKey.isBlank()) return null
-        val body = fetch<TmdbImagesResponse>(
+        val body = fetch<MugiTmdbImagesResponse>(
             endpoint = "$type/$tmdbId/images",
             apiKey = apiKey,
             query = mapOf("include_image_language" to "null"),
@@ -185,10 +185,10 @@ private data class TmdbExternalIdsResponse(
 
 
 @Serializable
-private data class TmdbImagesResponse(val backdrops: List<TmdbImage> = emptyList())
+private data class MugiTmdbImagesResponse(val backdrops: List<MugiTmdbImage> = emptyList())
 
 @Serializable
-private data class TmdbImage(
+private data class MugiTmdbImage(
     @SerialName("file_path") val filePath: String? = null,
     @SerialName("iso_639_1") val iso6391: String? = null,
     val width: Int = 0,

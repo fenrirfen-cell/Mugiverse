@@ -375,6 +375,7 @@ private fun MugiWatchHero(pages: List<FenrirHeroPage>, pagerState: androidx.comp
         // 16:9 at full width on phones; on wide screens a centred 16:9 picture at most 300dp tall
         val imageW = minOf(maxWidth, 300.dp * (16f / 9f))
         val imageH = imageW * (9f / 16f)
+        val fullW = maxWidth
         Column(Modifier.fillMaxWidth()) {
             androidx.compose.foundation.pager.HorizontalPager(
                 state = pagerState,
@@ -409,7 +410,7 @@ private fun MugiWatchHero(pages: List<FenrirHeroPage>, pagerState: androidx.comp
                                 ),
                             ),
                         )
-                        if (imageW < maxWidth) {
+                        if (imageW < fullW) {
                             Box(
                                 Modifier.fillMaxSize().background(
                                     androidx.compose.ui.graphics.Brush.horizontalGradient(
