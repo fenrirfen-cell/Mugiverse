@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import nuvio.composeapp.generated.resources.Res
@@ -178,6 +179,8 @@ internal fun VoyageMapScreen(onBack: () -> Unit, bottom: Dp) {
         Column(Modifier.fillMaxSize().padding(bottom = bottom)) {
             MapHeader(title, subtitle, onBack)
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                val mapDensity = androidx.compose.ui.platform.LocalDensity.current
+                var measuredLabelH by remember { mutableStateOf(0.dp) }
                 val w = maxWidth
                 val h = maxHeight
                 // big islands: first upper left, second lower right (about 40% of the width each)
@@ -235,7 +238,9 @@ internal fun VoyageMapScreen(onBack: () -> Unit, bottom: Dp) {
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Image(painterResource(island.art), null, contentScale = ContentScale.Fit, modifier = Modifier.width(islandW).height(islandH))
-                        MapLabel(island.name, if (picked == island) "${island.count} ${island.unit}" else null)
+                        Box(Modifier.onSizeChanged { measuredLabelH = maxOf(measuredLabelH, with(mapDensity) { it.height.toDp() }) }) {
+                            MapLabel(island.name, if (picked == island) "${island.count} ${island.unit}" else null)
+                        }
                     }
                 }
                 // compass rose, lower left
@@ -247,44 +252,63 @@ internal fun VoyageMapScreen(onBack: () -> Unit, bottom: Dp) {
                 val rock = rememberInfiniteTransition(label = "shipRock")
                 val tilt by rock.animateFloat(-3f, 3f, infiniteRepeatable(tween(2200, easing = LinearEasing), RepeatMode.Reverse), label = "tilt")
                 val bob by rock.animateFloat(0f, 1f, infiniteRepeatable(tween(1700, easing = LinearEasing), RepeatMode.Reverse), label = "bob")
-                // a small ship whose waterline sits on the route, kept clear of both islands and labels
-                val shipW = (w * 0.11f).coerceIn(40.dp, 84.dp)
+                // Responsive ship: its hull (waterline) sits on the route; the whole ship plus a margin
+                // must be in open water, so it only sails the longest continuous clear stretch.
+                val shipW = minOf(w * 0.14f, h * 0.16f, 84.dp)
                 val shipH = shipW
-                val waterline = 0.86f   // where the hull meets the water in the ship artwork
-                val labelH = 40.dp
-                fun clear(t: Float): Boolean {
-                    val p = point(t)
-                    val l = w * p.x - shipW / 2
-                    val r = l + shipW
-                    val tp = h * p.y - shipH * waterline
-                    val bt = tp + shipH
-                    fun hits(x: Dp, y: Dp) = r > x && l < x + islandW && bt > y && tp < y + islandH + labelH
-                    return !hits(aLeft, aTop) && !hits(bLeft, bTop)
+                // the hull meets the water at ~90% of the artwork's height (96 × 92 px, no transparent margin)
+                val waterline = 0.9f
+                val clearance = 8.dp
+                val labelH = maxOf(measuredLabelH, 40.dp) + 6.dp
+                fun isSafeWater(t: Float): Boolean {
+                    val p = point(t.coerceIn(0f, 1f))
+                    val left = w * p.x - shipW / 2 - clearance
+                    val right = left + shipW + clearance * 2
+                    val top = h * p.y - shipH * waterline - clearance
+                    val bottom = top + shipH + clearance * 2
+                    fun overlapsIsland(x: Dp, y: Dp): Boolean =
+                        right > x && left < x + islandW && bottom > y && top < y + islandH + labelH
+                    return left >= 0.dp && right <= w && top >= 0.dp && bottom <= h &&
+                        !overlapsIsland(aLeft, aTop) && !overlapsIsland(bLeft, bTop)
                 }
-                val (tFrom, tTo) = remember(w, h, islandW) {
-                    var s0 = 0.5f
-                    var e0 = 0.5f
-                    var t = 0f
-                    while (t <= 0.5f) { if (clear(t)) { s0 = t; break }; t += 0.01f }
-                    t = 1f
-                    while (t >= 0.5f) { if (clear(t)) { e0 = t; break }; t -= 0.01f }
-                    s0 to e0
+                // the longest CONTINUOUS safe section of the route (not just its two ends)
+                val safeRange = remember(w, h, islandW, shipW, labelH) {
+                    val samples = 1000
+                    var runStart = -1
+                    var bestStart = -1
+                    var bestEnd = -1
+                    for (i in 0..samples) {
+                        if (isSafeWater(i.toFloat() / samples)) {
+                            if (runStart == -1) runStart = i
+                            if (bestStart == -1 || i - runStart > bestEnd - bestStart) {
+                                bestStart = runStart
+                                bestEnd = i
+                            }
+                        } else {
+                            runStart = -1
+                        }
+                    }
+                    if (bestStart >= 0) (bestStart.toFloat() / samples) to (bestEnd.toFloat() / samples) else null
                 }
-                val along = tFrom + (tTo - tFrom) * shipPos.value
-                val sp = point(along)
-                val ahead = point((along + 0.01f * heading).coerceIn(0f, 1f))
-                val facingRight = if (kotlin.math.abs(ahead.x - sp.x) < 0.0005f) heading > 0 else ahead.x > sp.x
-                Image(
-                    painterResource(Res.drawable.sailing_ship_small), "Your ship", contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .offset(x = w * sp.x - shipW / 2, y = h * sp.y - shipH * waterline + (if (reduce) 0f else bob * 2f).dp)
-                        .size(shipW, shipH)
-                        .graphicsLayer {
-                            rotationZ = if (reduce) 0f else tilt
-                            scaleX = if (facingRight) 1f else -1f
-                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, waterline)
-                        },
-                )
+                safeRange?.let { (start, end) ->
+                    val along = start + (end - start) * shipPos.value.coerceIn(0f, 1f)
+                    val sp = point(along)
+                    val next = point((along + 0.01f * heading).coerceIn(0f, 1f))
+                    val facingRight = if (kotlin.math.abs(next.x - sp.x) < 0.0005f) heading > 0f else next.x > sp.x
+                    Image(
+                        painter = painterResource(Res.drawable.sailing_ship_small),
+                        contentDescription = "Your ship",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .offset(x = w * sp.x - shipW / 2, y = h * sp.y - shipH * waterline)
+                            .size(shipW, shipH)
+                            .graphicsLayer {
+                                rotationZ = if (reduce) 0f else tilt
+                                scaleX = if (facingRight) 1f else -1f
+                                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, waterline)
+                            },
+                    )
+                }
             }
             // the two island cards on a gold-edged glass panel
             Box(
