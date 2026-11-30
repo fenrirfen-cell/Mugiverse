@@ -410,7 +410,10 @@ fun MugiSpotlightCarousel(pages: List<FenrirHeroPage>, purple: Boolean, modifier
             // the page is being scrolled: start the 8 seconds again
             waited = if (com.nuvio.app.mugi.MugiScrollGuard.recentlyScrolled) 0L else waited + 250
         }
-        pagerState.animateScrollToPage((pagerState.currentPage + 1) % pages.size, animationSpec = androidx.compose.animation.core.tween(350))
+        val next = (pagerState.currentPage + 1) % pages.size
+        // back to the first card: jump (don't sweep past every card in between)
+        if (next == 0 && pages.size > 2) pagerState.scrollToPage(0)
+        else pagerState.animateScrollToPage(next, animationSpec = androidx.compose.animation.core.tween(350))
     }
     // fetch the next card's picture ahead of time, so it's there when the card slides in
     val context = coil3.compose.LocalPlatformContext.current

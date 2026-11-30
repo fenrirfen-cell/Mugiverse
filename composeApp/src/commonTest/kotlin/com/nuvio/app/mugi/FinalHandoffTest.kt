@@ -1,0 +1,64 @@
+package com.nuvio.app.mugi
+
+import com.nuvio.app.features.library.LibraryItem
+import com.nuvio.app.features.library.MugiKind
+import com.nuvio.app.features.library.isAniDrama
+import com.nuvio.app.features.library.mugiKind
+import com.nuvio.app.readmode.FenrirPluginItem
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/** Checks for the final hand-off: app style, world separation in My List, plugin origins. */
+class FinalHandoffTest {
+
+    @AfterTest
+    fun reset() = MugiAppStyle.install(AppStyle.MODERN) {}
+
+    @Test
+    fun modernAccentsMatchTheSpec() {
+        MugiAppStyle.install(AppStyle.MODERN) {}
+        assertEquals(0xFFE62441.toInt(), MugiMode.WATCH.accent.value.toLong().shr(32).toInt())
+        assertEquals(0xFFA53BE8.toInt(), MugiMode.ANI_DRAMA.accent.value.toLong().shr(32).toInt())
+        assertEquals(0xFFFFB62E.toInt(), MugiMode.READ.accent.value.toLong().shr(32).toInt())
+        assertEquals(MugiModern.Background, paletteFor(MugiMode.ANI_DRAMA).background)
+    }
+
+    @Test
+    fun switchingStyleOnlyChangesLookAndIsPersisted() {
+        var saved: AppStyle? = null
+        MugiAppStyle.install(AppStyle.MODERN) { saved = it }
+        MugiAppStyle.set(AppStyle.VOYAGE)
+        assertEquals(AppStyle.VOYAGE, saved)
+        assertFalse(MugiAppStyle.modern)
+        // Voyage keeps its own (darker) accents
+        assertEquals(0xFFB82430.toInt(), MugiMode.WATCH.accent.value.toLong().shr(32).toInt())
+    }
+
+    @Test
+    fun animeIsNeverPlainTv() {
+        val kitsu = LibraryItem(id = "kitsu:123", type = "series", name = "Some Anime")
+        val tagged = LibraryItem(id = "tt999", type = "series", name = "Tagged", mediaCategory = "anime")
+        val show = LibraryItem(id = "tt111", type = "series", name = "A TV Show")
+        val film = LibraryItem(id = "tt222", type = "movie", name = "A Film")
+        assertEquals(MugiKind.ANIME, kitsu.mugiKind())
+        assertEquals(MugiKind.ANIME, tagged.mugiKind())
+        assertEquals(MugiKind.SERIES, show.mugiKind())
+        assertEquals(MugiKind.MOVIES, film.mugiKind())
+        assertTrue(kitsu.mugiKind().isAniDrama)
+        assertFalse(show.mugiKind().isAniDrama)
+        assertFalse(film.mugiKind().isAniDrama)
+    }
+
+    @Test
+    fun pluginOriginIsNeverMadeUp() {
+        val named = FenrirPluginItem(id = "a", name = "9anime", version = "1", lang = "en", repoName = "Some Repo", repoUrl = "https://example.org/repo.json")
+        val urlOnly = FenrirPluginItem(id = "b", name = "9anime", version = "1", lang = "en", repoUrl = "https://example.org/repo.json")
+        val unknown = FenrirPluginItem(id = "c", name = "9anime", version = "1", lang = "en")
+        assertEquals("Some Repo", named.originLabel)
+        assertEquals("https://example.org/repo.json", urlOnly.originLabel)
+        assertEquals("Unknown repository", unknown.originLabel)
+    }
+}

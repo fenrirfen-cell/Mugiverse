@@ -390,6 +390,10 @@ private fun LazyListScope.mugiSettingsRootContent(
     }
     if (group == null) {
         item(key = "mugi-captains-log") { com.nuvio.app.voyage.CaptainsLogCard() }
+        // App Style right under the Log: Modern or Voyage, for the whole app
+        item(key = "mugi-app-style") {
+            MugiCard(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) { AppStyleRow() }
+        }
         // Watch Party is no longer listed in Settings (the feature and its data stay untouched)
         item(key = "mugi-categories") {
             val sourceCount = rememberInstalledSourceCount()
@@ -429,8 +433,6 @@ private fun LazyListScope.mugiSettingsRootContent(
                     MugiSettingsGroup.AppearanceLayout -> {
                         SettingsGroup(isTablet = isTablet) {
                             if (com.nuvio.app.mugi.MugiStyle.isAvailable) {
-                                AppStyleRow()
-                                SettingsGroupDivider(isTablet = isTablet)
                                 MugiStyleRow(isTablet = isTablet)
                                 SettingsGroupDivider(isTablet = isTablet)
                             }
