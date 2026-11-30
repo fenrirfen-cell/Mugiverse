@@ -15,6 +15,11 @@ permissions:
 
 jobs:
   screens:
+    # one emulator per size (changing the size on one emulator crashed it)
+    strategy:
+      fail-fast: false
+      matrix:
+        size: [phone, fold_cover, fold_inner, tablet]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -45,9 +50,25 @@ jobs:
           disable-animations: false
           script: |
             adb install -r -g app.apk
-            python3 .github/scripts/mugi_screens.py
-      - name: Save screenshots to the mugi-screens branch
+            MUGI_SIZE=${{ matrix.size }} python3 .github/scripts/mugi_screens.py
+      - uses: actions/upload-artifact@v4
         if: always()
+        with:
+          name: screens-${{ matrix.size }}
+          path: screens
+          if-no-files-found: ignore
+
+  publish:
+    needs: screens
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: screens
+          pattern: screens-*
+          merge-multiple: true
+      - name: Save screenshots to the mugi-screens branch
         run: |
           cd screens
           git init -q -b mugi-screens

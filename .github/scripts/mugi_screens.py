@@ -150,6 +150,47 @@ def ensure_app():
         time.sleep(10)
 
 
+def back_to_home():
+    # back out of whatever page we're on (the add-on page has no tab bar) until the tab bar shows
+    for _ in range(5):
+        ensure_app()
+        if any((t or d) == "Home" for t, d, _, _ in nodes()):
+            return
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
+    ensure_app()
+
+
+def past_read_setup(f):
+    # the reader's first-run setup (theme, storage folder, permissions): tap through it once
+    for i in range(14):
+        ns = nodes()
+        texts = " ".join((t + " " + d) for t, d, _, _ in ns)
+        if "Welcome" not in texts and "storage" not in texts.lower() and "Next" not in texts and "Get started" not in texts and "USE THIS FOLDER" not in texts.upper():
+            return
+        if i == 0:
+            shot(f, "29_read_setup")
+        for label in ["Select a folder", "USE THIS FOLDER", "Use this folder", "ALLOW", "Allow", "Get started", "Next"]:
+            if tap_text(label, exact=True):
+                break
+        else:
+            adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
+        time.sleep(2)
+
+
+def voyage_shots(f, prefix):
+    for name in ["Voyage Recap", "Voyage Map", "Log Pose"]:
+        if not tap_text("Log", exact=True):
+            continue
+        if tap_text(name):
+            time.sleep(3)
+            shot(f, prefix + name.replace(" ", "_").lower())
+            if name != "Log Pose":
+                scroll(900); shot(f, prefix + name.replace(" ", "_").lower() + "_more")
+            adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+        back_to_home()
+
+
 def run(tag):
     f = f"{OUT}/{tag}"
     # let the emulator settle (the launcher is often busy right after boot)
@@ -175,7 +216,7 @@ def run(tag):
         if tap_text(label, exact=True):
             break
     time.sleep(10)
-    ensure_app()
+    back_to_home()
     tap_text("Home", exact=True)
     time.sleep(15)
     shot(f, "01_watch_home")
@@ -200,22 +241,24 @@ def run(tag):
             adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
     adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
     adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
-    for name in ["Voyage Recap", "Voyage Map", "Log Pose"]:
-        tap_text("Log", exact=True)
-        if tap_text(name):
-            shot(f, "14_" + name.replace(" ", "_").lower())
-            adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
-        adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+    back_to_home()
+    voyage_shots(f, "14_")
     tap_text("Surprise", exact=True); shot(f, "15_surprise")
     adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
     tap_text("Settings", exact=True); shot(f, "16_watch_settings")
-    ensure_app()
+    back_to_home()
     tap_text("Home", exact=True)
     swipe_bar("right")  # Watch -> Ani-Drama
-    time.sleep(4); shot(f, "20_anidrama")
+    time.sleep(6); shot(f, "20_anidrama")
     scroll(800); shot(f, "21_anidrama_scrolled")
+    scroll(-3000)
+    tap_text("Log", exact=True); shot(f, "22_anidrama_log")
+    adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+    voyage_shots(f, "23_anidrama_")
     swipe_bar("right")  # Ani-Drama -> Read
-    time.sleep(8); shot(f, "30_read")
+    time.sleep(8)
+    past_read_setup(f)
+    time.sleep(4); shot(f, "30_read")
     scroll(800); shot(f, "31_read_scrolled")
     tap_text("More", exact=True); shot(f, "32_read_more")
     adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
@@ -230,7 +273,9 @@ if __name__ == "__main__":
     adb(f"shell pm grant {PKG} android.permission.POST_NOTIFICATIONS")
     adb("shell settings put global window_animation_scale 1")
     # phone, Fold cover and Fold inner sizes
-    for tag, wm, dens in [("phone", "1080x2400", 420), ("fold_cover", "904x2316", 420), ("fold_inner", "1812x2176", 420), ("tablet", "1600x2560", 320)]:
+    sizes = [("phone", "1080x2400", 420), ("fold_cover", "904x2316", 420), ("fold_inner", "1812x2176", 420), ("tablet", "1600x2560", 320)]
+    only = os.environ.get("MUGI_SIZE", "")
+    for tag, wm, dens in [x for x in sizes if not only or x[0] == only]:
         adb(f"shell wm size {wm}")
         adb(f"shell wm density {dens}")
         time.sleep(3)
