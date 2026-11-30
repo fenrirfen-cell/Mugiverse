@@ -2,6 +2,7 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build.
 
+- Read: opening a book is much faster on slow or rate-limited sources (WeebCentral and others). "You may like" now only searches when you open it, instead of firing about 20 searches at the book's source while the chapter list waits
 - Spotlight moves to the next title every 8 seconds and pauses while you scroll, touch it or leave Home; turn it off in Appearance & Motion. The next picture loads ahead, and titles get two lines
 - Each mode colours the whole app: Watch midnight blue with crimson, Ani-Drama royal purple, Read antique gold. Search, My List and Settings get the mode's own background
 - My List: Watch shows All · Movies · TV Shows, Ani-Drama shows All · Anime · Asian Drama. Each mode keeps its own filter and scroll position. Anime with ordinary TMDB ids now count as anime, not TV
