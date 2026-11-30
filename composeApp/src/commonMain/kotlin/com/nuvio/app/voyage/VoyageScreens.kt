@@ -1285,9 +1285,9 @@ private fun SurpriseScreen(actions: VoyageActions, onBack: () -> Unit, leave: ()
             chestKey++
         }
     }
-    Box(Modifier.fillMaxSize().background(Color(0xFF06141E))) {
-    // the faint nautical map behind everything (left out with fewer decorations)
-    if (com.nuvio.app.mugi.MugiMotion.showDecorations()) {
+    Box(Modifier.fillMaxSize().background(if (com.nuvio.app.mugi.MugiAppStyle.modern) com.nuvio.app.mugi.MugiModern.Background else Color(0xFF06141E))) {
+    // the faint nautical map behind everything (left out with fewer decorations, and in Modern)
+    if (com.nuvio.app.mugi.MugiMotion.showDecorations() && !com.nuvio.app.mugi.MugiAppStyle.modern) {
         Image(
             org.jetbrains.compose.resources.painterResource(nuvio.composeapp.generated.resources.Res.drawable.surprise_nautical_map),
             contentDescription = null,
@@ -1342,6 +1342,26 @@ private fun SurpriseScreen(actions: VoyageActions, onBack: () -> Unit, leave: ()
                 // the chest as large as the screen allows (the pick rises out of it)
                 val chestSize = minOf(maxWidth - 40.dp, 380.dp)
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                    if (com.nuvio.app.mugi.MugiAppStyle.modern) {
+                        // Modern: no chest; one clean card with the pick and the same actions
+                        val p = pick
+                        if (p != null && chest != ChestAnimationState.CLOSED) {
+                            ModernSurpriseCard(p, Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(horizontal = 16.dp))
+                            Row(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                VoyageButton("View details", accent, Modifier.weight(1f)) {
+                                    val meta = p.meta
+                                    val book = p.readMangaId
+                                    if (meta != null) { leave(); actions.onPosterClick?.invoke(meta) }
+                                    else if (book != null) { VoyageNav.close(); VoyageBridge.openReadBook?.invoke(book) }
+                                }
+                                VoyageButton("↻  Try again", com.nuvio.app.mugi.MugiModern.SurfaceHigh, Modifier.weight(1f)) { closeChest(); scope.launch { openChest() } }
+                            }
+                        } else {
+                            VoyageButton("Surprise me", accent, Modifier.padding(horizontal = 32.dp, vertical = 16.dp).fillMaxWidth(), onClick = openChest)
+                            Text("Picks something for you from the filters above", color = VoyageColors.Secondary, fontSize = 13.sp)
+                        }
+                        return@Column
+                    }
                     SurpriseChestStage(
                         chest = chest,
                         chestKey = chestKey,
@@ -1551,6 +1571,13 @@ private fun SurprisePlateButton(text: String, red: Boolean, modifier: Modifier =
  */
 @Composable
 private fun SurpriseSourcePlaques(myList: Boolean, onMyList: () -> Unit, onDiscover: () -> Unit) {
+    if (com.nuvio.app.mugi.MugiAppStyle.modern) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            VoyageBrassPill("My List", myList, Modifier.weight(1f), onMyList)
+            VoyageBrassPill("Discover", !myList, Modifier.weight(1f), onDiscover)
+        }
+        return
+    }
     val rope = org.jetbrains.compose.resources.imageResource(Res.drawable.surprise_rope)
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     Box(Modifier.fillMaxWidth().height(52.dp), contentAlignment = Alignment.Center) {
@@ -1996,6 +2023,35 @@ private fun LogWeekChart(days: List<DailyVoyageActivity>) {
         }
         Row(Modifier.fillMaxWidth().padding(start = 28.dp, top = 4.dp)) {
             labels.forEach { Text(it, color = VoyageColors.Ivory, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f)) }
+        }
+    }
+}
+
+
+/** Modern Surprise Me pick: poster, title, kind and year, genres, length, rating and a short description. */
+@Composable
+private fun ModernSurpriseCard(p: SurpriseCandidate, modifier: Modifier) {
+    val meta = p.meta
+    Row(
+        modifier.clip(RoundedCornerShape(14.dp)).background(com.nuvio.app.mugi.MugiModern.Surface)
+            .border(1.dp, com.nuvio.app.mugi.MugiModern.Border, RoundedCornerShape(14.dp)).padding(12.dp),
+    ) {
+        Box(Modifier.width(96.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)).background(com.nuvio.app.mugi.MugiModern.SurfaceHigh)) {
+            p.artwork?.let { AsyncImage(model = it, contentDescription = p.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(p.title, color = com.nuvio.app.mugi.MugiModern.Text, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val kind = when {
+                p.mode == VoyageMode.READ -> "Book"
+                meta?.type.equals("movie", true) -> "Movie"
+                else -> "Series"
+            }
+            Text(listOfNotNull(kind, meta?.releaseInfo?.takeIf { it.isNotBlank() }).joinToString(" · "), color = com.nuvio.app.mugi.MugiModern.Muted, fontSize = 13.sp, maxLines = 1)
+            (meta?.genres?.take(2)?.joinToString(", ") ?: p.genre)?.takeIf { it.isNotBlank() }?.let { Text(it, color = com.nuvio.app.mugi.MugiModern.Muted, fontSize = 13.sp, maxLines = 1) }
+            val extra = listOfNotNull(p.durationMinutes?.let { formatMinutes(it.toLong()) }, meta?.imdbRating?.takeIf { it.isNotBlank() }?.let { "★ $it" }).joinToString("   ")
+            if (extra.isNotBlank()) Text(extra, color = com.nuvio.app.mugi.MugiModern.Text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            (meta?.description?.takeIf { it.isNotBlank() } ?: p.caption)?.let { Text(it, color = com.nuvio.app.mugi.MugiModern.Muted, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis) }
         }
     }
 }
