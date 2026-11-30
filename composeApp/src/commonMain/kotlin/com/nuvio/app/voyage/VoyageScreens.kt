@@ -1,5 +1,11 @@
 package com.nuvio.app.voyage
 
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
@@ -675,6 +681,9 @@ private fun BountiesScreen(onBack: () -> Unit, bottom: androidx.compose.ui.unit.
     val board = remember(inputs, showReading) { bountyBoard(inputs).filter { showReading || !it.definition.isReading() } }
     var open by remember { mutableStateOf<BountyProgress?>(null) }
     val total = safeBountyTotal(board)
+    if (com.nuvio.app.mugi.MugiAppStyle.modern) {
+        ModernBounties(board, total, onBack, bottom) { open = it }
+    } else
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // two posters across on phones, more on tablets and unfolded foldables
         val cols = when {
@@ -1853,6 +1862,11 @@ private fun MyWantedThumb(modifier: Modifier = Modifier) {
         val p = photo
         if (p != null) {
             coil3.compose.AsyncImage(model = "file://$p", contentDescription = "Your photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        } else if (com.nuvio.app.mugi.MugiAppStyle.modern) {
+            // Modern: an anonymous default avatar
+            Box(Modifier.fillMaxSize().background(com.nuvio.app.mugi.MugiModern.SurfaceHigh), contentAlignment = Alignment.Center) {
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Person, "Default avatar", tint = com.nuvio.app.mugi.MugiModern.Muted, modifier = Modifier.fillMaxSize(0.7f))
+            }
         } else {
             Image(painterResource(Res.drawable.wanted_silhouette), "Pirate silhouette", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
@@ -2163,4 +2177,142 @@ private fun modernStatIcon(label: String): androidx.compose.ui.graphics.vector.I
     "chapter" in label || "book" in label -> androidx.compose.material.icons.Icons.AutoMirrored.Rounded.MenuBook
     "time" in label -> androidx.compose.material.icons.Icons.Rounded.Schedule
     else -> androidx.compose.material.icons.Icons.Rounded.Tv
+}
+
+
+/** Modern Bounties (Phase 2 picture 2, right): totals and rank, Wanted poster, achievements, rank ladder. */
+@Composable
+private fun ModernBounties(board: List<BountyProgress>, total: Long, onBack: () -> Unit, bottom: androidx.compose.ui.unit.Dp, onOpen: (BountyProgress) -> Unit) {
+    val amber = Color(0xFFFFB62E)
+    val text = com.nuvio.app.mugi.MugiModern.Text
+    val muted = com.nuvio.app.mugi.MugiModern.Muted
+    val surface = com.nuvio.app.mugi.MugiModern.Surface
+    val border = com.nuvio.app.mugi.MugiModern.Border
+    val accent = (when {
+        VoyageNav.fromRead -> VoyageMode.READ
+        com.nuvio.app.mugi.MugiAniMode.on.value -> VoyageMode.ANI_DRAMA
+        else -> VoyageMode.WATCH
+    }).accent()
+    var filter by remember { mutableStateOf(0) } // 0 All, 1 Earned, 2 Locked
+    val earned = board.count { it.unlocked }
+    val rank = PirateRank.from(total)
+    val shown = when (filter) { 1 -> board.filter { it.unlocked }; 2 -> board.filter { !it.unlocked }; else -> board }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val cols = if (maxWidth >= 600.dp) 3 else 2
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
+            item(key = "head") {
+                VoyageHeader("Bounties", onBack)
+                Text("Earn achievements, complete challenges, and climb your rank!", color = muted, fontStyle = FontStyle.Italic, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+            }
+            item(key = "total") {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(16.dp)).background(surface)
+                        .border(1.5.dp, amber, RoundedCornerShape(16.dp)).padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Shield, null, tint = amber, modifier = Modifier.size(40.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Total Bounties", color = muted, fontSize = 13.sp)
+                        Text("$earned earned", color = amber, fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1)
+                    }
+                    Box(Modifier.width(1.dp).height(44.dp).background(border))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Rank", color = muted, fontSize = 13.sp)
+                        Text(rank.title, color = text, fontWeight = FontWeight.Bold, fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            item(key = "poster") {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(surface)
+                        .border(1.dp, border, RoundedCornerShape(16.dp)).padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    // the person's own photo when they picked one, otherwise an anonymous avatar
+                    MyWantedThumb(Modifier.size(width = 72.dp, height = 88.dp))
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("My Wanted Poster", color = text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Text("Your bounty profile in MugiVerse", color = muted, fontSize = 13.sp)
+                        Spacer(Modifier.height(8.dp))
+                        Box(
+                            Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp)).border(1.dp, amber, RoundedCornerShape(20.dp))
+                                .clickable(onClickLabel = "Edit poster") { VoyageNav.open(VoyageScreen.MY_BOUNTY) }.padding(horizontal = 16.dp, vertical = 9.dp),
+                        ) { Text("✎  Edit poster", color = text, fontSize = 14.sp) }
+                    }
+                }
+            }
+            item(key = "ach-head") {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Achievements", color = text, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.weight(1f))
+                    listOf("All", "Earned", "Locked").forEachIndexed { i, l ->
+                        val on = filter == i
+                        Box(
+                            Modifier.padding(start = 6.dp).heightIn(min = 36.dp).clip(RoundedCornerShape(18.dp))
+                                .background(if (on) amber else Color.Transparent).border(1.dp, if (on) amber else border, RoundedCornerShape(18.dp))
+                                .clickable(onClickLabel = l) { filter = i }.padding(horizontal = 12.dp, vertical = 8.dp),
+                        ) { Text(l, color = if (on) Color(0xFF111318) else text, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal) }
+                    }
+                }
+            }
+            items(shown.chunked(cols), key = { row -> "m-" + row.first().definition.id }) { row ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { p -> ModernAchievementCard(p, accent, Modifier.weight(1f)) { onOpen(p) } }
+                    repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            item(key = "ladder") {
+                val next = rank.next
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).clip(RoundedCornerShape(16.dp)).background(surface)
+                        .border(1.dp, border, RoundedCornerShape(16.dp)).clickable(onClickLabel = "Rank ladder") { VoyageNav.open(VoyageScreen.MY_BOUNTY) }.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.WorkspacePremium, null, tint = amber, modifier = Modifier.size(44.dp))
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("RANK LADDER", color = muted, fontSize = 12.sp, letterSpacing = 1.5.sp)
+                        Text(rank.title, color = text, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                        Text(next?.let { "Next: ${it.title} at ${formatBounty(it.threshold)} points" } ?: "Highest rank in MugiVerse", color = muted, fontSize = 13.sp)
+                    }
+                    Text("›", color = text, fontSize = 26.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModernAchievementCard(p: BountyProgress, accent: Color, modifier: Modifier, onClick: () -> Unit) {
+    val amber = Color(0xFFFFB62E)
+    val shape = RoundedCornerShape(14.dp)
+    val locked = !p.unlocked && p.current <= 0L
+    Row(
+        modifier.heightIn(min = 84.dp).clip(shape).background(if (p.unlocked) amber.copy(alpha = 0.10f) else com.nuvio.app.mugi.MugiModern.Surface)
+            .border(1.dp, if (p.unlocked) amber else com.nuvio.app.mugi.MugiModern.Border, shape)
+            .clickable(onClickLabel = p.definition.name, onClick = onClick).padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.material3.Icon(
+            if (p.unlocked) androidx.compose.material.icons.Icons.Rounded.EmojiEvents else if (locked) androidx.compose.material.icons.Icons.Rounded.Lock else androidx.compose.material.icons.Icons.Rounded.Flag,
+            null, tint = if (p.unlocked) amber else if (locked) com.nuvio.app.mugi.MugiModern.Muted else accent, modifier = Modifier.size(30.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(p.definition.name, color = com.nuvio.app.mugi.MugiModern.Text, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            when {
+                p.unlocked -> Text("✓ Earned", color = amber, fontSize = 13.sp)
+                locked -> Text("Locked", color = com.nuvio.app.mugi.MugiModern.Muted, fontSize = 13.sp)
+                else -> {
+                    Text("${p.current.coerceAtMost(p.definition.target)} / ${p.definition.target}", color = com.nuvio.app.mugi.MugiModern.Muted, fontSize = 12.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(com.nuvio.app.mugi.MugiModern.SurfaceHigh)) {
+                        Box(Modifier.fillMaxWidth(p.progress).fillMaxHeight().background(accent))
+                    }
+                }
+            }
+        }
+    }
 }
