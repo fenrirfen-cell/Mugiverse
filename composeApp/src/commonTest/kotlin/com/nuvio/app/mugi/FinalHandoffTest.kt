@@ -39,10 +39,10 @@ class FinalHandoffTest {
 
     @Test
     fun animeIsNeverPlainTv() {
-        val kitsu = LibraryItem(id = "kitsu:123", type = "series", name = "Some Anime")
-        val tagged = LibraryItem(id = "tt999", type = "series", name = "Tagged", mediaCategory = "anime")
-        val show = LibraryItem(id = "tt111", type = "series", name = "A TV Show")
-        val film = LibraryItem(id = "tt222", type = "movie", name = "A Film")
+        val kitsu = LibraryItem(id = "kitsu:123", type = "series", name = "Some Anime", savedAtEpochMs = 0L)
+        val tagged = LibraryItem(id = "tt999", type = "series", name = "Tagged", savedAtEpochMs = 0L, mediaCategory = "anime")
+        val show = LibraryItem(id = "tt111", type = "series", name = "A TV Show", savedAtEpochMs = 0L)
+        val film = LibraryItem(id = "tt222", type = "movie", name = "A Film", savedAtEpochMs = 0L)
         assertEquals(MugiKind.ANIME, kitsu.mugiKind())
         assertEquals(MugiKind.ANIME, tagged.mugiKind())
         assertEquals(MugiKind.SERIES, show.mugiKind())
