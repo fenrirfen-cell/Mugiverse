@@ -348,8 +348,10 @@ internal fun MainTabsDestination(
                     }
                 }
                 CompositionLocalProvider(
-                    LocalNuvioBottomNavigationOverlayPadding provides if (useNativeBottomTabs) 49.dp else if (mugi) 0.dp else if (fenrirBar) 88.dp else if (!isTabletLayout && navBarStyleSetting != NavBarStyle.CLASSIC) 72.dp else 0.dp,
-                    com.nuvio.app.core.ui.LocalBottomInsetsConsumed provides mugi,
+                    LocalNuvioBottomNavigationOverlayPadding provides if (useNativeBottomTabs) 49.dp else if (mugi) (extraBottomSpace + innerPadding.calculateBottomPadding() - navInset).coerceAtLeast(0.dp) else if (fenrirBar) 88.dp else if (!isTabletLayout && navBarStyleSetting != NavBarStyle.CLASSIC) 72.dp else 0.dp,
+                    // MugiVerse: pages run to the bottom of the screen, behind the island (no band or
+                    // cut-off line); each page's own scroll padding keeps its last row above the island
+                    com.nuvio.app.core.ui.LocalBottomInsetsConsumed provides false,
                     com.nuvio.app.mugi.LocalMugiMode provides mugiMode,
                     LocalNuvioNavBarScrollState provides navBarScrollState,
                 ) {
@@ -380,8 +382,15 @@ internal fun MainTabsDestination(
                             .then(if (!mugi && (isTabletLayout || navBarStyleSetting != NavBarStyle.CLASSIC || showModeBar || fenrirBar)) Modifier.hazeSource(state = navBarHazeState) else Modifier)
                             .then(if (fenrirBar) Modifier.nestedScroll(com.nuvio.app.readmode.FenrirBarScroll.connection) else Modifier)
                             .then(if (navBarStyleSetting == NavBarStyle.ADAPTIVE) Modifier.nestedScroll(navBarScrollState.nestedScrollConnection) else Modifier)
-                            .padding(innerPadding)
-                            .then(if (mugi) Modifier.padding(top = if (showModeBar) com.nuvio.app.readmode.modeBarHeight() else 0.dp, bottom = extraBottomSpace).clipToBounds() else Modifier)
+                            .then(
+                                if (mugi) {
+                                    // no bottom padding: the page goes all the way down behind the island
+                                    Modifier.padding(top = innerPadding.calculateTopPadding())
+                                } else {
+                                    Modifier.padding(innerPadding)
+                                },
+                            )
+                            .then(if (mugi) Modifier.padding(top = if (showModeBar) com.nuvio.app.readmode.modeBarHeight() else 0.dp) else Modifier)
                             .then(if (selectedTab == AppScreenTab.Home && ReadModeBridge.isAvailable) Modifier.nestedScroll(ModeBarScroll.connection) else Modifier),
                     )
                     }
