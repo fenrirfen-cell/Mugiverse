@@ -427,10 +427,12 @@ internal fun MainTabsDestination(
                             ) {
                                 if (showAniPicker) {
                                     val region by com.nuvio.app.mugi.MugiAniState.region.collectAsStateWithLifecycle()
-                                    com.nuvio.app.mugi.AniDramaCategorySelector(
-                                        categories = com.nuvio.app.features.anidrama.AniDramaRegion.entries.map { it.label },
+                                    com.nuvio.app.mugi.AniDramaKindSelector(
                                         selectedIndex = region,
-                                        onSelected = { com.nuvio.app.mugi.MugiAniState.region.value = it },
+                                        onSelected = {
+                                            if (it != 0) com.nuvio.app.mugi.MugiAniState.lastDrama = it
+                                            com.nuvio.app.mugi.MugiAniState.region.value = it
+                                        },
                                     )
                                 } else {
                                     val kind by com.nuvio.app.mugi.MugiWatch.kind.collectAsStateWithLifecycle()

@@ -62,20 +62,33 @@ fun MugiResumeRail(art:MugiArt,mode:MugiMode,entries:List<ResumeUi>,
     }
 }
 
-/** A heading on the parchment scroll (Continue Watching, Airing Now…), sized to its words. */
+/**
+ * A section heading (Spotlight, Continue Watching, Airing Now…): a dark walnut plaque with a thin
+ * antique-gold border, gently rounded corners and cream-gold serif letters, as wide as its words.
+ * (Kept under its old name so every heading uses it; [curved] is ignored.)
+ */
 @Composable
-fun MugiParchmentTab(title: String, modifier: Modifier = Modifier, curved: Boolean = false) {
-    // curved = the Ani-Drama ribbon (gently arched, swallow-tail ends); straight scroll elsewhere
-    // grows with the phone's text size, so the words are never cut off
-    Box(modifier.heightIn(min = if (curved) 40.dp else 42.dp).widthIn(min = 120.dp), contentAlignment = Alignment.Center) {
-        Image(
-            org.jetbrains.compose.resources.painterResource(if (curved) Res.drawable.parchment_ribbon else Res.drawable.parchment_banner),
-            null, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds,
-        )
+fun MugiParchmentTab(title: String, modifier: Modifier = Modifier, @Suppress("UNUSED_PARAMETER") curved: Boolean = false) {
+    MugiWoodPlaque(title, modifier)
+}
+
+@Composable
+fun MugiWoodPlaque(title: String, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(6.dp)
+    Box(
+        modifier
+            .heightIn(min = 34.dp)
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(Color(0xFF4B2D18), Color(0xFF2E1A0D), Color(0xFF3B2212))))
+            // faint lighter streak across the wood, like grain catching the light
+            .background(Brush.horizontalGradient(0f to Color.Transparent, 0.35f to Color(0x14FFE2B0), 0.6f to Color.Transparent, 1f to Color(0x0FFFE2B0)))
+            .border(1.2.dp, Brush.verticalGradient(listOf(Color(0xFFE9C878), Color(0xFF9C7433), Color(0xFFD2AE62))), shape)
+            .padding(horizontal = 14.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
         Text(
-            title, color = Color(0xFF2A160A), fontFamily = MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = if (curved) 17.sp else 18.sp,
+            title, color = Color(0xFFF3DDA0), fontFamily = MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = 18.sp,
             maxLines = 1, softWrap = false,
-            modifier = Modifier.padding(start = if (curved) 30.dp else 26.dp, end = if (curved) 30.dp else 26.dp, top = 6.dp, bottom = if (curved) 9.dp else 6.dp),
         )
     }
 }

@@ -47,6 +47,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+import com.nuvio.app.features.library.toLibraryItem
 import com.nuvio.app.features.addons.enabledAddons
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -153,6 +154,7 @@ private fun AniDramaScreenBody(
         }
         val pickRegion: (Int) -> Unit = { index ->
             if (index != regionIndex) {
+                if (AniDramaRegion.entries[index].isDrama) com.nuvio.app.mugi.MugiAniState.lastDrama = index
                 if (mugi) com.nuvio.app.mugi.MugiAniState.region.value = index else localRegion = index
             }
         }
@@ -174,6 +176,10 @@ private fun AniDramaScreenBody(
             audioLabels = if (region == AniDramaRegion.Anime) AnimeAudioFilter.entries.map { it.label } else null,
             audioSelected = audioIndex,
             onAudioSelect = { audioIndex = it },
+            // Asian Drama: K-Drama · C-Drama · J-Drama first in the row
+            regionLabels = if (region.isDrama) AniDramaRegion.entries.filter { it.isDrama }.map { it.label } else null,
+            regionSelected = AniDramaRegion.entries.filter { it.isDrama }.indexOf(region).coerceAtLeast(0),
+            onRegionSelect = { i -> pickRegion(AniDramaRegion.entries.filter { it.isDrama }[i].ordinal) },
         ) else ChipRows(
             labels = if (region == AniDramaRegion.Anime) AnimeChip.entries.map { it.label } else DramaChip.entries.map { it.label },
             selectedIndex = if (region == AniDramaRegion.Anime) animeChipIndex else dramaChipIndex,
@@ -362,11 +368,21 @@ private fun AnimeOverview(
             .distinctBy { it.key }
     }
 
+    val (trending, _) = rememberAniDramaLoad("anime-spotlight") {
+        if (com.nuvio.app.mugi.MugiStyle.enabled.value) {
+            AnimeRepository.page(AniListClient.MediaQuery(sort = "TRENDING_DESC", status = "RELEASING"), 1)
+        } else {
+            null
+        }
+    }
     OverviewColumn(
         region = AniDramaRegion.Anime,
         onPosterClick = onPosterClick,
         onPosterLongClick = onPosterLongClick,
         onCatalogClick = onCatalogClick,
+        spotlight = {
+            AniSpotlight(AnimeRepository.applyAudioFilter(trending.value?.items.orEmpty(), audio), "Trending", onItemClick)
+        },
     ) {
         item(key = "airing") {
             AniDramaShelf(
@@ -587,11 +603,15 @@ private fun DramaOverview(
             .map { it.item.copy(caption = "Premiered ${AniDramaTime.shortDayLabel(it.dateIso)}") }
     }
 
+    val (popular, _) = rememberAniDramaLoad("drama-spotlight-$region") {
+        if (com.nuvio.app.mugi.MugiStyle.enabled.value) DramaRepository.page(region, DramaRepository.Filter(DramaChip.Popular), 1) else null
+    }
     OverviewColumn(
         region = region,
         onPosterClick = onPosterClick,
         onPosterLongClick = onPosterLongClick,
         onCatalogClick = onCatalogClick,
+        spotlight = { AniSpotlight(popular.value?.items.orEmpty(), "Popular", onItemClick) },
     ) {
         item(key = "released-week") {
             AniDramaShelf(
@@ -743,6 +763,7 @@ private fun OverviewColumn(
     onPosterClick: ((MetaPreview) -> Unit)?,
     onPosterLongClick: ((MetaPreview) -> Unit)?,
     onCatalogClick: ((HomeCatalogSection) -> Unit)?,
+    spotlight: (@Composable () -> Unit)? = null,
     shelves: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
 ) {
     val homeState by HomeRepository.uiState.collectAsStateWithLifecycle()
@@ -754,7 +775,8 @@ private fun OverviewColumn(
         contentPadding = PaddingValues(top = 12.dp, bottom = nuvioSafeBottomPadding(24.dp)),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        // Continue Watching first (only this category's shows; hidden when empty)
+        // MugiVerse: the Spotlight cards first, then Continue Watching (this category's shows; hidden when empty)
+        if (spotlight != null) item(key = "spotlight-$region") { spotlight() }
         item(key = "continue-$region") { AniDramaContinueRow(region) }
         shelves()
         if (addonSections.isNotEmpty()) {
@@ -1120,4 +1142,53 @@ private fun StepButton(left: Boolean, onClick: () -> Unit) {
             .padding(6.dp)
             .size(20.dp),
     )
+}
+
+/**
+ * MugiVerse Ani-Drama Spotlight: the shared Spotlight cards (purple Play) with real catalog
+ * titles. Wide word-free TMDB backdrops when the show has a TMDB / IMDb id; otherwise the AniList
+ * banner fills the card from its middle, or the poster is shown whole.
+ */
+@Composable
+private fun AniSpotlight(items: List<AniDramaItem>, tag: String, onItemClick: (AniDramaItem) -> Unit) {
+    if (!com.nuvio.app.mugi.mugiOn() || items.isEmpty()) return
+    val scope = rememberCoroutineScope()
+    val library by com.nuvio.app.features.library.LibraryRepository.uiState.collectAsStateWithLifecycle()
+    val pages = remember(items, library) {
+        items.take(6).mapIndexed { i, item ->
+            val meta = item.toMetaPreview()
+            val lookupId = when (val src = item.source) {
+                is AniDramaSource.Tmdb -> "tmdb:${src.tmdbId}"
+                else -> item.matchIds.firstOrNull { it.startsWith("tt") || it.startsWith("tmdb:") }
+            }
+            com.nuvio.app.readmode.FenrirHeroPage(
+                key = if (lookupId != null) "series:$lookupId" else "${meta.type}:${meta.id}",
+                image = item.backdrop ?: item.poster,
+                logo = null,
+                title = item.title,
+                tag = "$tag #${i + 1}",
+                meta = listOfNotNull(
+                    item.caption?.substringBefore(" ·")?.takeIf { it.isNotBlank() },
+                    item.year?.takeIf { it.isNotBlank() },
+                ).joinToString(" • "),
+                rating = item.badge?.takeIf { it.firstOrNull()?.isDigit() == true },
+                audio = null,
+                onPlay = { onItemClick(item) },
+                onInfo = { onItemClick(item) },
+                saved = com.nuvio.app.features.library.LibraryRepository.isSaved(meta.id, meta.type),
+                onToggleSave = {
+                    scope.launch {
+                        runCatching {
+                            com.nuvio.app.features.library.LibraryRepository.toggleSaved(
+                                meta.toLibraryItem(savedAtEpochMs = 0L),
+                            )
+                        }
+                    }
+                },
+                textlessLookup = lookupId != null,
+                fill = item.source is AniDramaSource.AniList && item.backdrop != null,
+            )
+        }
+    }
+    com.nuvio.app.readmode.MugiSpotlightCarousel(pages, purple = true)
 }

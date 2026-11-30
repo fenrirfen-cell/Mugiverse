@@ -503,6 +503,11 @@ internal fun PluginRow(
                 plugin.unsupportedReason,
             ).joinToString(" · ")
             Text(detail, color = Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // where it was downloaded from, so a misbehaving one (ads, pop-ups) can be traced and removed
+            Text(
+                "From: " + (plugin.source ?: "unknown (not in your repositories)"),
+                color = Color(0xFFD9B66A), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
             if (check != null) PluginCheckLine(check, onTest)
         }
         Spacer(Modifier.width(8.dp))

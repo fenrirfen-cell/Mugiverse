@@ -50,6 +50,7 @@ internal class AniyomiPluginHost(private val app: Application) : FenrirPluginHos
                     iconUrl = availableByPkg[ext.pkg]?.iconUrl,
                     nsfw = ext.nsfw,
                     hasUpdate = update,
+                    source = fenrirSourceLabel(availableByPkg[ext.pkg]?.repo),
                 )
             } + untrusted.map { ext ->
                 FenrirPluginItem(
@@ -59,6 +60,7 @@ internal class AniyomiPluginHost(private val app: Application) : FenrirPluginHos
                     lang = "",
                     iconUrl = availableByPkg[ext.pkg]?.iconUrl,
                     needsTrust = true,
+                    source = fenrirSourceLabel(availableByPkg[ext.pkg]?.repo),
                 )
             },
             available = available.map { ext ->
@@ -69,6 +71,7 @@ internal class AniyomiPluginHost(private val app: Application) : FenrirPluginHos
                     lang = ext.lang,
                     iconUrl = ext.iconUrl,
                     nsfw = ext.nsfw,
+                    source = fenrirSourceLabel(ext.repo),
                 )
             },
             showNsfw = showNsfw,

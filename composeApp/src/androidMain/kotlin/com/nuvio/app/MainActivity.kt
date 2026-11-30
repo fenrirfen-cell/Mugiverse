@@ -115,10 +115,11 @@ open class MainActivity : AppCompatActivity() {
         enableEdgeToEdge(
             // MugiVerse screens are dark: light status bar icons
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(
-                scrim = 0xFF020404.toInt(),
-            ),
+            // see-through: the screen's own background (nautical map) runs behind the phone's bottom bar,
+            // with no black strip under the island
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
+        if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         ThemeSettingsStorage.initialize(applicationContext)
         AppIconPlatform.initialize(applicationContext)
         SentrySettingsStorage.initialize(applicationContext)

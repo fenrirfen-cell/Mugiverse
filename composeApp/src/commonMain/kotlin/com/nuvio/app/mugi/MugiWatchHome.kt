@@ -156,36 +156,23 @@ private fun plateFor(title: String, subtitle: String?): PlateStyle {
  */
 @Composable
 fun MugiWatchRowHeader(title: String, subtitle: String?, horizontalPadding: Dp, onSeeAll: (() -> Unit)?) {
-    // the same for every row: the catalog's name in gold serif, centred between two engraved gold
-    // lines with diamond ends; "See all" small at the right
+    // the walnut plaque on the left, "See all ›" on its own at the right
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = (horizontalPadding - 2.dp).coerceAtLeast(0.dp), vertical = 2.dp),
+        Modifier.fillMaxWidth().padding(start = (horizontalPadding - 4.dp).coerceAtLeast(0.dp), end = (horizontalPadding - 8.dp).coerceAtLeast(0.dp), top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MugiOrnamentLine(Modifier.weight(1f), toRight = false)
-        Text(
-            title,
-            color = Color(0xFFF2CF7A),
-            fontFamily = MugiPlayfair,
-            fontWeight = FontWeight.Bold,
-            fontSize = 20.sp,
-            lineHeight = 23.sp,
-            maxLines = 2,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 10.dp).widthIn(max = 250.dp),
-        )
-        MugiOrnamentLine(Modifier.weight(1f), toRight = true)
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { MugiWoodPlaque(title) }
         if (onSeeAll != null) {
             Text(
                 "See all ›",
                 color = MugiWatchColors.Gold,
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontFamily = MugiPlayfair,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 softWrap = false,
                 modifier = Modifier.padding(start = 4.dp).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "See all $title", onClick = onSeeAll)
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
             )
         }
     }

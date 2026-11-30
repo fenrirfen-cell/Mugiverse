@@ -176,6 +176,10 @@ class FenrirHeroPage(
     val onToggleSave: (() -> Unit)? = null,
     /** True when [image] is a wide background with no words on it (so the title may go over it). */
     val imageTextless: Boolean = false,
+    /** Spotlight: look up a word-free TMDB backdrop for "type:id" in [key]. */
+    val textlessLookup: Boolean = true,
+    /** Spotlight: fill the 16:9 area (for very wide banners) instead of showing the picture whole. */
+    val fill: Boolean = false,
 )
 
 /**
@@ -203,7 +207,7 @@ fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, mod
     }
     if (mugiWatch) {
         // MugiVerse Watch: the banner sits below the header and Movies | TV, never behind them
-        MugiWatchHero(pages, pagerState, modifier)
+        MugiSpotlight(pages, pagerState, modifier, purple = false)
         return
     }
     // MugiVerse Watch: the picture fades into the ocean map instead of the plain page colour
@@ -376,13 +380,22 @@ private fun HeroRoundButton(icon: androidx.compose.ui.graphics.vector.ImageVecto
  * in at the edge; swipe by hand (it never moves by itself). Same for Movies and TV Shows.
  */
 @Composable
-private fun MugiWatchHero(pages: List<FenrirHeroPage>, pagerState: androidx.compose.foundation.pager.PagerState, modifier: Modifier) {
+fun MugiSpotlightCarousel(pages: List<FenrirHeroPage>, purple: Boolean, modifier: Modifier = Modifier) {
+    if (pages.isEmpty()) return
+    val currentPages = androidx.compose.runtime.rememberUpdatedState(pages)
+    // swipe by hand only: never moves by itself
+    val pagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { currentPages.value.size })
+    MugiSpotlight(pages, pagerState, modifier, purple)
+}
+
+@Composable
+private fun MugiSpotlight(pages: List<FenrirHeroPage>, pagerState: androidx.compose.foundation.pager.PagerState, modifier: Modifier, purple: Boolean) {
     val goldEdge = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFF6DA92), Color(0xFFC99A45), Color(0xFF8A6526)))
     val cardShape = RoundedCornerShape(16.dp)
     androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
         // phones: one card across with the next peeking in; tablets / unfolded: wider room, more cards show
         val wide = maxWidth >= 600.dp
-        val cardW = if (wide) minOf(maxWidth * 0.58f, 620.dp) else maxWidth - 16.dp - 36.dp
+        val cardW = if (wide) minOf(maxWidth * 0.58f, 620.dp) else maxWidth * 0.88f
         Column(Modifier.fillMaxWidth()) {
             com.nuvio.app.mugi.MugiParchmentTab("Spotlight", Modifier.padding(start = 10.dp, bottom = 8.dp))
             androidx.compose.foundation.pager.HorizontalPager(
@@ -399,14 +412,14 @@ private fun MugiWatchHero(pages: List<FenrirHeroPage>, pagerState: androidx.comp
                 val id = p.key.substringAfter(':')
                 // a word-free backdrop when TMDB has one, so the title isn't on the picture and in the footer
                 val textless by androidx.compose.runtime.produceState<String?>(null, p.key) {
-                    value = runCatching { com.nuvio.app.features.tmdb.TmdbService.textlessBackdrop(id, type) }.getOrNull()
+                    if (p.textlessLookup) value = runCatching { com.nuvio.app.features.tmdb.TmdbService.textlessBackdrop(id, type) }.getOrNull()
                 }
                 val image = textless ?: p.image
                 Column(
                     Modifier
                         .width(cardW)
                         .clip(cardShape)
-                        .background(Color(0xFF0A1418))
+                        .background(if (purple) Color(0xFF140A1E) else Color(0xFF0A1418))
                         .border(2.dp, goldEdge, cardShape)
                         .padding(2.dp),
                 ) {
@@ -422,7 +435,8 @@ private fun MugiWatchHero(pages: List<FenrirHeroPage>, pagerState: androidx.comp
                         if (!image.isNullOrBlank()) {
                             AsyncImage(
                                 model = image, contentDescription = p.title,
-                                contentScale = ContentScale.Fit,
+                                // a very wide banner fills the card from its middle; everything else is shown whole
+                                contentScale = if (p.fill && textless == null) ContentScale.Crop else ContentScale.Fit,
                                 modifier = Modifier.fillMaxSize(),
                             )
                         }
@@ -445,7 +459,10 @@ private fun MugiWatchHero(pages: List<FenrirHeroPage>, pagerState: androidx.comp
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF3A1A12), Color(0xFF1C0C08))))
+                            .background(
+                                if (purple) androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF34182A), Color(0xFF190A16)))
+                                else androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF3A1A12), Color(0xFF1C0C08))),
+                            )
                             .padding(start = 12.dp, end = 10.dp, top = 8.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -480,7 +497,10 @@ private fun MugiWatchHero(pages: List<FenrirHeroPage>, pagerState: androidx.comp
                             Modifier
                                 .height(38.dp)
                                 .clip(RoundedCornerShape(50))
-                                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFE0262E), Color(0xFF9E1219))))
+                                .background(
+                                    if (purple) androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFA24BEA), Color(0xFF5E159E)))
+                                    else androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFE0262E), Color(0xFF9E1219))),
+                                )
                                 .border(1.5.dp, goldEdge, RoundedCornerShape(50))
                                 .clickable(onClickLabel = "Play ${p.title}", onClick = p.onPlay)
                                 .padding(horizontal = if (wide) 18.dp else 12.dp),

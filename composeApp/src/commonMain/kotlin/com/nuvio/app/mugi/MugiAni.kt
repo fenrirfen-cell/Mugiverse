@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
@@ -150,6 +151,38 @@ object AniDramaColors {
 /** Which Ani-Drama category (index into AniDramaRegion) is showing; the header picker sets it. */
 object MugiAniState {
     val region = kotlinx.coroutines.flow.MutableStateFlow(0)
+    /** The drama category Asian Drama opens on (K-Drama until another is picked). */
+    var lastDrama = 1
+}
+
+/** "Anime | Asian Drama" under the header: royal purple when chosen, gold rim, like Movies | TV Shows. */
+@Composable
+fun AniDramaKindSelector(selectedIndex: Int, onSelected: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(50)
+    val drama = selectedIndex != 0
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.widthIn(max = 320.dp).fillMaxWidth(0.86f).height(44.dp)
+                .clip(shape)
+                .background(Color(0xCC180E22))
+                .border(1.5.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFF6DA92), Color(0xFFB0812F))), shape)
+                .padding(3.dp),
+        ) {
+            listOf("Anime" to false, "Asian Drama" to true).forEach { (label, isDrama) ->
+                val on = isDrama == drama
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().clip(shape)
+                        .then(if (on) Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFA24BEA), Color(0xFF5E159E)))) else Modifier)
+                        .clickable(role = Role.Tab, onClickLabel = label) {
+                            if (isDrama && !drama) onSelected(MugiAniState.lastDrama) else if (!isDrama && drama) onSelected(0)
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(label, color = if (on) Color.White else AniDramaColors.Ivory, fontFamily = MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1)
+                }
+            }
+        }
+    }
 }
 
 /** The Ani-Drama nautical chart (purple sea, compass, coastlines) behind the whole screen. */
@@ -263,9 +296,12 @@ fun MugiAniFilterRow(
     audioSelected: Int,
     onAudioSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    regionLabels: List<String>? = null,
+    regionSelected: Int = 0,
+    onRegionSelect: (Int) -> Unit = {},
 ) {
     val state = androidx.compose.foundation.lazy.rememberLazyListState()
-    val offset = if (audioLabels != null) 1 else 0
+    val offset = (if (audioLabels != null) 1 else 0) + (regionLabels?.size ?: 0)
     androidx.compose.runtime.LaunchedEffect(selected, offset) {
         val target = selected + offset
         val visible = state.layoutInfo.visibleItemsInfo
@@ -285,6 +321,11 @@ fun MugiAniFilterRow(
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        regionLabels?.forEachIndexed { i, label ->
+            item(key = "region-$label") {
+                AniDramaFilterChip(label = label, selected = i == regionSelected, onClick = { onRegionSelect(i) })
+            }
+        }
         if (audioLabels != null) {
             item(key = "audio") {
                 var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }

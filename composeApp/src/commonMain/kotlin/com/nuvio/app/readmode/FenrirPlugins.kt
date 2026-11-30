@@ -23,7 +23,27 @@ data class FenrirPluginItem(
     val needsTrust: Boolean = false,
     /** Couldn't be loaded (for example it needs something Fenrir doesn't have). */
     val unsupportedReason: String? = null,
+    /** Where it was downloaded from (the repository), shortened for display; null if unknown. */
+    val source: String? = null,
 )
+
+/**
+ * A short, readable name for where a plugin came from: "github.com/owner/repo" for GitHub
+ * (raw / jsDelivr / Pages links included), otherwise the website's address.
+ */
+fun fenrirSourceLabel(url: String?): String? {
+    val u = url?.trim()?.takeIf { it.isNotBlank() } ?: return null
+    val noScheme = u.substringAfter("://")
+    val host = noScheme.substringBefore('/').substringBefore('?').lowercase()
+    val parts = noScheme.substringAfter('/', "").split('/').filter { it.isNotBlank() }
+    return when {
+        host == "raw.githubusercontent.com" && parts.size >= 2 -> "github.com/${parts[0]}/${parts[1]}"
+        host == "github.com" && parts.size >= 2 -> "github.com/${parts[0]}/${parts[1]}"
+        host == "cdn.jsdelivr.net" && parts.size >= 3 && parts[0] == "gh" -> "github.com/${parts[1]}/${parts[2].substringBefore('@')}"
+        host.endsWith(".github.io") -> "github.com/${host.removeSuffix(".github.io")}" + (parts.firstOrNull()?.let { "/$it" } ?: "")
+        else -> host.removePrefix("www.")
+    }
+}
 
 data class FenrirPluginState(
     val repos: List<String> = emptyList(),

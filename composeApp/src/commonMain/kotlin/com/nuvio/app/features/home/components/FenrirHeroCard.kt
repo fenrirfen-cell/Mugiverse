@@ -66,7 +66,8 @@ fun FenrirHeroCard(
     if (items.isEmpty()) return
     val scope = rememberCoroutineScope()
     val library by LibraryRepository.uiState.collectAsStateWithLifecycle()
-    val pages = remember(items, library) {
+    val spotlight = com.nuvio.app.mugi.mugiWatchOn()
+    val pages = remember(items, library, spotlight) {
         items.mapIndexed { i, item ->
             val saved = LibraryRepository.isSaved(item.id, item.type)
             com.nuvio.app.readmode.FenrirHeroPage(
@@ -76,8 +77,13 @@ fun FenrirHeroCard(
                 imageTextless = !item.banner.isNullOrBlank(),
                 logo = item.logo?.takeIf { it.isNotBlank() },
                 title = item.name,
-                tag = "#${i + 1} TRENDING",
-                meta = listOfNotNull(
+                tag = if (spotlight) "Trending #${i + 1}" else "#${i + 1} TRENDING",
+                // Spotlight footer: year | runtime (or the kind of title)
+                meta = if (spotlight) listOfNotNull(
+                    item.releaseInfo?.take(4)?.takeIf { it.isNotBlank() },
+                    item.runtime?.takeIf { it.isNotBlank() }
+                        ?: when (item.type) { "series" -> "TV"; "movie" -> "Movie"; else -> null },
+                ).joinToString(" • ") else listOfNotNull(
                     item.releaseInfo?.take(4)?.takeIf { it.isNotBlank() },
                     when (item.type) { "series" -> "TV"; "movie" -> "Movie"; "" -> null; else -> item.type.replaceFirstChar { it.uppercase() } },
                     item.genres.take(2).takeIf { it.isNotEmpty() }?.joinToString(", "),

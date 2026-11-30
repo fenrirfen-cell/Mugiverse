@@ -166,6 +166,7 @@ internal class CloudStreamPluginHost(private val app: Application) : FenrirPlugi
                 nsfw = saved.nsfw,
                 hasUpdate = (availableByName[saved.internalName]?.version ?: 0) > saved.version,
                 unsupportedReason = runtime?.error,
+                source = fenrirSourceLabel(saved.url.ifBlank { availableByName[saved.internalName]?.url }),
             )
         }.sortedBy { it.name.lowercase() }
         val avail = available
@@ -180,6 +181,7 @@ internal class CloudStreamPluginHost(private val app: Application) : FenrirPlugi
                     iconUrl = it.iconUrl,
                     nsfw = "NSFW" in it.tvTypes,
                     unsupportedReason = if (it.status == 0) "Marked down by its author" else null,
+                    source = fenrirSourceLabel(it.url),
                 )
             }
             .sortedBy { it.name.lowercase() }
