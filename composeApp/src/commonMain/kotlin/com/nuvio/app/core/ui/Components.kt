@@ -84,7 +84,7 @@ fun NuvioScreen(
     content: LazyListScope.() -> Unit,
 ) {
     val tokens = MaterialTheme.nuvio
-    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val statusBarTop = if (LocalHeaderCoversStatusBar.current) 0.dp else WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     LazyColumn(
         state = listState,
         modifier = modifier
@@ -143,7 +143,7 @@ fun NuvioScreenHeader(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val tokens = MaterialTheme.nuvio
-    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val statusBarTop = if (LocalHeaderCoversStatusBar.current) 0.dp else WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val nativeDetailNavigation = LocalUseNativeNavigation.current &&
         !LocalNativeNavigationBarHidden.current &&
         onBack != null
@@ -562,3 +562,7 @@ object NuvioToastController {
         }
     }
 }
+
+
+/** True for pages drawn under the fixed MugiVerse header, which already covers the status bar. */
+val LocalHeaderCoversStatusBar = androidx.compose.runtime.staticCompositionLocalOf { false }

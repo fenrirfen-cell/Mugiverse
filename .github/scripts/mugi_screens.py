@@ -170,7 +170,7 @@ def past_read_setup(f):
     for i in range(24):
         ns = nodes()
         texts = " ".join((t + " " + d) for t, d, _, _ in ns)
-        if "Welcome" not in texts and "storage" not in texts.lower() and "Next" not in texts and "Get started" not in texts and "USE THIS FOLDER" not in texts.upper():
+        if "Welcome" not in texts and "storage" not in texts.lower() and "Next" not in texts and "Get started" not in texts and "USE THIS FOLDER" not in texts.upper() and "ALLOW" not in texts.upper() and "Files in" not in texts:
             return
         if i == 0:
             shot(f, "29_read_setup")

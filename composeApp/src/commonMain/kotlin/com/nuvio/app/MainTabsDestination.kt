@@ -1,5 +1,6 @@
 package com.nuvio.app
 
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.material.icons.rounded.Recommend
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.draw.clipToBounds
@@ -294,8 +295,10 @@ internal fun MainTabsDestination(
             },
         ) { innerPadding ->
             // Fenrir: the Watch / Ani-drama / Read bar sits on top of Home and Ani-drama.
+            // Modern: the MugiVerse header stays on every tab (references 01-04); Voyage: Home only
             val showModeBar = ReadModeBridge.isAvailable &&
-                (selectedTab == AppScreenTab.Home || selectedTab == AppScreenTab.AniDrama)
+                (selectedTab == AppScreenTab.Home || selectedTab == AppScreenTab.AniDrama ||
+                    (mugi && com.nuvio.app.mugi.MugiAppStyle.modern))
             if (!mugi || (selectedTab != AppScreenTab.Home && selectedTab != AppScreenTab.AniDrama)) {
                 androidx.compose.runtime.SideEffect { com.nuvio.app.mugi.MugiWatch.selectorShown.value = false }
             }
@@ -357,6 +360,7 @@ internal fun MainTabsDestination(
                     // cut-off line); each page's own scroll padding keeps its last row above the island
                     com.nuvio.app.core.ui.LocalBottomInsetsConsumed provides false,
                     com.nuvio.app.mugi.LocalMugiMode provides mugiMode,
+                    com.nuvio.app.core.ui.LocalHeaderCoversStatusBar provides (mugi && showModeBar && selectedTab != AppScreenTab.Home && selectedTab != AppScreenTab.AniDrama),
                     LocalNuvioNavBarScrollState provides navBarScrollState,
                 ) {
                     val tabScheme = androidx.compose.material3.MaterialTheme.colorScheme
@@ -395,6 +399,8 @@ internal fun MainTabsDestination(
                                 },
                             )
                             .then(if (mugi) Modifier.padding(top = if (showModeBar) com.nuvio.app.readmode.modeBarHeight() else 0.dp) else Modifier)
+                            // the header already covers the status bar: pages under it don't add that space again
+                            .then(if (mugi && showModeBar && selectedTab != AppScreenTab.Home && selectedTab != AppScreenTab.AniDrama) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)
                             .then(if (selectedTab == AppScreenTab.Home && ReadModeBridge.isAvailable) Modifier.nestedScroll(ModeBarScroll.connection) else Modifier),
                     )
                     }
