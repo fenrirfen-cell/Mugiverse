@@ -184,7 +184,8 @@ class FenrirHeroPage(
 @Composable
 fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, modifier: Modifier = Modifier) {
     if (pages.isEmpty()) return
-    val pagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { pages.size })
+    val currentPages = androidx.compose.runtime.rememberUpdatedState(pages)
+    val pagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { currentPages.value.size })
     androidx.compose.runtime.LaunchedEffect(pagerState, pages.size) {
         if (pages.size <= 1) return@LaunchedEffect
         while (true) {
@@ -205,9 +206,9 @@ fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, mod
             state = pagerState,
             // MugiVerse Watch: about 20% shorter, so more of Continue Watching shows beneath it
             modifier = Modifier.fillMaxWidth().height((if (mugiWatch) height * 0.7f else height) + topBarRoom),
-            key = { pages[it].key },
+            key = { pages.getOrNull(it)?.key ?: "gone-$it" },
         ) { i ->
-            val p = pages[i]
+            val p = pages.getOrNull(i) ?: return@HorizontalPager
             Box(Modifier.fillMaxSize().clickable(onClick = p.onInfo)) {
                 if (!p.image.isNullOrBlank()) {
                     AsyncImage(
@@ -380,9 +381,9 @@ private fun MugiWatchHero(pages: List<FenrirHeroPage>, pagerState: androidx.comp
             androidx.compose.foundation.pager.HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxWidth(),
-                key = { pages[it].key },
+                key = { pages.getOrNull(it)?.key ?: "gone-$it" },
             ) { i ->
-                val p = pages[i]
+                val p = pages.getOrNull(i) ?: return@HorizontalPager
                 val type = p.key.substringBefore(':')
                 val id = p.key.substringAfter(':')
                 val textless by androidx.compose.runtime.produceState<String?>(null, p.key) {
