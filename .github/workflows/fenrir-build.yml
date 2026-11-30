@@ -227,6 +227,7 @@ jobs:
 
       - name: Keep the APK with this run (installable even if publishing fails)
         if: steps.go.outputs.build == 'true'
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: MugiVerse-apk
