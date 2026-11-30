@@ -80,6 +80,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.offset
 import kotlinx.coroutines.flow.first
@@ -134,7 +136,7 @@ private fun lensArt(mode: MugiMode) = when (mode) {
 
 /** The accent for icons and the underline: red on Watch, purple on Ani-Drama, gold on Read. */
 val MugiMode.clearWaterAccent: Color
-    get() = when (this) {
+    get() = if (MugiAppStyle.modern) accent else when (this) {
         MugiMode.WATCH -> Color(0xFFD53842)
         MugiMode.ANI_DRAMA -> Color(0xFF9951DF)
         MugiMode.READ -> Color(0xFFD9AE54)
@@ -280,6 +282,8 @@ fun ClearWaterBar(
             roll = null
             progress.snapTo(0f)
             MugiMotion.tap(haptic)
+            // a real switch: the one-time tip has done its job
+            MugiMotion.settings.value.let { if (!it.swipeHintSeen) MugiMotion.update(it.copy(swipeHintSeen = true)) }
             settle(to)
             if (to == MugiMode.READ) {
                 // Read opens in its own screen (sliding in); once it's up, put this bar back
@@ -323,14 +327,22 @@ fun ClearWaterBar(
     val islandH = 64.dp
     val lensSize = 72.dp
     val barDensity = androidx.compose.ui.platform.LocalDensity.current
-    Box(
+    val modern = MugiAppStyle.modern
+    val motion by MugiMotion.settings.collectAsStateWithLifecycle()
+    Column(
         modifier
             .fillMaxWidth()
-            // the bar's real height (lens, dots and the phone's own bottom bar included), for page padding
+            // the bar's real height (lens and the phone's own bottom bar included), for page padding
             .onSizeChanged { MugiBarSpace.height.value = with(barDensity) { it.height.toDp() } }
-            .windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 24.dp),
-        contentAlignment = Alignment.BottomCenter,
+            .windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+    // first use only: how to switch worlds (gone after "Got it" or the first real switch)
+    if (!motion.swipeHintSeen) {
+        MugiSwipeHint(onDismiss = { MugiMotion.update(MugiMotion.settings.value.copy(swipeHintSeen = true)) })
+        Spacer(Modifier.height(8.dp))
+    }
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
         Box(
             Modifier
                 .widthIn(max = 560.dp)
@@ -403,7 +415,14 @@ fun ClearWaterBar(
                     .height(islandH)
                     // no mode that way: the island gives a little and bounces back
                     .graphicsLayer { if (r != null && r.closed) translationX = -r.dir * p * 30.dp.toPx() }
+                    .then(
+                        if (modern) {
+                            // Modern: a plain charcoal pill, the world's colour only on icons and the lens
+                            Modifier.clip(RoundedCornerShape(32.dp)).background(Color(0xF21D2028)).border(1.dp, MugiModern.Border, RoundedCornerShape(32.dp))
+                        } else Modifier,
+                    )
                     .drawBehind {
+                        if (modern) return@drawBehind
                         drawPillSlices(fromArt)
                         if (r != null && !r.closed && p > 0f) {
                             // the new colour flows in from the side you're swiping toward, with a soft edge
@@ -463,8 +482,6 @@ fun ClearWaterBar(
                 onSwipe = { dir -> step(dir) },
                 modifier = Modifier.align(Alignment.TopCenter).size(lensSize),
             )
-            // where you are: Watch • Ani-Drama • Read, just under the lens
-            ModeDots(current = shown, target = r?.takeIf { !it.closed }?.to, progress = p, modifier = Modifier.align(Alignment.BottomCenter).offset(y = 20.dp))
             // the destination chip just above the lens: "‹ Ani-Drama" / "Watch ›"
             // remembers the last swipe so the capsule can fade out smoothly after it ends
             var chipRoll by remember { mutableStateOf<Roll?>(null) }
@@ -490,6 +507,47 @@ fun ClearWaterBar(
             }
         }
     }
+    }
+}
+
+/** The one-time tip above the bar. Tapping Got it (or switching once) hides it for good. */
+@Composable
+fun MugiSwipeHint(onDismiss: () -> Unit) {
+    val modern = MugiAppStyle.modern
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier
+            .widthIn(max = 520.dp)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (modern) MugiModern.SurfaceHigh else Color(0xF23A2414))
+            .border(1.dp, if (modern) MugiModern.Border else Color(0xFFD6AF65), shape)
+            .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "Swipe the navigation bar to switch worlds.",
+            color = if (modern) MugiModern.Text else MugiPalette.Ivory,
+            fontFamily = if (modern) null else MugiPlayfair,
+            fontSize = 14.sp,
+            modifier = Modifier.weight(1f),
+        )
+        Box(
+            Modifier
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(50))
+                .clickable(role = Role.Button, onClickLabel = "Got it", onClick = onDismiss)
+                .padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "Got it",
+                color = if (modern) MugiMode.WATCH.accent else Color(0xFFF2C14E),
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
+            )
+        }
+    }
 }
 
 /** The compact capsule naming where the swipe leads: mode-coloured glass, thin gold trim. */
@@ -507,10 +565,10 @@ private fun SwitchChip(r: Roll, modifier: Modifier) {
             .clip(RoundedCornerShape(50))
             .background(Color(0xB3100A14))
             .background(glass)
-            .border(0.75.dp, Color(0xFFD6AF65), RoundedCornerShape(50))
+            .border(0.75.dp, if (MugiAppStyle.modern) MugiModern.Border else Color(0xFFD6AF65), RoundedCornerShape(50))
             .padding(horizontal = 16.dp, vertical = 5.dp),
     ) {
-        Text(label, color = MugiPalette.Ivory.copy(alpha = if (r.closed) 0.6f else 1f), fontFamily = MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
+        Text(label, color = MugiPalette.Ivory.copy(alpha = if (r.closed) 0.6f else 1f), fontFamily = if (MugiAppStyle.modern) null else MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
     }
 }
 
@@ -557,7 +615,8 @@ private fun TabsRow(row: ClearWaterRow, interactive: Boolean, modifier: Modifier
 private fun androidx.compose.foundation.layout.RowScope.ClearWaterTab(item: MugiNavItem, mode: MugiMode, interactive: Boolean) {
     val haptic = LocalHapticFeedback.current
     val accent = mode.clearWaterAccent
-    val tint = if (item.selected) accent else MugiPalette.Ivory.copy(alpha = 0.86f)
+    val modern = MugiAppStyle.modern
+    val tint = if (item.selected) accent else if (modern) MugiModern.Text.copy(alpha = 0.9f) else MugiPalette.Ivory.copy(alpha = 0.86f)
     Column(
         Modifier
             .weight(1f)
@@ -575,7 +634,7 @@ private fun androidx.compose.foundation.layout.RowScope.ClearWaterTab(item: Mugi
             item.painter != null -> Icon(item.painter, null, tint = tint, modifier = Modifier.size(23.dp))
         }
         Text(
-            item.label, color = tint, fontSize = 11.5.sp, fontFamily = MugiPlayfair, maxLines = 1,
+            item.label, color = tint, fontSize = if (modern) 12.sp else 11.5.sp, fontFamily = if (modern) null else MugiPlayfair, maxLines = 1,
             fontWeight = if (item.selected) FontWeight.Bold else FontWeight.Normal,
         )
         Box(
@@ -603,6 +662,46 @@ fun EternalLens(
     val swipe by rememberUpdatedState(onSwipe)
     val threshold = with(LocalDensity.current) { 22.dp.toPx() }
     val slop = with(LocalDensity.current) { 10.dp.toPx() }
+    if (MugiAppStyle.modern) {
+        // Modern: a simple ring in the world's colour with a two-tone needle
+        Box(
+            modifier
+                .clip(CircleShape)
+                .pointerInput(Unit) { detectTapGestures(onTap = { tap() }) }
+                .semantics {
+                    role = Role.Button
+                    contentDescription = "Compass, ${mode.title}. Swipe the bar left or right to change world"
+                    onClick(label = "Choose world") { tap(); true }
+                    customActions = listOf(
+                        CustomAccessibilityAction("Next world") { swipe(1); true },
+                        CustomAccessibilityAction("Previous world") { swipe(-1); true },
+                    )
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            val ring = if (toMode != null && progress > 0f) androidx.compose.ui.graphics.lerp(mode.accent, toMode.accent, progress) else mode.accent
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize(0.86f)) {
+                val c = center
+                val r = size.minDimension / 2
+                drawCircle(MugiModern.Surface, r, c)
+                drawCircle(ring, r - 2.dp.toPx(), c, style = Stroke(width = 3.dp.toPx()))
+                rotate(needleAngle + 45f, c) {
+                    val len = r * 0.62f
+                    val w = r * 0.16f
+                    val north = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(c.x, c.y - len); lineTo(c.x + w, c.y); lineTo(c.x - w, c.y); close()
+                    }
+                    val south = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(c.x, c.y + len); lineTo(c.x + w, c.y); lineTo(c.x - w, c.y); close()
+                    }
+                    drawPath(north, ring)
+                    drawPath(south, Color(0xFFFFB45A))
+                }
+                drawCircle(MugiModern.Text, 2.dp.toPx(), c)
+            }
+        }
+        return
+    }
     val base = lensArt(mode)
     val target = toMode?.let { lensArt(it) }
     val needle = painterResource(Res.drawable.mugi_lens_needle)

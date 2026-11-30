@@ -24,8 +24,12 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.material.icons.outlined.CardGiftcard
+import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -127,6 +131,10 @@ fun MugiTopBar(
     // kept for callers; the Movies / TV and category pickers now sit in their own row below
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
+    if (MugiAppStyle.modern) {
+        MugiModernHeader(mode, modifier, onSourcePicked)
+        return
+    }
     // One walnut header for every mode: logo + ribbon on the left, Log · Surprise · Alerts on the right.
     val panel = RoundedCornerShape(14.dp)
     androidx.compose.foundation.layout.BoxWithConstraints(
@@ -184,6 +192,24 @@ fun MugiHeaderTile(
     icon: @Composable () -> Unit,
 ) {
     val shape = RoundedCornerShape(11.dp)
+    if (MugiAppStyle.modern) {
+        // Modern: a plain icon over a small label, no frame
+        Box(
+            Modifier
+                .size(width = if (narrow) 48.dp else 58.dp, height = 56.dp)
+                .clip(shape)
+                .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                icon()
+                if (!narrow) Text(label, color = MugiModern.Text, fontSize = 12.sp, maxLines = 1, lineHeight = 14.sp)
+            }
+            if (badge) Box(Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 8.dp).size(8.dp).clip(CircleShape).background(MugiMode.WATCH.accent))
+        }
+        return
+    }
     Box(
         Modifier
             .size(width = if (narrow) 48.dp else 60.dp, height = if (narrow) 56.dp else 64.dp)
@@ -247,15 +273,16 @@ private fun MugiBell(narrow: Boolean = false) {
     val update = updater?.update?.takeIf { updater.showDialog }
     Box {
         MugiHeaderTile("Alerts", narrow, onClick = { open = true }, badge = update != null) {
-            Icon(Icons.Rounded.Notifications, contentDescription = null, tint = Color(0xFFF2C14E), modifier = Modifier.size(30.dp))
+            if (MugiAppStyle.modern) Icon(Icons.Outlined.Notifications, contentDescription = null, tint = MugiModern.Text, modifier = Modifier.size(24.dp))
+            else Icon(Icons.Rounded.Notifications, contentDescription = null, tint = Color(0xFFF2C14E), modifier = Modifier.size(30.dp))
         }
         DropdownMenu(
             expanded = open,
             onDismissRequest = { open = false },
             modifier = Modifier.width(240.dp).padding(horizontal = 6.dp),
             shape = RoundedCornerShape(18.dp),
-            containerColor = Color(0xFF0E1822),
-            border = BorderStroke(1.dp, MugiPalette.Gold),
+            containerColor = if (MugiAppStyle.modern) MugiModern.Surface else Color(0xFF0E1822),
+            border = BorderStroke(1.dp, if (MugiAppStyle.modern) MugiModern.Border else MugiPalette.Gold),
         ) {
             if (update != null && updater != null) {
                 val ready = updater.downloadedApkPath != null
@@ -404,4 +431,80 @@ fun MugiModeMenu(
         navigation = { _, _ -> },
         content = {},
     )
+}
+
+
+/**
+ * Modern header: brand mark + wordmark with the world pill (opens the same source menu), then
+ * Log · Surprise · Alerts as simple icons with labels. One compact row, never moves with scrolling.
+ */
+@Composable
+fun MugiModernHeader(mode: MugiMode, modifier: Modifier = Modifier, onSourcePicked: () -> Unit = {}, more: (@Composable () -> Unit)? = null) {
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        modifier
+            .fillMaxWidth()
+            .height(76.dp)
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+    ) {
+        val narrow = maxWidth < 370.dp
+        Row(Modifier.matchParentSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                com.nuvio.app.readmode.FenrirWordmarkSourceButton(onPicked = onSourcePicked, label = { _ -> MugiModernBrand(mode, dropdown = true) })
+            }
+            Box(Modifier.width(1.dp).height(36.dp).background(MugiModern.Border))
+            Spacer(Modifier.width(4.dp))
+            MugiHeaderTile("Log", narrow, onClick = { com.nuvio.app.voyage.VoyageNav.open(com.nuvio.app.voyage.VoyageScreen.LOG) }) {
+                Icon(Icons.Outlined.MenuBook, null, tint = MugiModern.Text, modifier = Modifier.size(24.dp))
+            }
+            MugiHeaderTile("Surprise", narrow, onClick = { com.nuvio.app.voyage.VoyageNav.open(com.nuvio.app.voyage.VoyageScreen.SURPRISE) }) {
+                Icon(Icons.Outlined.CardGiftcard, null, tint = MugiModern.Text, modifier = Modifier.size(24.dp))
+            }
+            MugiBell(narrow)
+            more?.invoke()
+        }
+    }
+}
+
+/** Modern brand: a small ringed-planet mark, "MugiVerse", and the world pill under it. */
+@Composable
+fun MugiModernBrand(mode: MugiMode, dropdown: Boolean = false) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            MugiPlanetMark(Modifier.size(28.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("MugiVerse", color = MugiModern.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+        Row(
+            Modifier
+                .padding(start = 2.dp)
+                .clip(RoundedCornerShape(50))
+                .background(mode.accent)
+                .padding(horizontal = 14.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                mode.title.uppercase(), color = if (mode == MugiMode.READ) Color.Black else Color.White,
+                fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp, maxLines = 1,
+            )
+            if (dropdown) Text(" ▾", color = if (mode == MugiMode.READ) Color.Black else Color.White, fontSize = 12.sp)
+        }
+    }
+}
+
+/** The small brand mark: an orange planet with a ring (drawn, so it's crisp at any size). */
+@Composable
+fun MugiPlanetMark(modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Canvas(modifier) {
+        val r = size.minDimension * 0.30f
+        val c = androidx.compose.ui.geometry.Offset(size.width / 2, size.height / 2)
+        drawCircle(Brush.linearGradient(listOf(Color(0xFFFFC24A), Color(0xFFE8562A)), start = c.copy(c.x - r, c.y - r), end = c.copy(c.x + r, c.y + r)), r, c)
+        rotate(-18f, c) {
+            drawOval(
+                Color(0xFFFFD27A),
+                topLeft = androidx.compose.ui.geometry.Offset(c.x - r * 1.65f, c.y - r * 0.42f),
+                size = androidx.compose.ui.geometry.Size(r * 3.3f, r * 0.84f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = size.minDimension * 0.06f),
+            )
+        }
+    }
 }

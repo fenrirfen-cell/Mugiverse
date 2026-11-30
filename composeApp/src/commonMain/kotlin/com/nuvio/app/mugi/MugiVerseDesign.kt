@@ -39,11 +39,59 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.PI
 import kotlin.math.sin
 
-enum class MugiMode(val title: String, val description: String, val accent: Color) {
-    WATCH("Watch", "Movies & TV", Color(0xFFB82430)),
-    ANI_DRAMA("Ani-Drama", "Anime & drama", Color(0xFF903BDD)),
-    READ("Read", "Manga & novels", Color(0xFFCBA34F))
+enum class MugiMode(val title: String, val description: String, private val voyageAccent: Color, private val modernAccent: Color) {
+    WATCH("Watch", "Movies & TV", Color(0xFFB82430), Color(0xFFE62441)),
+    ANI_DRAMA("Ani-Drama", "Anime & drama", Color(0xFF903BDD), Color(0xFFA53BE8)),
+    READ("Read", "Manga & novels", Color(0xFFCBA34F), Color(0xFFFFB62E));
+
+    /** This world's accent in the app style in use (Modern or Voyage). */
+    val accent: Color get() = if (MugiAppStyle.modern) modernAccent else voyageAccent
 }
+
+/** Modern (clean, flat, sans-serif) or Voyage (the pirate artwork). */
+enum class AppStyle(val title: String) { MODERN("Modern"), VOYAGE("Voyage") }
+
+/**
+ * The app-wide style, independent of the world you're in. Changing it only changes how things
+ * look: data, progress, sources, sign-ins and settings stay as they are.
+ */
+object MugiAppStyle {
+    private val state = mutableStateOf(AppStyle.MODERN)
+    private var persist: ((AppStyle) -> Unit)? = null
+
+    /** Read in composition: screens redraw when the style changes. */
+    val style: AppStyle get() = state.value
+    val modern: Boolean get() = state.value == AppStyle.MODERN
+
+    fun install(style: AppStyle, persist: (AppStyle) -> Unit) {
+        this.persist = persist
+        state.value = style
+    }
+
+    fun set(style: AppStyle) {
+        if (state.value == style) return
+        state.value = style
+        persist?.invoke(style)
+    }
+}
+
+/** Modern's shared colours (graphite surfaces; each world adds its accent). */
+object MugiModern {
+    val Background = Color(0xFF111318)
+    val Surface = Color(0xFF1D2028)
+    val SurfaceHigh = Color(0xFF262A34)
+    val Border = Color(0xFF2E323D)
+    val Text = Color(0xFFF5F5F6)
+    val Muted = Color(0xFFB9BEC9)
+}
+
+/** The MugiVerse shell in its Modern style. */
+@Composable
+fun mugiModern(): Boolean = mugiOn() && MugiAppStyle.modern
+
+/** The MugiVerse shell in its Voyage (pirate artwork) style. */
+@Composable
+fun mugiVoyage(): Boolean = mugiOn() && !MugiAppStyle.modern
 
 /**
  * One set of colours per mode, shared by every MugiVerse screen (Home, Search, My List, Settings,
@@ -63,7 +111,9 @@ data class MugiModePalette(
     val accentLight: Color get() = androidx.compose.ui.graphics.lerp(accent, Color.White, 0.18f)
 }
 
-fun paletteFor(mode: MugiMode): MugiModePalette = when (mode) {
+fun paletteFor(mode: MugiMode): MugiModePalette = if (MugiAppStyle.modern) {
+    MugiModePalette(accent = mode.accent, background = MugiModern.Background, surface = MugiModern.Surface, gold = mode.accent, text = MugiModern.Text)
+} else when (mode) {
     MugiMode.WATCH -> MugiModePalette(accent = Color(0xFFB82430), background = Color(0xFF071A25), surface = Color(0xFF102430))
     MugiMode.ANI_DRAMA -> MugiModePalette(accent = Color(0xFF903BDD), background = Color(0xFF150B26), surface = Color(0xFF241433))
     MugiMode.READ -> MugiModePalette(accent = Color(0xFFCBA34F), background = Color(0xFF1A100B), surface = Color(0xFF302016))

@@ -2,6 +2,10 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build.
 
+- New: App Style in Settings → Appearance & Layout. Modern (clean, flat; the default for new installs) or Voyage (the pirate look). Your data, progress and sources don't change when you switch
+- Modern header, charcoal navigation bar and simple compass in every world
+- The three mode dots under the bar are gone. A one-time tip explains swiping the bar; turn it back on in Appearance & Motion
+- Watch Party is no longer listed in Settings
 - Ani-Drama: the filters (Both, Airing, Trending… and Genres · Upcoming · Calendar) are part of the page now. They scroll away with it instead of sitting fixed on top and cutting off the first heading
 - No more cut-off band above the island: pages run to the bottom of the screen and scroll behind the island, and the last row still ends above it
 - Read: opening a book is much faster on slow or rate-limited sources (WeebCentral and others). "You may like" now only searches when you open it, instead of firing about 20 searches at the book's source while the chapter list waits

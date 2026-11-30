@@ -389,7 +389,8 @@ private fun LazyListScope.mugiSettingsRootContent(
     }
     if (group == null) {
         item(key = "mugi-captains-log") { com.nuvio.app.voyage.CaptainsLogCard() }
-        if (onWatchPartyClick != null) {
+        // Watch Party is no longer listed in Settings (the feature and its data stay untouched)
+        if (false && onWatchPartyClick != null) {
             item(key = "mugi-watch-party") {
                 MugiCard(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {
                     MugiSettingsRow(
@@ -441,6 +442,8 @@ private fun LazyListScope.mugiSettingsRootContent(
                     MugiSettingsGroup.AppearanceLayout -> {
                         SettingsGroup(isTablet = isTablet) {
                             if (com.nuvio.app.mugi.MugiStyle.isAvailable) {
+                                AppStyleRow()
+                                SettingsGroupDivider(isTablet = isTablet)
                                 MugiStyleRow(isTablet = isTablet)
                                 SettingsGroupDivider(isTablet = isTablet)
                             }
@@ -580,5 +583,33 @@ private fun MugiSettingsRow(
             Text(subtitle, color = MugiSettingsColors.Secondary, fontSize = 13.sp)
         }
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MugiSettingsColors.Gold, modifier = Modifier.size(24.dp))
+    }
+}
+
+
+/** App Style: Modern (clean) or Voyage (pirate artwork). App-wide; only the look changes. */
+@Composable
+private fun AppStyleRow() {
+    val style = com.nuvio.app.mugi.MugiAppStyle.style
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text("App Style", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+        Text(
+            "Modern is clean and simple; Voyage is the full pirate look. Your lists, progress and sources stay the same.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        androidx.compose.foundation.layout.Row(
+            Modifier.padding(top = 10.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+        ) {
+            com.nuvio.app.mugi.AppStyle.entries.forEach { s ->
+                androidx.compose.material3.FilterChip(
+                    selected = style == s,
+                    onClick = { com.nuvio.app.mugi.MugiAppStyle.set(s) },
+                    label = { Text(s.title) },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                )
+            }
+        }
     }
 }

@@ -30,7 +30,7 @@ concurrency:
 env:
   UPSTREAM: https://github.com/NuvioMedia/NuvioMobile.git
   TSUNDOKU_UPSTREAM: https://github.com/tsundoku-otaku/tsundoku.git
-  BRANCH: read-mode
+  BRANCH: ${{ github.ref_name }}
 
 jobs:
   build:

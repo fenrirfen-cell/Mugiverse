@@ -68,6 +68,22 @@ fun mugiOn(): Boolean {
 /** The colours a MugiVerse mode paints the app with (accent + its background). */
 fun ColorScheme.mugi(mode: MugiMode): ColorScheme {
     val bg = MugiPalette.background(mode)
+    if (MugiAppStyle.modern) return copy(
+        primary = mode.accent,
+        onPrimary = if (mode == MugiMode.READ) Color.Black else Color.White,
+        background = MugiModern.Background,
+        surface = MugiModern.Surface,
+        surfaceVariant = MugiModern.SurfaceHigh,
+        surfaceContainer = MugiModern.Surface,
+        surfaceContainerHigh = MugiModern.SurfaceHigh,
+        onBackground = MugiModern.Text,
+        onSurface = MugiModern.Text,
+        onSurfaceVariant = MugiModern.Muted,
+        outline = MugiModern.Border,
+        outlineVariant = MugiModern.Border,
+        secondaryContainer = mode.accent.copy(alpha = 0.22f),
+        onSecondaryContainer = MugiModern.Text,
+    )
     return copy(
         primary = mode.accent,
         onPrimary = Color.White,
@@ -187,7 +203,7 @@ fun AniDramaKindSelector(selectedIndex: Int, onSelected: (Int) -> Unit, modifier
 
 /** The Ani-Drama nautical chart (purple sea, compass, coastlines) behind the whole screen. */
 @Composable
-fun Modifier.aniDramaPremiumBackground(): Modifier = this
+fun Modifier.aniDramaPremiumBackground(): Modifier = if (MugiAppStyle.modern) this.background(MugiModern.Background) else this
     .background(AniDramaColors.BackgroundBottom)
     .paint(
         org.jetbrains.compose.resources.painterResource(Res.drawable.anidrama_nautical_background),

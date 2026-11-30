@@ -341,10 +341,14 @@ internal fun MainTabsDestination(
                     // one background for the whole screen (header, page and island area), so there's no
                     // second copy behind the island making a rectangle; the pages themselves are see-through
                     // every tab of a mode gets that mode's illustrated background (Search, My List, Settings too)
-                    when (mugiMode) {
+                    when {
+                        // Modern: one calm graphite background in every world (no large artwork loaded)
+                        com.nuvio.app.mugi.MugiAppStyle.modern -> Box(Modifier.fillMaxSize().background(com.nuvio.app.mugi.MugiModern.Background))
+                        else -> when (mugiMode) {
                         com.nuvio.app.mugi.MugiMode.ANI_DRAMA -> com.nuvio.app.mugi.AniDramaBackdrop(Modifier.fillMaxSize())
                         com.nuvio.app.mugi.MugiMode.WATCH -> com.nuvio.app.mugi.MugiWatchBackground(Modifier.fillMaxSize())
                         else -> Box(Modifier.fillMaxSize().background(com.nuvio.app.mugi.MugiPalette.background(mugiMode)))
+                        }
                     }
                 }
                 CompositionLocalProvider(

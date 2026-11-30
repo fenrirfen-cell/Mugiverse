@@ -21,6 +21,8 @@ data class MugiMotionSettings(
     val weekStartsSunday: Boolean = false,
     /** Spotlight moves to the next title every 8 seconds (paused while you scroll or touch it). */
     val spotlightAutoplay: Boolean = true,
+    /** The one-time "Swipe the navigation bar to switch worlds." tip was seen (Got it or a real switch). */
+    val swipeHintSeen: Boolean = false,
 )
 
 object MugiMotion {

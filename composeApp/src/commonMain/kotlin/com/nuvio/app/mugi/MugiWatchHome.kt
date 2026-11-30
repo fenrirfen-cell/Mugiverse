@@ -76,6 +76,7 @@ fun mugiWatchOn(): Boolean = mugiOn() && !MugiAniMode.on.value
 /** The supplied ocean map behind the Watch home; fixed to the screen, not stretched along the list. */
 @Composable
 fun MugiWatchBackground(modifier: Modifier = Modifier) {
+    if (MugiAppStyle.modern) { Box(modifier.background(MugiModern.Background)); return }
     Box(modifier.background(MugiWatchColors.Ocean)) {
         if (MugiMotion.showDecorations()) {
             Image(

@@ -168,6 +168,31 @@ class NuvioReadApplication : App() {
             aniDramaPrefs.edit().putBoolean("mugiverse_look", on).apply()
         }
         EmbeddedHost.mugi = { FenrirStyle.enabled.value && com.nuvio.app.mugi.MugiStyle.enabled.value }
+        // App Style: Modern (default for new installs) or Voyage (the pirate artwork). Someone who
+        // already used the app keeps the look they had (Voyage); a fresh install starts on Modern.
+        val styleKey = "mugi_app_style"
+        val savedStyle = aniDramaPrefs.getString(styleKey, null)
+        val appStyle = when (savedStyle) {
+            "voyage" -> com.nuvio.app.mugi.AppStyle.VOYAGE
+            "modern" -> com.nuvio.app.mugi.AppStyle.MODERN
+            else -> {
+                val existingUser = aniDramaPrefs.contains("mugiverse_look") || aniDramaPrefs.contains(KEY_FENRIR_STYLE) ||
+                    runCatching { packageManager.getPackageInfo(packageName, 0).let { it.firstInstallTime != it.lastUpdateTime } }.getOrDefault(false)
+                val chosen = if (existingUser) com.nuvio.app.mugi.AppStyle.VOYAGE else com.nuvio.app.mugi.AppStyle.MODERN
+                aniDramaPrefs.edit().putString(styleKey, chosen.name.lowercase()).apply()
+                chosen
+            }
+        }
+        com.nuvio.app.mugi.MugiAppStyle.install(appStyle) { style ->
+            aniDramaPrefs.edit().putString(styleKey, style.name.lowercase()).apply()
+        }
+        EmbeddedHost.mugiModern = { com.nuvio.app.mugi.MugiAppStyle.modern }
+        EmbeddedHost.swipeHintSeen = { com.nuvio.app.mugi.MugiMotion.settings.value.swipeHintSeen }
+        EmbeddedHost.markSwipeHintSeen = {
+            com.nuvio.app.mugi.MugiMotion.settings.value.let {
+                if (!it.swipeHintSeen) com.nuvio.app.mugi.MugiMotion.update(it.copy(swipeHintSeen = true))
+            }
+        }
         val power = getSystemService(android.os.PowerManager::class.java)
         com.nuvio.app.mugi.MugiStyle.systemReduceMotion = {
             // the phone's animations are off, or Battery Saver is on: the moving decorations rest
