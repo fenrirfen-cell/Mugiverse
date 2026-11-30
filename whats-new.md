@@ -2,6 +2,13 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build.
 
+- Spotlight moves to the next title every 8 seconds and pauses while you scroll, touch it or leave Home; turn it off in Appearance & Motion. The next picture loads ahead, and titles get two lines
+- Each mode colours the whole app: Watch midnight blue with crimson, Ani-Drama royal purple, Read antique gold. Search, My List and Settings get the mode's own background
+- My List: Watch shows All · Movies · TV Shows, Ani-Drama shows All · Anime · Asian Drama. Each mode keeps its own filter and scroll position. Anime with ordinary TMDB ids now count as anime, not TV
+- Continue Watching on Watch leaves out anime and Asian dramas (they're on Ani-Drama)
+- Choose Your Source is centred with a compact title bar, at most 65% of the screen, and only the list scrolls
+- Plugins show which repository they came from: "9anime [Repository name]". Plugins installed from now on remember it
+- Plugins caught opening ads or pop-ups get a "Shows ads" mark with Turn off (it stays installed but leaves Home, Search and streams). Nothing is checked while you watch or read, so sources stay fast
 - Ani-Drama home: nautical background across the whole screen, a compact centred Anime picker, smaller gold-edged filters with Genres, Upcoming and Calendar on their own row, curved parchment titles with See all on the right, three gold-bordered cards across, black-and-gold rating and DUB/SUB badges
 - Grand Line Map: title above the islands, a smaller ship that sails along a thin dotted route, and two island cards at the bottom
 - Read: the Continue Reading heading no longer crops, Resume sits beside the book, the full Private Library label shows, and the last row clears the nav bar

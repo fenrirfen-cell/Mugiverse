@@ -252,17 +252,17 @@ private fun FenrirSourcePickerPanel(
         ) {
             // A floating glass card under the wordmark, like the preview: compact rows.
             val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            // MugiVerse: never taller than about 55% of the screen; long lists scroll inside
+            // MugiVerse: centred, never taller than about 65% of the screen; only the source list scrolls
             val windowH = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height
-            val maxCardH = with(androidx.compose.ui.platform.LocalDensity.current) { windowH.toDp() } * 0.55f
+            val maxCardH = with(androidx.compose.ui.platform.LocalDensity.current) { windowH.toDp() } * 0.65f
             val shape = RoundedCornerShape(if (pc.mugi) 22.dp else 26.dp)
             Column(
                 Modifier
                     .then(
                         if (pc.mugi) {
                             Modifier
-                                .align(Alignment.TopCenter)
-                                .padding(top = top + 62.dp, bottom = bottomInset + 24.dp)
+                                .align(Alignment.Center)
+                                .padding(top = top + 12.dp, bottom = bottomInset + 12.dp)
                                 .fillMaxWidth(0.92f)
                                 .widthIn(max = 480.dp)
                                 .heightIn(max = maxCardH)
@@ -271,7 +271,7 @@ private fun FenrirSourcePickerPanel(
                                     val sc = 0.94f + 0.06f * appear.value
                                     scaleX = sc
                                     scaleY = sc
-                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
+                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.5f)
                                 }
                         } else {
                             Modifier.padding(top = top + 62.dp, start = 12.dp, end = 40.dp, bottom = bottomInset + 24.dp).fillMaxWidth()
@@ -308,42 +308,39 @@ private fun FenrirSourcePickerPanel(
                     .padding(if (pc.mugi) 12.dp else 8.dp),
             ) {
                 if (pc.mugi) {
-                    // the wooden header strip with a gold edge underneath
+                    // compact title bar (about 54dp) with a thin gold line under it
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 8.dp)
-                            .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp, bottomStart = 4.dp, bottomEnd = 4.dp))
-                            .paint(
-                                org.jetbrains.compose.resources.painterResource(Res.drawable.mugi_walnut_panel),
-                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                            )
+                            .height(54.dp)
                             .drawWithContent {
                                 drawContent()
                                 drawRect(
                                     androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0x00F6DA92), Color(0xFFE2B95E), Color(0x00F6DA92))),
-                                    topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - 1.5.dp.toPx()),
-                                    size = androidx.compose.ui.geometry.Size(size.width, 1.5.dp.toPx()),
+                                    topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - 1.dp.toPx()),
+                                    size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx()),
                                 )
                             }
-                            .padding(start = 12.dp, top = 2.dp, bottom = 2.dp),
+                            .padding(start = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             "Choose Your Source",
                             color = pc.title,
-                            fontSize = 24.sp,
+                            fontSize = 20.sp,
                             fontFamily = com.nuvio.app.mugi.MugiPlayfair,
                             fontWeight = FontWeight.Bold,
+                            maxLines = 1,
                             modifier = Modifier.weight(1f),
                         )
                         Box(
-                            Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Close", onClick = onDismiss),
+                            Modifier.size(44.dp).clip(CircleShape).clickable(onClickLabel = "Close", onClick = onDismiss),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Close", tint = pc.text, modifier = Modifier.size(24.dp))
+                            Icon(Icons.Rounded.Close, contentDescription = "Close", tint = pc.text, modifier = Modifier.size(22.dp))
                         }
                     }
+                    Spacer(Modifier.height(6.dp))
                 }
                 // Groups fold up so the list stays short and the buttons always show.
                 var csOpen by remember { mutableStateOf(false) }

@@ -25,7 +25,15 @@ data class FenrirPluginItem(
     val unsupportedReason: String? = null,
     /** Where it was downloaded from (the repository), shortened for display; null if unknown. */
     val source: String? = null,
-)
+    /** The repository's own name (from its manifest), when known. */
+    val repoName: String? = null,
+    /** The repository link it came from, when known. */
+    val repoUrl: String? = null,
+) {
+    /** "Repository name", else its link, else "Unknown repository" (never made up). */
+    val originLabel: String
+        get() = repoName?.takeIf { it.isNotBlank() } ?: source?.takeIf { it.isNotBlank() } ?: repoUrl?.takeIf { it.isNotBlank() } ?: "Unknown repository"
+}
 
 /**
  * A short, readable name for where a plugin came from: "github.com/owner/repo" for GitHub

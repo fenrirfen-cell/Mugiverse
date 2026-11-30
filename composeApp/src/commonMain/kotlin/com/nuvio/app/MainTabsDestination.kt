@@ -124,6 +124,7 @@ internal fun MainTabsDestination(
         androidx.compose.runtime.SideEffect {
             com.nuvio.app.mugi.MugiAniMode.on.value = mugi && mugiMode == com.nuvio.app.mugi.MugiMode.ANI_DRAMA
             com.nuvio.app.mugi.MugiModeRequest.handledByMugi = mugi
+            com.nuvio.app.readmode.SpotlightGate.homeShowing.value = selectedTab == AppScreenTab.Home || selectedTab == AppScreenTab.AniDrama
         }
         // Read handed back to Watch or Ani-Drama: show exactly that mode, on the tab it was left on
         val mugiRequest by com.nuvio.app.mugi.MugiModeRequest.pending.collectAsStateWithLifecycle()
@@ -339,15 +340,17 @@ internal fun MainTabsDestination(
                 if (mugi) {
                     // one background for the whole screen (header, page and island area), so there's no
                     // second copy behind the island making a rectangle; the pages themselves are see-through
-                    when {
-                        selectedTab == AppScreenTab.AniDrama -> com.nuvio.app.mugi.AniDramaBackdrop(Modifier.fillMaxSize())
-                        selectedTab == AppScreenTab.Home && mugiMode != com.nuvio.app.mugi.MugiMode.ANI_DRAMA -> com.nuvio.app.mugi.MugiWatchBackground(Modifier.fillMaxSize())
+                    // every tab of a mode gets that mode's illustrated background (Search, My List, Settings too)
+                    when (mugiMode) {
+                        com.nuvio.app.mugi.MugiMode.ANI_DRAMA -> com.nuvio.app.mugi.AniDramaBackdrop(Modifier.fillMaxSize())
+                        com.nuvio.app.mugi.MugiMode.WATCH -> com.nuvio.app.mugi.MugiWatchBackground(Modifier.fillMaxSize())
                         else -> Box(Modifier.fillMaxSize().background(com.nuvio.app.mugi.MugiPalette.background(mugiMode)))
                     }
                 }
                 CompositionLocalProvider(
                     LocalNuvioBottomNavigationOverlayPadding provides if (useNativeBottomTabs) 49.dp else if (mugi) 0.dp else if (fenrirBar) 88.dp else if (!isTabletLayout && navBarStyleSetting != NavBarStyle.CLASSIC) 72.dp else 0.dp,
                     com.nuvio.app.core.ui.LocalBottomInsetsConsumed provides mugi,
+                    com.nuvio.app.mugi.LocalMugiMode provides mugiMode,
                     LocalNuvioNavBarScrollState provides navBarScrollState,
                 ) {
                     val tabScheme = androidx.compose.material3.MaterialTheme.colorScheme

@@ -132,7 +132,7 @@ fun voyageRecap(inputs: VoyageInputs, mode: VoyageMode, range: VoyageRange, dram
     } else {
         // Ani-Drama = anime + K/C/J-dramas; Watch = everything else
         val watched = inputs.watched.filter {
-            val m = if (it.id in dramaIds) VoyageMode.ANI_DRAMA else voyageModeForWatch(it.id, it.type)
+            val m = if (it.id in dramaIds) VoyageMode.ANI_DRAMA else watchModeOf(it.id, it.type)
             m == mode && inRange(it.markedAtEpochMs)
         }
         val byTitle = watched.groupBy { it.id }

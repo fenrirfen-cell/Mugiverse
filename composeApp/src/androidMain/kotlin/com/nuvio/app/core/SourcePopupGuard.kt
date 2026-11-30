@@ -40,10 +40,17 @@ object SourcePopupGuard {
         return Proxy.newProxyInstance(WindowManager::class.java.classLoader, arrayOf(WindowManager::class.java)) { _, method, args ->
             val view = args?.firstOrNull() as? View
             when (method.name) {
-                "addView" -> if (view != null && fromSource(appLoader)) {
-                    blocked.add(view)
-                    notice(context)
-                    return@newProxyInstance null
+                "addView" -> if (view != null) {
+                    val culprit = sourceFrame(appLoader)
+                    if (culprit != null) {
+                        blocked.add(view)
+                        notice(context)
+                        // note which plugin tried (an ad or pop-up), off the main thread
+                        Thread {
+                            runCatching { com.nuvio.app.readmode.FenrirAdFlags.reportCode(culprit, System.currentTimeMillis()) }
+                        }.apply { isDaemon = true }.start()
+                        return@newProxyInstance null
+                    }
                 }
                 "removeView", "removeViewImmediate", "updateViewLayout" ->
                     if (view != null && view in blocked) {
@@ -59,9 +66,9 @@ object SourcePopupGuard {
         }
     }
 
-    /** Is any code on the way here from outside the app (a plugin or extension)? */
-    private fun fromSource(appLoader: ClassLoader): Boolean =
-        Thread.currentThread().stackTrace.any { frame ->
+    /** The first class on the way here that's from outside the app (a plugin or extension), or null. */
+    private fun sourceFrame(appLoader: ClassLoader): String? =
+        Thread.currentThread().stackTrace.firstOrNull { frame ->
             val name = frame.className
             if (trusted.any { name.startsWith(it) }) return@any false
             // the guard's own stand-in window manager (a generated proxy class) isn't a source
@@ -74,7 +81,7 @@ object SourcePopupGuard {
                 knownApp.getOrPut(name) { runCatching { Class.forName(name, false, appLoader) }.isSuccess }
             }
             !inApp
-        }
+        }?.className
 
     private fun notice(context: Context) {
         val now = System.currentTimeMillis()

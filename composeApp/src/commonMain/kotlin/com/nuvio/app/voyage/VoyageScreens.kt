@@ -1737,6 +1737,8 @@ private fun AppearanceMotionScreen(onBack: () -> Unit, bottom: androidx.compose.
                 MotionDivider()
                 MotionRow(androidx.compose.material.icons.Icons.Rounded.BatterySaver, "Low-power mode", "No animations or background details, to save battery", s.lowPower) { set(s.copy(lowPower = it)) }
                 MotionDivider()
+                MotionRow(androidx.compose.material.icons.Icons.Rounded.Slideshow, "Spotlight autoplay", "Spotlight moves to the next title every 8 seconds on Home", s.spotlightAutoplay) { set(s.copy(spotlightAutoplay = it)) }
+                MotionDivider()
                 MotionRow(androidx.compose.material.icons.Icons.Rounded.CalendarMonth, "Week starts on Sunday", "For the Read and Ani-Drama calendars (Monday when off)", s.weekStartsSunday) { set(s.copy(weekStartsSunday = it)) }
             }
         }

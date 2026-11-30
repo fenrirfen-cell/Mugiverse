@@ -19,6 +19,8 @@ data class MugiMotionSettings(
     val lowPower: Boolean = false,
     /** Calendars (Read and Ani-Drama) start the week on Sunday instead of Monday. */
     val weekStartsSunday: Boolean = false,
+    /** Spotlight moves to the next title every 8 seconds (paused while you scroll or touch it). */
+    val spotlightAutoplay: Boolean = true,
 )
 
 object MugiMotion {

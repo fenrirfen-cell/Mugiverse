@@ -75,6 +75,8 @@ internal class CloudStreamPluginHost(private val app: Application) : FenrirPlugi
         val tvTypes: List<String>,
         val status: Int,
         val repo: String,
+        /** The repository's own name from its manifest ("name"), when it has one. */
+        val repoName: String?,
     )
 
     /** A plugin saved on the phone. */
@@ -86,6 +88,9 @@ internal class CloudStreamPluginHost(private val app: Application) : FenrirPlugi
         val language: String,
         val iconUrl: String?,
         val nsfw: Boolean,
+        /** Which repository it was installed from (kept from now on; older installs fill in when matched). */
+        val repoUrl: String? = null,
+        val repoName: String? = null,
     )
 
     private class Loaded(val saved: Saved, val file: File, val providers: List<MainAPI>, val error: String?)
@@ -100,6 +105,14 @@ internal class CloudStreamPluginHost(private val app: Application) : FenrirPlugi
     private val episodeData = HashMap<String, Pair<MainAPI, String>>()
 
     init {
+        // ads / pop-ups caught by the pop-up guard: say which plugin's code it was
+        com.nuvio.app.readmode.FenrirAdFlags.register { className ->
+            synchronized(loaded) { loaded.values.toList() }.firstNotNullOfOrNull { entry ->
+                val loader = entry.providers.firstOrNull()?.javaClass?.classLoader ?: return@firstNotNullOfOrNull null
+                val cls = runCatching { Class.forName(className, false, loader) }.getOrNull()
+                if (cls?.classLoader === loader) Triple(id, entry.saved.internalName, entry.saved.name) else null
+            }
+        }
         // CloudStream's library needs the app context (web view helper, preferences).
         runCatching { com.lagradost.api.setContext(app) }
         _state.update { it.copy(repos = repos(), showNsfw = prefs().getBoolean(KEY_SHOW_NSFW, false)) }
@@ -125,6 +138,8 @@ internal class CloudStreamPluginHost(private val app: Application) : FenrirPlugi
                 language = o.optString("language"),
                 iconUrl = o.optString("iconUrl").takeIf { it.isNotBlank() },
                 nsfw = o.optBoolean("nsfw"),
+                repoUrl = o.optString("repoUrl").takeIf { it.isNotBlank() },
+                repoName = o.optString("repoName").takeIf { it.isNotBlank() },
             )
         }
     }.getOrDefault(emptyList())
@@ -140,7 +155,9 @@ internal class CloudStreamPluginHost(private val app: Application) : FenrirPlugi
                     .put("url", s.url)
                     .put("language", s.language)
                     .put("iconUrl", s.iconUrl ?: "")
-                    .put("nsfw", s.nsfw),
+                    .put("nsfw", s.nsfw)
+                    .put("repoUrl", s.repoUrl ?: "")
+                    .put("repoName", s.repoName ?: ""),
             )
         }
         prefs().edit().putString(KEY_INSTALLED, array.toString()).apply()
@@ -157,6 +174,10 @@ internal class CloudStreamPluginHost(private val app: Application) : FenrirPlugi
         val availableByName = available.associateBy { it.internalName }
         val installed = savedByName.values.map { saved ->
             val runtime = loaded[saved.internalName]
+            // its repository: what was saved at install, else the repository whose list has this exact file
+            val match = available.firstOrNull { it.internalName == saved.internalName && it.url == saved.url }
+            val repoUrl = saved.repoUrl ?: match?.repo
+            val repoName = saved.repoName ?: match?.repoName
             FenrirPluginItem(
                 id = saved.internalName,
                 name = saved.name,
@@ -166,7 +187,9 @@ internal class CloudStreamPluginHost(private val app: Application) : FenrirPlugi
                 nsfw = saved.nsfw,
                 hasUpdate = (availableByName[saved.internalName]?.version ?: 0) > saved.version,
                 unsupportedReason = runtime?.error,
-                source = fenrirSourceLabel(saved.url.ifBlank { availableByName[saved.internalName]?.url }),
+                source = fenrirSourceLabel(repoUrl ?: saved.url.ifBlank { availableByName[saved.internalName]?.url }),
+                repoName = repoName,
+                repoUrl = repoUrl,
             )
         }.sortedBy { it.name.lowercase() }
         val avail = available
@@ -181,7 +204,9 @@ internal class CloudStreamPluginHost(private val app: Application) : FenrirPlugi
                     iconUrl = it.iconUrl,
                     nsfw = "NSFW" in it.tvTypes,
                     unsupportedReason = if (it.status == 0) "Marked down by its author" else null,
-                    source = fenrirSourceLabel(it.url),
+                    source = fenrirSourceLabel(it.repo),
+                    repoName = it.repoName,
+                    repoUrl = it.repo,
                 )
             }
             .sortedBy { it.name.lowercase() }
@@ -365,10 +390,12 @@ internal class CloudStreamPluginHost(private val app: Application) : FenrirPlugi
     /** A repo link is either a repository manifest (with "pluginLists") or a plugin list itself. */
     private fun fetchRepo(repo: String): List<SitePlugin> {
         val body = httpGet(repo).trim()
+        var repoName: String? = null
         val lists = if (body.startsWith("[")) {
             listOf(body)
         } else {
             val manifest = JSONObject(body)
+            repoName = manifest.optString("name").trim().takeIf { it.isNotBlank() }
             val urls = manifest.optJSONArray("pluginLists") ?: JSONArray()
             (0 until urls.length()).map { httpGet(urls.getString(it)) }
         }
@@ -389,6 +416,7 @@ internal class CloudStreamPluginHost(private val app: Application) : FenrirPlugi
                     tvTypes = types,
                     status = o.optInt("status", 1),
                     repo = repo,
+                    repoName = repoName,
                 )
             }
         }
@@ -415,7 +443,7 @@ internal class CloudStreamPluginHost(private val app: Application) : FenrirPlugi
                 temp.copyTo(target, overwrite = true)
                 temp.delete()
                 target.setReadOnly()
-                val saved = Saved(site.internalName, site.name, site.version, site.url, site.language, site.iconUrl, "NSFW" in site.tvTypes)
+                val saved = Saved(site.internalName, site.name, site.version, site.url, site.language, site.iconUrl, "NSFW" in site.tvTypes, repoUrl = site.repo, repoName = site.repoName)
                 saveSaved(savedPlugins().filter { it.internalName != site.internalName } + saved)
             }
             reload()
@@ -752,12 +780,22 @@ internal class CloudStreamPluginHost(private val app: Application) : FenrirPlugi
                 FenrirHomeSource(
                     id = provider.name,
                     name = provider.name,
-                    subtitle = listOf(entry.saved.name.takeIf { it != provider.name }, provider.lang.uppercase())
-                        .filterNotNull().joinToString(" · "),
+                    // "[Repository] · Plugin · EN": which repository it came from, so same-named ones differ
+                    subtitle = listOf(
+                        originOf(entry.saved)?.let { "[$it]" },
+                        entry.saved.name.takeIf { it != provider.name },
+                        provider.lang.uppercase(),
+                    ).filterNotNull().joinToString(" · "),
                     iconUrl = entry.saved.iconUrl,
                 )
             }
         }.distinctBy { it.id }.sortedBy { it.name.lowercase() }
+    }
+
+    /** The repository a saved plugin came from: its name, else a short link; null when unknown. */
+    private fun originOf(saved: Saved): String? {
+        val match = available.firstOrNull { it.internalName == saved.internalName && it.url == saved.url }
+        return saved.repoName ?: match?.repoName ?: fenrirSourceLabel(saved.repoUrl ?: match?.repo)
     }
 
     private fun homeProvider(sourceId: String): MainAPI? =

@@ -494,7 +494,11 @@ internal fun PluginRow(
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(plugin.name, color = Color.White, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // "9anime [Repository]": the repository tells two plugins with the same name apart
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(plugin.name, color = Color.White, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(" [${plugin.originLabel}]", color = Color(0xFFD9B66A), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             val detail = listOfNotNull(
                 plugin.version.takeIf { it.isNotBlank() }?.let { "v$it" },
                 plugin.lang.takeIf { it.isNotBlank() }?.uppercase(),
@@ -504,11 +508,14 @@ internal fun PluginRow(
             ).joinToString(" · ")
             Text(detail, color = Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // where it was downloaded from, so a misbehaving one (ads, pop-ups) can be traced and removed
-            Text(
-                "From: " + (plugin.source ?: "unknown (not in your repositories)"),
-                color = Color(0xFFD9B66A), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+            if (plugin.repoUrl != null && plugin.repoName != null) {
+                Text(
+                    "From: " + (plugin.source ?: plugin.repoUrl),
+                    color = Color(0xFFD9B66A).copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
             if (check != null) PluginCheckLine(check, onTest)
+            PluginAdLine(plugin)
         }
         Spacer(Modifier.width(8.dp))
         trailing()
@@ -853,6 +860,39 @@ internal fun FenrirCheckCard(
                             .padding(horizontal = 14.dp, vertical = 6.dp),
                     )
                 }
+            }
+        }
+    }
+}
+
+
+/**
+ * "Shows ads" mark for a plugin the pop-up guard caught opening ads or pop-ups, with Turn off
+ * (its sites leave Home, Search and stream finding; it stays installed) and Keep.
+ */
+@Composable
+private fun PluginAdLine(plugin: FenrirPluginItem) {
+    val flags by FenrirAdFlags.flags.collectAsStateWithLifecycle()
+    val host = remember(plugin.id) { FenrirPlugins.all.firstOrNull { h -> h.state.value.installed.any { it.id == plugin.id } } } ?: return
+    val flag = flags[FenrirAdFlags.key(host.id, plugin.id)]?.takeIf { !it.kept } ?: return
+    var off by remember(flags) { mutableStateOf(FenrirAdFlags.isOff(host, plugin.id)) }
+    Column(
+        Modifier.padding(top = 4.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x33FF4D57)).padding(horizontal = 8.dp, vertical = 5.dp),
+    ) {
+        Text(
+            if (off) "Shows ads · turned off" else "Shows ads · blocked ${flag.count} pop-up${if (flag.count == 1) "" else "s"}",
+            color = Color(0xFFFFB0B4), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold,
+        )
+        if (!off) {
+            Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(
+                    "Turn off", color = Color.White, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { FenrirAdFlags.turnOff(host, plugin.id); off = true }.padding(vertical = 4.dp),
+                )
+                Text(
+                    "Keep on", color = Muted, style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { FenrirAdFlags.keep(host.id, plugin.id) }.padding(vertical = 4.dp),
+                )
             }
         }
     }

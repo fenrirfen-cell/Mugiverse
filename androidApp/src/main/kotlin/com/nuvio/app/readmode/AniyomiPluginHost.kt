@@ -16,6 +16,14 @@ internal class AniyomiPluginHost(private val app: Application) : FenrirPluginHos
 
     init {
         AniyomiExtensions.init(app)
+        // ads / pop-ups caught by the pop-up guard: say which extension's code it was
+        com.nuvio.app.readmode.FenrirAdFlags.register { className ->
+            AniyomiExtensions.state.value.installed.firstNotNullOfOrNull { ext ->
+                val loader = ext.sources.firstOrNull()?.javaClass?.classLoader ?: return@firstNotNullOfOrNull null
+                val cls = runCatching { Class.forName(className, false, loader) }.getOrNull()
+                if (cls?.classLoader === loader) Triple("aniyomi", ext.pkg, ext.name) else null
+            }
+        }
     }
 
     override val id = "aniyomi"

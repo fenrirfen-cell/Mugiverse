@@ -174,11 +174,25 @@ fun LibraryScreen(
     val mugi = com.nuvio.app.mugi.mugiOn()
     var mugiSearchOpen by rememberSaveable { mutableStateOf(false) }
     var mugiQuery by rememberSaveable { mutableStateOf("") }
-    var mugiKindIndex by rememberSaveable { mutableStateOf(0) }
+    // Watch and Ani-Drama each keep their own filter and scroll position
+    val mugiAni = mugi && com.nuvio.app.mugi.MugiAniMode.on.value
+    var mugiKindWatch by rememberSaveable { mutableStateOf(0) }
+    var mugiKindAni by rememberSaveable { mutableStateOf(0) }
+    val mugiKindIndex = if (mugiAni) mugiKindAni else mugiKindWatch
     var mugiListKey by rememberSaveable { mutableStateOf<String?>(null) }
     val mugiExtraSort by MugiListState.extraSort.collectAsStateWithLifecycle()
     val mugiSort = mugiExtraSort ?: MugiSort.from(displaySettings.sortOption)
-    val mugiKinds = listOf<MugiKind?>(null, MugiKind.MOVIES, MugiKind.SERIES, MugiKind.ANIME)
+    val mugiKinds = if (mugiAni) listOf<MugiKind?>(null, MugiKind.ANIME, MugiKind.DRAMA) else listOf<MugiKind?>(null, MugiKind.MOVIES, MugiKind.SERIES)
+    // saved shows with plain TMDB / IMDb ids: ask TMDB once whether each is anime or an Asian drama
+    val mugiDramas by com.nuvio.app.voyage.VoyageDramas.ids.collectAsStateWithLifecycle()
+    val mugiTmdbAnime by com.nuvio.app.voyage.VoyageDramas.animeIds.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(mugi, uiState.sections) {
+        if (mugi) runCatching {
+            com.nuvio.app.voyage.VoyageDramas.learnShows(
+                uiState.sections.flatMap { it.items }.map { Triple(it.id, it.type, it.tmdbId) },
+            )
+        }
+    }
     val mugiProgress by com.nuvio.app.features.watchprogress.WatchProgressRepository.uiState.collectAsStateWithLifecycle()
     val mugiLastWatched = remember(mugi, mugiSort, mugiProgress.entries, watchedUiState.items) {
         if (!mugi || mugiSort != MugiSort.RECENTLY_WATCHED) {
@@ -190,7 +204,7 @@ fun LibraryScreen(
             m
         }
     }
-    val mugiGroups = remember(mugi, uiState.sections, mugiListKey, mugiKindIndex, mugiQuery, mugiSort, mugiLastWatched) {
+    val mugiGroups = remember(mugi, mugiAni, mugiDramas, mugiTmdbAnime, uiState.sections, mugiListKey, mugiKindIndex, mugiQuery, mugiSort, mugiLastWatched) {
         if (!mugi) {
             emptyList()
         } else {
@@ -201,11 +215,14 @@ fun LibraryScreen(
                 query = mugiQuery,
                 sort = mugiSort,
                 lastWatched = mugiLastWatched,
+                aniDrama = mugiAni,
             )
         }
     }
     val coroutineScope = rememberCoroutineScope()
-    val listState = rememberLazyListState()
+    val watchListState = rememberLazyListState()
+    val aniListState = rememberLazyListState()
+    val listState = if (mugiAni) aniListState else watchListState
     ScreenActivityEffect(listState) { screenActive ->
         if (!screenActive) listState.stopScroll()
     }
@@ -364,7 +381,7 @@ fun LibraryScreen(
                     Box(
                         modifier = Modifier
                             .matchParentSize()
-                            .background(if (mugi) MugiList.Background else MaterialTheme.colorScheme.background)
+                            .background(if (mugi) MugiList.Background.copy(alpha = 0.94f) else MaterialTheme.colorScheme.background)
                             .nuvioConsumePointerEvents(),
                     )
                     androidx.compose.foundation.layout.Column(
@@ -609,9 +626,9 @@ fun LibraryScreen(
                                     )
                                 }
                                 MugiChipRow(
-                                    labels = listOf("All", "Movies", "Series", "Anime"),
+                                    labels = if (mugiAni) listOf("All", "Anime", "Asian Drama") else listOf("All", "Movies", "TV Shows"),
                                     selected = mugiKindIndex,
-                                    onSelect = { mugiKindIndex = it },
+                                    onSelect = { if (mugiAni) mugiKindAni = it else mugiKindWatch = it },
                                     modifier = Modifier.padding(horizontal = 16.dp),
                                 )
                                 MugiSortDropdown(

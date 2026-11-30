@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -39,9 +40,47 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 enum class MugiMode(val title: String, val description: String, val accent: Color) {
-    WATCH("Watch", "Movies & TV", Color(0xFFE44349)),
-    ANI_DRAMA("Ani-Drama", "Anime & drama", Color(0xFF9C53E9)),
-    READ("Read", "Manga & novels", Color(0xFFF3B43F))
+    WATCH("Watch", "Movies & TV", Color(0xFFB82430)),
+    ANI_DRAMA("Ani-Drama", "Anime & drama", Color(0xFF903BDD)),
+    READ("Read", "Manga & novels", Color(0xFFCBA34F))
+}
+
+/**
+ * One set of colours per mode, shared by every MugiVerse screen (Home, Search, My List, Settings,
+ * Surprise Me, Calendar, Alerts, Captain's Log, Voyage Recap and dialogs). The illustrated
+ * backgrounds stay; these are the fallbacks and component colours.
+ */
+@Immutable
+data class MugiModePalette(
+    val accent: Color,
+    val background: Color,
+    val surface: Color,
+    val gold: Color = Color(0xFFD9B66F),
+    val text: Color = Color(0xFFF2E6CE),
+) {
+    /** A deeper and a lighter accent for gradients (buttons, progress, selected chips). */
+    val accentDark: Color get() = androidx.compose.ui.graphics.lerp(accent, Color.Black, 0.35f)
+    val accentLight: Color get() = androidx.compose.ui.graphics.lerp(accent, Color.White, 0.18f)
+}
+
+fun paletteFor(mode: MugiMode): MugiModePalette = when (mode) {
+    MugiMode.WATCH -> MugiModePalette(accent = Color(0xFFB82430), background = Color(0xFF071A25), surface = Color(0xFF102430))
+    MugiMode.ANI_DRAMA -> MugiModePalette(accent = Color(0xFF903BDD), background = Color(0xFF150B26), surface = Color(0xFF241433))
+    MugiMode.READ -> MugiModePalette(accent = Color(0xFFCBA34F), background = Color(0xFF1A100B), surface = Color(0xFF302016))
+}
+
+/** The current mode (set once where the tabs are drawn); read it with [mugiPalette]. */
+val LocalMugiMode = androidx.compose.runtime.staticCompositionLocalOf { MugiMode.WATCH }
+
+/** The palette of the mode on screen. Outside the tabs (dialogs) it follows the last mode shown. */
+@androidx.compose.runtime.Composable
+fun mugiPalette(): MugiModePalette = paletteFor(currentMugiMode())
+
+/** The mode on screen: the provided one, or Ani-Drama when that mode is showing elsewhere. */
+@androidx.compose.runtime.Composable
+fun currentMugiMode(): MugiMode {
+    val local = LocalMugiMode.current
+    return if (local == MugiMode.WATCH && MugiAniMode.on.value) MugiMode.ANI_DRAMA else local
 }
 
 enum class WatchKind(val label: String) { MOVIES("Movies"), TV_SHOWS("TV Shows") }
@@ -53,11 +92,7 @@ object MugiPalette {
     val Gold = Color(0xFFC9954D)
     val Ivory = Color(0xFFF4E3C1)
     val Muted = Color(0xFFB9B3A8)
-    fun background(mode: MugiMode) = when (mode) {
-        MugiMode.WATCH -> Navy
-        MugiMode.ANI_DRAMA -> PurpleNavy
-        MugiMode.READ -> Wood
-    }
+    fun background(mode: MugiMode) = paletteFor(mode).background
 }
 
 @Immutable

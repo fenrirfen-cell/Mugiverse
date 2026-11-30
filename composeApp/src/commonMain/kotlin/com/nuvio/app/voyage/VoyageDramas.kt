@@ -19,49 +19,71 @@ import kotlinx.coroutines.sync.withLock
  */
 object VoyageDramas {
     private const val KEY = "voyage_drama_ids"
+    private const val ANIME_KEY = "voyage_tmdb_anime_ids"
     private const val CHECKED_KEY = "voyage_drama_checked"
     private val mutex = Mutex()
     private var loaded = false
     private val checked = HashSet<String>()
     private val _ids = MutableStateFlow<Set<String>>(emptySet())
     val ids: StateFlow<Set<String>> = _ids.asStateFlow()
+    /** Shows with ordinary TMDB / IMDb ids that TMDB says are Japanese animation. */
+    private val _animeIds = MutableStateFlow<Set<String>>(emptySet())
+    val animeIds: StateFlow<Set<String>> = _animeIds.asStateFlow()
 
     /** True if this show is known to be a drama (from an earlier lookup). */
     fun isDrama(id: String): Boolean { ensureLoaded(); return id in _ids.value }
+
+    /** True if TMDB said this show is anime (an id that doesn't say so itself). */
+    fun isAnime(id: String): Boolean { ensureLoaded(); return id in _animeIds.value }
 
     private fun ensureLoaded() {
         if (loaded) return
         loaded = true
         runCatching {
-            VoyageBridge.load(KEY)?.split('\n')?.filter { it.isNotBlank() }?.toSet()?.let { _ids.value = it }
-            VoyageBridge.load(CHECKED_KEY)?.split('\n')?.filter { it.isNotBlank() }?.let { checked.addAll(it) }
+            fun read(k: String) = VoyageBridge.load(k)?.split('\n')?.filter { it.isNotBlank() }
+            read(KEY)?.toSet()?.let { _ids.value = it }
+            read(ANIME_KEY)?.toSet()?.let { _animeIds.value = it }
+            read(CHECKED_KEY)?.let { checked.addAll(it) }
         }
     }
 
-    /** Looks up shows not checked yet (a few dozen at a time). */
-    suspend fun learn(watched: List<WatchedItem>) = mutex.withLock {
+    /** Looks up watched shows not checked yet (a few dozen at a time). */
+    suspend fun learn(watched: List<WatchedItem>) =
+        learnShows(watched.map { Triple(it.id, it.type, null) })
+
+    /**
+     * Looks up shows not checked yet: (id, type, tmdb id if known). Movies and ids that already
+     * say "anime" are skipped. One small TMDB call per new show, done once and kept.
+     */
+    suspend fun learnShows(shows: List<Triple<String, String, Int?>>) = mutex.withLock {
         ensureLoaded()
-        val shows = watched
-            .filter { !it.type.equals("movie", true) && voyageModeForWatch(it.id, it.type) == VoyageMode.WATCH && it.id !in checked }
-            .distinctBy { it.id }
+        val todo = shows
+            .filter { (id, type, _) -> !type.equals("movie", true) && voyageModeForWatch(id, type) == VoyageMode.WATCH && id !in checked }
+            .distinctBy { it.first }
             .take(60)
-        if (shows.isEmpty()) return@withLock
-        val found = _ids.value.toMutableSet()
-        shows.forEach { w ->
-            val tmdb = w.id.removePrefix("tmdb:").takeIf { w.id.startsWith("tmdb:") }?.toIntOrNull()
-            val imdb = w.id.takeIf { it.startsWith("tt") }
+        if (todo.isEmpty()) return@withLock
+        val dramas = _ids.value.toMutableSet()
+        val anime = _animeIds.value.toMutableSet()
+        val asked = ArrayList<String>()
+        var anyAnswer = false
+        todo.forEach { (id, _, knownTmdb) ->
+            val tmdb = knownTmdb ?: id.removePrefix("tmdb:").takeIf { id.startsWith("tmdb:") }?.toIntOrNull()
+            val imdb = id.takeIf { it.startsWith("tt") }
+            if (tmdb == null && imdb == null) { checked += id; return@forEach }
             val region = runCatching { com.nuvio.app.features.anidrama.DramaRepository.regionOf(tmdb, imdb) }.getOrNull()
-            // only remember a "no" when the lookup really answered (offline stays unchecked)
-            if (region != null) {
-                checked += w.id
-                if (region.isDrama) found += w.id
-            } else if (tmdb == null && imdb == null) {
-                checked += w.id
-            }
+            if (region == com.nuvio.app.features.anidrama.AniDramaRegion.Anime) anime += id
+            else if (region?.isDrama == true) dramas += id
+            if (region != null) anyAnswer = true
+            asked += id
         }
-        _ids.value = found
+        // "no answer" means "not anime or a drama" when the phone is online; if nothing at all came
+        // back for a bigger batch it was probably offline, so ask those again next time
+        if (anyAnswer || asked.size < 4) checked += asked
+        _ids.value = dramas
+        _animeIds.value = anime
         runCatching {
-            VoyageBridge.save(KEY, found.joinToString("\n"))
+            VoyageBridge.save(KEY, dramas.joinToString("\n"))
+            VoyageBridge.save(ANIME_KEY, anime.joinToString("\n"))
             VoyageBridge.save(CHECKED_KEY, checked.joinToString("\n"))
         }
     }
@@ -84,9 +106,9 @@ fun watchSplit(inputs: VoyageInputs, range: VoyageRange, dramaIds: Set<String>, 
     val start = VoyageBridge.rangeStartDay(range)
     val rows = inputs.watched.filter { it.markedAtEpochMs > 0 && (start == null || day(it.markedAtEpochMs) >= start) }
     fun ep(w: WatchedItem) = !w.type.equals("movie", true) && (w.season != null && w.episode != null || !w.videoId.isNullOrBlank())
-    val anime = rows.filter { voyageModeForWatch(it.id, it.type) == VoyageMode.ANI_DRAMA }
+    val anime = rows.filter { voyageModeForWatch(it.id, it.type) == VoyageMode.ANI_DRAMA || VoyageDramas.isAnime(it.id) }
     val drama = rows.filter { it.id in dramaIds }
-    val watch = rows.filter { voyageModeForWatch(it.id, it.type) == VoyageMode.WATCH && it.id !in dramaIds }
+    val watch = rows.filter { watchModeOf(it.id, it.type) == VoyageMode.WATCH && it.id !in dramaIds }
     val titles = when (mode) {
         VoyageMode.ANI_DRAMA -> (anime + drama).map { it.id }.distinct().size
         VoyageMode.WATCH -> watch.map { it.id }.distinct().size
@@ -100,3 +122,8 @@ fun watchSplit(inputs: VoyageInputs, range: VoyageRange, dramaIds: Set<String>, 
         titles = titles,
     )
 }
+
+/** Watch or Ani-Drama for a watched / saved title, counting what TMDB told us (anime, Asian dramas). */
+fun watchModeOf(id: String, type: String?, genres: List<String> = emptyList()): VoyageMode =
+    if (voyageModeForWatch(id, type, genres) == VoyageMode.ANI_DRAMA || VoyageDramas.isAnime(id) || VoyageDramas.isDrama(id)) VoyageMode.ANI_DRAMA
+    else VoyageMode.WATCH

@@ -1,5 +1,9 @@
 package com.nuvio.app.readmode
 
+import androidx.lifecycle.compose.currentStateAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.rounded.Add
@@ -206,8 +210,8 @@ fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, mod
         }
     }
     if (mugiWatch) {
-        // MugiVerse Watch: the banner sits below the header and Movies | TV, never behind them
-        MugiSpotlight(pages, pagerState, modifier, purple = false)
+        // MugiVerse Watch: the Spotlight carousel (below the header and Movies | TV, never behind them)
+        MugiSpotlightCarousel(pages, purple = false, modifier = modifier)
         return
     }
     // MugiVerse Watch: the picture fades into the ocean map instead of the plain page colour
@@ -383,9 +387,45 @@ private fun HeroRoundButton(icon: androidx.compose.ui.graphics.vector.ImageVecto
 fun MugiSpotlightCarousel(pages: List<FenrirHeroPage>, purple: Boolean, modifier: Modifier = Modifier) {
     if (pages.isEmpty()) return
     val currentPages = androidx.compose.runtime.rememberUpdatedState(pages)
-    // swipe by hand only: never moves by itself
     val pagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { currentPages.value.size })
+    // a new category (Movies / TV, Anime / a drama region): start again from its first title
+    val firstKey = pages.first().key
+    androidx.compose.runtime.LaunchedEffect(firstKey) { if (pagerState.currentPage != 0) pagerState.scrollToPage(0) }
+
+    // Autoplay: every 8 s, only while Home is on screen and the app is in front, and never while you
+    // scroll the page, drag or press the cards, or with reduced motion / the setting off. One timer
+    // that restarts on each change, so nothing runs in the background.
+    val motion by com.nuvio.app.mugi.MugiMotion.settings.collectAsStateWithLifecycle()
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val resumed by lifecycle.currentStateAsState()
+    val active = resumed.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) && com.nuvio.app.readmode.SpotlightGate.homeShowing.value
+    val dragged by pagerState.interactionSource.collectIsDraggedAsState()
+    val pressed by pagerState.interactionSource.collectIsPressedAsState()
+    val autoplay = motion.spotlightAutoplay && !com.nuvio.app.mugi.MugiMotion.reduceMotion()
+    androidx.compose.runtime.LaunchedEffect(autoplay, active, dragged, pressed, pagerState.isScrollInProgress, pagerState.currentPage, pages.size) {
+        if (!autoplay || !active || dragged || pressed || pagerState.isScrollInProgress || pages.size < 2) return@LaunchedEffect
+        var waited = 0L
+        while (waited < 8_000L) {
+            kotlinx.coroutines.delay(250)
+            // the page is being scrolled: start the 8 seconds again
+            waited = if (com.nuvio.app.mugi.MugiScrollGuard.recentlyScrolled) 0L else waited + 250
+        }
+        pagerState.animateScrollToPage((pagerState.currentPage + 1) % pages.size, animationSpec = androidx.compose.animation.core.tween(350))
+    }
+    // fetch the next card's picture ahead of time, so it's there when the card slides in
+    val context = coil3.compose.LocalPlatformContext.current
+    val nextImage = pages.getOrNull((pagerState.currentPage + 1) % pages.size)?.image
+    androidx.compose.runtime.LaunchedEffect(nextImage) {
+        if (!nextImage.isNullOrBlank()) runCatching {
+            coil3.SingletonImageLoader.get(context).enqueue(coil3.request.ImageRequest.Builder(context).data(nextImage).build())
+        }
+    }
     MugiSpotlight(pages, pagerState, modifier, purple)
+}
+
+/** Whether a Home with a Spotlight is the screen showing (the tabs set this). */
+object SpotlightGate {
+    val homeShowing = androidx.compose.runtime.mutableStateOf(true)
 }
 
 @Composable
@@ -468,11 +508,11 @@ private fun MugiSpotlight(pages: List<FenrirHeroPage>, pagerState: androidx.comp
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                p.title, color = Color(0xFFFFF0CF), fontSize = 20.sp, lineHeight = 23.sp,
+                                p.title, color = Color(0xFFFFF0CF), fontSize = 18.sp, lineHeight = 21.sp,
                                 fontFamily = com.nuvio.app.mugi.MugiPlayfair, fontWeight = FontWeight.Bold,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis,
                             )
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(3.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 p.rating?.let {
                                     Text(

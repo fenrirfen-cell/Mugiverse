@@ -37,8 +37,12 @@ object MugiWatch {
         return if (kept.size == section.items.size) section else section.copy(items = kept, availableItemCount = kept.size)
     }
 
+    /** Watch's own titles only: no anime or Asian dramas (Ani-Drama shows those). */
     fun filterResume(items: List<ContinueWatchingItem>, kind: WatchKind): List<ContinueWatchingItem> =
-        items.filter { matches(it.parentMetaType, kind) }
+        items.filter {
+            matches(it.parentMetaType, kind) &&
+                com.nuvio.app.voyage.watchModeOf(it.parentMetaId, it.parentMetaType) == com.nuvio.app.voyage.VoyageMode.WATCH
+        }
 }
 
 /** Continue Watching as separate rope-framed cards with the sailing progress line. */

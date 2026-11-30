@@ -582,10 +582,18 @@ fun HomeScreen(
     val mugiHome = com.nuvio.app.mugi.mugiOn()
     val mugiKind by com.nuvio.app.mugi.MugiWatch.kind.collectAsStateWithLifecycle()
     androidx.compose.runtime.SideEffect { com.nuvio.app.voyage.VoyageData.watchContinue.value = continueWatchingItems }
-    val cwShown = remember(continueWatchingItems, mugiHome, mugiKind) {
+    // Watch's Continue Watching leaves out anime and Asian dramas (they're on Ani-Drama): learn which shows those are
+    val mugiAniIds by com.nuvio.app.voyage.VoyageDramas.animeIds.collectAsStateWithLifecycle()
+    val mugiDramaIds by com.nuvio.app.voyage.VoyageDramas.ids.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(mugiHome, continueWatchingItems) {
+        if (mugiHome) runCatching {
+            com.nuvio.app.voyage.VoyageDramas.learnShows(continueWatchingItems.map { Triple(it.parentMetaId, it.parentMetaType, null) })
+        }
+    }
+    val cwShown = remember(continueWatchingItems, mugiHome, mugiKind, mugiAniIds, mugiDramaIds) {
         if (mugiHome) com.nuvio.app.mugi.MugiWatch.filterResume(continueWatchingItems, mugiKind) else continueWatchingItems
     }
-    val upcomingShown = remember(upcomingItems, mugiHome, mugiKind) {
+    val upcomingShown = remember(upcomingItems, mugiHome, mugiKind, mugiAniIds, mugiDramaIds) {
         if (mugiHome) com.nuvio.app.mugi.MugiWatch.filterResume(upcomingItems, mugiKind) else upcomingItems
     }
     val heroShown = remember(homeUiState.heroItems, mugiHome, mugiKind) {

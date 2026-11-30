@@ -86,9 +86,11 @@ import kotlin.math.sin
 
 /** MugiVerse "My List": tokens from the approved nautical design. */
 internal object MugiList {
-    val Background = Color(0xFF04121D)
-    val Surface = Color(0xFF0C202B)
-    val SurfaceElevated = Color(0xFF102631)
+    // follow the mode on screen (Ani-Drama: royal purple; Watch: midnight blue)
+    private val ani: Boolean get() = com.nuvio.app.mugi.MugiAniMode.on.value
+    val Background: Color get() = if (ani) Color(0xFF150B26) else Color(0xFF04121D)
+    val Surface: Color get() = if (ani) Color(0xFF241433) else Color(0xFF0C202B)
+    val SurfaceElevated: Color get() = if (ani) Color(0xFF2C1A40) else Color(0xFF102631)
     val Gold = Color(0xFFD9AE62)
     val GoldLight = Color(0xFFF5D891)
     val GoldDark = Color(0xFF8C602B)
@@ -97,19 +99,25 @@ internal object MugiList {
     val MutedBorder = Color(0xFF796343)
     val Burgundy = Color(0xFF641F1C)
     val GoldGradient = Brush.verticalGradient(listOf(Color(0xFFE4BC77), Color(0xFF956029), Color(0xFF694018)))
-    val SavedGradient = Brush.verticalGradient(listOf(Color(0xFF792D28), Color(0xFF421715)))
-    val CloudGradient = Brush.verticalGradient(listOf(Color(0xFF1F4A5E), Color(0xFF0E2633)))
+    val SavedGradient: Brush get() = if (ani) Brush.verticalGradient(listOf(Color(0xFF6A2FA3), Color(0xFF34155A))) else Brush.verticalGradient(listOf(Color(0xFF792D28), Color(0xFF421715)))
+    val CloudGradient: Brush get() = if (ani) Brush.verticalGradient(listOf(Color(0xFF3B2A63), Color(0xFF1B1233))) else Brush.verticalGradient(listOf(Color(0xFF1F4A5E), Color(0xFF0E2633)))
     val Serif: FontFamily @androidx.compose.runtime.Composable get() = com.nuvio.app.mugi.MugiPlayfair
 }
 
-internal enum class MugiKind(val label: String) { MOVIES("Movies"), SERIES("Series"), ANIME("Anime"), OTHER("More") }
+internal enum class MugiKind(val label: String) { MOVIES("Movies"), SERIES("TV Shows"), ANIME("Anime"), DRAMA("Asian Drama"), OTHER("More") }
+
+/** Ani-Drama's kinds (anime and Asian dramas); everything else belongs to Watch. */
+internal val MugiKind.isAniDrama: Boolean get() = this == MugiKind.ANIME || this == MugiKind.DRAMA
 
 internal fun LibraryItem.mugiKind(): MugiKind {
+    // not just "a series": ids, the tracker's category and TMDB's answer (Japanese animation) decide
     val anime = mediaCategory.equals("anime", ignoreCase = true) ||
         genres.any { it.equals("anime", ignoreCase = true) } ||
-        id.startsWith("kitsu:") || id.startsWith("mal:") || id.startsWith("anilist:")
+        id.startsWith("kitsu:") || id.startsWith("mal:") || id.startsWith("anilist:") || id.startsWith("anidb:") ||
+        com.nuvio.app.voyage.VoyageDramas.isAnime(id)
     return when {
         anime -> MugiKind.ANIME
+        com.nuvio.app.voyage.VoyageDramas.isDrama(id) -> MugiKind.DRAMA
         type.equals("movie", ignoreCase = true) -> MugiKind.MOVIES
         type.equals("series", ignoreCase = true) || type.equals("tv", ignoreCase = true) -> MugiKind.SERIES
         else -> MugiKind.OTHER
@@ -165,12 +173,15 @@ internal fun buildMugiListGroups(
     query: String,
     sort: MugiSort,
     lastWatched: Map<String, Long>,
+    aniDrama: Boolean = false,
 ): List<MugiListGroup> {
     val seen = HashSet<String>()
     val entries = sections
         .filter { listKey == null || it.type == listKey }
         .flatMap { section -> section.items.map { MugiListEntry(it, section) } }
         .filter { seen.add("${it.item.type}|${it.item.id}") }
+        // each mode keeps to its own titles (nothing is moved or deleted, only shown in its mode)
+        .filter { it.item.mugiKind().isAniDrama == aniDrama }
         .filter { kind == null || it.item.mugiKind() == kind }
         .filter { query.isBlank() || it.item.name.contains(query.trim(), ignoreCase = true) }
     val sorted = when (sort) {
@@ -192,11 +203,13 @@ internal fun buildMugiListGroups(
 /** Deep navy, faint rhumb lines from two opposite corners (old sea-chart style) and a compass watermark. */
 @Composable
 internal fun MugiListBackground(modifier: Modifier = Modifier) {
+    val bg = MugiList.Background
     Box(
         modifier
             .fillMaxSize()
             .drawBehind {
-                drawRect(Brush.verticalGradient(listOf(MugiList.Background, Color(0xFF03101A), Color(0xFF020B12))))
+                // the mode's illustrated background shows through, dimmed so the posters and text stay clear
+                drawRect(Brush.verticalGradient(listOf(bg.copy(alpha = 0.45f), bg.copy(alpha = 0.6f), bg.copy(alpha = 0.75f))))
                 val line = MugiList.Gold.copy(alpha = 0.05f)
                 listOf(Offset(0f, size.height * 0.12f), Offset(size.width, size.height * 0.88f)).forEach { c ->
                     for (i in 0 until 16) {
