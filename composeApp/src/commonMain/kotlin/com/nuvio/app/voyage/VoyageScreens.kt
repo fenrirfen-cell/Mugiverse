@@ -1,5 +1,11 @@
 package com.nuvio.app.voyage
 
+import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -472,7 +478,7 @@ private fun CaptainsLogScreen(onBack: () -> Unit, bottom: androidx.compose.ui.un
             if (!showReading) {
                 Text(
                     "🔒  Watching only · Reading is private",
-                    color = Color(0xFFE8D5AE), fontFamily = VoyageSerif, fontStyle = FontStyle.Italic, fontSize = 16.sp,
+                    color = if (com.nuvio.app.mugi.MugiAppStyle.modern) com.nuvio.app.mugi.MugiModern.Muted else Color(0xFFE8D5AE), fontFamily = VoyageSerif, fontStyle = FontStyle.Italic, fontSize = 16.sp,
                     modifier = Modifier.padding(start = 20.dp, top = 10.dp),
                 )
             }
@@ -494,7 +500,9 @@ private fun CaptainsLogScreen(onBack: () -> Unit, bottom: androidx.compose.ui.un
                 }
             }
         }
-        item(key = "streak") {
+        if (com.nuvio.app.mugi.MugiAppStyle.modern) item(key = "streak-modern") {
+            ModernStreakCard(stats.currentStreak, stats.bestStreak, mode.accent())
+        } else item(key = "streak") {
             VoyageBrassPanel("Current voyage") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     VoyageShip(Modifier.size(width = 84.dp, height = 74.dp))
@@ -545,7 +553,7 @@ private fun CaptainsLogScreen(onBack: () -> Unit, bottom: androidx.compose.ui.un
             VoyageBrassPanel(
                 when {
                     mode == VoyageMode.READ -> "Reading statistics"
-                    mode == VoyageMode.ALL && watchOnly -> "Watching-only statistics"
+                    mode == VoyageMode.ALL && watchOnly -> if (com.nuvio.app.mugi.MugiAppStyle.modern) "Watching-Only Metrics" else "Watching-only statistics"
                     mode == VoyageMode.ALL -> "Voyage statistics"
                     else -> "${mode.label} statistics"
                 },
@@ -553,9 +561,10 @@ private fun CaptainsLogScreen(onBack: () -> Unit, bottom: androidx.compose.ui.un
                 Row(Modifier.fillMaxWidth()) {
                     cells.forEach { (icon, value, label) ->
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Image(painterResource(icon), null, contentScale = ContentScale.Fit, modifier = Modifier.size(34.dp))
+                            if (com.nuvio.app.mugi.MugiAppStyle.modern) androidx.compose.material3.Icon(modernStatIcon(label), null, tint = com.nuvio.app.mugi.MugiModern.Text, modifier = Modifier.size(28.dp))
+                            else Image(painterResource(icon), null, contentScale = ContentScale.Fit, modifier = Modifier.size(34.dp))
                             Spacer(Modifier.height(4.dp))
-                            Text(value, color = VoyageColors.BrightGold, fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1)
+                            Text(value, color = if (com.nuvio.app.mugi.MugiAppStyle.modern) mode.accent() else VoyageColors.BrightGold, fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1)
                             Text(label, color = VoyageColors.Ivory, fontSize = 12.sp, textAlign = TextAlign.Center, lineHeight = 14.sp)
                         }
                     }
@@ -579,7 +588,9 @@ private fun CaptainsLogScreen(onBack: () -> Unit, bottom: androidx.compose.ui.un
                 }
             }
         }
-        item(key = "bounties") {
+        if (com.nuvio.app.mugi.MugiAppStyle.modern) item(key = "bounties-modern") {
+            ModernBountiesCard(board.count { it.unlocked }, board.size)
+        } else item(key = "bounties") {
             val earned = board.count { it.unlocked }
             Row(
                 Modifier
@@ -1357,8 +1368,14 @@ private fun SurpriseScreen(actions: VoyageActions, onBack: () -> Unit, leave: ()
                                 VoyageButton("↻  Try again", com.nuvio.app.mugi.MugiModern.SurfaceHigh, Modifier.weight(1f)) { closeChest(); scope.launch { openChest() } }
                             }
                         } else {
-                            VoyageButton("Surprise me", accent, Modifier.padding(horizontal = 32.dp, vertical = 16.dp).fillMaxWidth(), onClick = openChest)
-                            Text("Picks something for you from the filters above", color = VoyageColors.Secondary, fontSize = 13.sp)
+                            // Phase 2 picture 1 (right): a glowing gift, "Find your next …", the big button
+                            ModernGift(accent, Modifier.padding(top = 24.dp).size(minOf(chestSize, 240.dp)))
+                            Text(
+                                if (mode == VoyageMode.READ) "Find your next read" else "Find your next watch",
+                                color = com.nuvio.app.mugi.MugiModern.Text, fontWeight = FontWeight.Bold, fontSize = 28.sp,
+                                modifier = Modifier.padding(top = 16.dp),
+                            )
+                            VoyageButton("Surprise me", accent, Modifier.padding(horizontal = 40.dp, vertical = 20.dp).fillMaxWidth().defaultMinSize(minHeight = 56.dp), onClick = openChest)
                         }
                         return@Column
                     }
@@ -2054,4 +2071,96 @@ private fun ModernSurpriseCard(p: SurpriseCandidate, modifier: Modifier) {
             (meta?.description?.takeIf { it.isNotBlank() } ?: p.caption)?.let { Text(it, color = com.nuvio.app.mugi.MugiModern.Muted, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis) }
         }
     }
+}
+
+
+/** Modern Surprise: a simple gift box with a soft glow in the world's colour (no chest). */
+@Composable
+private fun ModernGift(accent: Color, modifier: Modifier) {
+    androidx.compose.foundation.Canvas(modifier) {
+        val w = size.width; val h = size.height
+        val c = androidx.compose.ui.geometry.Offset(w / 2, h / 2)
+        drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.28f), Color(0xFF1D2028), Color.Transparent), center = c, radius = w / 2), radius = w / 2, center = c)
+        val boxW = w * 0.46f; val boxH = h * 0.30f; val left = c.x - boxW / 2; val top = c.y - boxH * 0.25f
+        val lidH = h * 0.10f
+        val body = Brush.verticalGradient(listOf(accent, accent.copy(alpha = 0.75f)), startY = top, endY = top + boxH)
+        drawRoundRect(body, topLeft = androidx.compose.ui.geometry.Offset(left, top), size = androidx.compose.ui.geometry.Size(boxW, boxH), cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.03f))
+        drawRoundRect(accent, topLeft = androidx.compose.ui.geometry.Offset(left - w * 0.03f, top - lidH), size = androidx.compose.ui.geometry.Size(boxW + w * 0.06f, lidH), cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.025f))
+        val ribbon = Color(0xFF3A2A12).copy(alpha = 0.55f)
+        drawRect(ribbon, topLeft = androidx.compose.ui.geometry.Offset(c.x - w * 0.025f, top - lidH), size = androidx.compose.ui.geometry.Size(w * 0.05f, boxH + lidH))
+        // bow: two loops
+        val bowY = top - lidH
+        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.028f)
+        drawOval(accent, topLeft = androidx.compose.ui.geometry.Offset(c.x - w * 0.15f, bowY - h * 0.10f), size = androidx.compose.ui.geometry.Size(w * 0.14f, h * 0.10f), style = stroke)
+        drawOval(accent, topLeft = androidx.compose.ui.geometry.Offset(c.x + w * 0.01f, bowY - h * 0.10f), size = androidx.compose.ui.geometry.Size(w * 0.14f, h * 0.10f), style = stroke)
+        // sparkle lines
+        val sl = w * 0.05f
+        listOf(-1f, 1f).forEach { sgn ->
+            drawLine(accent, androidx.compose.ui.geometry.Offset(c.x + sgn * w * 0.32f, top - lidH - h * 0.02f), androidx.compose.ui.geometry.Offset(c.x + sgn * (w * 0.32f + sl), top - lidH - h * 0.08f), strokeWidth = w * 0.018f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            drawLine(accent, androidx.compose.ui.geometry.Offset(c.x + sgn * w * 0.33f, top + h * 0.02f), androidx.compose.ui.geometry.Offset(c.x + sgn * (w * 0.33f + sl), top), strokeWidth = w * 0.018f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        }
+    }
+}
+
+
+/** Modern Log: the streak with a calendar badge (Phase 2 picture 2, left). */
+@Composable
+private fun ModernStreakCard(current: Int, best: Int, accent: Color) {
+    val amber = Color(0xFFFFB62E)
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(16.dp))
+            .background(com.nuvio.app.mugi.MugiModern.Surface).border(1.dp, com.nuvio.app.mugi.MugiModern.Border, RoundedCornerShape(16.dp))
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(72.dp).clip(androidx.compose.foundation.shape.CircleShape).background(amber.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.CalendarMonth, null, tint = amber, modifier = Modifier.size(38.dp))
+        }
+        Spacer(Modifier.width(16.dp))
+        Box(Modifier.width(1.dp).height(64.dp).background(com.nuvio.app.mugi.MugiModern.Border))
+        Spacer(Modifier.width(16.dp))
+        Column {
+            Text("CURRENT STREAK", color = com.nuvio.app.mugi.MugiModern.Muted, fontSize = 12.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.SemiBold)
+            Text("$current ${if (current == 1) "day" else "days"}", color = amber, fontWeight = FontWeight.Bold, fontSize = 36.sp)
+            Text("Best streak: $best ${if (best == 1) "day" else "days"}", color = com.nuvio.app.mugi.MugiModern.Text, fontSize = 15.sp)
+        }
+    }
+}
+
+/** Modern Log: Bounties with how many are earned out of all of them. */
+@Composable
+private fun ModernBountiesCard(earned: Int, total: Int) {
+    val amber = Color(0xFFFFB62E)
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(16.dp))
+            .background(com.nuvio.app.mugi.MugiModern.Surface).border(1.dp, amber.copy(alpha = 0.7f), RoundedCornerShape(16.dp))
+            .clickable(onClickLabel = "Bounties") { VoyageNav.open(VoyageScreen.BOUNTIES) }
+            .padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.EmojiEvents, null, tint = amber, modifier = Modifier.size(40.dp))
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Bounties", color = com.nuvio.app.mugi.MugiModern.Text, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                Text("Earn achievements & climb ranks", color = com.nuvio.app.mugi.MugiModern.Muted, fontSize = 14.sp)
+            }
+            Text("›", color = com.nuvio.app.mugi.MugiModern.Text, fontSize = 28.sp)
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(4.dp)).background(com.nuvio.app.mugi.MugiModern.SurfaceHigh)) {
+                Box(Modifier.fillMaxWidth(if (total > 0) earned.toFloat() / total else 0f).fillMaxHeight().background(amber))
+            }
+            Spacer(Modifier.width(12.dp))
+            Text("$earned / $total", color = com.nuvio.app.mugi.MugiModern.Text, fontSize = 14.sp)
+        }
+    }
+}
+
+/** Plain icons for the Modern Log's numbers. */
+private fun modernStatIcon(label: String): androidx.compose.ui.graphics.vector.ImageVector = when {
+    "film" in label || "movie" in label -> androidx.compose.material.icons.Icons.Rounded.Movie
+    "chapter" in label || "book" in label -> androidx.compose.material.icons.Icons.AutoMirrored.Rounded.MenuBook
+    "time" in label -> androidx.compose.material.icons.Icons.Rounded.Schedule
+    else -> androidx.compose.material.icons.Icons.Rounded.Tv
 }
