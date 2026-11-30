@@ -1,5 +1,6 @@
 package com.nuvio.app.voyage
 
+import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -677,7 +678,9 @@ fun SurpriseChestButton(modifier: Modifier = Modifier, size: Dp = 40.dp, onClick
             .clickable(onClickLabel = "Surprise me", role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Image(painterResource(Res.drawable.mugi_chest_icon), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.width(size))
+        if (com.nuvio.app.mugi.MugiAppStyle.modern) {
+            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.CardGiftcard, contentDescription = null, tint = com.nuvio.app.mugi.MugiModern.Text, modifier = Modifier.size(24.dp))
+        } else Image(painterResource(Res.drawable.mugi_chest_icon), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.width(size))
     }
 }
 

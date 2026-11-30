@@ -520,6 +520,8 @@ private fun LazyListScope.mugiSettingsRootContent(
 
 @Composable
 private fun MugiSettingsTitle(group: MugiSettingsGroup?, onSearchClick: (() -> Unit)?) {
+    // Modern root: the page title and its search button are in the screen header
+    if (com.nuvio.app.mugi.MugiAppStyle.modern && group == null) return
     Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 4.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
