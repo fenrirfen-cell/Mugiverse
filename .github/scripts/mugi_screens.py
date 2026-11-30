@@ -167,6 +167,7 @@ def back_to_home():
 
 def past_read_setup(f):
     # the reader's first-run setup (theme, storage folder, permissions): tap through it once
+    folder_done = False
     for i in range(24):
         ns = nodes()
         texts = " ".join((t + " " + d) for t, d, _, _ in ns)
@@ -182,8 +183,12 @@ def past_read_setup(f):
                 tap_text("OK", exact=True) or tap_text("Ok", exact=True)
                 time.sleep(3)
                 continue
-        for label in ["ALLOW", "Allow", "USE THIS FOLDER", "Use this folder", "Select a folder", "Get started", "Next"]:
+        # once the folder is granted, never pick it again (the storage step keeps its button)
+        labels = ["ALLOW", "Allow", "USE THIS FOLDER", "Use this folder"] + ([] if folder_done else ["Select a folder"]) + ["Get started", "Next"]
+        for label in labels:
             if tap_text(label, exact=True):
+                if label.upper() in ("ALLOW", "USE THIS FOLDER"):
+                    folder_done = True
                 break
         else:
             adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)

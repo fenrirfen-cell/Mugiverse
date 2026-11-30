@@ -428,7 +428,8 @@ internal fun MainTabsDestination(
                         val showAniPicker = selectedTab == AppScreenTab.AniDrama
                         androidx.compose.runtime.SideEffect { com.nuvio.app.mugi.MugiWatch.selectorShown.value = showKind || showAniPicker }
                         com.nuvio.app.mugi.MugiTopBar(
-                            mode = if (selectedTab == AppScreenTab.AniDrama) com.nuvio.app.mugi.MugiMode.ANI_DRAMA else com.nuvio.app.mugi.MugiMode.WATCH,
+                            // the world on screen (Search, My List and Settings keep Ani-Drama's pill too)
+                            mode = if (selectedTab == AppScreenTab.AniDrama || mugiMode == com.nuvio.app.mugi.MugiMode.ANI_DRAMA) com.nuvio.app.mugi.MugiMode.ANI_DRAMA else com.nuvio.app.mugi.MugiMode.WATCH,
                             art = mugiArt,
                             onSourcePicked = { if (selectedTab != AppScreenTab.Home) onTabSelected(AppScreenTab.Home) },
                             modifier = Modifier

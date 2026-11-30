@@ -205,6 +205,8 @@ internal fun buildMugiListGroups(
 /** Deep navy, faint rhumb lines from two opposite corners (old sea-chart style) and a compass watermark. */
 @Composable
 internal fun MugiListBackground(modifier: Modifier = Modifier) {
+    // Modern: the plain graphite behind the whole screen shows through (no chart lines or compass)
+    if (com.nuvio.app.mugi.MugiAppStyle.modern) return
     val bg = MugiList.Background
     Box(
         modifier
