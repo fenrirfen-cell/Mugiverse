@@ -238,14 +238,15 @@ fun MugiSegmentedSelector(
     surface: Color = MugiScreenColors.WatchSurface,
 ) {
     val shape = RoundedCornerShape(24.dp)
+    val modern = MugiAppStyle.modern
     Row(
         modifier
             .fillMaxWidth()
             .heightIn(min = 44.dp)
             .height(44.dp)
             .clip(shape)
-            .background(surface)
-            .border(1.dp, MugiScreenColors.Gold, shape),
+            .background(if (modern) MugiModern.Surface else surface)
+            .border(1.dp, if (modern) MugiModern.Border else MugiScreenColors.Gold, shape),
     ) {
         options.forEachIndexed { i, label ->
             val selected = i == selectedIndex
@@ -263,7 +264,7 @@ fun MugiSegmentedSelector(
                     .selectable(selected = selected, role = Role.Tab, onClick = { MugiMotion.tap(haptic); onSelected(i) }),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(label, color = MugiScreenColors.Ivory, fontFamily = MugiPlayfair, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1)
+                Text(label, color = if (modern && selected) Color.White else if (modern) MugiModern.Text else MugiScreenColors.Ivory, fontFamily = if (modern) null else MugiPlayfair, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1)
             }
         }
     }

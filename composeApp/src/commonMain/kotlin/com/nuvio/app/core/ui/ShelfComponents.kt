@@ -151,7 +151,8 @@ fun NuvioPosterCard(
     )
     val shouldShowTitleBelow = showTitleBelow && !posterCardStyle.hideLabelsEnabled
     // MugiVerse: thin gold rim on every poster, serif ivory titles
-    val mugiPoster = com.nuvio.app.mugi.mugiOn()
+    // Voyage posters get the gold / violet edge and serif names; Modern keeps them plain
+    val mugiPoster = com.nuvio.app.mugi.mugiOn() && !com.nuvio.app.mugi.MugiAppStyle.modern
 
     Column(
         modifier = modifier.width(cardWidth),

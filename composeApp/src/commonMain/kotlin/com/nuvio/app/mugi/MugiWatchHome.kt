@@ -166,8 +166,8 @@ fun MugiWatchRowHeader(title: String, subtitle: String?, horizontalPadding: Dp, 
         if (onSeeAll != null) {
             Text(
                 "See all ›",
-                color = MugiWatchColors.Gold,
-                fontFamily = MugiPlayfair,
+                color = if (MugiAppStyle.modern) currentMugiMode().accent else MugiWatchColors.Gold,
+                fontFamily = if (MugiAppStyle.modern) null else MugiPlayfair,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,

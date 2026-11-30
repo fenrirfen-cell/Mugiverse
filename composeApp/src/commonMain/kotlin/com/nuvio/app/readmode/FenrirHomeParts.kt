@@ -430,14 +430,20 @@ object SpotlightGate {
 
 @Composable
 private fun MugiSpotlight(pages: List<FenrirHeroPage>, pagerState: androidx.compose.foundation.pager.PagerState, modifier: Modifier, purple: Boolean) {
-    val goldEdge = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFF6DA92), Color(0xFFC99A45), Color(0xFF8A6526)))
+    // Modern: graphite card, thin border, the world's accent; Voyage: the gold-framed card
+    val modern = com.nuvio.app.mugi.MugiAppStyle.modern
+    val accent = if (purple) com.nuvio.app.mugi.MugiMode.ANI_DRAMA.accent else com.nuvio.app.mugi.MugiMode.WATCH.accent
+    val goldEdge = if (modern) androidx.compose.ui.graphics.SolidColor(com.nuvio.app.mugi.MugiModern.Border)
+        else androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFF6DA92), Color(0xFFC99A45), Color(0xFF8A6526)))
+    val serif = if (modern) null else com.nuvio.app.mugi.MugiPlayfair
+    val cream = if (modern) com.nuvio.app.mugi.MugiModern.Text else Color(0xFFFFF0CF)
     val cardShape = RoundedCornerShape(16.dp)
     androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
         // phones: one card across with the next peeking in; tablets / unfolded: wider room, more cards show
         val wide = maxWidth >= 600.dp
         val cardW = if (wide) minOf(maxWidth * 0.58f, 620.dp) else maxWidth * 0.88f
         Column(Modifier.fillMaxWidth()) {
-            com.nuvio.app.mugi.MugiParchmentTab("Spotlight", Modifier.padding(start = 10.dp, bottom = 8.dp))
+            com.nuvio.app.mugi.MugiParchmentTab("Spotlight", Modifier.padding(start = if (modern) 16.dp else 10.dp, bottom = 8.dp))
             androidx.compose.foundation.pager.HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxWidth(),
@@ -459,9 +465,9 @@ private fun MugiSpotlight(pages: List<FenrirHeroPage>, pagerState: androidx.comp
                     Modifier
                         .width(cardW)
                         .clip(cardShape)
-                        .background(if (purple) Color(0xFF140A1E) else Color(0xFF0A1418))
-                        .border(2.dp, goldEdge, cardShape)
-                        .padding(2.dp),
+                        .background(if (modern) com.nuvio.app.mugi.MugiModern.Surface else if (purple) Color(0xFF140A1E) else Color(0xFF0A1418))
+                        .border(if (modern) 1.dp else 2.dp, goldEdge, cardShape)
+                        .padding(if (modern) 0.dp else 2.dp),
                 ) {
                     // the artwork at its own 16:9 shape
                     Box(
@@ -482,25 +488,26 @@ private fun MugiSpotlight(pages: List<FenrirHeroPage>, pagerState: androidx.comp
                         }
                         if (!p.tag.isNullOrBlank()) {
                             Text(
-                                p.tag, color = Color(0xFFFFF0CF), fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                                fontFamily = com.nuvio.app.mugi.MugiPlayfair, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                                p.tag, color = if (modern) Color.White else Color(0xFFFFF0CF), fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                fontFamily = serif, fontStyle = if (modern) null else androidx.compose.ui.text.font.FontStyle.Italic,
                                 maxLines = 1,
                                 modifier = Modifier.align(Alignment.TopStart).padding(10.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFB3161F), Color(0xFF7A0D14))))
+                                    .background(if (modern) androidx.compose.ui.graphics.SolidColor(accent) else androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFB3161F), Color(0xFF7A0D14))))
                                     .border(1.dp, goldEdge, RoundedCornerShape(12.dp))
                                     .padding(horizontal = 10.dp, vertical = 3.dp),
                             )
                         }
                     }
                     // gold seam between picture and footer
-                    Box(Modifier.fillMaxWidth().height(1.5.dp).background(goldEdge))
+                    if (!modern) Box(Modifier.fillMaxWidth().height(1.5.dp).background(goldEdge))
                     // footer: title and details on the left, Play / Add / Info on the right
                     Row(
                         Modifier
                             .fillMaxWidth()
                             .background(
-                                if (purple) androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF34182A), Color(0xFF190A16)))
+                                if (modern) androidx.compose.ui.graphics.SolidColor(com.nuvio.app.mugi.MugiModern.Surface)
+                                else if (purple) androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF34182A), Color(0xFF190A16)))
                                 else androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF3A1A12), Color(0xFF1C0C08))),
                             )
                             .padding(start = 12.dp, end = 10.dp, top = 8.dp, bottom = 10.dp),
@@ -508,8 +515,8 @@ private fun MugiSpotlight(pages: List<FenrirHeroPage>, pagerState: androidx.comp
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                p.title, color = Color(0xFFFFF0CF), fontSize = 18.sp, lineHeight = 21.sp,
-                                fontFamily = com.nuvio.app.mugi.MugiPlayfair, fontWeight = FontWeight.Bold,
+                                p.title, color = cream, fontSize = 18.sp, lineHeight = 21.sp,
+                                fontFamily = serif, fontWeight = FontWeight.Bold,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis,
                             )
                             Spacer(Modifier.height(3.dp))
@@ -525,30 +532,31 @@ private fun MugiSpotlight(pages: List<FenrirHeroPage>, pagerState: androidx.comp
                                 if (!p.meta.isNullOrBlank()) {
                                     Text(
                                         p.meta.split(" • ", " · ").filter { it.isNotBlank() }.joinToString("  |  "),
-                                        color = Color(0xFFF1E4C8), fontSize = 12.sp, fontFamily = com.nuvio.app.mugi.MugiPlayfair,
+                                        color = if (modern) com.nuvio.app.mugi.MugiModern.Muted else Color(0xFFF1E4C8), fontSize = 12.sp, fontFamily = serif,
                                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
                         }
-                        Box(Modifier.padding(horizontal = 8.dp).width(1.dp).height(36.dp).background(Color(0x80D4AF65)))
+                        if (!modern) Box(Modifier.padding(horizontal = 8.dp).width(1.dp).height(36.dp).background(Color(0x80D4AF65))) else Spacer(Modifier.width(8.dp))
                         // Play: red pill with a gold rim
                         Row(
                             Modifier
                                 .height(38.dp)
                                 .clip(RoundedCornerShape(50))
                                 .background(
-                                    if (purple) androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFA24BEA), Color(0xFF5E159E)))
+                                    if (modern) androidx.compose.ui.graphics.SolidColor(accent)
+                                    else if (purple) androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFA24BEA), Color(0xFF5E159E)))
                                     else androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFE0262E), Color(0xFF9E1219))),
                                 )
-                                .border(1.5.dp, goldEdge, RoundedCornerShape(50))
+                                .then(if (modern) Modifier else Modifier.border(1.5.dp, goldEdge, RoundedCornerShape(50)))
                                 .clickable(onClickLabel = "Play ${p.title}", onClick = p.onPlay)
                                 .padding(horizontal = if (wide) 18.dp else 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(androidx.compose.material.icons.Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(3.dp))
-                            Text("Play", color = Color.White, fontSize = 15.sp, fontFamily = com.nuvio.app.mugi.MugiPlayfair, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text("Play", color = Color.White, fontSize = 15.sp, fontFamily = serif, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
                         if (p.onToggleSave != null) {
                             Spacer(Modifier.width(6.dp))
@@ -569,7 +577,7 @@ private fun MugiSpotlight(pages: List<FenrirHeroPage>, pagerState: androidx.comp
                         val on = i == pagerState.currentPage
                         Box(
                             Modifier.padding(horizontal = 4.dp).size(9.dp).clip(CircleShape)
-                                .background(if (on) Color(0xFFF2B33D) else Color(0xFF55606A)),
+                                .background(if (on) (if (modern) accent else Color(0xFFF2B33D)) else Color(0xFF55606A)),
                         )
                     }
                 }
@@ -581,6 +589,15 @@ private fun MugiSpotlight(pages: List<FenrirHeroPage>, pagerState: androidx.comp
 /** A small dark round button with a gold ring, for the Spotlight footer. */
 @Composable
 private fun SpotlightRoundButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
+    if (com.nuvio.app.mugi.MugiAppStyle.modern) {
+        Box(
+            Modifier.size(40.dp).clip(CircleShape)
+                .border(1.5.dp, com.nuvio.app.mugi.MugiModern.Text.copy(alpha = 0.7f), CircleShape)
+                .clickable(onClickLabel = description, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, contentDescription = description, tint = com.nuvio.app.mugi.MugiModern.Text, modifier = Modifier.size(20.dp)) }
+        return
+    }
     Box(
         Modifier.size(36.dp).clip(CircleShape)
             .background(Color(0xFF1A0B07))

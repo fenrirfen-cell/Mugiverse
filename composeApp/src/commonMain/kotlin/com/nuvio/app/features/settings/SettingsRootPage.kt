@@ -390,20 +390,6 @@ private fun LazyListScope.mugiSettingsRootContent(
     if (group == null) {
         item(key = "mugi-captains-log") { com.nuvio.app.voyage.CaptainsLogCard() }
         // Watch Party is no longer listed in Settings (the feature and its data stay untouched)
-        if (false && onWatchPartyClick != null) {
-            item(key = "mugi-watch-party") {
-                MugiCard(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {
-                    MugiSettingsRow(
-                        title = stringResource(Res.string.party_title),
-                        subtitle = "Watch together with friends",
-                        icon = Icons.Rounded.Groups,
-                        iconTint = MugiSettingsColors.WatchRed,
-                        onClick = onWatchPartyClick,
-                        dividerBeforeText = true,
-                    )
-                }
-            }
-        }
         item(key = "mugi-categories") {
             val sourceCount = rememberInstalledSourceCount()
             MugiCard(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {
@@ -592,11 +578,11 @@ private fun MugiSettingsRow(
 private fun AppStyleRow() {
     val style = com.nuvio.app.mugi.MugiAppStyle.style
     androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Text("App Style", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+        Text("App Style", style = androidx.compose.material3.MaterialTheme.typography.titleMedium, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface)
         Text(
             "Modern is clean and simple; Voyage is the full pirate look. Your lists, progress and sources stay the same.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
         )
         androidx.compose.foundation.layout.Row(
             Modifier.padding(top = 10.dp),

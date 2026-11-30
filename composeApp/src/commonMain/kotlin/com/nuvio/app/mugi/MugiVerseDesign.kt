@@ -327,18 +327,19 @@ fun MugiHeader(mode: MugiMode, art: MugiArt, modifier: Modifier = Modifier,
 fun WatchKindSelector(value: WatchKind,onChange:(WatchKind)->Unit,modifier:Modifier=Modifier,compact:Boolean=false) {
     // See-through pill so the art behind shows through. [compact] is the small one in the header.
     val shape=RoundedCornerShape(50)
+    val modern = MugiAppStyle.modern
     val pill = @Composable { m: Modifier ->
         Row(m.clip(shape)
-            .background(MugiPalette.Navy.copy(alpha=if(compact) .7f else .8f))
-            .border(if(compact) 1.dp else 1.5.dp,Brush.verticalGradient(listOf(Color(0xFFF6DA92),Color(0xFFB0812F))),shape)
+            .background(if (modern) MugiModern.Surface else MugiPalette.Navy.copy(alpha=if(compact) .7f else .8f))
+            .border(1.dp, if (modern) Brush.verticalGradient(listOf(MugiModern.Border, MugiModern.Border)) else Brush.verticalGradient(listOf(Color(0xFFF6DA92),Color(0xFFB0812F))),shape)
             .padding(if(compact) 2.5.dp else 3.dp)) {
             WatchKind.values().forEach { kind ->
                 val selected=kind==value
                 Box(Modifier.weight(1f).fillMaxHeight().clip(shape)
-                    .then(if(selected) Modifier.background(Brush.verticalGradient(listOf(Color(0xFFDE3038),Color(0xFF8B1019)))) else Modifier)
+                    .then(if(selected) Modifier.background(if (modern) Brush.verticalGradient(listOf(MugiMode.WATCH.accent, MugiMode.WATCH.accent)) else Brush.verticalGradient(listOf(Color(0xFFDE3038),Color(0xFF8B1019)))) else Modifier)
                     .clickable(role=Role.Tab,onClickLabel=kind.label){onChange(kind)},contentAlignment=Alignment.Center) {
-                    Text(kind.label,color=if(selected) Color.White else Color(0xFFF4E5C7),
-                        fontFamily=MugiPlayfair,fontWeight=FontWeight.Bold,
+                    Text(kind.label,color=if(selected) Color.White else if (modern) MugiModern.Text else Color(0xFFF4E5C7),
+                        fontFamily=if (modern) null else MugiPlayfair,fontWeight=FontWeight.Bold,
                         fontSize=if(compact) 12.sp else 19.sp,maxLines=1)
                 }
             }
@@ -348,7 +349,11 @@ fun WatchKindSelector(value: WatchKind,onChange:(WatchKind)->Unit,modifier:Modif
         // 48dp tall touch area around the 32dp pill
         Box(modifier.width(164.dp).heightIn(min=48.dp),contentAlignment=Alignment.Center) { pill(Modifier.fillMaxWidth().height(32.dp)) }
     } else {
-        Box(modifier.fillMaxWidth(),contentAlignment=Alignment.Center) { pill(Modifier.widthIn(max=300.dp).fillMaxWidth(0.82f).height(44.dp)) }
+        Box(modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
+            // Modern: full-width toggle like the reference; Voyage: the centred capsule
+            if (modern) pill(Modifier.padding(horizontal = 16.dp).widthIn(max = 600.dp).fillMaxWidth().height(44.dp))
+            else pill(Modifier.widthIn(max=300.dp).fillMaxWidth(0.82f).height(44.dp))
+        }
     }
 }
 

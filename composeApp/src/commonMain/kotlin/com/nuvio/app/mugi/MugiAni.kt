@@ -135,8 +135,8 @@ fun MugiRowHeader(title: String, subtitle: String?, horizontalPadding: androidx.
         if (onSeeAll != null) {
             Text(
                 "See all ›",
-                color = AniDramaColors.Gold,
-                fontFamily = MugiPlayfair,
+                color = if (MugiAppStyle.modern) currentMugiMode().accent else AniDramaColors.Gold,
+                fontFamily = if (MugiAppStyle.modern) null else MugiPlayfair,
                 fontWeight = FontWeight.Bold,
                 fontSize = 15.sp,
                 maxLines = 1,
@@ -222,24 +222,25 @@ fun AniDramaCategorySelector(categories: List<String>, selectedIndex: Int, onSel
     var expanded by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val shape = RoundedCornerShape(24.dp)
     val selected = categories.getOrElse(selectedIndex) { categories.first() }
+    val modern = MugiAppStyle.modern
     Box {
         Row(
             Modifier
-                .height(40.dp)
+                .height(if (modern) 44.dp else 40.dp)
                 .widthIn(min = 176.dp)
                 .clip(shape)
-                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF2A1838), Color(0xFF180E22))))
-                .border(1.5.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF9A7230))), shape)
+                .background(if (modern) androidx.compose.ui.graphics.SolidColor(MugiModern.Surface) else androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF2A1838), Color(0xFF180E22))))
+                .border(if (modern) 1.dp else 1.5.dp, if (modern) androidx.compose.ui.graphics.SolidColor(MugiModern.Border) else androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF9A7230))), shape)
                 .clickable(role = Role.DropdownList, onClickLabel = "Choose category") { expanded = true }
                 .padding(start = 18.dp, end = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
-            Text(selected, color = AniDramaColors.Ivory, fontFamily = MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp))
+            Text(selected, color = if (modern) MugiModern.Text else AniDramaColors.Ivory, fontFamily = if (modern) null else MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp))
             Icon(
                 if (expanded) Icons.Rounded.ArrowDropUp else Icons.Rounded.ArrowDropDown,
                 contentDescription = null,
-                tint = AniDramaColors.Gold,
+                tint = if (modern) MugiModern.Text else AniDramaColors.Gold,
                 modifier = Modifier.size(22.dp),
             )
         }
@@ -248,14 +249,14 @@ fun AniDramaCategorySelector(categories: List<String>, selectedIndex: Int, onSel
             onDismissRequest = { expanded = false },
             modifier = Modifier.width(180.dp),
             shape = RoundedCornerShape(14.dp),
-            containerColor = AniDramaColors.Surface,
-            border = androidx.compose.foundation.BorderStroke(1.dp, AniDramaColors.Gold),
+            containerColor = if (modern) MugiModern.Surface else AniDramaColors.Surface,
+            border = androidx.compose.foundation.BorderStroke(1.dp, if (modern) MugiModern.Border else AniDramaColors.Gold),
         ) {
             categories.forEachIndexed { i, category ->
                 val active = i == selectedIndex
                 androidx.compose.material3.DropdownMenuItem(
-                    modifier = Modifier.background(if (active) AniDramaColors.PurpleDark else Color.Transparent),
-                    text = { Text(category, color = AniDramaColors.Ivory, fontFamily = MugiPlayfair, fontSize = 15.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal) },
+                    modifier = Modifier.background(if (active) (if (modern) MugiMode.ANI_DRAMA.accent.copy(alpha = 0.3f) else AniDramaColors.PurpleDark) else Color.Transparent),
+                    text = { Text(category, color = if (modern) MugiModern.Text else AniDramaColors.Ivory, fontFamily = if (modern) null else MugiPlayfair, fontSize = 15.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal) },
                     trailingIcon = if (active) {
                         { Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = AniDramaColors.Ivory) }
                     } else null,
@@ -273,6 +274,29 @@ fun AniDramaCategorySelector(categories: List<String>, selectedIndex: Int, onSel
 fun AniDramaFilterChip(label: String, selected: Boolean, onClick: () -> Unit, icon: ImageVector? = null, trailing: ImageVector? = null, modifier: Modifier = Modifier) {
     // small pill with a gold edge; the chosen one is violet with a brighter gold edge
     val shape = RoundedCornerShape(50)
+    if (MugiAppStyle.modern) {
+        // Modern: flat pill; the chosen one fills with the world's colour
+        val accent = MugiMode.ANI_DRAMA.accent
+        Row(
+            modifier
+                .height(36.dp)
+                .clip(shape)
+                .background(if (selected) accent else MugiModern.Surface)
+                .border(1.dp, if (selected) accent else MugiModern.Border, shape)
+                .clickable(role = Role.Tab, onClickLabel = label, onClick = onClick)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            icon?.let {
+                Icon(it, contentDescription = null, tint = if (selected) Color.White else MugiModern.Muted, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(5.dp))
+            }
+            Text(label, color = if (selected) Color.White else MugiModern.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            trailing?.let { Icon(it, contentDescription = null, tint = MugiModern.Muted, modifier = Modifier.size(18.dp)) }
+        }
+        return
+    }
     val gold = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF9A7230)))
     Row(
         modifier
@@ -327,7 +351,8 @@ fun MugiAniFilterRow(
         if (!fullyVisible) state.animateScrollToItem((target - 1).coerceAtLeast(0))
     }
     // compact: every menu in one swipeable row (no second row taking page space)
-    val dedicated = emptyList<String>()
+    // two rows: the menus first (swipe for Top 100, Seasons…), then Genres · Upcoming · Calendar
+    val dedicated = listOf("Genres", "Upcoming", "Calendar")
     val second = labels.withIndex().filter { it.value in dedicated }
     androidx.compose.foundation.layout.Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     androidx.compose.foundation.lazy.LazyRow(
@@ -403,6 +428,12 @@ fun MugiAniFilterRow(
 
 @Composable
 fun EpisodeLanguageBadge(isDub: Boolean) {
+    if (MugiAppStyle.modern) {
+        Box(Modifier.clip(RoundedCornerShape(5.dp)).background(Color(0xD9111318)).padding(horizontal = 6.dp, vertical = 2.dp)) {
+            Text(if (isDub) "DUB" else "SUB", color = MugiModern.Text, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
+        return
+    }
     Box(
         Modifier
             .clip(RoundedCornerShape(5.dp))

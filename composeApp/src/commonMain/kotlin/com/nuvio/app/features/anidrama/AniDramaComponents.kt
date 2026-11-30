@@ -54,12 +54,16 @@ internal fun AniDramaPosterTile(
 ) {
     // MugiVerse: each poster is a violet-edged card (poster, then score, title, caption and ⋮)
     val mugi = com.nuvio.app.mugi.mugiOn()
+    val modern = com.nuvio.app.mugi.MugiAppStyle.modern
     val cardShape = RoundedCornerShape(12.dp)
     Column(
         modifier = modifier.then(
             if (mugi) {
                 // gold-bordered card on the chart background
-                Modifier
+                if (modern) {
+                    // Modern: plain rounded poster, words underneath
+                    Modifier.clip(cardShape)
+                } else Modifier
                     .clip(cardShape)
                     .background(Color(0xF0140B1E))
                     .border(1.5.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF9A7230))), cardShape)
@@ -72,7 +76,7 @@ internal fun AniDramaPosterTile(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .clip(if (mugi) RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp) else TileShape)
+                .clip(if (mugi && modern) RoundedCornerShape(12.dp) else if (mugi) RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp) else TileShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         ) {
@@ -130,15 +134,15 @@ internal fun AniDramaPosterTile(
             }
         }
         if (mugi) {
-            val serif = com.nuvio.app.mugi.MugiPlayfair
-            Column(Modifier.padding(start = 8.dp, end = 2.dp, top = 6.dp, bottom = 4.dp)) {
+            val serif = if (modern) null else com.nuvio.app.mugi.MugiPlayfair
+            Column(Modifier.padding(start = if (modern) 2.dp else 8.dp, end = 2.dp, top = 6.dp, bottom = 4.dp)) {
                 Text(
                     text = item.title,
                     fontFamily = serif,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
-                    lineHeight = 14.sp,
-                    color = com.nuvio.app.mugi.AniDramaColors.Ivory,
+                    fontSize = if (modern) 13.sp else 12.sp,
+                    lineHeight = if (modern) 16.sp else 14.sp,
+                    color = if (modern) com.nuvio.app.mugi.MugiModern.Text else com.nuvio.app.mugi.AniDramaColors.Ivory,
                     // long anime names wrap onto a second line (every card keeps two lines, so rows line up)
                     maxLines = 2,
                     minLines = 2,
@@ -148,14 +152,14 @@ internal fun AniDramaPosterTile(
                     Text(
                         text = item.caption.orEmpty(),
                         fontSize = 11.sp,
-                        color = com.nuvio.app.mugi.AniDramaColors.Gold,
+                        color = if (modern) com.nuvio.app.mugi.MugiModern.Muted else com.nuvio.app.mugi.AniDramaColors.Gold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
                     Text(
                         "⋮",
-                        color = com.nuvio.app.mugi.AniDramaColors.Ivory,
+                        color = if (modern) com.nuvio.app.mugi.MugiModern.Muted else com.nuvio.app.mugi.AniDramaColors.Ivory,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.clip(CircleShape).clickable(onClickLabel = "Options", onClick = onLongClick).padding(horizontal = 6.dp),
@@ -188,6 +192,13 @@ internal fun AniDramaPosterTile(
 @Composable
 private fun PosterBadge(text: String, modifier: Modifier = Modifier, accent: Boolean = false, mugi: Boolean = false) {
     // MugiVerse: score on near-black, DUB on a violet gradient, both bold
+    if (mugi && com.nuvio.app.mugi.MugiAppStyle.modern) {
+        Text(
+            text = text, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+            modifier = modifier.clip(RoundedCornerShape(7.dp)).background(Color(0xD9111318)).padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+        return
+    }
     if (mugi) {
         Text(
             text = text,
