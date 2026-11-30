@@ -978,7 +978,7 @@ fun LazyListScope.fenrirSourceHomeHero(state: FenrirSourceHomeState, source: Fen
             }
         }
         val h = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
-        FenrirBleedHero(pages = pages, height = (h * 0.50f).coerceIn(340.dp, 480.dp), topBarRoom = modeBarHeight())
+        FenrirBleedHero(pages = pages, height = (h * 0.50f).coerceIn(340.dp, 480.dp), topBarRoom = modeBarContentRoom())
     }
 }
 

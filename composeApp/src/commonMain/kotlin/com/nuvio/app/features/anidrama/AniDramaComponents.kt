@@ -139,7 +139,9 @@ internal fun AniDramaPosterTile(
                     fontSize = 12.sp,
                     lineHeight = 14.sp,
                     color = com.nuvio.app.mugi.AniDramaColors.Ivory,
-                    maxLines = 1,
+                    // long anime names wrap onto a second line (every card keeps two lines, so rows line up)
+                    maxLines = 2,
+                    minLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {

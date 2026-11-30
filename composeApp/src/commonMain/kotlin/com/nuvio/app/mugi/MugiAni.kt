@@ -161,6 +161,12 @@ fun Modifier.aniDramaPremiumBackground(): Modifier = this
         contentScale = androidx.compose.ui.layout.ContentScale.Crop,
     )
 
+/** The Ani-Drama chart drawn once behind the whole screen (header, page and island area). */
+@Composable
+fun AniDramaBackdrop(modifier: Modifier = Modifier) {
+    Box(modifier.aniDramaPremiumBackground())
+}
+
 /** "Anime ▾" in the header: opens Anime · K-Drama · C-Drama · J-Drama. */
 @Composable
 fun AniDramaCategorySelector(categories: List<String>, selectedIndex: Int, onSelected: (Int) -> Unit) {
@@ -221,7 +227,7 @@ fun AniDramaFilterChip(label: String, selected: Boolean, onClick: () -> Unit, ic
     val gold = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF9A7230)))
     Row(
         modifier
-            .height(34.dp)
+            .height(30.dp)
             .clip(shape)
             .background(
                 if (selected) androidx.compose.ui.graphics.Brush.verticalGradient(listOf(AniDramaColors.Purple, AniDramaColors.PurpleDark))
@@ -229,15 +235,15 @@ fun AniDramaFilterChip(label: String, selected: Boolean, onClick: () -> Unit, ic
             )
             .border(if (selected) 1.5.dp else 1.dp, if (selected) gold else androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xCCD4AF65), Color(0x998A6526))), shape)
             .clickable(role = Role.Tab, onClickLabel = label, onClick = onClick)
-            .padding(horizontal = 13.dp),
+            .padding(horizontal = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
         icon?.let {
-            Icon(it, contentDescription = null, tint = if (selected) AniDramaColors.Ivory else AniDramaColors.Gold, modifier = Modifier.size(15.dp))
-            Spacer(Modifier.width(5.dp))
+            Icon(it, contentDescription = null, tint = if (selected) AniDramaColors.Ivory else AniDramaColors.Gold, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(4.dp))
         }
-        Text(label, color = AniDramaColors.Ivory, fontFamily = MugiPlayfair, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(label, color = AniDramaColors.Ivory, fontFamily = MugiPlayfair, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         trailing?.let {
             Icon(it, contentDescription = null, tint = AniDramaColors.Gold, modifier = Modifier.size(18.dp))
         }
@@ -268,8 +274,9 @@ fun MugiAniFilterRow(
             item.offset + item.size <= state.layoutInfo.viewportEndOffset
         if (!fullyVisible) state.animateScrollToItem((target - 1).coerceAtLeast(0))
     }
-    val dedicated = listOf("Genres", "Upcoming", "Calendar")
-    val second = labels.withIndex().filter { it.value in dedicated }.sortedBy { dedicated.indexOf(it.value) }
+    // compact: every menu in one swipeable row (no second row taking page space)
+    val dedicated = emptyList<String>()
+    val second = labels.withIndex().filter { it.value in dedicated }
     androidx.compose.foundation.layout.Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     androidx.compose.foundation.lazy.LazyRow(
         state = state,

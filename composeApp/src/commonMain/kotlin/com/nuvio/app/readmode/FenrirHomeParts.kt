@@ -188,9 +188,12 @@ fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, mod
     if (pages.isEmpty()) return
     val currentPages = androidx.compose.runtime.rememberUpdatedState(pages)
     val heroMugi = com.nuvio.app.mugi.mugiOn()
+    val mugiWatch = com.nuvio.app.mugi.mugiWatchOn()
     val pagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { currentPages.value.size })
-    androidx.compose.runtime.LaunchedEffect(pagerState, pages.size) {
+    androidx.compose.runtime.LaunchedEffect(pagerState, pages.size, mugiWatch) {
         if (pages.size <= 1) return@LaunchedEffect
+        // MugiVerse Watch Spotlight: no automatic movement (swipe by hand)
+        if (mugiWatch) return@LaunchedEffect
         // MugiVerse: every 10 s (each turn loads a new picture); not at all with reduced motion / Battery Saver
         if (heroMugi && com.nuvio.app.mugi.MugiMotion.reduceMotion()) return@LaunchedEffect
         while (true) {
@@ -198,7 +201,6 @@ fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, mod
             if (!pagerState.isScrollInProgress && pages.isNotEmpty()) pagerState.animateScrollToPage((pagerState.currentPage + 1) % pages.size)
         }
     }
-    val mugiWatch = com.nuvio.app.mugi.mugiWatchOn()
     if (mugiWatch) {
         // MugiVerse Watch: the banner sits below the header and Movies | TV, never behind them
         MugiWatchHero(pages, pagerState, modifier)
@@ -368,143 +370,164 @@ private fun HeroRoundButton(icon: androidx.compose.ui.graphics.vector.ImageVecto
 
 
 /**
- * MugiVerse Watch hero, below the header and Movies | TV. A word-free landscape backdrop (from TMDB)
- * shown whole at 16:9 (no zooming or cropping), its bottom fading into the ocean, with the title
- * logo over that fade; details, rating, Play / Add / Info and the dots under it. If no word-free
- * backdrop is found the catalog picture is used and the logo is left out, so the title is never
- * shown twice.
+ * MugiVerse Watch Spotlight: a "Spotlight" parchment heading, then one gold-edged landscape card
+ * per featured title. The picture keeps its own 16:9 shape (never cropped or zoomed); the card's
+ * footer holds the title, rating · year · runtime, Play and round Add / Info. The next card peeks
+ * in at the edge; swipe by hand (it never moves by itself). Same for Movies and TV Shows.
  */
 @Composable
 private fun MugiWatchHero(pages: List<FenrirHeroPage>, pagerState: androidx.compose.foundation.pager.PagerState, modifier: Modifier) {
-    val bg = com.nuvio.app.mugi.MugiWatchColors.Ocean
+    val goldEdge = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFF6DA92), Color(0xFFC99A45), Color(0xFF8A6526)))
+    val cardShape = RoundedCornerShape(16.dp)
     androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
-        // Phones: the picture across the full width at 16:9, never narrowed or zoomed.
-        // Tablets / unfolded: picture on the left (60% of the width, 16:9), details beside it.
+        // phones: one card across with the next peeking in; tablets / unfolded: wider room, more cards show
         val wide = maxWidth >= 600.dp
-        val imageW = if (wide) maxWidth * 0.6f else maxWidth
-        val imageH = imageW * (9f / 16f)
+        val cardW = if (wide) minOf(maxWidth * 0.58f, 620.dp) else maxWidth - 16.dp - 36.dp
         Column(Modifier.fillMaxWidth()) {
+            com.nuvio.app.mugi.MugiParchmentTab("Spotlight", Modifier.padding(start = 10.dp, bottom = 8.dp))
             androidx.compose.foundation.pager.HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxWidth(),
+                pageSize = androidx.compose.foundation.pager.PageSize.Fixed(cardW),
+                pageSpacing = 12.dp,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp),
+                verticalAlignment = Alignment.Top,
                 key = { pages.getOrNull(it)?.key ?: "gone-$it" },
             ) { i ->
                 val p = pages.getOrNull(i) ?: return@HorizontalPager
                 val type = p.key.substringBefore(':')
                 val id = p.key.substringAfter(':')
+                // a word-free backdrop when TMDB has one, so the title isn't on the picture and in the footer
                 val textless by androidx.compose.runtime.produceState<String?>(null, p.key) {
                     value = runCatching { com.nuvio.app.features.tmdb.TmdbService.textlessBackdrop(id, type) }.getOrNull()
                 }
                 val image = textless ?: p.image
-                // the title goes over the picture only when the picture itself has no words on it
-                val wordFree = textless != null || p.imageTextless
-                val picture: @Composable () -> Unit = {
-                    Box(Modifier.width(imageW).height(imageH).clickable(onClick = p.onInfo)) {
+                Column(
+                    Modifier
+                        .width(cardW)
+                        .clip(cardShape)
+                        .background(Color(0xFF0A1418))
+                        .border(2.dp, goldEdge, cardShape)
+                        .padding(2.dp),
+                ) {
+                    // the artwork at its own 16:9 shape
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(16f / 9f)
+                            .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
+                            .background(Color(0xFF06121A))
+                            .clickable(onClickLabel = "Details for ${p.title}", onClick = p.onInfo),
+                    ) {
                         if (!image.isNullOrBlank()) {
                             AsyncImage(
                                 model = image, contentDescription = p.title,
-                                // shown whole, never zoomed or cropped
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier.fillMaxSize(),
                             )
                         }
-                        // fade the sides (wide screens) and the bottom into the ocean
-                        Box(
-                            Modifier.fillMaxSize().background(
-                                androidx.compose.ui.graphics.Brush.verticalGradient(
-                                    0f to Color.Transparent,
-                                    0.55f to Color.Transparent,
-                                    0.8f to bg.copy(alpha = 0.6f),
-                                    1f to bg,
-                                ),
-                            ),
-                        )
-                        if (wide) {
-                            // the right edge melts into the details beside it
-                            Box(
-                                Modifier.fillMaxSize().background(
-                                    androidx.compose.ui.graphics.Brush.horizontalGradient(0.75f to Color.Transparent, 1f to bg),
-                                ),
-                            )
-                        }
                         if (!p.tag.isNullOrBlank()) {
                             Text(
-                                p.tag, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp,
-                                modifier = Modifier.align(Alignment.TopStart).padding(10.dp).clip(RoundedCornerShape(12.dp))
-                                    .background(Color(0xFFE53844)).padding(horizontal = 10.dp, vertical = 4.dp),
+                                p.tag, color = Color(0xFFFFF0CF), fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                fontFamily = com.nuvio.app.mugi.MugiPlayfair, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                                maxLines = 1,
+                                modifier = Modifier.align(Alignment.TopStart).padding(10.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFB3161F), Color(0xFF7A0D14))))
+                                    .border(1.dp, goldEdge, RoundedCornerShape(12.dp))
+                                    .padding(horizontal = 10.dp, vertical = 3.dp),
                             )
                         }
-                        // the title once: the logo over the fade, only when the picture has no words
-                        if (wordFree && !p.logo.isNullOrBlank()) {
-                            AsyncImage(
-                                model = p.logo, contentDescription = p.title, contentScale = ContentScale.Fit,
-                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp).fillMaxWidth(0.5f).height(imageH * 0.26f),
-                            )
-                        } else if (wordFree) {
+                    }
+                    // gold seam between picture and footer
+                    Box(Modifier.fillMaxWidth().height(1.5.dp).background(goldEdge))
+                    // footer: title and details on the left, Play / Add / Info on the right
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF3A1A12), Color(0xFF1C0C08))))
+                            .padding(start = 12.dp, end = 10.dp, top = 8.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
                             Text(
-                                p.title, color = Color(0xFFFFF0CF), fontSize = 24.sp, lineHeight = 27.sp,
+                                p.title, color = Color(0xFFFFF0CF), fontSize = 20.sp, lineHeight = 23.sp,
                                 fontFamily = com.nuvio.app.mugi.MugiPlayfair, fontWeight = FontWeight.Bold,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 24.dp, vertical = 4.dp),
                             )
+                            Spacer(Modifier.height(4.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                p.rating?.let {
+                                    Text(
+                                        "★ $it", color = Color(0xFFF7EBD2), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                                        modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, goldEdge, RoundedCornerShape(50))
+                                            .padding(horizontal = 7.dp, vertical = 1.dp),
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                }
+                                if (!p.meta.isNullOrBlank()) {
+                                    Text(
+                                        p.meta.split(" • ", " · ").filter { it.isNotBlank() }.joinToString("  |  "),
+                                        color = Color(0xFFF1E4C8), fontSize = 12.sp, fontFamily = com.nuvio.app.mugi.MugiPlayfair,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                         }
-                    }
-                }
-                val details: @Composable () -> Unit = {
-                    Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (!p.meta.isNullOrBlank()) {
-                            Text(
-                                p.meta, color = Color(0xFFF1E4C8), fontSize = 14.sp, fontFamily = com.nuvio.app.mugi.MugiPlayfair,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
-                            )
+                        Box(Modifier.padding(horizontal = 8.dp).width(1.dp).height(36.dp).background(Color(0x80D4AF65)))
+                        // Play: red pill with a gold rim
+                        Row(
+                            Modifier
+                                .height(38.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFE0262E), Color(0xFF9E1219))))
+                                .border(1.5.dp, goldEdge, RoundedCornerShape(50))
+                                .clickable(onClickLabel = "Play ${p.title}", onClick = p.onPlay)
+                                .padding(horizontal = if (wide) 18.dp else 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(androidx.compose.material.icons.Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(3.dp))
+                            Text("Play", color = Color.White, fontSize = 15.sp, fontFamily = com.nuvio.app.mugi.MugiPlayfair, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
-                        p.rating?.let {
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                "★ $it", color = Color(0xFF1A1206), fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                                modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(Color(0xFFF4C430)).padding(horizontal = 7.dp, vertical = 2.dp),
-                            )
-                        }
-                    }
-                    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        com.nuvio.app.mugi.MugiPlayButton(p.onPlay)
                         if (p.onToggleSave != null) {
-                            Spacer(Modifier.width(12.dp))
-                            HeroRoundButton(
+                            Spacer(Modifier.width(6.dp))
+                            SpotlightRoundButton(
                                 if (p.saved == true) androidx.compose.material.icons.Icons.Rounded.Check else androidx.compose.material.icons.Icons.Rounded.Add,
                                 if (p.saved == true) "Remove from My list" else "Add to My list",
                                 p.onToggleSave,
-                                gold = true,
                             )
                         }
-                        Spacer(Modifier.width(12.dp))
-                        HeroRoundButton(androidx.compose.material.icons.Icons.Rounded.Info, "Details", p.onInfo, gold = true)
-                    }
-                }
-                if (wide) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        picture()
-                        Column(Modifier.weight(1f).padding(start = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) { details() }
-                    }
-                } else {
-                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        picture()
-                        details()
+                        Spacer(Modifier.width(6.dp))
+                        SpotlightRoundButton(androidx.compose.material.icons.Icons.Rounded.Info, "Details", p.onInfo)
                     }
                 }
             }
             if (pages.size > 1) {
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp), horizontalArrangement = Arrangement.Center) {
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp), horizontalArrangement = Arrangement.Center) {
                     pages.indices.forEach { i ->
                         val on = i == pagerState.currentPage
                         Box(
-                            Modifier.padding(horizontal = 4.dp).size(8.dp).clip(CircleShape)
-                                .background(if (on) Color(0xFFE0262E) else Color(0xFF6E7A80)),
+                            Modifier.padding(horizontal = 4.dp).size(9.dp).clip(CircleShape)
+                                .background(if (on) Color(0xFFF2B33D) else Color(0xFF55606A)),
                         )
                     }
                 }
             }
         }
+    }
+}
+
+/** A small dark round button with a gold ring, for the Spotlight footer. */
+@Composable
+private fun SpotlightRoundButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(36.dp).clip(CircleShape)
+            .background(Color(0xFF1A0B07))
+            .border(1.5.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFF6DA92), Color(0xFFB0812F))), CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = description, tint = Color(0xFFF2D592), modifier = Modifier.size(20.dp))
     }
 }

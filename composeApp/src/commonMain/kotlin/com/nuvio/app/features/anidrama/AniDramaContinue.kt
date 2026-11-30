@@ -51,7 +51,8 @@ internal fun AniDramaContinueRow(region: AniDramaRegion) {
     val items by produceState(emptyList<ContinueWatchingItem>(), all, region) {
         val candidates = all.filter { !it.isReleaseAlert }
         value = candidates.filter { item ->
-            val animeId = com.nuvio.app.voyage.voyageModeForWatch(item.parentMetaId, item.parentMetaType) == com.nuvio.app.voyage.VoyageMode.ANI_DRAMA
+            val animeId = com.nuvio.app.voyage.voyageModeForWatch(item.parentMetaId, item.parentMetaType) == com.nuvio.app.voyage.VoyageMode.ANI_DRAMA ||
+                item.parentMetaType.equals("anime", ignoreCase = true)
             val found = if (animeId) {
                 AniDramaRegion.Anime
             } else if (item.parentMetaType.equals("movie", ignoreCase = true)) {

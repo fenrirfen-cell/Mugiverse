@@ -1085,21 +1085,21 @@ fun HomeScreen(
                         color = Color(0xFFFF4D57),
                         modifier = Modifier
                             .align(Alignment.TopCenter)
-                            .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp),
+                            .padding(top = if (com.nuvio.app.mugi.mugiOn()) 8.dp else WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp),
                     )
                 }
             },
         ) {
         // MugiVerse Watch: the ocean map behind the page (fixed to the screen, not the list)
         val mugiWatchHome = com.nuvio.app.mugi.mugiWatchOn()
-        if (mugiWatchHome) com.nuvio.app.mugi.MugiWatchBackground(Modifier.matchParentSize())
+        // (MugiVerse: the ocean map is drawn once behind the whole screen, header and island area included)
         NuvioScreen(
             modifier = Modifier.fillMaxSize().then(heroStretchModifier),
             background = if (mugiWatchHome) Color.Transparent else null,
             horizontalPadding = 0.dp,
             // With a CloudStream source picked, the mode-bar spacer already leaves room for the top
             // bar, so no extra top padding: the source pill sits right under FENRIR WATCH.
-            topPadding = if (showHeroSlot || (com.nuvio.app.readmode.ReadModeBridge.isAvailable && fenrirSourceId != null)) 0.dp else null,
+            topPadding = if (com.nuvio.app.mugi.mugiOn()) 8.dp else if (showHeroSlot || (com.nuvio.app.readmode.ReadModeBridge.isAvailable && fenrirSourceId != null)) 0.dp else null,
             listState = homeListState,
         ) {
             // Fenrir: room for the Watch / Read switch, scrolling with the page.
@@ -1128,12 +1128,12 @@ fun HomeScreen(
                                 mobileBelowSectionHeightHint = mobileHeroBelowSectionHeightHint,
                             )
 
-                            heroShown.isNotEmpty() && fenrirStyleOn && homeMaxWidth < 600.dp -> FenrirHeroCard(
+                            heroShown.isNotEmpty() && fenrirStyleOn && (homeMaxWidth < 600.dp || com.nuvio.app.mugi.mugiWatchOn()) -> FenrirHeroCard(
                                 items = homeHeroState.items,
                                 height = (homeMaxHeight * 0.50f).coerceIn(340.dp, 480.dp),
                                 onOpen = { onPosterClick?.invoke(it) },
                                 // Fenrir: the banner starts at the top of the screen, behind the bar
-                                topBarRoom = if (com.nuvio.app.readmode.ReadModeBridge.isAvailable) com.nuvio.app.readmode.modeBarHeight() else 0.dp,
+                                topBarRoom = if (com.nuvio.app.readmode.ReadModeBridge.isAvailable) com.nuvio.app.readmode.modeBarContentRoom() else 0.dp,
                             )
 
                             heroShown.isNotEmpty() -> HomeHeroSection(

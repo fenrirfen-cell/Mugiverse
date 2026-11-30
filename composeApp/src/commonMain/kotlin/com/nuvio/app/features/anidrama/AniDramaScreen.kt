@@ -132,7 +132,7 @@ private fun AniDramaScreenBody(
             .fillMaxSize()
             .then(
                 if (mugi) {
-                    Modifier.aniDramaPremiumBackground()
+                    Modifier // the chart is drawn once behind the whole screen
                 } else {
                     Modifier.background(MaterialTheme.colorScheme.background)
                 },
@@ -140,7 +140,7 @@ private fun AniDramaScreenBody(
     ) {
         // Room for the Watch / Ani-drama / Read switch drawn above this screen.
         if (com.nuvio.app.readmode.ReadModeBridge.isAvailable) {
-            Spacer(Modifier.height(com.nuvio.app.readmode.modeBarHeight()))
+            Spacer(Modifier.height(com.nuvio.app.readmode.modeBarContentRoom()))
         } else {
             Spacer(Modifier.height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp))
             Text(
@@ -162,7 +162,7 @@ private fun AniDramaScreenBody(
             onSelect = pickRegion,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
         )
-        Spacer(Modifier.height(if (mugiArt != null) 2.dp else 10.dp))
+        Spacer(Modifier.height(if (mugiArt != null) 6.dp else 10.dp))
         // MugiVerse: every menu (and Dub / Sub / Both) in one swipeable row
         if (mugiArt != null) com.nuvio.app.mugi.MugiAniFilterRow(
             labels = if (region == AniDramaRegion.Anime) AnimeChip.entries.map { it.label } else DramaChip.entries.map { it.label },
@@ -751,7 +751,7 @@ private fun OverviewColumn(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 8.dp, bottom = nuvioSafeBottomPadding(24.dp)),
+        contentPadding = PaddingValues(top = 12.dp, bottom = nuvioSafeBottomPadding(24.dp)),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         // Continue Watching first (only this category's shows; hidden when empty)
@@ -926,7 +926,7 @@ private fun AniDramaScheduleView(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 8.dp, bottom = nuvioSafeBottomPadding(24.dp)),
+        contentPadding = PaddingValues(top = 12.dp, bottom = nuvioSafeBottomPadding(24.dp)),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item(key = "days") {

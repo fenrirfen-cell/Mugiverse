@@ -117,7 +117,8 @@ fun modeBarHeight(): Dp = WindowInsets.statusBars.asPaddingValues().calculateTop
 
 @Composable
 fun modeBarHiddenFraction(): Float {
-    val target = if (ModeBarScroll.visible) 0f else 1f
+    // MugiVerse: the header has its own fixed area and never hides
+    val target = if (ModeBarScroll.visible || com.nuvio.app.mugi.mugiOn()) 0f else 1f
     val value by animateFloatAsState(targetValue = target, animationSpec = tween(260), label = "modeBarHidden")
     return value
 }
@@ -186,5 +187,12 @@ fun FenrirTopBackdrop(
 /** The space Home leaves above its banner for the switch (part of the scrolling list). */
 @Composable
 fun ModeBarSpacer() {
-    Spacer(Modifier.fillMaxWidth().height(modeBarHeight()))
+    Spacer(Modifier.fillMaxWidth().height(modeBarContentRoom()))
 }
+
+/**
+ * Room a page leaves at its top for the header. MugiVerse gives the header its own area above
+ * the page (the page starts below it), so the page leaves none.
+ */
+@Composable
+fun modeBarContentRoom(): Dp = if (com.nuvio.app.mugi.mugiOn()) 0.dp else modeBarHeight()
