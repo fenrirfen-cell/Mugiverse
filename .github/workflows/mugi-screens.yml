@@ -9,9 +9,14 @@ on:
         description: "Release tag (empty = newest)"
         type: string
         default: ""
+      run_id:
+        description: "Or: a MugiVerse build run id to take the APK from"
+        type: string
+        default: ""
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   screens:
@@ -26,10 +31,19 @@ jobs:
       - uses: actions/checkout@v5
         with:
           sparse-checkout: .github
+      - name: Get the APK from a build run
+        if: inputs.run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: MugiVerse-apk
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          path: apk
       - name: Get the APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          if [ -n "${{ inputs.run_id }}" ]; then cp apk/*.apk app.apk; exit 0; fi
           TAG="${{ inputs.tag }}"
           [ -z "$TAG" ] && TAG=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=1" --jq '.[0].tag_name')
           echo "Using $TAG"
