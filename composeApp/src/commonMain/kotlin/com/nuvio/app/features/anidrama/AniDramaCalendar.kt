@@ -109,11 +109,13 @@ internal fun AniDramaCalendarView(
 
     val mugi = com.nuvio.app.mugi.mugiOn()
     Box(Modifier.fillMaxSize()) {
+        val topHeader = LocalAniTopHeader.current
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = 6.dp, bottom = nuvioSafeBottomPadding(24.dp)),
             verticalArrangement = Arrangement.spacedBy(if (mugi) 4.dp else 8.dp),
         ) {
+            topHeader?.let { h -> item(key = "ani-filters") { h() } }
             item(key = "header") {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),

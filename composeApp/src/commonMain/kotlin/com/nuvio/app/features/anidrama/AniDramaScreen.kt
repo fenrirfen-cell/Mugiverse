@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -165,8 +166,8 @@ private fun AniDramaScreenBody(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
         )
         Spacer(Modifier.height(if (mugiArt != null) 6.dp else 10.dp))
-        // MugiVerse: every menu (and Dub / Sub / Both) in one swipeable row
-        if (mugiArt != null) com.nuvio.app.mugi.MugiAniFilterRow(
+        // MugiVerse: the filters scroll with the page (first thing in the list, not pinned over it)
+        val mugiFilters: (@Composable () -> Unit)? = if (mugiArt != null) { { com.nuvio.app.mugi.MugiAniFilterRow(
             labels = if (region == AniDramaRegion.Anime) AnimeChip.entries.map { it.label } else DramaChip.entries.map { it.label },
             selected = if (region == AniDramaRegion.Anime) animeChipIndex else dramaChipIndex,
             onSelect = { index ->
@@ -180,7 +181,8 @@ private fun AniDramaScreenBody(
             regionLabels = if (region.isDrama) AniDramaRegion.entries.filter { it.isDrama }.map { it.label } else null,
             regionSelected = AniDramaRegion.entries.filter { it.isDrama }.indexOf(region).coerceAtLeast(0),
             onRegionSelect = { i -> pickRegion(AniDramaRegion.entries.filter { it.isDrama }[i].ordinal) },
-        ) else ChipRows(
+        ) } } else null
+        if (mugiArt == null) ChipRows(
             labels = if (region == AniDramaRegion.Anime) AnimeChip.entries.map { it.label } else DramaChip.entries.map { it.label },
             selectedIndex = if (region == AniDramaRegion.Anime) animeChipIndex else dramaChipIndex,
             onSelect = { index ->
@@ -239,6 +241,7 @@ private fun AniDramaScreenBody(
             },
         ) {
         androidx.compose.runtime.key(refreshGen) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalAniTopHeader provides mugiFilters) {
         Box(modifier = Modifier.fillMaxSize()) {
             if (region == AniDramaRegion.Anime) {
                 AnimeContent(
@@ -268,8 +271,18 @@ private fun AniDramaScreenBody(
         }
         }
         }
+        }
     }
     }
+}
+
+/** MugiVerse: the filter rows, drawn as the first item of whichever list is showing (so they scroll with it). */
+internal val LocalAniTopHeader = androidx.compose.runtime.staticCompositionLocalOf<(@Composable () -> Unit)?> { null }
+
+/** The filters above a screen that isn't a list (loading, error). */
+@Composable
+private fun AniTopHeaderStatic() {
+    LocalAniTopHeader.current?.let { Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 6.dp)) { it() } }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -722,8 +735,8 @@ private fun DramaGenres(
             onItemClick = onItemClick,
             onItemLongClick = onItemLongClick,
         )
-        genres.loading -> AniDramaLoading(Modifier.fillMaxWidth().height(200.dp))
-        else -> AniDramaMessage("Couldn't load genres.", Modifier.padding(horizontal = 16.dp), onRetry = retry)
+        genres.loading -> Column { AniTopHeaderStatic(); AniDramaLoading(Modifier.fillMaxWidth().height(200.dp)) }
+        else -> Column { AniTopHeaderStatic(); AniDramaMessage("Couldn't load genres.", Modifier.padding(horizontal = 16.dp), onRetry = retry) }
     }
 }
 
@@ -749,8 +762,8 @@ private fun DramaNetworks(
             onItemClick = onItemClick,
             onItemLongClick = onItemLongClick,
         )
-        networks.loading -> AniDramaLoading(Modifier.fillMaxWidth().height(200.dp))
-        else -> AniDramaMessage("Couldn't load networks.", Modifier.padding(horizontal = 16.dp), onRetry = retry)
+        networks.loading -> Column { AniTopHeaderStatic(); AniDramaLoading(Modifier.fillMaxWidth().height(200.dp)) }
+        else -> Column { AniTopHeaderStatic(); AniDramaMessage("Couldn't load networks.", Modifier.padding(horizontal = 16.dp), onRetry = retry) }
     }
 }
 
@@ -769,13 +782,15 @@ private fun OverviewColumn(
     val homeState by HomeRepository.uiState.collectAsStateWithLifecycle()
     val keepOnHome by AniDramaBridge.keepRowsOnHome.collectAsStateWithLifecycle()
     val addonSections = remember(homeState.sections, region) { AniDramaRows.sectionsFor(region, homeState.sections) }
+    val topHeader = LocalAniTopHeader.current
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = 12.dp, bottom = nuvioSafeBottomPadding(24.dp)),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        // MugiVerse: the Spotlight cards first, then Continue Watching (this category's shows; hidden when empty)
+        // MugiVerse: the filters, then the Spotlight cards, then Continue Watching (this category's shows; hidden when empty)
+        topHeader?.let { h -> item(key = "ani-filters") { h() } }
         if (spotlight != null) item(key = "spotlight-$region") { spotlight() }
         item(key = "continue-$region") { AniDramaContinueRow(region) }
         shelves()
@@ -854,6 +869,7 @@ private fun AniDramaGrid(
         if (!list.loading && list.hasMore && !list.failed && (nearEnd || items.size < 18)) list.loadMore()
     }
 
+    val topHeader = LocalAniTopHeader.current
     LazyVerticalGrid(
         state = gridState,
         columns = GridCells.Adaptive(minSize = 104.dp),
@@ -862,6 +878,14 @@ private fun AniDramaGrid(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        topHeader?.let { h -> item(key = "ani-filters", span = { GridItemSpan(maxLineSpan) }) {
+            // undo the grid's 16dp side padding so the filters line up with the other lists
+            Box(Modifier.layout { m, c ->
+                val extra = 32.dp.roundToPx()
+                val p = m.measure(c.copy(minWidth = c.maxWidth + extra, maxWidth = c.maxWidth + extra))
+                layout(c.maxWidth, p.height) { p.place(-extra / 2, 0) }
+            }) { h() }
+        } }
         if (title != null) {
             item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -946,11 +970,13 @@ private fun AniDramaScheduleView(
         .sortedBy { it.sortKey }
         .distinctBy { it.item.key + it.episodeLabel }
 
+    val topHeader = LocalAniTopHeader.current
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = 12.dp, bottom = nuvioSafeBottomPadding(24.dp)),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        topHeader?.let { h -> item(key = "ani-filters") { h() } }
         item(key = "days") {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
