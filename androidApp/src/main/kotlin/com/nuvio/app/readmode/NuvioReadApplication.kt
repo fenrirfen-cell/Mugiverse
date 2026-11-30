@@ -168,10 +168,12 @@ class NuvioReadApplication : App() {
             aniDramaPrefs.edit().putBoolean("mugiverse_look", on).apply()
         }
         EmbeddedHost.mugi = { FenrirStyle.enabled.value && com.nuvio.app.mugi.MugiStyle.enabled.value }
+        val power = getSystemService(android.os.PowerManager::class.java)
         com.nuvio.app.mugi.MugiStyle.systemReduceMotion = {
+            // the phone's animations are off, or Battery Saver is on: the moving decorations rest
             runCatching {
                 android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-            }.getOrDefault(false)
+            }.getOrDefault(false) || runCatching { power?.isPowerSaveMode == true }.getOrDefault(false)
         }
         // Appearance & Motion reaches the Read side too
         EmbeddedHost.reduceMotion = { com.nuvio.app.mugi.MugiMotion.reduceMotion() }

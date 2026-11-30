@@ -351,7 +351,8 @@ internal fun MainTabsDestination(
                                     Modifier
                                 },
                             )
-                            .then(if (isTabletLayout || navBarStyleSetting != NavBarStyle.CLASSIC || showModeBar || fenrirBar) Modifier.hazeSource(state = navBarHazeState) else Modifier)
+                            // MugiVerse's island doesn't blur what's behind it: skip copying every frame into a blur layer
+                            .then(if (!mugi && (isTabletLayout || navBarStyleSetting != NavBarStyle.CLASSIC || showModeBar || fenrirBar)) Modifier.hazeSource(state = navBarHazeState) else Modifier)
                             .then(if (fenrirBar) Modifier.nestedScroll(com.nuvio.app.readmode.FenrirBarScroll.connection) else Modifier)
                             .then(if (navBarStyleSetting == NavBarStyle.ADAPTIVE) Modifier.nestedScroll(navBarScrollState.nestedScrollConnection) else Modifier)
                             .padding(innerPadding)

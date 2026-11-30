@@ -187,12 +187,15 @@ class FenrirHeroPage(
 fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, modifier: Modifier = Modifier) {
     if (pages.isEmpty()) return
     val currentPages = androidx.compose.runtime.rememberUpdatedState(pages)
+    val heroMugi = com.nuvio.app.mugi.mugiOn()
     val pagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { currentPages.value.size })
     androidx.compose.runtime.LaunchedEffect(pagerState, pages.size) {
         if (pages.size <= 1) return@LaunchedEffect
+        // MugiVerse: every 10 s (each turn loads a new picture); not at all with reduced motion / Battery Saver
+        if (heroMugi && com.nuvio.app.mugi.MugiMotion.reduceMotion()) return@LaunchedEffect
         while (true) {
-            kotlinx.coroutines.delay(7_000)
-            if (!pagerState.isScrollInProgress) pagerState.animateScrollToPage((pagerState.currentPage + 1) % pages.size)
+            kotlinx.coroutines.delay(if (heroMugi) 10_000 else 7_000)
+            if (!pagerState.isScrollInProgress && pages.isNotEmpty()) pagerState.animateScrollToPage((pagerState.currentPage + 1) % pages.size)
         }
     }
     val mugiWatch = com.nuvio.app.mugi.mugiWatchOn()
