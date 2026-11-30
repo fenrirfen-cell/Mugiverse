@@ -1,5 +1,6 @@
 package com.nuvio.app.mugi
 
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -449,8 +450,10 @@ fun MugiModernHeader(mode: MugiMode, modifier: Modifier = Modifier, onSourcePick
     ) {
         val narrow = maxWidth < 370.dp
         Row(Modifier.matchParentSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 com.nuvio.app.readmode.FenrirWordmarkSourceButton(onPicked = onSourcePicked, label = { _ -> MugiModernBrand(mode, dropdown = true) })
+                // the chosen Watch profile: tap to switch (the usual profile chooser)
+                if (MugiProfileSwitch.open != null) MugiProfileAvatar(mode)
             }
             Box(Modifier.width(1.dp).height(36.dp).background(MugiModern.Border))
             Spacer(Modifier.width(4.dp))
@@ -504,6 +507,29 @@ fun MugiPlanetMark(modifier: Modifier = Modifier) {
                 size = androidx.compose.ui.geometry.Size(r * 3.3f, r * 0.84f),
                 style = androidx.compose.ui.graphics.drawscope.Stroke(width = size.minDimension * 0.06f),
             )
+        }
+    }
+}
+
+
+/** Opens the existing profile chooser (set by the app gate). */
+object MugiProfileSwitch {
+    var open: (() -> Unit)? = null
+}
+
+/** A small avatar with the profile's initial beside the logo. */
+@Composable
+fun MugiProfileAvatar(mode: MugiMode) {
+    val state by com.nuvio.app.features.profiles.ProfileRepository.state.collectAsState()
+    val profile = state.activeProfile ?: return
+    val color = runCatching { Color(("FF" + profile.avatarColorHex.removePrefix("#")).toLong(16)) }.getOrDefault(mode.accent)
+    Box(
+        Modifier.padding(start = 6.dp).size(48.dp).clip(CircleShape)
+            .clickable(onClickLabel = "Switch profile (${profile.name})") { MugiProfileSwitch.open?.invoke() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(30.dp).clip(CircleShape).background(color).border(1.5.dp, MugiModern.Text.copy(alpha = 0.8f), CircleShape), contentAlignment = Alignment.Center) {
+            Text(profile.name.trim().take(1).uppercase().ifEmpty { "?" }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
         }
     }
 }

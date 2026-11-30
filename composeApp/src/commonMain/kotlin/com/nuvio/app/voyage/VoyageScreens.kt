@@ -1788,9 +1788,9 @@ private fun AppearanceMotionScreen(onBack: () -> Unit, bottom: androidx.compose.
                 MotionDivider()
                 MotionRow(androidx.compose.material.icons.Icons.Rounded.AutoAwesome, "Reduce decorations", "A cleaner look: no sails, maps or ship's wheel in the background", s.reduceDecorations) { set(s.copy(reduceDecorations = it)) }
                 MotionDivider()
-                MotionRow(androidx.compose.material.icons.Icons.Rounded.BatterySaver, "Low-power mode", "No animations or background details, to save battery", s.lowPower) { set(s.copy(lowPower = it)) }
+                MotionRow(androidx.compose.material.icons.Icons.Rounded.BatterySaver, "Performance mode", "Less motion and decoration, no Spotlight autoplay; playback, reading, sync and alerts work as usual", s.lowPower) { set(s.copy(lowPower = it)) }
                 MotionDivider()
-                MotionRow(androidx.compose.material.icons.Icons.Rounded.AutoAwesome, "Show the swipe tip", "Shows \"Swipe the navigation bar to switch worlds.\" above the bar again", !s.swipeHintSeen) { set(s.copy(swipeHintSeen = !it)) }
+                MotionRow(androidx.compose.material.icons.Icons.Rounded.AutoAwesome, "Show the swipe tip", "Shows \"Swipe the navigation bar to switch worlds.\" above the bar once more", s.swipeHintReplay) { set(s.copy(swipeHintReplay = it)) }
                 MotionDivider()
                 MotionRow(androidx.compose.material.icons.Icons.Rounded.PlayCircleOutline, "Spotlight autoplay", "Spotlight moves to the next title every 8 seconds on Home", s.spotlightAutoplay) { set(s.copy(spotlightAutoplay = it)) }
                 MotionDivider()

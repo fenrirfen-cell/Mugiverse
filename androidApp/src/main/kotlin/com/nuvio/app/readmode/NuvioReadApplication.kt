@@ -188,12 +188,10 @@ class NuvioReadApplication : App() {
         }
         EmbeddedHost.mugiModern = { com.nuvio.app.mugi.MugiAppStyle.modern }
         EmbeddedHost.setMugiModern = { modern -> com.nuvio.app.mugi.MugiAppStyle.set(if (modern) com.nuvio.app.mugi.AppStyle.MODERN else com.nuvio.app.mugi.AppStyle.VOYAGE) }
-        EmbeddedHost.swipeHintSeen = { com.nuvio.app.mugi.MugiMotion.settings.value.swipeHintSeen }
-        EmbeddedHost.markSwipeHintSeen = {
-            com.nuvio.app.mugi.MugiMotion.settings.value.let {
-                if (!it.swipeHintSeen) com.nuvio.app.mugi.MugiMotion.update(it.copy(swipeHintSeen = true))
-            }
-        }
+        // the swipe tip: shown at most twice on its own (Watch and Read share the count)
+        EmbeddedHost.swipeHintSeen = { !com.nuvio.app.mugi.MugiMotion.swipeHintEligible() }
+        EmbeddedHost.markSwipeHintSeen = { com.nuvio.app.mugi.MugiMotion.dismissSwipeHint() }
+        EmbeddedHost.countSwipeHint = { com.nuvio.app.mugi.MugiMotion.countSwipeHintImpression() }
         val power = getSystemService(android.os.PowerManager::class.java)
         com.nuvio.app.mugi.MugiStyle.systemReduceMotion = {
             // the phone's animations are off, or Battery Saver is on: the moving decorations rest

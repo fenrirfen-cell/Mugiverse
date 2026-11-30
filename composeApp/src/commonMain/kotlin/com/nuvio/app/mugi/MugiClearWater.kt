@@ -283,7 +283,7 @@ fun ClearWaterBar(
             progress.snapTo(0f)
             MugiMotion.tap(haptic)
             // a real switch: the one-time tip has done its job
-            MugiMotion.settings.value.let { if (!it.swipeHintSeen) MugiMotion.update(it.copy(swipeHintSeen = true)) }
+            MugiMotion.dismissSwipeHint()
             settle(to)
             if (to == MugiMode.READ) {
                 // Read opens in its own screen (sliding in); once it's up, put this bar back
@@ -338,8 +338,10 @@ fun ClearWaterBar(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
     // first use only: how to switch worlds (gone after "Got it" or the first real switch)
-    if (!motion.swipeHintSeen) {
-        MugiSwipeHint(onDismiss = { MugiMotion.update(MugiMotion.settings.value.copy(swipeHintSeen = true)) })
+    // at most twice on its own (counted only when it really shows), or once more when replayed from Settings
+    if (MugiMotion.swipeHintEligible(motion)) {
+        androidx.compose.runtime.LaunchedEffect(Unit) { MugiMotion.countSwipeHintImpression() }
+        MugiSwipeHint(onDismiss = { MugiMotion.dismissSwipeHint() })
         Spacer(Modifier.height(8.dp))
     }
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
