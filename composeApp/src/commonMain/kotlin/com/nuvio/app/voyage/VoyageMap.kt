@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,6 +58,8 @@ import nuvio.composeapp.generated.resources.island_movies
 import nuvio.composeapp.generated.resources.island_novels
 import nuvio.composeapp.generated.resources.island_tv
 import nuvio.composeapp.generated.resources.mugi_compass
+import nuvio.composeapp.generated.resources.map_ocean_sunset
+import nuvio.composeapp.generated.resources.sailing_ship_small
 import nuvio.composeapp.generated.resources.parchment_banner
 import nuvio.composeapp.generated.resources.recap_ribbon
 import nuvio.composeapp.generated.resources.sailing_ship
@@ -127,23 +130,25 @@ internal fun VoyageMapScreen(onBack: () -> Unit, bottom: Dp) {
     val title = if (mode == VoyageMode.READ) "Reading Voyage" else "Grand Line Map"
     val subtitle = when (mode) { VoyageMode.READ -> "Your Reading Expedition"; VoyageMode.ANI_DRAMA -> "Your Ani-Drama Voyage"; else -> "Your Watching Voyage" }
 
-    Box(Modifier.fillMaxSize().background(Color(0xFF061C25))) {
-        if (com.nuvio.app.mugi.MugiMotion.showDecorations()) {
-            Image(
-                painterResource(if (mode == VoyageMode.READ) Res.drawable.voyage_map_read else Res.drawable.voyage_map_watch),
-                null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize(),
-            )
-        }
-        if (mode == VoyageMode.ANI_DRAMA) Box(Modifier.matchParentSize().background(Color(0x552A0F45)))
+    Box(Modifier.fillMaxSize().background(Color(0xFF0B2442))) {
+        // sunset sky over a deep navy ocean, full screen
+        Image(painterResource(Res.drawable.map_ocean_sunset), null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.matchParentSize())
+        Box(
+            Modifier.matchParentSize().background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    0f to Color.Transparent, 0.17f to Color.Transparent, 0.24f to Color(0x8810264A), 1f to Color(0xAA0C1E3C),
+                ),
+            ),
+        )
         if (mode == VoyageMode.READ && !showReading) {
             Column(Modifier.fillMaxSize()) {
-                VoyageHeader("", onBack)
+                MapHeader(title, subtitle, onBack)
                 VoyageEmpty("Reading is private", "Unlock Read to see your reading voyage.")
             }
             return@Box
         }
         val routeColor = when (mode) {
-            VoyageMode.ANI_DRAMA -> Color(0xFFC79BF0)
+            VoyageMode.ANI_DRAMA -> Color(0xFFB98CFF)
             VoyageMode.READ -> Color(0xFFF0B35A)
             else -> MapGold
         }
@@ -152,17 +157,16 @@ internal fun VoyageMapScreen(onBack: () -> Unit, bottom: Dp) {
         var heading by remember { mutableStateOf(1f) }
         var sendTo by remember { mutableStateOf<Int?>(null) }
         LaunchedEffect(reduce, sendTo, total) {
-            if (reduce) { shipPos.snapTo(sendTo?.let { if (it == 0) 0.06f else 0.94f } ?: target); return@LaunchedEffect }
+            if (reduce) { shipPos.snapTo(sendTo?.let { if (it == 0) 0.08f else 0.92f } ?: 0.5f); return@LaunchedEffect }
             sendTo?.let { idx ->
-                val goal = if (idx == 0) 0.06f else 0.94f
+                val goal = if (idx == 0) 0.08f else 0.92f
                 heading = if (goal > shipPos.value) 1f else -1f
                 shipPos.animateTo(goal, tween(((kotlin.math.abs(goal - shipPos.value)) * 7000).toInt().coerceAtLeast(400), easing = androidx.compose.animation.core.FastOutSlowInEasing))
                 return@LaunchedEffect
             }
-            // start where your voyage leans, then keep sailing the route, slow in and out at each island
-            shipPos.snapTo(target)
+            shipPos.snapTo(0.5f)
             while (true) {
-                for (goal in listOf(0.94f, 0.06f)) {
+                for (goal in listOf(0.9f, 0.1f)) {
                     heading = if (goal > shipPos.value) 1f else -1f
                     shipPos.animateTo(goal, tween(((kotlin.math.abs(goal - shipPos.value)) * 9000).toInt().coerceAtLeast(600), easing = androidx.compose.animation.core.FastOutSlowInEasing))
                     kotlinx.coroutines.delay(900)
@@ -170,92 +174,140 @@ internal fun VoyageMapScreen(onBack: () -> Unit, bottom: Dp) {
             }
         }
         Column(Modifier.fillMaxSize().padding(bottom = bottom)) {
-            // title above the islands, never on top of them
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.fillMaxWidth()) { VoyageHeader("", onBack) }
-                Box(Modifier.widthIn(max = 440.dp).fillMaxWidth(0.9f).aspectRatio(1100f / 150f), contentAlignment = Alignment.Center) {
-                    Image(painterResource(Res.drawable.recap_ribbon), null, contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize())
-                    Text(title, color = MapInk, fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1, modifier = Modifier.padding(bottom = 8.dp))
-                }
-                Text(subtitle, style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black, Offset(0f, 2f), 6f)), color = Color(0xFFF4E4C4), fontFamily = VoyageSerif, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
-            }
+            MapHeader(title, subtitle, onBack)
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                 val w = maxWidth
                 val h = maxHeight
-                // first island upper left, second lower right, an S-shaped route between them
-                val a = Offset(0.28f, 0.27f)
-                val b = Offset(0.72f, 0.73f)
-                val c1 = Offset(0.86f, 0.30f)
-                val c2 = Offset(0.14f, 0.70f)
+                // big islands: first upper left, second lower right (about 40% of the width each)
+                val islandW = minOf(w * 0.44f, h * 0.36f, 300.dp)
+                val islandH = islandW * (380f / 420f)
+                val aTop = h * 0.10f
+                val bTop = h * 0.50f
+                val aLeft = w * 0.04f
+                val bLeft = w - islandW - w * 0.03f
+                // route from the first island's dock (lower right of it) to the second's (lower left)
+                val start = Offset(((aLeft + islandW * 0.78f) / w), ((aTop + islandH * 0.86f) / h))
+                val end = Offset(((bLeft + islandW * 0.14f) / w), ((bTop + islandH * 0.84f) / h))
+                val c1 = Offset(start.x + 0.02f, start.y + 0.22f)
+                val c2 = Offset(end.x - 0.16f, end.y - 0.22f)
                 fun point(t: Float): Offset {
                     val u = 1 - t
                     return Offset(
-                        u * u * u * a.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * b.x,
-                        u * u * u * a.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * b.y,
+                        u * u * u * start.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * end.x,
+                        u * u * u * start.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * end.y,
                     )
                 }
                 Canvas(Modifier.matchParentSize()) {
-                    // thin dotted route
+                    // fine dashed route with glowing points at the docks and halfway
+                    val path = androidx.compose.ui.graphics.Path()
                     var t = 0f
+                    val p0 = point(0f)
+                    path.moveTo(p0.x * size.width, p0.y * size.height)
                     while (t <= 1f) {
                         val p = point(t)
-                        drawCircle(routeColor.copy(alpha = 0.9f), radius = 1.6.dp.toPx(), center = Offset(p.x * size.width, p.y * size.height))
-                        t += 0.016f
+                        path.lineTo(p.x * size.width, p.y * size.height)
+                        t += 0.01f
+                    }
+                    drawPath(
+                        path, routeColor,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(
+                            width = 2.dp.toPx(),
+                            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx())),
+                        ),
+                    )
+                    listOf(0f, 0.5f, 1f).forEach { k ->
+                        val p = point(k)
+                        val c = Offset(p.x * size.width, p.y * size.height)
+                        drawCircle(routeColor.copy(alpha = 0.35f), radius = 7.dp.toPx(), center = c)
+                        drawCircle(routeColor, radius = 4.dp.toPx(), center = c)
+                        drawCircle(Color.White.copy(alpha = 0.8f), radius = 1.8.dp.toPx(), center = c)
                     }
                 }
-                // islands keep their shape and stay inside the map area
-                val islandW = minOf(w * 0.42f, h * 0.42f, 260.dp)
-                listOf(a to islands[0], b to islands[1]).forEachIndexed { idx, (pos, island) ->
+                listOf(Triple(aLeft, aTop, islands[0]), Triple(bLeft, bTop, islands[1])).forEachIndexed { idx, (x, y, island) ->
                     Column(
                         Modifier
-                            .offset(
-                                x = (w * pos.x - islandW / 2).coerceIn(0.dp, w - islandW),
-                                y = (h * pos.y - islandW * 0.55f).coerceIn(0.dp, (h - islandW * 1.1f).coerceAtLeast(0.dp)),
-                            )
-                            .size(islandW, islandW * 1.1f)
+                            .offset(x = x, y = y)
+                            .width(islandW)
                             .clickable(onClickLabel = island.name) { picked = if (picked == island) null else island; sendTo = idx }
                             .semantics { contentDescription = "${island.name}, ${island.count} ${island.unit}" },
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Image(painterResource(island.art), null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().aspectRatio(420f / 380f))
+                        Image(painterResource(island.art), null, contentScale = ContentScale.Fit, modifier = Modifier.width(islandW).height(islandH))
                         MapLabel(island.name, if (picked == island) "${island.count} ${island.unit}" else null)
                     }
                 }
-                // the ship (about 15% of the screen width), gently rocking as it sails the route
+                // compass rose, lower left
+                Image(
+                    painterResource(Res.drawable.mugi_compass), null, contentScale = ContentScale.Fit,
+                    modifier = Modifier.offset(x = w * 0.06f, y = h * 0.78f).size(minOf(w * 0.2f, 96.dp)).graphicsLayer { alpha = 0.9f },
+                )
+                // the ship, gently rocking as it sails the route
                 val rock = rememberInfiniteTransition(label = "shipRock")
                 val tilt by rock.animateFloat(-3f, 3f, infiniteRepeatable(tween(2200, easing = LinearEasing), RepeatMode.Reverse), label = "tilt")
                 val bob by rock.animateFloat(0f, 1f, infiniteRepeatable(tween(1700, easing = LinearEasing), RepeatMode.Reverse), label = "bob")
                 val sp = point(shipPos.value)
                 val ahead = point((shipPos.value + 0.01f * heading).coerceIn(0f, 1f))
                 val facingRight = if (kotlin.math.abs(ahead.x - sp.x) < 0.0005f) heading > 0 else ahead.x > sp.x
-                val shipW = (w * 0.15f).coerceIn(48.dp, 140.dp)
-                Box(
-                    Modifier
-                        .offset(x = w * sp.x - shipW / 2, y = h * sp.y - shipW * 0.8f + (if (reduce) 0f else bob * 4f).dp)
-                        .size(shipW, shipW * (420f / 440f))
+                val shipW = (w * 0.17f).coerceIn(56.dp, 130.dp)
+                // the ship sails beside the route (a little to its right), like on the chart
+                Image(
+                    painterResource(Res.drawable.sailing_ship_small), "Your ship", contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .offset(x = w * sp.x + 6.dp, y = h * sp.y - shipW * 0.75f + (if (reduce) 0f else bob * 4f).dp)
+                        .size(shipW)
                         .graphicsLayer {
                             rotationZ = if (reduce) 0f else tilt
                             scaleX = if (facingRight) 1f else -1f
                         },
-                ) {
-                    Image(painterResource(Res.drawable.sailing_ship), "Your ship", contentScale = ContentScale.Fit, modifier = Modifier.matchParentSize())
-                    Image(
-                        painterResource(Res.drawable.mugi_compass), null,
-                        modifier = Modifier.offset(x = shipW * 0.36f, y = shipW * 0.24f).size(shipW * 0.2f),
-                    )
-                }
+                )
             }
-            // two island shortcut cards
-            Row(
-                Modifier.fillMaxWidth().widthIn(max = 640.dp).padding(horizontal = 12.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            // the two island cards on a gold-edged glass panel
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 640.dp)
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+                    .background(Color(0xCC0A1A30))
+                    .border(1.4.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF8A6526))), androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+                    .padding(10.dp),
             ) {
-                islands.forEachIndexed { idx, island ->
-                    IslandCard(island, picked == island, routeColor, Modifier.weight(1f)) {
-                        picked = island; sendTo = idx
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    islands.forEachIndexed { idx, island ->
+                        IslandCard(island, picked == island, routeColor, Modifier.weight(1f)) {
+                            picked = island; sendTo = idx
+                        }
                     }
                 }
             }
+        }
+    }
+}
+
+/** The map's title bar: dark glass with a gold edge, back arrow, title and subtitle centred. */
+@Composable
+private fun MapHeader(title: String, subtitle: String, onBack: () -> Unit) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .clip(shape)
+            .background(Color(0xCC0B0D16))
+            .border(1.4.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF8A6526))), shape)
+            .heightIn(min = 74.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(52.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable(onClickLabel = "Back", onClick = onBack), contentAlignment = Alignment.Center) {
+                Text("←", color = Color(0xFFF4E5C7), fontSize = 26.sp)
+            }
+            Box(Modifier.width(1.dp).height(40.dp).background(Color(0x66E1B65E)))
+        }
+        Column(Modifier.padding(horizontal = 60.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("〜  $title  〜", color = Color(0xFFF2D592), fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 28.sp, maxLines = 1)
+            Text(subtitle, color = Color(0xFFE8D9BD), fontFamily = VoyageSerif, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, fontSize = 15.sp, maxLines = 1)
         }
     }
 }
@@ -267,8 +319,8 @@ private fun IslandCard(island: VoyageMapIsland, active: Boolean, accent: Color, 
         modifier
             .heightIn(min = 72.dp)
             .clip(shape)
-            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xF0241A12), Color(0xF0140E0A))))
-            .border(if (active) 2.dp else 1.5.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF8A6526))), shape)
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xE6182A44), Color(0xE60C1828))))
+            .border(if (active) 2.dp else 1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0x998A6526))), shape)
             .clickable(onClickLabel = "Sail to ${island.name}", onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -276,8 +328,8 @@ private fun IslandCard(island: VoyageMapIsland, active: Boolean, accent: Color, 
         Image(painterResource(island.art), null, contentScale = ContentScale.Fit, modifier = Modifier.size(44.dp))
         Spacer(Modifier.width(6.dp))
         Column(Modifier.weight(1f)) {
-            Text(island.name, color = Color(0xFFF7EBD2), fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 17.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            Text(if (active) "${island.count} ${island.unit}" else "View voyage", color = Color(0xFFE2D3B5), fontFamily = VoyageSerif, fontSize = 12.sp, maxLines = 1)
+            Text(island.name, color = Color(0xFFF2D592), fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 18.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(if (active) "${island.count} ${island.unit}" else "View voyage", color = Color(0xFFE2D3B5), fontFamily = VoyageSerif, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, fontSize = 13.sp, maxLines = 1)
         }
         Text("›", color = Color(0xFFF1CF7E), fontSize = 26.sp, fontWeight = FontWeight.Bold)
     }
