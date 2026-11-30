@@ -350,11 +350,12 @@ internal object MugiSettingsNav {
 }
 
 private object MugiSettingsColors {
-    val Card = androidx.compose.ui.graphics.Color(0xFF102630)
-    val Gold = androidx.compose.ui.graphics.Color(0xFFD9B56E)
-    val Text = androidx.compose.ui.graphics.Color(0xFFF4E5C7)
-    val Secondary = androidx.compose.ui.graphics.Color(0xFFA9AAA5)
-    val WatchRed = androidx.compose.ui.graphics.Color(0xFFD53842)
+    private val modern get() = com.nuvio.app.mugi.MugiAppStyle.modern
+    val Card get() = if (modern) com.nuvio.app.mugi.MugiModern.Surface else androidx.compose.ui.graphics.Color(0xFF102630)
+    val Gold get() = if (modern) com.nuvio.app.mugi.MugiModern.Border else androidx.compose.ui.graphics.Color(0xFFD9B56E)
+    val Text get() = if (modern) com.nuvio.app.mugi.MugiModern.Text else androidx.compose.ui.graphics.Color(0xFFF4E5C7)
+    val Secondary get() = if (modern) com.nuvio.app.mugi.MugiModern.Muted else androidx.compose.ui.graphics.Color(0xFFA9AAA5)
+    val WatchRed get() = com.nuvio.app.mugi.MugiMode.WATCH.accent
 }
 
 /** Card press: a quick 0.98 squeeze (none when motion is reduced) and a light haptic tick. */

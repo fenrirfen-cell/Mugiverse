@@ -63,19 +63,21 @@ import org.jetbrains.compose.resources.painterResource
 
 /** MugiVerse Search (Watch in red and navy, Ani-Drama in violet). */
 object MugiScreenColors {
-    val Gold = Color(0xFFD4AF65)
-    val BrightGold = Color(0xFFFFD478)
-    val DarkGold = Color(0xFFA87832)
-    val Ivory = Color(0xFFF5E8D0)
-    val Secondary = Color(0xFFBDAE98)
-    val WatchBackground = Color(0xFF06141E)
-    val WatchSurface = Color(0xFF101D27)
-    val Red = Color(0xFFAB2028)
-    val DarkRed = Color(0xFF591219)
-    val Purple = Color(0xFF7732B5)
-    val DarkPurple = Color(0xFF3A1659)
-    val AniBackground = Color(0xFF21102F)
-    val AniSurface = Color(0xFF1B1127)
+    // Voyage: gold, ivory, navy / purple. Modern: graphite surfaces and the world's accent.
+    private val m get() = MugiAppStyle.modern
+    val Gold get() = if (m) MugiModern.Border else Color(0xFFD4AF65)
+    val BrightGold get() = if (m) (if (MugiAniMode.on.value) MugiMode.ANI_DRAMA.accent else MugiMode.WATCH.accent) else Color(0xFFFFD478)
+    val DarkGold get() = if (m) MugiModern.Border else Color(0xFFA87832)
+    val Ivory get() = if (m) MugiModern.Text else Color(0xFFF5E8D0)
+    val Secondary get() = if (m) MugiModern.Muted else Color(0xFFBDAE98)
+    val WatchBackground get() = if (m) MugiModern.Background else Color(0xFF06141E)
+    val WatchSurface get() = if (m) MugiModern.Surface else Color(0xFF101D27)
+    val Red get() = if (m) MugiMode.WATCH.accent else Color(0xFFAB2028)
+    val DarkRed get() = if (m) MugiMode.WATCH.accent else Color(0xFF591219)
+    val Purple get() = if (m) MugiMode.ANI_DRAMA.accent else Color(0xFF7732B5)
+    val DarkPurple get() = if (m) MugiMode.ANI_DRAMA.accent else Color(0xFF3A1659)
+    val AniBackground get() = if (m) MugiModern.Background else Color(0xFF21102F)
+    val AniSurface get() = if (m) MugiModern.Surface else Color(0xFF1B1127)
 }
 
 /** True while Watch is in Ani-Drama mode (set by the main tabs), so shared screens pick violet. */

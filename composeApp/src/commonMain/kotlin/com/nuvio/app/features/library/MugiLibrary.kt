@@ -86,22 +86,24 @@ import kotlin.math.sin
 
 /** MugiVerse "My List": tokens from the approved nautical design. */
 internal object MugiList {
-    // follow the mode on screen (Ani-Drama: royal purple; Watch: midnight blue)
+    // follow the mode on screen (Ani-Drama: royal purple; Watch: midnight blue) and the app style
     private val ani: Boolean get() = com.nuvio.app.mugi.MugiAniMode.on.value
-    val Background: Color get() = if (ani) Color(0xFF150B26) else Color(0xFF04121D)
-    val Surface: Color get() = if (ani) Color(0xFF241433) else Color(0xFF0C202B)
-    val SurfaceElevated: Color get() = if (ani) Color(0xFF2C1A40) else Color(0xFF102631)
-    val Gold = Color(0xFFD9AE62)
-    val GoldLight = Color(0xFFF5D891)
-    val GoldDark = Color(0xFF8C602B)
-    val Ivory = Color(0xFFF5E8CE)
-    val Secondary = Color(0xFFAAA49A)
-    val MutedBorder = Color(0xFF796343)
+    private val modern: Boolean get() = com.nuvio.app.mugi.MugiAppStyle.modern
+    private val accent: Color get() = if (ani) com.nuvio.app.mugi.MugiMode.ANI_DRAMA.accent else com.nuvio.app.mugi.MugiMode.WATCH.accent
+    val Background: Color get() = if (modern) com.nuvio.app.mugi.MugiModern.Background else if (ani) Color(0xFF150B26) else Color(0xFF04121D)
+    val Surface: Color get() = if (modern) com.nuvio.app.mugi.MugiModern.Surface else if (ani) Color(0xFF241433) else Color(0xFF0C202B)
+    val SurfaceElevated: Color get() = if (modern) com.nuvio.app.mugi.MugiModern.SurfaceHigh else if (ani) Color(0xFF2C1A40) else Color(0xFF102631)
+    val Gold: Color get() = if (modern) accent else Color(0xFFD9AE62)
+    val GoldLight: Color get() = if (modern) accent else Color(0xFFF5D891)
+    val GoldDark: Color get() = if (modern) com.nuvio.app.mugi.MugiModern.Border else Color(0xFF8C602B)
+    val Ivory: Color get() = if (modern) com.nuvio.app.mugi.MugiModern.Text else Color(0xFFF5E8CE)
+    val Secondary: Color get() = if (modern) com.nuvio.app.mugi.MugiModern.Muted else Color(0xFFAAA49A)
+    val MutedBorder: Color get() = if (modern) com.nuvio.app.mugi.MugiModern.Border else Color(0xFF796343)
     val Burgundy = Color(0xFF641F1C)
-    val GoldGradient = Brush.verticalGradient(listOf(Color(0xFFE4BC77), Color(0xFF956029), Color(0xFF694018)))
-    val SavedGradient: Brush get() = if (ani) Brush.verticalGradient(listOf(Color(0xFF6A2FA3), Color(0xFF34155A))) else Brush.verticalGradient(listOf(Color(0xFF792D28), Color(0xFF421715)))
-    val CloudGradient: Brush get() = if (ani) Brush.verticalGradient(listOf(Color(0xFF3B2A63), Color(0xFF1B1233))) else Brush.verticalGradient(listOf(Color(0xFF1F4A5E), Color(0xFF0E2633)))
-    val Serif: FontFamily @androidx.compose.runtime.Composable get() = com.nuvio.app.mugi.MugiPlayfair
+    val GoldGradient: Brush get() = if (modern) Brush.verticalGradient(listOf(accent, accent)) else Brush.verticalGradient(listOf(Color(0xFFE4BC77), Color(0xFF956029), Color(0xFF694018)))
+    val SavedGradient: Brush get() = if (modern) Brush.verticalGradient(listOf(accent, accent)) else if (ani) Brush.verticalGradient(listOf(Color(0xFF6A2FA3), Color(0xFF34155A))) else Brush.verticalGradient(listOf(Color(0xFF792D28), Color(0xFF421715)))
+    val CloudGradient: Brush get() = if (modern) Brush.verticalGradient(listOf(com.nuvio.app.mugi.MugiModern.SurfaceHigh, com.nuvio.app.mugi.MugiModern.SurfaceHigh)) else if (ani) Brush.verticalGradient(listOf(Color(0xFF3B2A63), Color(0xFF1B1233))) else Brush.verticalGradient(listOf(Color(0xFF1F4A5E), Color(0xFF0E2633)))
+    val Serif: FontFamily? @androidx.compose.runtime.Composable get() = if (com.nuvio.app.mugi.MugiAppStyle.modern) null else com.nuvio.app.mugi.MugiPlayfair
 }
 
 internal enum class MugiKind(val label: String) { MOVIES("Movies"), SERIES("TV Shows"), ANIME("Anime"), DRAMA("Asian Drama"), OTHER("More") }
