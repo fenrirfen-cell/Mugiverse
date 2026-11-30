@@ -187,6 +187,7 @@ class NuvioReadApplication : App() {
             aniDramaPrefs.edit().putString(styleKey, style.name.lowercase()).apply()
         }
         EmbeddedHost.mugiModern = { com.nuvio.app.mugi.MugiAppStyle.modern }
+        EmbeddedHost.setMugiModern = { modern -> com.nuvio.app.mugi.MugiAppStyle.set(if (modern) com.nuvio.app.mugi.AppStyle.MODERN else com.nuvio.app.mugi.AppStyle.VOYAGE) }
         EmbeddedHost.swipeHintSeen = { com.nuvio.app.mugi.MugiMotion.settings.value.swipeHintSeen }
         EmbeddedHost.markSwipeHintSeen = {
             com.nuvio.app.mugi.MugiMotion.settings.value.let {

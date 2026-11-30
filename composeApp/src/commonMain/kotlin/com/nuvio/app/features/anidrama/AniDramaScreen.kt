@@ -787,7 +787,8 @@ private fun OverviewColumn(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = 12.dp, bottom = nuvioSafeBottomPadding(24.dp)),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        // Modern: tighter rows (no big gaps around Spotlight; an empty Continue Watching adds little)
+        verticalArrangement = Arrangement.spacedBy(if (com.nuvio.app.mugi.MugiAppStyle.modern) 8.dp else 18.dp),
     ) {
         // MugiVerse: the filters, then the Spotlight cards, then Continue Watching (this category's shows; hidden when empty)
         topHeader?.let { h -> item(key = "ani-filters") { h() } }
