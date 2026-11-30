@@ -134,6 +134,8 @@ val VoyageDisplay: FontFamily @Composable get() = com.nuvio.app.mugi.MugiCinzel
 
 /** Navy sea or walnut cabin, with faint chart lines. */
 fun Modifier.voyageBackground(walnut: Boolean): Modifier = drawBehind {
+    // Modern: plain graphite
+    if (com.nuvio.app.mugi.MugiAppStyle.modern) { drawRect(com.nuvio.app.mugi.MugiModern.Background); return@drawBehind }
     val colors = if (walnut) {
         listOf(Color(0xFF2A190D), VoyageColors.Walnut, Color(0xFF120A05))
     } else {
@@ -285,6 +287,7 @@ fun VoyageSectionTitle(title: String, modifier: Modifier = Modifier) {
 /** The rope frame artwork as a nine-slice: corners kept (72px of the art), straight runs repeated, never stretched. */
 @Composable
 fun Modifier.ropeFrame(radius: Dp = 14.dp): Modifier {
+    if (com.nuvio.app.mugi.MugiAppStyle.modern) return this.border(1.dp, com.nuvio.app.mugi.MugiModern.Border, RoundedCornerShape(radius))
     val rope = imageResource(Res.drawable.rope_frame)
     val corner = radius + 8.dp
     return drawWithContent {
@@ -296,6 +299,10 @@ fun Modifier.ropeFrame(radius: Dp = 14.dp): Modifier {
 /** The wooden panel artwork behind a block (corners kept, wood stretched to fit). */
 @Composable
 fun Modifier.woodPanel(radius: Dp = 12.dp): Modifier {
+    if (com.nuvio.app.mugi.MugiAppStyle.modern) {
+        return this.clip(RoundedCornerShape(radius)).background(com.nuvio.app.mugi.MugiModern.Surface)
+            .border(1.dp, com.nuvio.app.mugi.MugiModern.Border, RoundedCornerShape(radius))
+    }
     val wood = imageResource(Res.drawable.wood_panel)
     return this
         .clip(RoundedCornerShape(radius))
@@ -422,6 +429,10 @@ fun VoyageButton(text: String, color: Color, modifier: Modifier = Modifier, enab
 /** Parchment chart panel (the parchment chart artwork, stretched to fit). */
 @Composable
 fun ParchmentPanel(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    if (com.nuvio.app.mugi.MugiAppStyle.modern) {
+        Box(modifier.clip(RoundedCornerShape(12.dp)).background(com.nuvio.app.mugi.MugiModern.Surface).border(1.dp, com.nuvio.app.mugi.MugiModern.Border, RoundedCornerShape(12.dp))) { content() }
+        return
+    }
     Box(modifier.clip(RoundedCornerShape(8.dp))) {
         Image(painterResource(Res.drawable.parchment_chart), null, contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize())
         content()
@@ -770,6 +781,10 @@ private val BrassEdge = listOf(Color(0xFFF6DA92), Color(0xFFC79A45), Color(0xFF7
 /** A thin double brass edge with small rivets in the corners (drawn over the content). */
 fun Modifier.brassFrame(radius: Dp = 12.dp, rivets: Boolean = true): Modifier = this.drawWithContent {
     drawContent()
+    if (com.nuvio.app.mugi.MugiAppStyle.modern) {
+        drawRoundRect(com.nuvio.app.mugi.MugiModern.Border, cornerRadius = CornerRadius(radius.toPx()), style = Stroke(1.dp.toPx()))
+        return@drawWithContent
+    }
     val r = radius.toPx()
     val edge = Brush.verticalGradient(BrassEdge)
     drawRoundRect(edge, cornerRadius = CornerRadius(r), style = Stroke(1.6.dp.toPx()))

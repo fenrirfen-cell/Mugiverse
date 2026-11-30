@@ -20,17 +20,18 @@ import kotlinx.serialization.json.Json
 /* ───────────── colours and modes ───────────── */
 
 object VoyageColors {
-    val Gold = Color(0xFFD4AF65)
-    val BrightGold = Color(0xFFFFD478)
-    val Ivory = Color(0xFFF5E8D0)
-    val Secondary = Color(0xFFBDAE98)
-    val Navy = Color(0xFF06141E)
-    val Walnut = Color(0xFF21140C)
-    val Burgundy = Color(0xFF941C29)
-    val Purple = Color(0xFF8B32D6)
-    val Watch = Color(0xFFE53945)
-    val AniDrama = Color(0xFFAB55EA)
-    val Read = Color(0xFFEAB84D)
+    private val m get() = com.nuvio.app.mugi.MugiAppStyle.modern
+    val Gold get() = if (m) com.nuvio.app.mugi.MugiModern.Muted else Color(0xFFD4AF65)
+    val BrightGold get() = if (m) com.nuvio.app.mugi.MugiModern.Text else Color(0xFFFFD478)
+    val Ivory get() = if (m) com.nuvio.app.mugi.MugiModern.Text else Color(0xFFF5E8D0)
+    val Secondary get() = if (m) com.nuvio.app.mugi.MugiModern.Muted else Color(0xFFBDAE98)
+    val Navy get() = if (m) com.nuvio.app.mugi.MugiModern.Background else Color(0xFF06141E)
+    val Walnut get() = if (m) com.nuvio.app.mugi.MugiModern.Background else Color(0xFF21140C)
+    val Burgundy get() = if (m) com.nuvio.app.mugi.MugiMode.WATCH.accent else Color(0xFF941C29)
+    val Purple get() = if (m) com.nuvio.app.mugi.MugiMode.ANI_DRAMA.accent else Color(0xFF8B32D6)
+    val Watch get() = if (m) com.nuvio.app.mugi.MugiMode.WATCH.accent else Color(0xFFE53945)
+    val AniDrama get() = if (m) com.nuvio.app.mugi.MugiMode.ANI_DRAMA.accent else Color(0xFFAB55EA)
+    val Read get() = if (m) com.nuvio.app.mugi.MugiMode.READ.accent else Color(0xFFEAB84D)
 }
 
 enum class VoyageMode(val label: String) { ALL("All"), WATCH("Watch"), ANI_DRAMA("Ani-Drama"), READ("Read") }
