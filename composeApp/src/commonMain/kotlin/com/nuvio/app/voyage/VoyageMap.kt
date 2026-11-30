@@ -155,26 +155,24 @@ internal fun VoyageMapScreen(onBack: () -> Unit, bottom: Dp) {
             VoyageMode.READ -> Color(0xFFF0B35A)
             else -> MapGold
         }
-        // ship position along the route: it sails between the islands; tapping an island card sends it there
-        val shipPos = remember { androidx.compose.animation.core.Animatable(0.5f) }
-        var heading by remember { mutableStateOf(1f) }
-        var sendTo by remember { mutableStateOf<Int?>(null) }
-        LaunchedEffect(reduce, sendTo, total) {
-            if (reduce) { shipPos.snapTo(sendTo?.let { if (it == 0) 0f else 1f } ?: 0.5f); return@LaunchedEffect }
-            sendTo?.let { idx ->
-                val goal = if (idx == 0) 0f else 1f
-                heading = if (goal > shipPos.value) 1f else -1f
-                shipPos.animateTo(goal, tween(((kotlin.math.abs(goal - shipPos.value)) * 7000).toInt().coerceAtLeast(400), easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        // The ship shows your real voyage: it rests where your activity leans (nearer the island you've
+        // spent more of it on) and only moves when that changes or you tap an island. No idle animation.
+        val shipPos = remember(mode) { androidx.compose.animation.core.Animatable(target.coerceIn(0f, 1f)) }
+        var heading by remember(mode) { mutableStateOf(1f) }
+        var sendTo by remember(mode, islands[0].count, islands[1].count) { mutableStateOf<Int?>(null) }
+        val destination = when (sendTo) {
+            0 -> 0f
+            1 -> 1f
+            else -> target.coerceIn(0f, 1f)
+        }
+        LaunchedEffect(destination, reduce) {
+            val distance = kotlin.math.abs(destination - shipPos.value)
+            if (reduce || distance < 0.001f) {
+                shipPos.snapTo(destination)
                 return@LaunchedEffect
             }
-            shipPos.snapTo(0.5f)
-            while (true) {
-                for (goal in listOf(1f, 0f)) {
-                    heading = if (goal > shipPos.value) 1f else -1f
-                    shipPos.animateTo(goal, tween(((kotlin.math.abs(goal - shipPos.value)) * 9000).toInt().coerceAtLeast(600), easing = androidx.compose.animation.core.FastOutSlowInEasing))
-                    kotlinx.coroutines.delay(900)
-                }
-            }
+            heading = if (destination > shipPos.value) 1f else -1f
+            shipPos.animateTo(destination, tween(durationMillis = 1400, easing = androidx.compose.animation.core.FastOutSlowInEasing))
         }
         Column(Modifier.fillMaxSize().padding(bottom = bottom)) {
             MapHeader(title, subtitle, onBack)
@@ -249,9 +247,6 @@ internal fun VoyageMapScreen(onBack: () -> Unit, bottom: Dp) {
                     modifier = Modifier.offset(x = w * 0.06f, y = h * 0.78f).size(minOf(w * 0.2f, 96.dp)).graphicsLayer { alpha = 0.9f },
                 )
                 // the ship, gently rocking as it sails the route
-                val rock = rememberInfiniteTransition(label = "shipRock")
-                val tilt by rock.animateFloat(-3f, 3f, infiniteRepeatable(tween(2200, easing = LinearEasing), RepeatMode.Reverse), label = "tilt")
-                val bob by rock.animateFloat(0f, 1f, infiniteRepeatable(tween(1700, easing = LinearEasing), RepeatMode.Reverse), label = "bob")
                 // Responsive ship: its hull (waterline) sits on the route; the whole ship plus a margin
                 // must be in open water, so it only sails the longest continuous clear stretch.
                 val shipW = minOf(w * 0.14f, h * 0.16f, 84.dp)
@@ -303,7 +298,6 @@ internal fun VoyageMapScreen(onBack: () -> Unit, bottom: Dp) {
                             .offset(x = w * sp.x - shipW / 2, y = h * sp.y - shipH * waterline)
                             .size(shipW, shipH)
                             .graphicsLayer {
-                                rotationZ = if (reduce) 0f else tilt
                                 scaleX = if (facingRight) 1f else -1f
                                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, waterline)
                             },

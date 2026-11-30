@@ -99,7 +99,8 @@ fun MugiModeShell(
     // pulses along the lines, only while the menu is open
     val flow = remember { Animatable(0f) }
     LaunchedEffect(expanded) {
-        if (expanded) while (true) {
+        // a few pulses when the menu opens, then still (no endless animation)
+        if (expanded) repeat(2) {
             flow.snapTo(0f)
             flow.animateTo(1f, tween(1700, easing = androidx.compose.animation.core.LinearEasing))
         }

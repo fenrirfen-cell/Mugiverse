@@ -220,8 +220,10 @@ private fun LogPoseScene(mode: VoyageMode, title: String, subtitle: String, onBa
 @Composable
 private fun GlassReflection(modifier: Modifier) {
     if (com.nuvio.app.mugi.MugiMotion.reduceMotion()) return
-    val t = rememberInfiniteTransition(label = "glass")
-    val pos by t.animateFloat(-0.6f, 1.6f, infiniteRepeatable(tween(4200, delayMillis = 1800, easing = LinearEasing), RepeatMode.Restart), label = "sweep")
+    // one slow sweep of light when the screen opens, then the glass rests
+    val sweep = remember { androidx.compose.animation.core.Animatable(-0.6f) }
+    LaunchedEffect(Unit) { sweep.animateTo(1.6f, tween(4200, delayMillis = 1800, easing = LinearEasing)) }
+    val pos = sweep.value
     Canvas(modifier) {
         val x = size.width * pos
         drawRect(

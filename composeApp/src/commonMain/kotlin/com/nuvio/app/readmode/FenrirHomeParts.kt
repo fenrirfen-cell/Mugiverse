@@ -378,18 +378,11 @@ private fun HeroRoundButton(icon: androidx.compose.ui.graphics.vector.ImageVecto
 private fun MugiWatchHero(pages: List<FenrirHeroPage>, pagerState: androidx.compose.foundation.pager.PagerState, modifier: Modifier) {
     val bg = com.nuvio.app.mugi.MugiWatchColors.Ocean
     androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
-        // Height from the space actually on screen: the window, less the header with Movies | TV, the
-        // island bar, the details/buttons/dots under the picture and room for Continue Watching to
-        // start below. The picture stays 16:9 (narrower and centred when the height is the limit).
-        val density = androidx.compose.ui.platform.LocalDensity.current
-        val windowH = with(density) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() }
-        val barH = com.nuvio.app.mugi.MugiBarSpace.height.value.takeIf { it > 0.dp } ?: 120.dp
-        val controlsH = 104.dp
-        val continueRoom = 180.dp
-        val maxImageH = (windowH - com.nuvio.app.readmode.modeBarHeight() - barH - controlsH - continueRoom).coerceIn(140.dp, 380.dp)
-        val imageW = minOf(maxWidth, maxImageH * (16f / 9f))
+        // Phones: the picture across the full width at 16:9, never narrowed or zoomed.
+        // Tablets / unfolded: picture on the left (60% of the width, 16:9), details beside it.
+        val wide = maxWidth >= 600.dp
+        val imageW = if (wide) maxWidth * 0.6f else maxWidth
         val imageH = imageW * (9f / 16f)
-        val fullW = maxWidth
         Column(Modifier.fillMaxWidth()) {
             androidx.compose.foundation.pager.HorizontalPager(
                 state = pagerState,
@@ -405,13 +398,13 @@ private fun MugiWatchHero(pages: List<FenrirHeroPage>, pagerState: androidx.comp
                 val image = textless ?: p.image
                 // the title goes over the picture only when the picture itself has no words on it
                 val wordFree = textless != null || p.imageTextless
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                val picture: @Composable () -> Unit = {
                     Box(Modifier.width(imageW).height(imageH).clickable(onClick = p.onInfo)) {
                         if (!image.isNullOrBlank()) {
                             AsyncImage(
                                 model = image, contentDescription = p.title,
-                                // a 16:9 picture in a 16:9 box: shown whole; anything else is fitted, not zoomed
-                                contentScale = if (wordFree) ContentScale.Crop else ContentScale.Fit,
+                                // shown whole, never zoomed or cropped
+                                contentScale = ContentScale.Fit,
                                 modifier = Modifier.fillMaxSize(),
                             )
                         }
@@ -426,12 +419,11 @@ private fun MugiWatchHero(pages: List<FenrirHeroPage>, pagerState: androidx.comp
                                 ),
                             ),
                         )
-                        if (imageW < fullW) {
+                        if (wide) {
+                            // the right edge melts into the details beside it
                             Box(
                                 Modifier.fillMaxSize().background(
-                                    androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                        0f to bg, 0.08f to Color.Transparent, 0.92f to Color.Transparent, 1f to bg,
-                                    ),
+                                    androidx.compose.ui.graphics.Brush.horizontalGradient(0.75f to Color.Transparent, 1f to bg),
                                 ),
                             )
                         }
@@ -458,6 +450,8 @@ private fun MugiWatchHero(pages: List<FenrirHeroPage>, pagerState: androidx.comp
                             )
                         }
                     }
+                }
+                val details: @Composable () -> Unit = {
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (!p.meta.isNullOrBlank()) {
                             Text(
@@ -486,6 +480,17 @@ private fun MugiWatchHero(pages: List<FenrirHeroPage>, pagerState: androidx.comp
                         }
                         Spacer(Modifier.width(12.dp))
                         HeroRoundButton(androidx.compose.material.icons.Icons.Rounded.Info, "Details", p.onInfo, gold = true)
+                    }
+                }
+                if (wide) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        picture()
+                        Column(Modifier.weight(1f).padding(start = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) { details() }
+                    }
+                } else {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        picture()
+                        details()
                     }
                 }
             }

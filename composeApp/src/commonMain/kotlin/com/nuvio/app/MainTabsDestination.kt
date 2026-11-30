@@ -2,6 +2,7 @@ package com.nuvio.app
 
 import androidx.compose.material.icons.rounded.Recommend
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -318,14 +319,24 @@ internal fun MainTabsDestination(
                         },
                     ),
             ) {
+                // MugiVerse: the island's whole footprint (lens, dots and the phone's own bottom bar, as
+                // measured) is kept out of the page: pages end above it and are clipped there, so nothing
+                // scrolls under it, and the phone's inset isn't added a second time by the pages.
+                val mugiFootprint = if (mugi) {
+                    com.nuvio.app.mugi.MugiBarSpace.height.value.takeIf { it > 0.dp }?.plus(6.dp)
+                        ?: (126.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
+                } else 0.dp
+                if (mugi) {
+                    // the mode's own background continues behind the floating island
+                    if (mugiMode == com.nuvio.app.mugi.MugiMode.ANI_DRAMA) {
+                        Box(Modifier.fillMaxSize().background(com.nuvio.app.mugi.AniDramaColors.BackgroundBottom))
+                    } else {
+                        com.nuvio.app.mugi.MugiWatchBackground(Modifier.fillMaxSize())
+                    }
+                }
                 CompositionLocalProvider(
-                    LocalNuvioBottomNavigationOverlayPadding provides if (useNativeBottomTabs) 49.dp else if (mugi) {
-                        // the island's measured height (it holds the phone's bottom inset, which the pages add
-                        // themselves, so that part is taken off here) plus a little air above the lens
-                        val measured = com.nuvio.app.mugi.MugiBarSpace.height.value
-                        val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                        if (measured > 0.dp) (measured - navInset + 14.dp).coerceAtLeast(96.dp) else 126.dp
-                    } else if (fenrirBar) 88.dp else if (!isTabletLayout && navBarStyleSetting != NavBarStyle.CLASSIC) 72.dp else 0.dp,
+                    LocalNuvioBottomNavigationOverlayPadding provides if (useNativeBottomTabs) 49.dp else if (mugi) 0.dp else if (fenrirBar) 88.dp else if (!isTabletLayout && navBarStyleSetting != NavBarStyle.CLASSIC) 72.dp else 0.dp,
+                    com.nuvio.app.core.ui.LocalBottomInsetsConsumed provides mugi,
                     LocalNuvioNavBarScrollState provides navBarScrollState,
                 ) {
                     val tabScheme = androidx.compose.material3.MaterialTheme.colorScheme
@@ -356,6 +367,7 @@ internal fun MainTabsDestination(
                             .then(if (fenrirBar) Modifier.nestedScroll(com.nuvio.app.readmode.FenrirBarScroll.connection) else Modifier)
                             .then(if (navBarStyleSetting == NavBarStyle.ADAPTIVE) Modifier.nestedScroll(navBarScrollState.nestedScrollConnection) else Modifier)
                             .padding(innerPadding)
+                            .then(if (mugi) Modifier.padding(bottom = mugiFootprint).clipToBounds() else Modifier)
                             .then(if (selectedTab == AppScreenTab.Home && ReadModeBridge.isAvailable) Modifier.nestedScroll(ModeBarScroll.connection) else Modifier),
                     )
                     }
