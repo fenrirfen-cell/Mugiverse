@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
@@ -318,7 +319,13 @@ internal fun MainTabsDestination(
                     ),
             ) {
                 CompositionLocalProvider(
-                    LocalNuvioBottomNavigationOverlayPadding provides if (useNativeBottomTabs) 49.dp else if (mugi) 126.dp else if (fenrirBar) 88.dp else if (!isTabletLayout && navBarStyleSetting != NavBarStyle.CLASSIC) 72.dp else 0.dp,
+                    LocalNuvioBottomNavigationOverlayPadding provides if (useNativeBottomTabs) 49.dp else if (mugi) {
+                        // the island's measured height (it holds the phone's bottom inset, which the pages add
+                        // themselves, so that part is taken off here) plus a little air above the lens
+                        val measured = com.nuvio.app.mugi.MugiBarSpace.height.value
+                        val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                        if (measured > 0.dp) (measured - navInset + 14.dp).coerceAtLeast(96.dp) else 126.dp
+                    } else if (fenrirBar) 88.dp else if (!isTabletLayout && navBarStyleSetting != NavBarStyle.CLASSIC) 72.dp else 0.dp,
                     LocalNuvioNavBarScrollState provides navBarScrollState,
                 ) {
                     val tabScheme = androidx.compose.material3.MaterialTheme.colorScheme

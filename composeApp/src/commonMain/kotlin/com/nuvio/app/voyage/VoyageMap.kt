@@ -159,16 +159,16 @@ internal fun VoyageMapScreen(onBack: () -> Unit, bottom: Dp) {
         var heading by remember { mutableStateOf(1f) }
         var sendTo by remember { mutableStateOf<Int?>(null) }
         LaunchedEffect(reduce, sendTo, total) {
-            if (reduce) { shipPos.snapTo(sendTo?.let { if (it == 0) 0.08f else 0.92f } ?: 0.5f); return@LaunchedEffect }
+            if (reduce) { shipPos.snapTo(sendTo?.let { if (it == 0) 0f else 1f } ?: 0.5f); return@LaunchedEffect }
             sendTo?.let { idx ->
-                val goal = if (idx == 0) 0.08f else 0.92f
+                val goal = if (idx == 0) 0f else 1f
                 heading = if (goal > shipPos.value) 1f else -1f
                 shipPos.animateTo(goal, tween(((kotlin.math.abs(goal - shipPos.value)) * 7000).toInt().coerceAtLeast(400), easing = androidx.compose.animation.core.FastOutSlowInEasing))
                 return@LaunchedEffect
             }
             shipPos.snapTo(0.5f)
             while (true) {
-                for (goal in listOf(0.9f, 0.1f)) {
+                for (goal in listOf(1f, 0f)) {
                     heading = if (goal > shipPos.value) 1f else -1f
                     shipPos.animateTo(goal, tween(((kotlin.math.abs(goal - shipPos.value)) * 9000).toInt().coerceAtLeast(600), easing = androidx.compose.animation.core.FastOutSlowInEasing))
                     kotlinx.coroutines.delay(900)
@@ -247,19 +247,42 @@ internal fun VoyageMapScreen(onBack: () -> Unit, bottom: Dp) {
                 val rock = rememberInfiniteTransition(label = "shipRock")
                 val tilt by rock.animateFloat(-3f, 3f, infiniteRepeatable(tween(2200, easing = LinearEasing), RepeatMode.Reverse), label = "tilt")
                 val bob by rock.animateFloat(0f, 1f, infiniteRepeatable(tween(1700, easing = LinearEasing), RepeatMode.Reverse), label = "bob")
-                val sp = point(shipPos.value)
-                val ahead = point((shipPos.value + 0.01f * heading).coerceIn(0f, 1f))
+                // a small ship whose waterline sits on the route, kept clear of both islands and labels
+                val shipW = (w * 0.11f).coerceIn(40.dp, 84.dp)
+                val shipH = shipW
+                val waterline = 0.86f   // where the hull meets the water in the ship artwork
+                val labelH = 40.dp
+                fun clear(t: Float): Boolean {
+                    val p = point(t)
+                    val l = w * p.x - shipW / 2
+                    val r = l + shipW
+                    val tp = h * p.y - shipH * waterline
+                    val bt = tp + shipH
+                    fun hits(x: Dp, y: Dp) = r > x && l < x + islandW && bt > y && tp < y + islandH + labelH
+                    return !hits(aLeft, aTop) && !hits(bLeft, bTop)
+                }
+                val (tFrom, tTo) = remember(w, h, islandW) {
+                    var s0 = 0.5f
+                    var e0 = 0.5f
+                    var t = 0f
+                    while (t <= 0.5f) { if (clear(t)) { s0 = t; break }; t += 0.01f }
+                    t = 1f
+                    while (t >= 0.5f) { if (clear(t)) { e0 = t; break }; t -= 0.01f }
+                    s0 to e0
+                }
+                val along = tFrom + (tTo - tFrom) * shipPos.value
+                val sp = point(along)
+                val ahead = point((along + 0.01f * heading).coerceIn(0f, 1f))
                 val facingRight = if (kotlin.math.abs(ahead.x - sp.x) < 0.0005f) heading > 0 else ahead.x > sp.x
-                val shipW = (w * 0.17f).coerceIn(56.dp, 130.dp)
-                // the ship sails beside the route (a little to its right), like on the chart
                 Image(
                     painterResource(Res.drawable.sailing_ship_small), "Your ship", contentScale = ContentScale.Fit,
                     modifier = Modifier
-                        .offset(x = w * sp.x + 6.dp, y = h * sp.y - shipW * 0.75f + (if (reduce) 0f else bob * 4f).dp)
-                        .size(shipW)
+                        .offset(x = w * sp.x - shipW / 2, y = h * sp.y - shipH * waterline + (if (reduce) 0f else bob * 2f).dp)
+                        .size(shipW, shipH)
                         .graphicsLayer {
                             rotationZ = if (reduce) 0f else tilt
                             scaleX = if (facingRight) 1f else -1f
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, waterline)
                         },
                 )
             }

@@ -375,8 +375,16 @@ private fun HeroRoundButton(icon: androidx.compose.ui.graphics.vector.ImageVecto
 private fun MugiWatchHero(pages: List<FenrirHeroPage>, pagerState: androidx.compose.foundation.pager.PagerState, modifier: Modifier) {
     val bg = com.nuvio.app.mugi.MugiWatchColors.Ocean
     androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
-        // 16:9 at full width on phones; on wide screens a centred 16:9 picture at most 300dp tall
-        val imageW = minOf(maxWidth, 300.dp * (16f / 9f))
+        // Height from the space actually on screen: the window, less the header with Movies | TV, the
+        // island bar, the details/buttons/dots under the picture and room for Continue Watching to
+        // start below. The picture stays 16:9 (narrower and centred when the height is the limit).
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val windowH = with(density) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() }
+        val barH = com.nuvio.app.mugi.MugiBarSpace.height.value.takeIf { it > 0.dp } ?: 120.dp
+        val controlsH = 104.dp
+        val continueRoom = 180.dp
+        val maxImageH = (windowH - com.nuvio.app.readmode.modeBarHeight() - barH - controlsH - continueRoom).coerceIn(140.dp, 380.dp)
+        val imageW = minOf(maxWidth, maxImageH * (16f / 9f))
         val imageH = imageW * (9f / 16f)
         val fullW = maxWidth
         Column(Modifier.fillMaxWidth()) {

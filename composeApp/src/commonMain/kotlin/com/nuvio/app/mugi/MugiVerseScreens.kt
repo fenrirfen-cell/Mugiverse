@@ -86,7 +86,7 @@ fun MugiRopeResumeCard(item: ResumeUi, mode: MugiMode, modifier: Modifier = Modi
     val accent = if (mode == MugiMode.ANI_DRAMA) Color(0xFF9B5CFF) else Color(0xFFE0262E)
     Box(
         modifier
-            .height(118.dp)
+            .height(128.dp)
             .ropeFrame(16.dp)
             .padding(7.dp)
             .clip(RoundedCornerShape(12.dp))
@@ -102,7 +102,7 @@ fun MugiRopeResumeCard(item: ResumeUi, mode: MugiMode, modifier: Modifier = Modi
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
                 Row(verticalAlignment = Alignment.Top) {
                     Column(Modifier.weight(1f)) {
-                        Text(item.title, color = Color(0xFFF7EBD2), fontFamily = MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(item.title, color = Color(0xFFF7EBD2), fontFamily = MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         if (item.subtitle.isNotBlank()) Text(item.subtitle, color = Color(0xFFD9CDB4), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     // Play in a gold ring

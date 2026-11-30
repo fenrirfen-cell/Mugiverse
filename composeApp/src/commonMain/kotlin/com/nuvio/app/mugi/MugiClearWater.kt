@@ -43,6 +43,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
@@ -321,8 +322,13 @@ fun ClearWaterBar(
 
     val islandH = 64.dp
     val lensSize = 72.dp
+    val barDensity = androidx.compose.ui.platform.LocalDensity.current
     Box(
-        modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 24.dp),
+        modifier
+            .fillMaxWidth()
+            // the bar's real height (lens, dots and the phone's own bottom bar included), for page padding
+            .onSizeChanged { MugiBarSpace.height.value = with(barDensity) { it.height.toDp() } }
+            .windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 24.dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
         Box(
@@ -725,4 +731,10 @@ private fun EternalLensPopover(
             }
         }
     }
+}
+
+
+/** How tall the island bar really is right now (0 until it has been measured). */
+object MugiBarSpace {
+    val height = androidx.compose.runtime.mutableStateOf(0.dp)
 }
