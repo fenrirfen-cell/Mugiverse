@@ -56,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.ui.ScreenActivityEffect
 import com.nuvio.app.core.i18n.localizedByteUnit
@@ -364,6 +365,14 @@ fun LibraryScreen(
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val gridColumns = remember(maxWidth) { posterGridColumnCountForWidth(maxWidth) }
+        // how far each saved title has been watched (newest progress per title), for the Modern grid
+        val progressState by com.nuvio.app.features.watchprogress.WatchProgressRepository.uiState.collectAsStateWithLifecycle()
+        val mugiProgress = remember(progressState.entries) {
+            progressState.entries.groupBy { it.parentMetaId }.mapValues { (_, es) ->
+                val e = es.maxBy { it.lastUpdatedEpochMs }
+                if (e.durationMs > 0) (e.lastPositionMs.toFloat() / e.durationMs) else 0f
+            }.filterValues { it > 0f }
+        }
         if (mugi) MugiListBackground()
 
         NuvioScreen(
@@ -625,12 +634,26 @@ fun LibraryScreen(
                                         modifier = Modifier.padding(horizontal = 16.dp),
                                     )
                                 }
-                                MugiChipRow(
-                                    labels = if (mugiAni) listOf("All", "Anime", "Asian Drama") else listOf("All", "Movies", "TV Shows"),
+                                val kindLabels = if (mugiAni) listOf("All", "Anime", "Asian Drama") else listOf("All", "Movies", "TV Shows")
+                                if (com.nuvio.app.mugi.MugiAppStyle.modern) {
+                                    // Modern: one full-width segmented control (reference 02 and 04)
+                                    com.nuvio.app.mugi.MugiSegmentedSelector(
+                                        options = kindLabels,
+                                        selectedIndex = mugiKindIndex,
+                                        selectedColor = if (mugiAni) com.nuvio.app.mugi.MugiMode.ANI_DRAMA.accent else com.nuvio.app.mugi.MugiMode.WATCH.accent,
+                                        onSelected = { if (mugiAni) mugiKindAni = it else mugiKindWatch = it },
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                                    )
+                                } else MugiChipRow(
+                                    labels = kindLabels,
                                     selected = mugiKindIndex,
                                     onSelect = { if (mugiAni) mugiKindAni = it else mugiKindWatch = it },
                                     modifier = Modifier.padding(horizontal = 16.dp),
                                 )
+                                androidx.compose.foundation.layout.Row(
+                                    Modifier.fillMaxWidth().padding(end = 16.dp),
+                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                ) {
                                 MugiSortDropdown(
                                     selected = mugiSort,
                                     onSelect = { option ->
@@ -643,6 +666,16 @@ fun LibraryScreen(
                                     },
                                     modifier = Modifier.padding(horizontal = 16.dp),
                                 )
+                                if (com.nuvio.app.mugi.MugiAppStyle.modern) {
+                                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                                    Text("Saved: ", color = com.nuvio.app.mugi.MugiModern.Text, fontSize = 15.sp)
+                                    Text(
+                                        mugiGroups.sumOf { it.entries.size }.toString(),
+                                        color = if (mugiAni) com.nuvio.app.mugi.MugiMode.ANI_DRAMA.accent else com.nuvio.app.mugi.MugiMode.WATCH.accent,
+                                        fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                    )
+                                }
+                                }
                             }
                         }
                         mugiLibraryContent(
@@ -655,6 +688,7 @@ fun LibraryScreen(
                             posterPattern = effectivePosterPattern,
                             onPosterClick = onPosterClick,
                             onPosterLongClick = onPosterLongClick,
+                            progress = mugiProgress,
                         )
                     }
 

@@ -333,8 +333,10 @@ internal fun MugiListHeader(
                 }.padding(horizontal = 8.dp, vertical = 14.dp),
             )
         } else {
-            Box(Modifier.width(2.dp).height(48.dp).background(Brush.verticalGradient(listOf(Color.Transparent, MugiList.Gold, Color.Transparent))))
-            MugiStar(Modifier.offset(x = (-7).dp, y = 18.dp).size(12.dp))
+            if (!com.nuvio.app.mugi.MugiAppStyle.modern) {
+                Box(Modifier.width(2.dp).height(48.dp).background(Brush.verticalGradient(listOf(Color.Transparent, MugiList.Gold, Color.Transparent))))
+                MugiStar(Modifier.offset(x = (-7).dp, y = 18.dp).size(12.dp))
+            }
             Text(
                 title,
                 color = MugiList.Ivory,
@@ -456,12 +458,12 @@ internal fun MugiSortDropdown(selected: MugiSort, onSelect: (MugiSort) -> Unit, 
                 .height(42.dp)
                 .clip(shape)
                 .background(MugiList.Surface.copy(alpha = 0.6f))
-                .border(1.dp, MugiList.Gold.copy(alpha = 0.85f), shape)
+                .border(1.dp, if (com.nuvio.app.mugi.MugiAppStyle.modern) MugiList.MutedBorder else MugiList.Gold.copy(alpha = 0.85f), shape)
                 .clickable(onClickLabel = "Sort") { open = true }
                 .padding(start = 18.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(selected.label, color = MugiList.Ivory, fontFamily = MugiList.Serif, fontSize = 16.sp, maxLines = 1)
+            Text(if (com.nuvio.app.mugi.MugiAppStyle.modern) "Sort: ${selected.label}" else selected.label, color = MugiList.Ivory, fontFamily = MugiList.Serif, fontSize = if (com.nuvio.app.mugi.MugiAppStyle.modern) 14.sp else 16.sp, maxLines = 1)
             Spacer(Modifier.width(14.dp))
             Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = MugiList.Ivory, modifier = Modifier.size(24.dp).rotate(turn))
         }
@@ -517,6 +519,59 @@ internal fun MugiSectionHeading(title: String, modifier: Modifier = Modifier, ic
         Text(title, color = MugiList.Ivory, fontFamily = MugiList.Serif, fontWeight = FontWeight.SemiBold, fontSize = 23.sp, maxLines = 1)
         Spacer(Modifier.width(14.dp))
         Box(Modifier.weight(1f).height(1.dp).background(Brush.horizontalGradient(listOf(MugiList.Gold.copy(alpha = 0.7f), MugiList.Gold.copy(alpha = 0.1f)))))
+    }
+}
+
+/** Modern: poster with the title, rating and progress laid over its foot (reference 02). */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ModernPosterCard(
+    entry: MugiListEntry,
+    preview: MetaPreview,
+    watched: Boolean,
+    progress: Float?,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(10.dp)
+    Box(
+        modifier
+            .aspectRatio(2f / 3f)
+            .clip(shape)
+            .background(MugiList.Surface)
+            .border(1.dp, MugiList.MutedBorder, shape)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+    ) {
+        val url = preview.poster ?: preview.rawPosterUrl
+        if (url != null) AsyncImage(model = url, contentDescription = entry.item.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color(0xE6000000))))
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp)) {
+            Text(entry.item.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            entry.item.mugiRating()?.let { r ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Star, contentDescription = null, tint = Color(0xFFFFC23D), modifier = Modifier.size(12.dp))
+                    Spacer(Modifier.width(2.dp))
+                    Text(((r * 10).toInt() / 10.0).toString(), color = Color.White, fontSize = 11.sp)
+                }
+            }
+            if (progress != null) {
+                Spacer(Modifier.height(3.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x55FFFFFF))) {
+                        Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight().background(MugiList.Gold))
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    Text("${(progress * 100).toInt().coerceIn(0, 100)}%", color = Color.White, fontSize = 9.sp)
+                }
+            }
+        }
+        if (watched) {
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(5.dp).size(20.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xCC000000)),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Rounded.Check, contentDescription = "Watched", tint = Color.White, modifier = Modifier.size(14.dp)) }
+        }
     }
 }
 
@@ -654,7 +709,18 @@ internal fun LazyListScope.mugiLibraryContent(
     posterPattern: String,
     onPosterClick: ((LibraryItem) -> Unit)?,
     onPosterLongClick: ((LibraryItem, LibrarySection) -> Unit)?,
+    progress: Map<String, Float> = emptyMap(),
 ) {
+    val modern = com.nuvio.app.mugi.MugiAppStyle.modern
+    if (groups.isEmpty() && modern) {
+        item(key = "mugi-list-empty") {
+            com.nuvio.app.mugi.MugiEmptyState(
+                title = if (query.isNotBlank()) "Nothing matches “${query.trim()}”" else "Your list is empty",
+                message = if (query.isNotBlank()) "Try another title or clear the filters." else "Save movies and shows to watch later. They appear here.",
+            )
+        }
+        return
+    }
     if (groups.isEmpty()) {
         item(key = "mugi-list-empty") {
             Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -675,11 +741,14 @@ internal fun LazyListScope.mugiLibraryContent(
         }
         return
     }
-    groups.forEach { group ->
-        item(key = "mugi-head-${group.title}") {
+    // Modern: one grid without section headings (reference 02)
+    val shown = if (modern && grid) listOf(MugiListGroup(kind = null, title = "", entries = groups.flatMap { it.entries })) else groups
+    shown.forEach { group ->
+        if (group.title.isNotEmpty()) item(key = "mugi-head-${group.title}") {
             MugiSectionHeading(group.title, Modifier.padding(horizontal = 16.dp).animateItem(fadeInSpec = tween(220), fadeOutSpec = tween(150)))
         }
-        val rows = if (grid) group.entries.chunked(columns) else group.entries.map { listOf(it) }
+        val cols = if (modern && grid) maxOf(columns, 4) else columns
+        val rows = if (grid) group.entries.chunked(cols) else group.entries.map { listOf(it) }
         items(rows, key = { row -> "mugi-${if (grid) "g" else "l"}-${group.title}-${row.first().item.type}-${row.first().item.id}" }) { row ->
             Row(
                 Modifier
@@ -687,7 +756,7 @@ internal fun LazyListScope.mugiLibraryContent(
                     .padding(horizontal = 16.dp)
                     .padding(bottom = if (grid) 14.dp else 8.dp)
                     .animateItem(fadeInSpec = tween(220), placementSpec = tween(220), fadeOutSpec = tween(150)),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (modern) 8.dp else 12.dp),
                 verticalAlignment = Alignment.Top,
             ) {
                 row.forEach { entry ->
@@ -697,13 +766,15 @@ internal fun LazyListScope.mugiLibraryContent(
                     val watched = WatchingState.isPosterWatched(watchedKeys = watchedKeys, item = preview, fullyWatchedSeriesKeys = fullyWatchedSeriesKeys)
                     val click = { onPosterClick?.invoke(entry.item); Unit }
                     val long = { onPosterLongClick?.invoke(entry.item, entry.section); Unit }
-                    if (grid) {
+                    if (grid && modern) {
+                        ModernPosterCard(entry, preview, watched, progress[entry.item.id], click, long, Modifier.weight(1f))
+                    } else if (grid) {
                         MugiPosterCard(entry, preview, watched, click, long, Modifier.weight(1f))
                     } else {
                         MugiListRow(entry, preview, watched, click, long, Modifier.weight(1f))
                     }
                 }
-                if (grid) repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                if (grid) repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
