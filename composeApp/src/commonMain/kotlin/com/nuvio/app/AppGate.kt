@@ -202,8 +202,16 @@ internal fun AppGate(
     }
 
     // MugiVerse: the header avatar opens the existing profile chooser
+    // (on Android there's no gate controller: use the same chooser as Settings → Switch profile)
     androidx.compose.runtime.DisposableEffect(appGateController) {
         com.nuvio.app.mugi.MugiProfileSwitch.open = appGateController?.let { c -> { c.requestProfileSelection() } }
+            ?: {
+                autoSkipProfileSelection = false
+                profileSelectionLoading = false
+                profileSelectionTransitionActive = false
+                skipProfileSelectionEnterAnimation = false
+                gateScreen = AppGateScreen.ProfileSelection.name
+            }
         onDispose { com.nuvio.app.mugi.MugiProfileSwitch.open = null }
     }
 

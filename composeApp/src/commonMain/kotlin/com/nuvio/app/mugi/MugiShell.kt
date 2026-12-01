@@ -527,11 +527,12 @@ object MugiProfileSwitch {
 @Composable
 fun MugiProfileAvatar(mode: MugiMode, voyage: Boolean = false) {
     val state by com.nuvio.app.features.profiles.ProfileRepository.state.collectAsState()
-    val profile = state.activeProfile ?: return
-    val color = runCatching { Color(("FF" + profile.avatarColorHex.removePrefix("#")).toLong(16)) }.getOrDefault(mode.accent)
+    // always shown (a plain "?" until the current profile is known), so switching is never hidden
+    val profile = state.activeProfile
+    val color = profile?.let { p -> runCatching { Color(("FF" + p.avatarColorHex.removePrefix("#")).toLong(16)) }.getOrNull() } ?: mode.accent
     Box(
         Modifier.padding(start = 6.dp).size(48.dp).clip(CircleShape)
-            .clickable(onClickLabel = "Switch profile (${profile.name})") { MugiProfileSwitch.open?.invoke() },
+            .clickable(onClickLabel = "Switch profile" + (profile?.let { " (${it.name})" } ?: "")) { MugiProfileSwitch.open?.invoke() },
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -539,7 +540,7 @@ fun MugiProfileAvatar(mode: MugiMode, voyage: Boolean = false) {
                 .border(if (voyage) 2.dp else 1.5.dp, if (voyage) MugiPalette.Gold else MugiModern.Text.copy(alpha = 0.8f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Text(profile.name.trim().take(1).uppercase().ifEmpty { "?" }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text(profile?.name?.trim()?.take(1)?.uppercase()?.ifEmpty { "?" } ?: "?", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
         }
     }
 }
