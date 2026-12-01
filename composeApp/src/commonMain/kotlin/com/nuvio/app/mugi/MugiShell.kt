@@ -172,6 +172,8 @@ fun MugiTopBar(
                     com.nuvio.app.readmode.FenrirWordmarkSourceButton(onPicked = onSourcePicked, label = { _ -> MugiLogoWithRibbon(mode, art.logo, dropdown = true) })
                 }
             }
+            // the chosen Watch profile: tap to switch (the usual profile chooser), as in the Modern look
+            if (MugiProfileSwitch.open != null) MugiProfileAvatar(mode, voyage = true)
             Box(Modifier.width(1.dp).height(40.dp).background(MugiPalette.Gold.copy(alpha = 0.45f)))
             MugiHeaderTile("Log", narrow, onClick = { com.nuvio.app.voyage.VoyageNav.open(com.nuvio.app.voyage.VoyageScreen.LOG) }) {
                 Image(painterResource(Res.drawable.mugi_log_ship), null, Modifier.size(width = 38.dp, height = 30.dp), contentScale = ContentScale.Fit)
@@ -514,12 +516,16 @@ fun MugiPlanetMark(modifier: Modifier = Modifier) {
 
 /** Opens the existing profile chooser (set by the app gate). */
 object MugiProfileSwitch {
-    var open: (() -> Unit)? = null
+    // observable, so the header shows the button as soon as the app gate provides it
+    private val state = androidx.compose.runtime.mutableStateOf<(() -> Unit)?>(null)
+    var open: (() -> Unit)?
+        get() = state.value
+        set(v) { state.value = v }
 }
 
 /** A small avatar with the profile's initial beside the logo. */
 @Composable
-fun MugiProfileAvatar(mode: MugiMode) {
+fun MugiProfileAvatar(mode: MugiMode, voyage: Boolean = false) {
     val state by com.nuvio.app.features.profiles.ProfileRepository.state.collectAsState()
     val profile = state.activeProfile ?: return
     val color = runCatching { Color(("FF" + profile.avatarColorHex.removePrefix("#")).toLong(16)) }.getOrDefault(mode.accent)
@@ -528,7 +534,11 @@ fun MugiProfileAvatar(mode: MugiMode) {
             .clickable(onClickLabel = "Switch profile (${profile.name})") { MugiProfileSwitch.open?.invoke() },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(30.dp).clip(CircleShape).background(color).border(1.5.dp, MugiModern.Text.copy(alpha = 0.8f), CircleShape), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(if (voyage) 32.dp else 30.dp).clip(CircleShape).background(color)
+                .border(if (voyage) 2.dp else 1.5.dp, if (voyage) MugiPalette.Gold else MugiModern.Text.copy(alpha = 0.8f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
             Text(profile.name.trim().take(1).uppercase().ifEmpty { "?" }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
         }
     }
