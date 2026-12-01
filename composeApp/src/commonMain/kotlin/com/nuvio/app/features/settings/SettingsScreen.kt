@@ -610,7 +610,10 @@ private fun MobileSettingsScreen(
             modifier = Modifier.nestedScroll(rootSearchRevealConnection),
             listState = listState,
         ) {
-            if (showInternalHeader) {
+            // MugiVerse Voyage: the root page has its own "Settings" title and search button, so the
+            // big plain header isn't drawn a second time above it
+            val voyageRoot = mugiSettings && !com.nuvio.app.mugi.MugiAppStyle.modern && page == SettingsPage.Root
+            if (showInternalHeader && !voyageRoot) {
                 stickyHeader {
                     val previousPage = page.previousPage()
                     NuvioScreenHeader(
