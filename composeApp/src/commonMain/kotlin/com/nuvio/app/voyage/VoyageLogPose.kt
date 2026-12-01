@@ -1,5 +1,11 @@
 package com.nuvio.app.voyage
 
+import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material.icons.rounded.TheaterComedy
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -144,7 +150,7 @@ internal fun VoyageLogPoseScreen(onBack: () -> Unit, bottom: Dp) {
     val title = if (mode == VoyageMode.READ) "Reading Log Pose" else "Eternal Log Pose"
     val subtitle = when (mode) { VoyageMode.READ -> "Track Your Reading Voyage"; VoyageMode.ANI_DRAMA -> "Track Your Ani-Drama Voyage"; else -> "Track Your Watching Voyage" }
 
-    Box(Modifier.fillMaxSize().background(if (mode == VoyageMode.READ) Color(0xFF1A100A) else Color(0xFF140C08))) {
+    Box(Modifier.fillMaxSize().background(if (com.nuvio.app.mugi.MugiAppStyle.modern) com.nuvio.app.mugi.MugiModern.Background else if (mode == VoyageMode.READ) Color(0xFF1A100A) else Color(0xFF140C08))) {
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = bottom + 96.dp),
@@ -152,7 +158,11 @@ internal fun VoyageLogPoseScreen(onBack: () -> Unit, bottom: Dp) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "scene") {
-                LogPoseScene(mode, title, subtitle, onBack)
+                if (com.nuvio.app.mugi.MugiAppStyle.modern) {
+                    // Modern: a floating glass orbital compass (vector), tinted for the world
+                    val overall = headings.map { (it.percent / 100f).coerceIn(0f, 1f) }.average().toFloat().takeIf { !it.isNaN() } ?: 0f
+                    ModernLogPoseScene(accent, if (mode == VoyageMode.READ) "Reading Log Pose" else "Log Pose", if (mode == VoyageMode.READ) "Track your reading voyage." else subtitle.replaceFirstChar { it.uppercase() }, overall, onBack)
+                } else LogPoseScene(mode, title, subtitle, onBack)
             }
             if (mode == VoyageMode.READ && !showReading) {
                 item(key = "private") { VoyageEmpty("Reading is private", "Unlock Read to see your reading Log Pose.") }
@@ -242,6 +252,7 @@ private fun GlassReflection(modifier: Modifier) {
 
 @Composable
 private fun LogPoseRow(h: LogPoseHeading, accent: Color) {
+    if (com.nuvio.app.mugi.MugiAppStyle.modern) { ModernLogPoseRow(h, accent); return }
     val shape = RoundedCornerShape(12.dp)
     Row(
         Modifier
@@ -271,6 +282,94 @@ private fun LogPoseRow(h: LogPoseHeading, accent: Color) {
                 }
                 Spacer(Modifier.width(8.dp))
                 Text("${h.percent}%", color = PoseCream, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+
+/**
+ * Modern Log Pose: a translucent orbital compass on a dark cosmic field, in the world's colour.
+ * The needle points by overall milestone progress; it only moves when that progress changes
+ * (no idle animation) and snaps when motion is reduced.
+ */
+@Composable
+private fun ModernLogPoseScene(accent: Color, title: String, subtitle: String, progress: Float, onBack: () -> Unit) {
+    val reduce = com.nuvio.app.mugi.MugiMotion.reduceMotion()
+    val target = -60f + 120f * progress.coerceIn(0f, 1f)
+    val angle = remember { androidx.compose.animation.core.Animatable(target) }
+    LaunchedEffect(target, reduce) { if (reduce) angle.snapTo(target) else angle.animateTo(target, tween(900)) }
+    Column(Modifier.widthIn(max = 600.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth()) { VoyageHeader("", onBack) }
+        Text(title, color = com.nuvio.app.mugi.MugiModern.Text, fontWeight = FontWeight.Bold, fontSize = 30.sp)
+        Text(subtitle, color = com.nuvio.app.mugi.MugiModern.Muted, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
+        Canvas(Modifier.padding(vertical = 12.dp).fillMaxWidth().aspectRatio(1.25f).semantics { contentDescription = "$title compass" }) {
+            val w = size.width; val h = size.height
+            val c = Offset(w / 2, h / 2)
+            val r = minOf(w, h) * 0.34f
+            // orbit lines and a few stars
+            val orbit = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5f)
+            drawOval(accent.copy(alpha = 0.45f), topLeft = Offset(w * 0.04f, c.y - r * 0.55f), size = androidx.compose.ui.geometry.Size(w * 0.92f, r * 1.1f), style = orbit)
+            drawOval(accent.copy(alpha = 0.25f), topLeft = Offset(-w * 0.1f, c.y - r * 0.9f), size = androidx.compose.ui.geometry.Size(w * 1.2f, r * 1.8f), style = orbit)
+            listOf(Offset(w * 0.08f, c.y + r * 0.35f), Offset(w * 0.9f, c.y - r * 0.4f), Offset(w * 0.2f, c.y - r * 0.8f), Offset(w * 0.82f, c.y + r * 0.7f)).forEach {
+                drawCircle(accent, radius = 5f, center = it)
+            }
+            // glow and the glass sphere
+            drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.35f), Color.Transparent), center = c, radius = r * 1.5f), radius = r * 1.5f, center = c)
+            drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.10f), accent.copy(alpha = 0.10f), Color.White.copy(alpha = 0.04f)), center = Offset(c.x - r * 0.3f, c.y - r * 0.3f), radius = r * 1.3f), radius = r, center = c)
+            drawCircle(accent.copy(alpha = 0.85f), radius = r, center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5f))
+            // dial rings and cross
+            drawCircle(accent.copy(alpha = 0.55f), radius = r * 0.62f, center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5f))
+            drawCircle(accent.copy(alpha = 0.35f), radius = r * 0.32f, center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.2f))
+            drawLine(accent.copy(alpha = 0.6f), Offset(c.x, c.y - r * 0.9f), Offset(c.x, c.y + r * 0.9f), strokeWidth = 1.5f)
+            drawLine(accent.copy(alpha = 0.6f), Offset(c.x - r * 0.9f, c.y), Offset(c.x + r * 0.9f, c.y), strokeWidth = 1.5f)
+            // needle
+            rotate(angle.value + 45f, c) {
+                val needle = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(c.x, c.y - r * 0.78f); lineTo(c.x + r * 0.07f, c.y); lineTo(c.x, c.y + r * 0.78f); lineTo(c.x - r * 0.07f, c.y); close()
+                }
+                drawPath(needle, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.9f), accent, accent.copy(alpha = 0.7f)), start = Offset(c.x, c.y - r), end = Offset(c.x, c.y + r)))
+            }
+            drawCircle(accent, radius = r * 0.08f, center = c)
+            // glass highlight
+            drawArc(Color.White.copy(alpha = 0.18f), 200f, 70f, false, topLeft = Offset(c.x - r * 0.85f, c.y - r * 0.85f), size = androidx.compose.ui.geometry.Size(r * 1.7f, r * 1.7f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = r * 0.06f))
+        }
+    }
+}
+
+@Composable
+private fun ModernLogPoseRow(h: LogPoseHeading, accent: Color) {
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 16.dp).clip(shape)
+            .background(com.nuvio.app.mugi.MugiModern.Surface).border(1.dp, com.nuvio.app.mugi.MugiModern.Border, shape)
+            .padding(horizontal = 14.dp, vertical = 14.dp)
+            .semantics { contentDescription = "${h.label}: ${h.current} of ${h.target} ${h.unit}, ${h.percent} percent" },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+            val icon = when (h.label) {
+                "Manga" -> androidx.compose.material.icons.Icons.AutoMirrored.Rounded.MenuBook
+                "Novels" -> androidx.compose.material.icons.Icons.Rounded.Bookmark
+                "Movies" -> androidx.compose.material.icons.Icons.Rounded.Movie
+                "Dramas" -> androidx.compose.material.icons.Icons.Rounded.TheaterComedy
+                else -> androidx.compose.material.icons.Icons.Rounded.Tv
+            }
+            androidx.compose.material3.Icon(icon, null, tint = accent, modifier = Modifier.size(30.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(h.label, color = com.nuvio.app.mugi.MugiModern.Text, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
+                Text("${h.current.grouped()} / ${h.target.grouped()} ${h.unit}", color = com.nuvio.app.mugi.MugiModern.Text, fontSize = 14.sp)
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(5.dp)).background(com.nuvio.app.mugi.MugiModern.SurfaceHigh)) {
+                    Box(Modifier.fillMaxWidth((h.percent / 100f).coerceIn(0f, 1f)).height(10.dp).clip(RoundedCornerShape(5.dp)).background(accent))
+                }
+                Spacer(Modifier.width(10.dp))
+                Text("${h.percent}%", color = com.nuvio.app.mugi.MugiModern.Text, fontSize = 13.sp)
             }
         }
     }
