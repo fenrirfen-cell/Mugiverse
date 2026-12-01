@@ -1,5 +1,6 @@
 package com.nuvio.app.voyage
 
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -64,8 +65,8 @@ import nuvio.composeapp.generated.resources.watch_ocean_map
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 
-private val RecapGold = Color(0xFFE1B65E)
-private val RecapCream = Color(0xFFF4E4C4)
+private val RecapGold get() = if (com.nuvio.app.mugi.MugiAppStyle.modern) Color(0xFFFFB62E) else Color(0xFFE1B65E)
+private val RecapCream get() = if (com.nuvio.app.mugi.MugiAppStyle.modern) Color(0xFFF5F5F6) else Color(0xFFF4E4C4)
 private val RecapInk = Color(0xFF35200D)
 
 data class RecapMetric(val label: String, val value: String, val icon: DrawableResource)
@@ -224,6 +225,10 @@ internal fun VoyageRecapScreen(onBack: () -> Unit, bottom: androidx.compose.ui.u
             }
             item(key = "banner") {
                 // the ribbon banner with the title as real text
+                if (com.nuvio.app.mugi.MugiAppStyle.modern) Text(
+                    "Your $titleWhen Voyage", color = com.nuvio.app.mugi.MugiModern.Text, fontWeight = FontWeight.Bold, fontSize = 26.sp,
+                    modifier = Modifier.fillMaxWidth(),
+                ) else
                 Box(Modifier.widthIn(max = 480.dp).fillMaxWidth().aspectRatio(1100f / 150f), contentAlignment = Alignment.Center) {
                     Image(painterResource(Res.drawable.recap_ribbon), null, contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize())
                     Text(
@@ -270,7 +275,8 @@ internal fun VoyageRecapScreen(onBack: () -> Unit, bottom: androidx.compose.ui.u
                         Column(Modifier.weight(1f)) {
                             Text("Top Title", color = RecapGold, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                             // the title on the parchment strip with the laurel
-                            Box(Modifier.fillMaxWidth().heightIn(min = 44.dp), contentAlignment = Alignment.CenterStart) {
+                            if (com.nuvio.app.mugi.MugiAppStyle.modern) Text(title, color = com.nuvio.app.mugi.MugiModern.Text, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            else Box(Modifier.fillMaxWidth().heightIn(min = 44.dp), contentAlignment = Alignment.CenterStart) {
                                 Image(painterResource(Res.drawable.recap_parchment_laurel), null, contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize())
                                 Text(title, color = RecapInk, fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(start = 14.dp, end = 40.dp, top = 6.dp, bottom = 6.dp))
@@ -283,7 +289,8 @@ internal fun VoyageRecapScreen(onBack: () -> Unit, bottom: androidx.compose.ui.u
             }
             if (data.genres.isNotEmpty()) {
                 item(key = "genre-head") {
-                    Box(Modifier.widthIn(max = 520.dp).fillMaxWidth().aspectRatio(1000f / 158f), contentAlignment = Alignment.Center) {
+                    if (com.nuvio.app.mugi.MugiAppStyle.modern) Text("Your Genres", color = com.nuvio.app.mugi.MugiModern.Text, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth())
+                    else Box(Modifier.widthIn(max = 520.dp).fillMaxWidth().aspectRatio(1000f / 158f), contentAlignment = Alignment.Center) {
                         Image(painterResource(Res.drawable.recap_wood_plate), null, contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize())
                         Text("Your Genre Voyage", color = RecapGold, fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 19.sp)
                     }
@@ -305,12 +312,13 @@ internal fun VoyageRecapScreen(onBack: () -> Unit, bottom: androidx.compose.ui.u
                 item(key = "milestone") {
                     // parchment with the compass medal
                     Box(Modifier.widthIn(max = 520.dp).fillMaxWidth().heightIn(min = 84.dp)) {
-                        Image(painterResource(Res.drawable.bounty_parchment), null, contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize().clip(RoundedCornerShape(8.dp)))
+                        if (com.nuvio.app.mugi.MugiAppStyle.modern) Box(Modifier.matchParentSize().clip(RoundedCornerShape(14.dp)).background(com.nuvio.app.mugi.MugiModern.Surface).border(1.dp, Color(0xFFFFB62E), RoundedCornerShape(14.dp)))
+                        else Image(painterResource(Res.drawable.bounty_parchment), null, contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize().clip(RoundedCornerShape(8.dp)))
                         Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Image(painterResource(Res.drawable.recap_medallion), null, modifier = Modifier.size(width = 70.dp, height = 52.dp))
                             Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                                Text("Voyage Milestone Unlocked!", color = RecapInk, fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                Text(m, color = RecapInk.copy(alpha = 0.85f), fontSize = 13.sp, lineHeight = 16.sp)
+                                Text("Voyage Milestone Unlocked!", color = if (com.nuvio.app.mugi.MugiAppStyle.modern) Color(0xFFFFB62E) else RecapInk, fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                Text(m, color = if (com.nuvio.app.mugi.MugiAppStyle.modern) com.nuvio.app.mugi.MugiModern.Text else RecapInk.copy(alpha = 0.85f), fontSize = 13.sp, lineHeight = 16.sp)
                             }
                         }
                     }
@@ -359,9 +367,10 @@ private fun RecapStatsPanel(metrics: List<RecapMetric>, accent: Color) {
 @Composable
 private fun RecapEmpty(message: String) {
     Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(top = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Image(painterResource(Res.drawable.sailing_ship_small), null, modifier = Modifier.size(width = 84.dp, height = 80.dp))
+        if (com.nuvio.app.mugi.MugiAppStyle.modern) androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.AutoAwesome, null, tint = Color(0xFFFFB62E), modifier = Modifier.size(48.dp))
+        else Image(painterResource(Res.drawable.sailing_ship_small), null, modifier = Modifier.size(width = 84.dp, height = 80.dp))
         Spacer(Modifier.height(6.dp))
-        Text("Your voyage awaits", color = RecapGold, fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+        Text("Your voyage awaits", color = if (com.nuvio.app.mugi.MugiAppStyle.modern) com.nuvio.app.mugi.MugiModern.Text else RecapGold, fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 20.sp)
         Spacer(Modifier.height(4.dp))
         Text(message, color = RecapCream.copy(alpha = 0.85f), fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 12.dp))
     }
@@ -370,6 +379,7 @@ private fun RecapEmpty(message: String) {
 /** Each mode keeps its own nautical background: ocean map (Watch), purple sea (Ani-Drama), library cabin (Read). */
 @Composable
 private fun RecapBackground(mode: VoyageMode) {
+    if (com.nuvio.app.mugi.MugiAppStyle.modern) { Box(Modifier.fillMaxSize().background(com.nuvio.app.mugi.MugiModern.Background)); return }
     val decorations = com.nuvio.app.mugi.MugiMotion.showDecorations()
     Box(Modifier.fillMaxSize().background(if (mode == VoyageMode.READ) Color(0xFF1A100A) else Color(0xFF061C25))) {
         if (decorations) {
