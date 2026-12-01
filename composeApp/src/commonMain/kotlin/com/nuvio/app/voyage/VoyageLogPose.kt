@@ -299,40 +299,85 @@ private fun ModernLogPoseScene(accent: Color, title: String, subtitle: String, p
     val target = -60f + 120f * progress.coerceIn(0f, 1f)
     val angle = remember { androidx.compose.animation.core.Animatable(target) }
     LaunchedEffect(target, reduce) { if (reduce) angle.snapTo(target) else angle.animateTo(target, tween(900)) }
-    Column(Modifier.widthIn(max = 600.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.fillMaxWidth()) { VoyageHeader("", onBack) }
-        Text(title, color = com.nuvio.app.mugi.MugiModern.Text, fontWeight = FontWeight.Bold, fontSize = 30.sp)
-        Text(subtitle, color = com.nuvio.app.mugi.MugiModern.Muted, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
-        Canvas(Modifier.padding(vertical = 12.dp).fillMaxWidth().aspectRatio(1.25f).semantics { contentDescription = "$title compass" }) {
+    Box(Modifier.widthIn(max = 600.dp).fillMaxWidth()) {
+        // light sweeping in from the corners, behind everything (static)
+        Canvas(Modifier.matchParentSize()) {
             val w = size.width; val h = size.height
-            val c = Offset(w / 2, h / 2)
-            val r = minOf(w, h) * 0.34f
-            // orbit lines and a few stars
-            val orbit = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5f)
-            drawOval(accent.copy(alpha = 0.45f), topLeft = Offset(w * 0.04f, c.y - r * 0.55f), size = androidx.compose.ui.geometry.Size(w * 0.92f, r * 1.1f), style = orbit)
-            drawOval(accent.copy(alpha = 0.25f), topLeft = Offset(-w * 0.1f, c.y - r * 0.9f), size = androidx.compose.ui.geometry.Size(w * 1.2f, r * 1.8f), style = orbit)
-            listOf(Offset(w * 0.08f, c.y + r * 0.35f), Offset(w * 0.9f, c.y - r * 0.4f), Offset(w * 0.2f, c.y - r * 0.8f), Offset(w * 0.82f, c.y + r * 0.7f)).forEach {
-                drawCircle(accent, radius = 5f, center = it)
-            }
-            // glow and the glass sphere
-            drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.35f), Color.Transparent), center = c, radius = r * 1.5f), radius = r * 1.5f, center = c)
-            drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.10f), accent.copy(alpha = 0.10f), Color.White.copy(alpha = 0.04f)), center = Offset(c.x - r * 0.3f, c.y - r * 0.3f), radius = r * 1.3f), radius = r, center = c)
-            drawCircle(accent.copy(alpha = 0.85f), radius = r, center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5f))
-            // dial rings and cross
-            drawCircle(accent.copy(alpha = 0.55f), radius = r * 0.62f, center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5f))
-            drawCircle(accent.copy(alpha = 0.35f), radius = r * 0.32f, center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.2f))
-            drawLine(accent.copy(alpha = 0.6f), Offset(c.x, c.y - r * 0.9f), Offset(c.x, c.y + r * 0.9f), strokeWidth = 1.5f)
-            drawLine(accent.copy(alpha = 0.6f), Offset(c.x - r * 0.9f, c.y), Offset(c.x + r * 0.9f, c.y), strokeWidth = 1.5f)
-            // needle
-            rotate(angle.value + 45f, c) {
-                val needle = androidx.compose.ui.graphics.Path().apply {
-                    moveTo(c.x, c.y - r * 0.78f); lineTo(c.x + r * 0.07f, c.y); lineTo(c.x, c.y + r * 0.78f); lineTo(c.x - r * 0.07f, c.y); close()
+            drawArc(
+                Brush.sweepGradient(listOf(Color.Transparent, accent.copy(alpha = 0.9f), Color.Transparent), center = Offset(w * 1.05f, h * 0.05f)),
+                150f, 90f, false, topLeft = Offset(w * 0.45f, -h * 0.25f), size = androidx.compose.ui.geometry.Size(w * 1.2f, h * 0.6f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3f),
+            )
+            drawArc(
+                Brush.sweepGradient(listOf(Color.Transparent, accent.copy(alpha = 0.6f), Color.Transparent), center = Offset(w * 0.5f, h * 1.2f)),
+                200f, 110f, false, topLeft = Offset(-w * 0.2f, h * 0.88f), size = androidx.compose.ui.geometry.Size(w * 1.5f, h * 0.5f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2f),
+            )
+        }
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.fillMaxWidth()) {
+                VoyageHeader("", onBack)
+                // the MugiVerse mark centred on the back-button row
+                Row(Modifier.align(Alignment.Center).padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    com.nuvio.app.mugi.MugiPlanetMark(Modifier.size(width = 34.dp, height = 22.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("MugiVerse", color = com.nuvio.app.mugi.MugiModern.Text, fontSize = 20.sp, fontWeight = FontWeight.Medium)
                 }
-                drawPath(needle, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.9f), accent, accent.copy(alpha = 0.7f)), start = Offset(c.x, c.y - r), end = Offset(c.x, c.y + r)))
             }
-            drawCircle(accent, radius = r * 0.08f, center = c)
-            // glass highlight
-            drawArc(Color.White.copy(alpha = 0.18f), 200f, 70f, false, topLeft = Offset(c.x - r * 0.85f, c.y - r * 0.85f), size = androidx.compose.ui.geometry.Size(r * 1.7f, r * 1.7f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = r * 0.06f))
+            Text(title, color = com.nuvio.app.mugi.MugiModern.Text, fontWeight = FontWeight.Bold, fontSize = 32.sp, modifier = Modifier.padding(top = 4.dp))
+            Text(subtitle, color = com.nuvio.app.mugi.MugiModern.Muted, fontSize = 17.sp, modifier = Modifier.padding(top = 4.dp))
+            Canvas(Modifier.padding(vertical = 8.dp).fillMaxWidth().aspectRatio(1.15f).semantics { contentDescription = "$title compass" }) {
+                val w = size.width; val h = size.height
+                val c = Offset(w / 2, h / 2)
+                val r = minOf(w, h) * 0.30f
+                val ring = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.4f)
+                // wide soft halo
+                drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.30f), accent.copy(alpha = 0.08f), Color.Transparent), center = c, radius = r * 2.0f), radius = r * 2.0f, center = c)
+                // orbits passing behind and in front, with bright beads
+                drawOval(accent.copy(alpha = 0.55f), topLeft = Offset(w * 0.02f, c.y - r * 0.62f), size = androidx.compose.ui.geometry.Size(w * 0.96f, r * 1.24f), style = ring)
+                drawOval(accent.copy(alpha = 0.30f), topLeft = Offset(-w * 0.12f, c.y - r * 1.05f), size = androidx.compose.ui.geometry.Size(w * 1.24f, r * 2.1f), style = ring)
+                listOf(Offset(w * 0.06f, c.y + r * 0.55f), Offset(w * 0.93f, c.y - r * 0.2f), Offset(w * 0.18f, c.y - r * 0.95f), Offset(w * 0.8f, c.y + r * 0.8f)).forEach {
+                    drawCircle(accent.copy(alpha = 0.35f), radius = 14f, center = it)
+                    drawCircle(Color(0xFFFFE3A3), radius = 6f, center = it)
+                }
+                // the glass sphere: dark see-through middle, warm light inside, bright glowing rim
+                drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.32f), Color(0x33000000), accent.copy(alpha = 0.18f)), center = Offset(c.x + r * 0.1f, c.y + r * 0.15f), radius = r), radius = r, center = c)
+                drawCircle(Brush.radialGradient(listOf(Color.Transparent, Color.Transparent, accent.copy(alpha = 0.55f), Color(0xFFFFD27A)), center = c, radius = r), radius = r, center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = r * 0.10f))
+                drawCircle(Color(0xFFFFE3A3), radius = r, center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3f))
+                // glass shine: a soft white crescent at the top left
+                drawArc(
+                    Brush.linearGradient(listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.0f)), start = Offset(c.x - r, c.y - r), end = Offset(c.x, c.y)),
+                    195f, 80f, false, topLeft = Offset(c.x - r * 0.86f, c.y - r * 0.86f), size = androidx.compose.ui.geometry.Size(r * 1.72f, r * 1.72f),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = r * 0.07f, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+                )
+                // dial: rings, a dotted inner ring and the cross
+                drawCircle(accent.copy(alpha = 0.7f), radius = r * 0.62f, center = c, style = ring)
+                drawCircle(accent.copy(alpha = 0.55f), radius = r * 0.36f, center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.2f, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(3f, 6f))))
+                drawLine(accent.copy(alpha = 0.7f), Offset(c.x, c.y - r * 0.92f), Offset(c.x, c.y + r * 0.92f), strokeWidth = 1.4f)
+                drawLine(accent.copy(alpha = 0.7f), Offset(c.x - r * 0.92f, c.y), Offset(c.x + r * 0.92f, c.y), strokeWidth = 1.4f)
+                // four sparkle points at the ends of the cross
+                fun sparkle(p: Offset, s: Float) {
+                    val path = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(p.x, p.y - s); quadraticTo(p.x, p.y, p.x + s, p.y); quadraticTo(p.x, p.y, p.x, p.y + s)
+                        quadraticTo(p.x, p.y, p.x - s, p.y); quadraticTo(p.x, p.y, p.x, p.y - s); close()
+                    }
+                    drawPath(path, Color(0xFFFFE3A3))
+                }
+                sparkle(Offset(c.x, c.y - r * 0.82f), r * 0.07f)
+                sparkle(Offset(c.x, c.y + r * 0.82f), r * 0.07f)
+                sparkle(Offset(c.x - r * 0.82f, c.y), r * 0.07f)
+                sparkle(Offset(c.x + r * 0.82f, c.y), r * 0.07f)
+                // needle: two-tone blade (light side / deep side) and a gold hub
+                rotate(angle.value + 45f, c) {
+                    val len = r * 0.8f
+                    val half = r * 0.09f
+                    val light = androidx.compose.ui.graphics.Path().apply { moveTo(c.x, c.y - len); lineTo(c.x + half, c.y); lineTo(c.x, c.y + len); close() }
+                    val dark = androidx.compose.ui.graphics.Path().apply { moveTo(c.x, c.y - len); lineTo(c.x - half, c.y); lineTo(c.x, c.y + len); close() }
+                    drawPath(light, Brush.linearGradient(listOf(Color(0xFFFFE8B0), accent), start = Offset(c.x, c.y - len), end = Offset(c.x, c.y + len)))
+                    drawPath(dark, Brush.linearGradient(listOf(accent, Color(0xFF9A5F0A)), start = Offset(c.x, c.y - len), end = Offset(c.x, c.y + len)))
+                }
+                drawCircle(Brush.radialGradient(listOf(Color(0xFFFFE8B0), accent, Color(0xFF8A560A)), center = Offset(c.x - r * 0.03f, c.y - r * 0.03f), radius = r * 0.12f), radius = r * 0.11f, center = c)
+            }
         }
     }
 }
