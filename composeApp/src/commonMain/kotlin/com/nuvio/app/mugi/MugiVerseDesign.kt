@@ -139,9 +139,9 @@ object MugiPalette {
     val Navy = Color(0xFF071720)
     val PurpleNavy = Color(0xFF130D21)
     val Wood = Color(0xFF28170F)
-    val Gold = Color(0xFFC9954D)
-    val Ivory = Color(0xFFF4E3C1)
-    val Muted = Color(0xFFB9B3A8)
+    val Gold get() = if (MugiAppStyle.modern) MugiModern.Border else Color(0xFFC9954D)
+    val Ivory get() = if (MugiAppStyle.modern) MugiModern.Text else Color(0xFFF4E3C1)
+    val Muted get() = if (MugiAppStyle.modern) MugiModern.Muted else Color(0xFFB9B3A8)
     fun background(mode: MugiMode) = paletteFor(mode).background
 }
 
