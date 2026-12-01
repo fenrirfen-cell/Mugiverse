@@ -77,6 +77,41 @@ object ModeBarScroll {
 }
 
 /**
+ * MugiVerse header: it scrolls away with the page as soon as you scroll down, and only comes back
+ * once the page is back at the very top (like the original Nuvio). The header takes the scroll
+ * first going down; going up, the list scrolls to its top first and only then the header returns.
+ */
+object MugiHeaderScroll {
+    /** 0 = fully shown, down to -maxPx = fully hidden. */
+    var offsetPx by mutableStateOf(0f)
+        private set
+    var maxPx = 0f
+
+    fun reset() { offsetPx = 0f }
+
+    val connection: NestedScrollConnection = object : NestedScrollConnection {
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+            val dy = available.y
+            if (dy >= 0f || maxPx <= 0f) return Offset.Zero
+            val next = (offsetPx + dy).coerceAtLeast(-maxPx)
+            val used = next - offsetPx
+            offsetPx = next
+            return Offset(0f, used)
+        }
+
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+            val dy = available.y
+            if (dy <= 0f) return Offset.Zero
+            // the list is at its very top: the rest of the pull brings the header back
+            val next = (offsetPx + dy).coerceAtMost(0f)
+            val used = next - offsetPx
+            offsetPx = next
+            return Offset(0f, used)
+        }
+    }
+}
+
+/**
  * The floating bottom island: slides away while scrolling down, comes back when scrolling up
  * (and on every tab change).
  */

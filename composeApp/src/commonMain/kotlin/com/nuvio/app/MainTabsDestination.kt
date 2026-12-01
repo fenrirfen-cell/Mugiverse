@@ -399,7 +399,12 @@ internal fun MainTabsDestination(
                                     Modifier.padding(innerPadding)
                                 },
                             )
-                            .then(if (mugi) Modifier.padding(top = if (showModeBar) com.nuvio.app.readmode.modeBarHeight() else 0.dp) else Modifier)
+                            .then(
+                                if (mugi) {
+                                    val headerShift = with(androidx.compose.ui.platform.LocalDensity.current) { com.nuvio.app.readmode.MugiHeaderScroll.offsetPx.toDp() }
+                                    Modifier.padding(top = if (showModeBar) (com.nuvio.app.readmode.modeBarHeight() + headerShift).coerceAtLeast(0.dp) else 0.dp)
+                                } else Modifier,
+                            )
                             // MugiVerse: the header (and the Movies / TV or Anime switch) stays on top; the
                             // page is cut off right under it with a short soft fade, so only the rows you
                             // scroll are seen (nothing shows behind or between the header parts)
@@ -424,14 +429,19 @@ internal fun MainTabsDestination(
                             )
                             // the header already covers the status bar: pages under it don't add that space again
                             .then(if (mugi && showModeBar && selectedTab != AppScreenTab.Home && selectedTab != AppScreenTab.AniDrama) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)
-                            .then(if (selectedTab == AppScreenTab.Home && ReadModeBridge.isAvailable) Modifier.nestedScroll(ModeBarScroll.connection) else Modifier),
+                            .then(if (mugi && showModeBar) Modifier.nestedScroll(com.nuvio.app.readmode.MugiHeaderScroll.connection) else if (selectedTab == AppScreenTab.Home && ReadModeBridge.isAvailable) Modifier.nestedScroll(ModeBarScroll.connection) else Modifier),
                     )
                     }
                 }
 
                 // Watch / Ani-drama / Read switch (Android app with Read mode only).
                 if (showModeBar) {
-                    androidx.compose.runtime.LaunchedEffect(selectedTab) { ModeBarScroll.reset() }
+                    androidx.compose.runtime.LaunchedEffect(selectedTab) { ModeBarScroll.reset(); com.nuvio.app.readmode.MugiHeaderScroll.reset() }
+                    // how far the header can scroll away: its full height (status bar included)
+                    // (the status bar strip stays, so the clock never sits on top of posters)
+                    com.nuvio.app.readmode.MugiHeaderScroll.maxPx = with(androidx.compose.ui.platform.LocalDensity.current) {
+                        (modeBarHeight() - WindowInsets.statusBars.asPaddingValues().calculateTopPadding()).toPx().coerceAtLeast(0f)
+                    }
                     // Soft fade behind the switch; Home content scrolls underneath it.
                     ModeBarBackground()
                     if (fenrirStyleOn && !mugi) {
@@ -440,7 +450,7 @@ internal fun MainTabsDestination(
                             withSourceLine = selectedTab == AppScreenTab.Home && fenrirSourcePicked != null,
                             modifier = Modifier
                                 .align(Alignment.TopStart)
-                                .modeBarHideable(modeBarHiddenFraction(), modeBarHeight()),
+                                .mugiHeaderShift(mugi).modeBarHideable(modeBarHiddenFraction(), modeBarHeight()),
                         )
                     }
                     if (mugi) {
@@ -457,7 +467,7 @@ internal fun MainTabsDestination(
                             onSourcePicked = { if (selectedTab != AppScreenTab.Home) onTabSelected(AppScreenTab.Home) },
                             modifier = Modifier
                                 .align(Alignment.TopStart)
-                                .modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
+                                .mugiHeaderShift(mugi).modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
                                 .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 2.dp),
                         )
                         if (showKind || showAniPicker) {
@@ -465,7 +475,7 @@ internal fun MainTabsDestination(
                             Box(
                                 Modifier
                                     .align(Alignment.TopStart)
-                                    .modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
+                                    .mugiHeaderShift(mugi).modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
                                     .fillMaxWidth()
                                     .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 92.dp)
                                     .height(46.dp),
@@ -495,7 +505,7 @@ internal fun MainTabsDestination(
                             com.nuvio.app.readmode.FenrirSourcePillOverlay(
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
-                                    .modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
+                                    .mugiHeaderShift(mugi).modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
                                     .padding(
                                         top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 2.dp + 62.dp,
                                         start = 150.dp,
@@ -514,7 +524,7 @@ internal fun MainTabsDestination(
                             hazeState = navBarHazeState,
                             modifier = Modifier
                                 .align(Alignment.TopStart)
-                                .modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
+                                .mugiHeaderShift(mugi).modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
                                 .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 14.dp),
                         )
                         // The picked CloudStream source as a subtitle under the FENRIR WATCH wordmark. Drawn
@@ -523,7 +533,7 @@ internal fun MainTabsDestination(
                             com.nuvio.app.readmode.FenrirSourcePillOverlay(
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
-                                    .modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
+                                    .mugiHeaderShift(mugi).modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
                                     .padding(
                                         top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 14.dp + 38.dp,
                                         start = 18.dp,
@@ -540,7 +550,7 @@ internal fun MainTabsDestination(
                         } else null,
                         modifier = Modifier
                             .align(if (isTabletLayout) Alignment.TopStart else Alignment.TopCenter)
-                            .modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
+                            .mugiHeaderShift(mugi).modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
                             .padding(
                                 top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 10.dp,
                                 start = if (isTabletLayout) 16.dp else 0.dp,
@@ -708,3 +718,14 @@ internal fun MainTabsDestination(
         }
     }
 }
+
+
+/** MugiVerse: moves a header piece up with the page as it scrolls away (see MugiHeaderScroll). */
+private fun Modifier.mugiHeaderShift(mugi: Boolean): Modifier =
+    if (!mugi) this else this.graphicsLayer {
+        val off = com.nuvio.app.readmode.MugiHeaderScroll.offsetPx
+        val max = com.nuvio.app.readmode.MugiHeaderScroll.maxPx
+        translationY = off
+        // fades as it goes, so nothing of it is left behind the clock
+        alpha = if (max > 0f) (1f + off / max).coerceIn(0f, 1f) else 1f
+    }
