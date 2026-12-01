@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.modern_log_pose_orb
 import nuvio.composeapp.generated.resources.logpose_cabin_read
 import nuvio.composeapp.generated.resources.logpose_cabin_watch
 import nuvio.composeapp.generated.resources.mugi_log_pose_globe
@@ -295,10 +296,6 @@ private fun LogPoseRow(h: LogPoseHeading, accent: Color) {
  */
 @Composable
 private fun ModernLogPoseScene(accent: Color, title: String, subtitle: String, progress: Float, onBack: () -> Unit) {
-    val reduce = com.nuvio.app.mugi.MugiMotion.reduceMotion()
-    val target = -60f + 120f * progress.coerceIn(0f, 1f)
-    val angle = remember { androidx.compose.animation.core.Animatable(target) }
-    LaunchedEffect(target, reduce) { if (reduce) angle.snapTo(target) else angle.animateTo(target, tween(900)) }
     Box(Modifier.widthIn(max = 600.dp).fillMaxWidth()) {
         // light sweeping in from the corners, behind everything (static)
         Canvas(Modifier.matchParentSize()) {
@@ -326,60 +323,39 @@ private fun ModernLogPoseScene(accent: Color, title: String, subtitle: String, p
             }
             Text(title, color = com.nuvio.app.mugi.MugiModern.Text, fontWeight = FontWeight.Bold, fontSize = 32.sp, modifier = Modifier.padding(top = 4.dp))
             Text(subtitle, color = com.nuvio.app.mugi.MugiModern.Muted, fontSize = 17.sp, modifier = Modifier.padding(top = 4.dp))
-            Canvas(Modifier.padding(vertical = 8.dp).fillMaxWidth().aspectRatio(1.15f).semantics { contentDescription = "$title compass" }) {
-                val w = size.width; val h = size.height
-                val c = Offset(w / 2, h / 2)
-                val r = minOf(w, h) * 0.30f
-                val ring = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.4f)
-                // wide soft halo
-                drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.30f), accent.copy(alpha = 0.08f), Color.Transparent), center = c, radius = r * 2.0f), radius = r * 2.0f, center = c)
-                // orbits passing behind and in front, with bright beads
-                drawOval(accent.copy(alpha = 0.55f), topLeft = Offset(w * 0.02f, c.y - r * 0.62f), size = androidx.compose.ui.geometry.Size(w * 0.96f, r * 1.24f), style = ring)
-                drawOval(accent.copy(alpha = 0.30f), topLeft = Offset(-w * 0.12f, c.y - r * 1.05f), size = androidx.compose.ui.geometry.Size(w * 1.24f, r * 2.1f), style = ring)
-                listOf(Offset(w * 0.06f, c.y + r * 0.55f), Offset(w * 0.93f, c.y - r * 0.2f), Offset(w * 0.18f, c.y - r * 0.95f), Offset(w * 0.8f, c.y + r * 0.8f)).forEach {
-                    drawCircle(accent.copy(alpha = 0.35f), radius = 14f, center = it)
-                    drawCircle(Color(0xFFFFE3A3), radius = 6f, center = it)
-                }
-                // the glass sphere: dark see-through middle, warm light inside, bright glowing rim
-                drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.32f), Color(0x33000000), accent.copy(alpha = 0.18f)), center = Offset(c.x + r * 0.1f, c.y + r * 0.15f), radius = r), radius = r, center = c)
-                drawCircle(Brush.radialGradient(listOf(Color.Transparent, Color.Transparent, accent.copy(alpha = 0.55f), Color(0xFFFFD27A)), center = c, radius = r), radius = r, center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = r * 0.10f))
-                drawCircle(Color(0xFFFFE3A3), radius = r, center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3f))
-                // glass shine: a soft white crescent at the top left
-                drawArc(
-                    Brush.linearGradient(listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.0f)), start = Offset(c.x - r, c.y - r), end = Offset(c.x, c.y)),
-                    195f, 80f, false, topLeft = Offset(c.x - r * 0.86f, c.y - r * 0.86f), size = androidx.compose.ui.geometry.Size(r * 1.72f, r * 1.72f),
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = r * 0.07f, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+            // the supplied Log Pose orb (Polish v2 picture), recoloured for Watch (red) and Ani-Drama (violet)
+            Box(Modifier.padding(vertical = 8.dp).fillMaxWidth().aspectRatio(900f / 485f).semantics { contentDescription = "$title compass" }) {
+                Image(
+                    painterResource(Res.drawable.modern_log_pose_orb), null,
+                    contentScale = ContentScale.Fit,
+                    colorFilter = hueShift(accent),
+                    modifier = Modifier.matchParentSize(),
                 )
-                // dial: rings, a dotted inner ring and the cross
-                drawCircle(accent.copy(alpha = 0.7f), radius = r * 0.62f, center = c, style = ring)
-                drawCircle(accent.copy(alpha = 0.55f), radius = r * 0.36f, center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.2f, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(3f, 6f))))
-                drawLine(accent.copy(alpha = 0.7f), Offset(c.x, c.y - r * 0.92f), Offset(c.x, c.y + r * 0.92f), strokeWidth = 1.4f)
-                drawLine(accent.copy(alpha = 0.7f), Offset(c.x - r * 0.92f, c.y), Offset(c.x + r * 0.92f, c.y), strokeWidth = 1.4f)
-                // four sparkle points at the ends of the cross
-                fun sparkle(p: Offset, s: Float) {
-                    val path = androidx.compose.ui.graphics.Path().apply {
-                        moveTo(p.x, p.y - s); quadraticTo(p.x, p.y, p.x + s, p.y); quadraticTo(p.x, p.y, p.x, p.y + s)
-                        quadraticTo(p.x, p.y, p.x - s, p.y); quadraticTo(p.x, p.y, p.x, p.y - s); close()
-                    }
-                    drawPath(path, Color(0xFFFFE3A3))
-                }
-                sparkle(Offset(c.x, c.y - r * 0.82f), r * 0.07f)
-                sparkle(Offset(c.x, c.y + r * 0.82f), r * 0.07f)
-                sparkle(Offset(c.x - r * 0.82f, c.y), r * 0.07f)
-                sparkle(Offset(c.x + r * 0.82f, c.y), r * 0.07f)
-                // needle: two-tone blade (light side / deep side) and a gold hub
-                rotate(angle.value + 45f, c) {
-                    val len = r * 0.8f
-                    val half = r * 0.09f
-                    val light = androidx.compose.ui.graphics.Path().apply { moveTo(c.x, c.y - len); lineTo(c.x + half, c.y); lineTo(c.x, c.y + len); close() }
-                    val dark = androidx.compose.ui.graphics.Path().apply { moveTo(c.x, c.y - len); lineTo(c.x - half, c.y); lineTo(c.x, c.y + len); close() }
-                    drawPath(light, Brush.linearGradient(listOf(Color(0xFFFFE8B0), accent), start = Offset(c.x, c.y - len), end = Offset(c.x, c.y + len)))
-                    drawPath(dark, Brush.linearGradient(listOf(accent, Color(0xFF9A5F0A)), start = Offset(c.x, c.y - len), end = Offset(c.x, c.y + len)))
-                }
-                drawCircle(Brush.radialGradient(listOf(Color(0xFFFFE8B0), accent, Color(0xFF8A560A)), center = Offset(c.x - r * 0.03f, c.y - r * 0.03f), radius = r * 0.12f), radius = r * 0.11f, center = c)
+                // soften the picture's edges into the page
+                Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to com.nuvio.app.mugi.MugiModern.Background, 0.08f to Color.Transparent, 0.92f to Color.Transparent, 1f to com.nuvio.app.mugi.MugiModern.Background)))
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to com.nuvio.app.mugi.MugiModern.Background, 0.08f to Color.Transparent, 0.9f to Color.Transparent, 1f to com.nuvio.app.mugi.MugiModern.Background)))
             }
         }
     }
+}
+
+/** Turns the amber orb red (Watch) or violet (Ani-Drama); Read keeps the original amber. */
+private fun hueShift(accent: Color): androidx.compose.ui.graphics.ColorFilter? {
+    val deg = when {
+        accent.blue > 0.6f && accent.green < 0.45f -> -125f  // Ani-Drama violet
+        accent.red > 0.6f && accent.green < 0.3f -> -42f     // Watch red
+        else -> return null                              // Read amber
+    }
+    val a = deg * kotlin.math.PI.toFloat() / 180f
+    val cos = kotlin.math.cos(a); val sin = kotlin.math.sin(a)
+    val lr = 0.213f; val lg = 0.715f; val lb = 0.072f
+    val m = floatArrayOf(
+        lr + cos * (1 - lr) + sin * (-lr), lg + cos * (-lg) + sin * (-lg), lb + cos * (-lb) + sin * (1 - lb), 0f, 0f,
+        lr + cos * (-lr) + sin * 0.143f, lg + cos * (1 - lg) + sin * 0.140f, lb + cos * (-lb) + sin * (-0.283f), 0f, 0f,
+        lr + cos * (-lr) + sin * (-(1 - lr)), lg + cos * (-lg) + sin * lg, lb + cos * (1 - lb) + sin * lb, 0f, 0f,
+        0f, 0f, 0f, 1f, 0f,
+    )
+    return androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix(m))
 }
 
 @Composable
