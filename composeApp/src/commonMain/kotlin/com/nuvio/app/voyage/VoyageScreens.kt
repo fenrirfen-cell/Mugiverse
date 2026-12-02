@@ -1355,7 +1355,7 @@ private fun SurpriseScreen(actions: VoyageActions, onBack: () -> Unit, leave: ()
         }
         if (readingHidden) item(key = "private") {
             Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                VoyageEmpty("Reading is private", "Unlock Read to let the chest pick from your shelf.")
+                VoyageEmpty("Reading is private", if (com.nuvio.app.mugi.MugiAppStyle.modern) "Unlock Read so Surprise me can pick from your shelf." else "Unlock Read to let the chest pick from your shelf.")
             }
         } else item(key = "chest") {
             BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 4.dp)) {
@@ -1437,7 +1437,7 @@ private fun SurpriseScreen(actions: VoyageActions, onBack: () -> Unit, leave: ()
             item(key = "nomatch") {
                 Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     VoyageEmpty(
-                        "The chest is empty",
+                        if (com.nuvio.app.mugi.MugiAppStyle.modern) "No matches" else "The chest is empty",
                         when {
                             mode == VoyageMode.READ && length != ReadingLength.ANY -> "Nothing here has a known length in that range. Try another length or clear the filters."
                             mode != VoyageMode.READ && maxMinutes != null -> "Nothing here has a known length that short. Try another length or clear the filters."

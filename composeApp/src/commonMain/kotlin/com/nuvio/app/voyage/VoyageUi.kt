@@ -67,6 +67,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -445,6 +446,22 @@ fun ParchmentPanel(modifier: Modifier = Modifier, content: @Composable () -> Uni
 
 @Composable
 fun VoyageEmpty(title: String, message: String, modifier: Modifier = Modifier) {
+    // Modern style: a plain icon and the app's normal font (the ship and serif are Voyage-only)
+    if (com.nuvio.app.mugi.MugiAppStyle.modern) {
+        Column(modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            androidx.compose.material3.Icon(
+                androidx.compose.material.icons.Icons.Rounded.SearchOff,
+                contentDescription = null,
+                tint = com.nuvio.app.mugi.MugiModern.Muted,
+                modifier = Modifier.size(56.dp),
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(title, color = com.nuvio.app.mugi.MugiModern.Text, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(4.dp))
+            Text(message, color = com.nuvio.app.mugi.MugiModern.Muted, fontSize = 13.sp, textAlign = TextAlign.Center)
+        }
+        return
+    }
     Column(modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         VoyageShip(Modifier.size(width = 96.dp, height = 88.dp))
         Spacer(Modifier.height(10.dp))
