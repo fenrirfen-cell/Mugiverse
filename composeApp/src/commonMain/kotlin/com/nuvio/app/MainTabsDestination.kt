@@ -114,6 +114,9 @@ internal fun MainTabsDestination(
         val mugi = fenrirBar && mugiStyleOn && ReadModeBridge.isAvailable
         var mugiMode by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(com.nuvio.app.mugi.MugiMode.WATCH) }
         val mugiLastTab = androidx.compose.runtime.remember { mutableMapOf<com.nuvio.app.mugi.MugiMode, AppScreenTab>() }
+        // when each mode was left: coming back within a minute returns to the same tab, later to its first tab
+        val mugiLeftAt = androidx.compose.runtime.remember { mutableMapOf<com.nuvio.app.mugi.MugiMode, kotlin.time.TimeMark>() }
+        fun mugiBackSoon(m: com.nuvio.app.mugi.MugiMode) = mugiLeftAt[m]?.let { it.elapsedNow().inWholeSeconds < 60 } == true
         androidx.compose.runtime.LaunchedEffect(selectedTab) {
             when (selectedTab) {
                 AppScreenTab.Home -> mugiMode = com.nuvio.app.mugi.MugiMode.WATCH
@@ -135,7 +138,7 @@ internal fun MainTabsDestination(
             com.nuvio.app.mugi.MugiModeRequest.pending.value = null
             if (want == com.nuvio.app.mugi.MugiMode.READ) return@LaunchedEffect
             val home = if (want == com.nuvio.app.mugi.MugiMode.ANI_DRAMA) AppScreenTab.AniDrama else AppScreenTab.Home
-            val last = mugiLastTab[want]
+            val last = mugiLastTab[want]?.takeIf { mugiBackSoon(want) }
             mugiMode = want
             onTabSelected(if (last == null || last == AppScreenTab.Home || last == AppScreenTab.AniDrama) home else last)
         }
@@ -605,11 +608,12 @@ internal fun MainTabsDestination(
                     ) {
                         // Clear Water island + Eternal Lens: swipe the lens to roll between modes, tap it for the popover
                         val mugiSwitch: (com.nuvio.app.mugi.MugiMode) -> Unit = { picked ->
+                            mugiLeftAt[mugiMode] = kotlin.time.TimeSource.Monotonic.markNow()
                             when (picked) {
                                 com.nuvio.app.mugi.MugiMode.READ -> ReadModeBridge.openRead?.invoke()
                                 else -> {
                                     val home = if (picked == com.nuvio.app.mugi.MugiMode.ANI_DRAMA) AppScreenTab.AniDrama else AppScreenTab.Home
-                                    val last = mugiLastTab[picked]
+                                    val last = mugiLastTab[picked]?.takeIf { mugiBackSoon(picked) }
                                     mugiMode = picked
                                     onTabSelected(if (last == null || last == AppScreenTab.Home || last == AppScreenTab.AniDrama) home else last)
                                 }
