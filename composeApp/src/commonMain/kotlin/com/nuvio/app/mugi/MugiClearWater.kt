@@ -340,7 +340,7 @@ fun ClearWaterBar(
     ) {
     // first use only: how to switch worlds (gone after "Got it" or the first real switch)
     // at most twice on its own (counted only when it really shows), or once more when replayed from Settings
-    if (MugiMotion.swipeHintEligible(motion)) {
+    if (motion.swipeModes && MugiMotion.swipeHintEligible(motion)) {
         androidx.compose.runtime.LaunchedEffect(Unit) { MugiMotion.countSwipeHintImpression() }
         MugiSwipeHint(onDismiss = { MugiMotion.dismissSwipeHint() })
         Spacer(Modifier.height(8.dp))
@@ -355,10 +355,13 @@ fun ClearWaterBar(
                 // swipe that starts here counts; a tap that barely moves still opens its tab.
                 .pointerInput(Unit) {
                     val slop = 12.dp.toPx()
-                    val commitPx = 60.dp.toPx()
+                    // a clear, deliberate swipe: about a third of the bar (a drifting tap never counts)
+                    val commitPx = maxOf(110.dp.toPx(), size.width * 0.33f)
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         if (busy || popOpen || MugiScrollGuard.recentlyScrolled) return@awaitEachGesture
+                        // swiping turned off in Appearance & Motion: tap the lens to switch
+                        if (!MugiMotion.settings.value.swipeModes) return@awaitEachGesture
                         val full = (size.width * 0.42f).coerceAtLeast(commitPx * 1.6f)
                         var dx = 0f
                         var dy = 0f
@@ -374,7 +377,7 @@ fun ClearWaterBar(
                             dy += d.y
                             if (!dragging) {
                                 if (abs(dy) > slop * 1.5f && abs(dy) > abs(dx)) break   // vertical: not ours
-                                if (abs(dx) > slop && abs(dx) > abs(dy) * 1.5f) {
+                                if (abs(dx) > slop && abs(dx) > abs(dy) * 2f) {
                                     dragging = true
                                     dir = if (dx < 0) 1 else -1               // left = forward
                                     val from = shown

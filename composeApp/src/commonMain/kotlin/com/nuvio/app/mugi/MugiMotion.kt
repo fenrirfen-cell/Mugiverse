@@ -16,6 +16,8 @@ data class MugiMotionSettings(
     val haptics: Boolean = true,
     val sounds: Boolean = false,
     val reduceDecorations: Boolean = false,
+    /** Swipe the bottom bar to switch modes (off: tap the lens to switch). */
+    val swipeModes: Boolean = true,
     val lowPower: Boolean = false,
     /** Calendars (Read and Ani-Drama) start the week on Sunday instead of Monday. */
     val weekStartsSunday: Boolean = false,

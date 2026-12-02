@@ -1,5 +1,6 @@
 package com.nuvio.app.voyage
 
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.rounded.Flag
@@ -1786,6 +1787,7 @@ private fun AppearanceMotionScreen(onBack: () -> Unit, bottom: androidx.compose.
                 MotionDivider()
                 MotionRow(androidx.compose.material.icons.Icons.Rounded.VolumeUp, "Sound effects", "A short click for buttons and switches (off by default)", s.sounds) { set(s.copy(sounds = it)) }
                 MotionDivider()
+                MotionRow(androidx.compose.material.icons.Icons.Rounded.SwapHoriz, "Swipe to switch modes", "Swipe the bottom bar sideways to change mode. Off: tap the middle circle to switch", s.swipeModes) { set(s.copy(swipeModes = it)) }
                 MotionRow(androidx.compose.material.icons.Icons.Rounded.AutoAwesome, "Reduce decorations", "A cleaner look: no sails, maps or ship's wheel in the background", s.reduceDecorations) { set(s.copy(reduceDecorations = it)) }
                 MotionDivider()
                 MotionRow(androidx.compose.material.icons.Icons.Rounded.BatterySaver, "Performance mode", "Less motion and decoration, no Spotlight autoplay; playback, reading, sync and alerts work as usual", s.lowPower) { set(s.copy(lowPower = it)) }
