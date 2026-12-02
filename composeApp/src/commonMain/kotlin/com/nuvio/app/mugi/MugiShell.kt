@@ -255,16 +255,18 @@ fun MugiLogoWithRibbon(mode: MugiMode, logo: Painter, dropdown: Boolean = false)
             color = Color.White,
             fontFamily = MugiPlayfair,
             fontWeight = FontWeight.Bold,
-            fontSize = 14.sp,
-            letterSpacing = 0.5.sp,
+            // sized so the longest mode ("ANI-DRAMA ▾") always fits under the logo
+            fontSize = 13.sp,
+            letterSpacing = 0.3.sp,
             maxLines = 1,
+            softWrap = false,
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .offset(x = 26.dp, y = (-2).dp)
+                .offset(x = 14.dp, y = (-2).dp)
                 .clip(shape)
                 .background(Brush.verticalGradient(listOf(mode.accent.copy(red = (mode.accent.red * 1.15f).coerceAtMost(1f)), mode.accent, mode.accent.copy(red = mode.accent.red * 0.6f, green = mode.accent.green * 0.6f, blue = mode.accent.blue * 0.6f))))
                 .border(0.8.dp, Color(0x66FFE2A8), shape)
-                .padding(horizontal = 18.dp, vertical = 2.dp),
+                .padding(horizontal = 12.dp, vertical = 2.dp),
         )
     }
 }
@@ -531,7 +533,7 @@ fun MugiProfileAvatar(mode: MugiMode, voyage: Boolean = false) {
     val profile = state.activeProfile
     val color = profile?.let { p -> runCatching { Color(("FF" + p.avatarColorHex.removePrefix("#")).toLong(16)) }.getOrNull() } ?: mode.accent
     Box(
-        Modifier.padding(start = 6.dp).size(48.dp).clip(CircleShape)
+        Modifier.size(44.dp).clip(CircleShape)
             .clickable(onClickLabel = "Switch profile" + (profile?.let { " (${it.name})" } ?: "")) { MugiProfileSwitch.open?.invoke() },
         contentAlignment = Alignment.Center,
     ) {
