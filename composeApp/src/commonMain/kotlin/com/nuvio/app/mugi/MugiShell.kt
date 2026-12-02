@@ -149,7 +149,7 @@ fun MugiTopBar(
             .fillMaxWidth(),
     ) {
         // wide window: one row with Settings beside Alerts; otherwise two rows with a gear on top
-        val compact = mugiHeaderCompact(maxWidth, 176.dp + 5 * 64.dp + 48.dp)
+        val compact = mugiHeaderCompact(maxWidth, 176.dp + 64.dp * 5 + 48.dp)
         MugiHeaderSpace.report(if (compact) 22.dp else 0.dp)
     androidx.compose.foundation.layout.BoxWithConstraints(
         Modifier
@@ -510,7 +510,7 @@ fun MugiModernHeader(mode: MugiMode, modifier: Modifier = Modifier, onSourcePick
             .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.displayCutout.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal))
             .fillMaxWidth(),
     ) {
-        val compact = mugiHeaderCompact(maxWidth, 190.dp + 5 * 60.dp + 40.dp)
+        val compact = mugiHeaderCompact(maxWidth, 190.dp + 60.dp * 5 + 40.dp)
         // the page below moves down by however much taller the two-row header is
         MugiHeaderSpace.report(if (compact) 28.dp else 0.dp)
     androidx.compose.foundation.layout.BoxWithConstraints(
