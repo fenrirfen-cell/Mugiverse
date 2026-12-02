@@ -81,6 +81,7 @@ object FenrirUpdateNotifier {
         val hours = FenrirUpdateNotify.hours.value.coerceIn(1, 24).toLong()
         val request = PeriodicWorkRequestBuilder<FenrirUpdateCheckWorker>(hours, TimeUnit.HOURS)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, 15, TimeUnit.MINUTES)
             .setInitialDelay(20, TimeUnit.MINUTES)
             .build()
         wm.enqueueUniquePeriodicWork(
@@ -102,15 +103,29 @@ object FenrirUpdateNotifier {
 
     internal fun fetchLatest(): Release? {
         val repo = FenrirUpdates.repo ?: return null
-        val conn = (URL(FenrirUpdates.releasesUrl(repo)).openConnection() as HttpURLConnection).apply {
+        val url = FenrirUpdates.releasesUrl(repo)
+        val p = prefs()
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             setRequestProperty("Accept", "application/vnd.github+json")
             setRequestProperty("User-Agent", "MugiVerse")
+            // "has anything changed?": GitHub answers 304 without counting it against the hourly
+            // limit for apps that aren't signed in (that limit made checks fail now and then)
+            if (p.getString("etag_url", null) == url) p.getString("etag", null)?.let { setRequestProperty("If-None-Match", it) }
             connectTimeout = 15_000
             readTimeout = 20_000
         }
         try {
-            if (conn.responseCode !in 200..299) return null
-            val text = conn.inputStream.bufferedReader().use { it.readText() }
+            val code = conn.responseCode
+            val text = when {
+                code == 304 -> p.getString("etag_body", null) ?: throw java.io.IOException("Nothing saved for 304")
+                code in 200..299 -> conn.inputStream.bufferedReader().use { it.readText() }.also { body ->
+                    conn.getHeaderField("ETag")?.let { tag ->
+                        p.edit().putString("etag", tag).putString("etag_url", url).putString("etag_body", body).apply()
+                    }
+                }
+                // busy or limited: try again a bit later instead of skipping this check
+                else -> throw java.io.IOException("GitHub answered $code")
+            }
             // beta builds on: a list of releases; take the highest build that has an APK
             val json = if (text.trimStart().startsWith("[")) {
                 val arr = org.json.JSONArray(text)
@@ -305,7 +320,11 @@ class FenrirUpdateCheckWorker(ctx: Context, params: WorkerParameters) : Coroutin
     override suspend fun doWork(): Result = runCatching { check() }.getOrDefault(Result.success())
 
     private suspend fun check(): Result {
-        val r = withContext(Dispatchers.IO) { runCatching { FenrirUpdateNotifier.fetchLatest() }.getOrNull() } ?: return Result.success()
+        val fetched = withContext(Dispatchers.IO) { runCatching { FenrirUpdateNotifier.fetchLatest() } }
+        // a failed check (no signal, GitHub busy) is tried again soon, up to 3 times, instead of
+        // waiting for the next round hours later
+        if (fetched.isFailure) return if (runAttemptCount < 3) Result.retry() else Result.success()
+        val r = fetched.getOrNull() ?: return Result.success()
         if (!FenrirUpdateNotifier.isNewer(r) || FenrirUpdateNotifier.lastNotified() == r.tag) return Result.success()
         if (FenrirUpdateNotifier.prefetchOn()) {
             val apk = FenrirUpdateNotifier.download(applicationContext, r)
