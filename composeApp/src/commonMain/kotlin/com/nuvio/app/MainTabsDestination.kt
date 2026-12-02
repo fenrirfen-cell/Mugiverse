@@ -468,6 +468,8 @@ internal fun MainTabsDestination(
                             mode = if (selectedTab == AppScreenTab.AniDrama || mugiMode == com.nuvio.app.mugi.MugiMode.ANI_DRAMA) com.nuvio.app.mugi.MugiMode.ANI_DRAMA else com.nuvio.app.mugi.MugiMode.WATCH,
                             art = mugiArt,
                             onSourcePicked = { if (selectedTab != AppScreenTab.Home) onTabSelected(AppScreenTab.Home) },
+                            // the header's gear: the same Settings screen as the bottom bar's tab
+                            onSettings = { onTabSelected(AppScreenTab.Settings) },
                             modifier = Modifier
                                 .align(Alignment.TopStart)
                                 .mugiHeaderShift(mugi).modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
@@ -480,7 +482,7 @@ internal fun MainTabsDestination(
                                     .align(Alignment.TopStart)
                                     .mugiHeaderShift(mugi).modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
                                     .fillMaxWidth()
-                                    .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 92.dp)
+                                    .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 92.dp + com.nuvio.app.mugi.MugiHeaderSpace.extra.value)
                                     .height(46.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
