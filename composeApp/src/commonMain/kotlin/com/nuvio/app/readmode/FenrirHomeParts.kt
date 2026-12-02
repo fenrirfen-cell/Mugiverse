@@ -444,7 +444,10 @@ private fun MugiSpotlight(pages: List<FenrirHeroPage>, pagerState: androidx.comp
     androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
         // phones: one card across with the next peeking in; tablets / unfolded: wider room, more cards show
         val wide = maxWidth >= 600.dp
-        val cardW = if (wide) minOf(maxWidth * 0.58f, 620.dp) else maxWidth * 0.88f
+        // wide: whole cards only (2 across, 3 on big tablets), so every swipe lands evenly with no
+        // half card cut off at the edge
+        val across = if (maxWidth >= 1100.dp) 3 else 2
+        val cardW = if (wide) (maxWidth - 32.dp - 12.dp * (across - 1)) / across else maxWidth * 0.88f
         Column(Modifier.fillMaxWidth()) {
             com.nuvio.app.mugi.MugiParchmentTab("Spotlight", Modifier.padding(start = if (modern) 16.dp else 10.dp, bottom = 8.dp))
             androidx.compose.foundation.pager.HorizontalPager(

@@ -493,8 +493,10 @@ fun WantedPoster(progress: BountyProgress, modifier: Modifier = Modifier, onClic
         ) {
             Text("WANTED", color = ink, fontFamily = VoyageDisplay, fontWeight = FontWeight.Bold, fontSize = 17.sp, letterSpacing = 1.sp, maxLines = 1)
             // the picture takes the room that's left, so pictures and titles line up across posters
-            Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 2.dp), contentAlignment = Alignment.Center) {
-                BountyEmblemArt(progress.definition.emblem, earned, Modifier.fillMaxHeight().aspectRatio(1f))
+            Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                // a little smaller than the room it has, so the poster breathes (and the earned
+                // ribbon below doesn't look squeezed), on big screens too
+                BountyEmblemArt(progress.definition.emblem, earned, Modifier.fillMaxHeight(0.74f).aspectRatio(1f))
             }
             Text(
                 progress.definition.name,
