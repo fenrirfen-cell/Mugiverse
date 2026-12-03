@@ -303,7 +303,8 @@ internal fun MainTabsDestination(
             // Modern: the MugiVerse header stays on every tab (references 01-04); Voyage: Home only
             val showModeBar = ReadModeBridge.isAvailable &&
                 (selectedTab == AppScreenTab.Home || selectedTab == AppScreenTab.AniDrama ||
-                    (mugi && com.nuvio.app.mugi.MugiAppStyle.modern))
+                    (mugi && com.nuvio.app.mugi.MugiAppStyle.modern && selectedTab != AppScreenTab.Settings))
+            // (Settings opens straight on its own "Settings" title, as in the approved Settings design)
             if (!mugi || (selectedTab != AppScreenTab.Home && selectedTab != AppScreenTab.AniDrama)) {
                 androidx.compose.runtime.SideEffect { com.nuvio.app.mugi.MugiWatch.selectorShown.value = false }
             }
