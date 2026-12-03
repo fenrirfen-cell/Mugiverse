@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.build.AppVersionConfig
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.mugi_logo
+import nuvio.composeapp.generated.resources.mugi_logo_modern
 import nuvio.composeapp.generated.resources.about_licenses_attributions_subtitle
 import nuvio.composeapp.generated.resources.about_supporters_contributors_subtitle
 import nuvio.composeapp.generated.resources.compose_about_made_with
@@ -112,7 +113,9 @@ internal fun LazyListScope.settingsFooterContent(isTablet: Boolean) {
             if (com.nuvio.app.mugi.mugiOn()) {
                 // MugiVerse: its own logo above "Made with ♥ by Tapframe and friends" and the version
                 androidx.compose.foundation.Image(
-                    org.jetbrains.compose.resources.painterResource(Res.drawable.mugi_logo),
+                    org.jetbrains.compose.resources.painterResource(
+                        if (com.nuvio.app.mugi.MugiLookChoice.current.value == com.nuvio.app.mugi.MugiLook.MODERN) Res.drawable.mugi_logo_modern else Res.drawable.mugi_logo,
+                    ),
                     contentDescription = "MugiVerse",
                     modifier = Modifier.align(Alignment.CenterHorizontally).height(if (isTablet) 48.dp else 40.dp),
                     contentScale = androidx.compose.ui.layout.ContentScale.Fit,

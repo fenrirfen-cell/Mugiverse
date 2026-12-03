@@ -96,3 +96,30 @@ fun DrawScope.drawMugiCompass(look: MugiLook, rim: Color, needleDegrees: Float, 
     drawCircle(if (modern) Color(0xFFCFD0D6) else Color(0xFFE9C77A), r * 0.095f, c)
     drawCircle(Color.Black.copy(alpha = 0.55f), r * 0.04f, c)
 }
+
+
+/**
+ * MugiVerse signature accent: light blue by default (Modern #83C9F4, Voyage #88CCE8) for controls,
+ * icons, links, focus and settings labels. A custom accent replaces it; gold stays on artwork,
+ * plaques and the hat, and red stays for the active tab and errors.
+ */
+object MugiAccent {
+    val choices = listOf(
+        "Blue" to null,
+        "Teal" to "#6FD6C8",
+        "Gold" to "#E2BE74",
+        "Rose" to "#F29BB5",
+        "Violet" to "#B9A2F5",
+        "Green" to "#9AD98A",
+    )
+
+    fun of(settings: MugiMotionSettings): Color =
+        settings.accentHex?.let { runCatching { Color(("FF" + it.removePrefix("#")).toLong(16)) }.getOrNull() }
+            ?: if (settings.modernLook) Color(0xFF83C9F4) else Color(0xFF88CCE8)
+
+    fun current(): Color = of(MugiMotion.settings.value)
+
+    fun set(hex: String?) {
+        MugiMotion.update(MugiMotion.settings.value.copy(accentHex = hex))
+    }
+}

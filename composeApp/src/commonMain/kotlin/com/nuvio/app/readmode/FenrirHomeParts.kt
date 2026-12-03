@@ -433,17 +433,19 @@ private fun MugiSpotlight(pages: List<FenrirHeroPage>, pagerState: androidx.comp
     val goldEdge = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFF6DA92), Color(0xFFC99A45), Color(0xFF8A6526)))
     val cardShape = RoundedCornerShape(16.dp)
     androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
-        // phones: one card across with the next peeking in; tablets / unfolded: wider room, more cards show
+        // phones: one card the same width as the header and rows (8 dp each side, no peeking);
+        // tablets / unfolded: wider room, more cards show
         val wide = maxWidth >= 600.dp
-        val cardW = if (wide) minOf(maxWidth * 0.58f, 620.dp) else maxWidth * 0.88f
+        val side = if (wide) 16.dp else 8.dp
+        val cardW = if (wide) minOf(maxWidth * 0.58f, 620.dp) else maxWidth - side * 2
         Column(Modifier.fillMaxWidth()) {
             com.nuvio.app.mugi.MugiParchmentTab("Spotlight", Modifier.padding(start = 10.dp, bottom = 8.dp))
             androidx.compose.foundation.pager.HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxWidth(),
                 pageSize = androidx.compose.foundation.pager.PageSize.Fixed(cardW),
-                pageSpacing = 12.dp,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp),
+                pageSpacing = if (wide) 12.dp else side * 2,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = side, end = side),
                 verticalAlignment = Alignment.Top,
                 key = { pages.getOrNull(it)?.key ?: "gone-$it" },
             ) { i ->
@@ -467,7 +469,8 @@ private fun MugiSpotlight(pages: List<FenrirHeroPage>, pagerState: androidx.comp
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .aspectRatio(16f / 9f)
+                            // a little shorter than 16:9 on phones so the card sits in line with the page
+                            .aspectRatio(if (wide) 16f / 9f else 2f)
                             .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
                             .background(Color(0xFF06121A))
                             .clickable(onClickLabel = "Details for ${p.title}", onClick = p.onInfo),
