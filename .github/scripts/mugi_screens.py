@@ -300,8 +300,10 @@ def run(tag):
     scroll(700); shot(f, "02_watch_home_scrolled")
     scroll(900); shot(f, "03_watch_home_more")
     scroll(-3000)
+    scroll(-3000); scroll(-3000); time.sleep(1.5)
     tap_text("TV Shows", exact=True); shot(f, "04_watch_tv")
     tap_text("Movies", exact=True)
+    scroll(-3000); time.sleep(1)
     tap_text("Log", exact=True); shot(f, "10_captains_log")
     scroll(900); shot(f, "11_captains_log_more")
     if tap_text("Bounties"):
@@ -314,6 +316,7 @@ def run(tag):
     adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
     back_to_home()
     voyage_shots(f, "14_")
+    scroll(-3000); scroll(-3000); time.sleep(1)
     tap_text("Surprise", exact=True); shot(f, "15_surprise")
     adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
     tap_settings_tab(); shot(f, "16_watch_settings")
@@ -356,10 +359,12 @@ def run(tag):
             adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
             break
     if tap_text("Private Library"):
+        # Silent Reveal: the button reveals in place (no new page), so no Back here (it would leave the app)
         time.sleep(3); shot(f, "30c_read_private_library")
-        adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
-    tap_text("Profile", exact=True) or tap_text("More", exact=True); shot(f, "32_read_more")
-    adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
+        if not any(l in (t + d) for t, d, _, _ in nodes() for l in ("Library", "Updates")):
+            adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
+    tap_text("Profile", exact=True) or tap_text("More", exact=True); time.sleep(2); shot(f, "32_read_more")
+    scroll(900); shot(f, "32b_read_more_scrolled")
     for i, tab in enumerate(["Updates", "History", "Browse"]):
         if tap_text(tab, exact=True):
             time.sleep(4); shot(f, f"3{3 + i}_read_{tab.lower()}")
