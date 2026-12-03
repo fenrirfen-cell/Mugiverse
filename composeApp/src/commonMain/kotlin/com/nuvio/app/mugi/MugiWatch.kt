@@ -98,4 +98,4 @@ fun MugiContinueWatching(
     )
 }
 
-internal val MugiNavy = Color(0xFF071720)
+internal val MugiNavy: Color get() = if (MugiLookChoice.isModern()) MugiModern.Background else Color(0xFF071720)

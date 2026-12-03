@@ -63,7 +63,10 @@ data class MugiModePalette(
     val accentLight: Color get() = androidx.compose.ui.graphics.lerp(accent, Color.White, 0.18f)
 }
 
-fun paletteFor(mode: MugiMode): MugiModePalette = when (mode) {
+fun paletteFor(mode: MugiMode): MugiModePalette = if (MugiLookChoice.isModern()) {
+    // Modern: near-black background and graphite surfaces; only the accent follows the mode
+    MugiModePalette(accent = mode.compassRim, background = MugiModern.Background, surface = MugiModern.Surface)
+} else when (mode) {
     MugiMode.WATCH -> MugiModePalette(accent = Color(0xFFB82430), background = Color(0xFF071A25), surface = Color(0xFF102430))
     MugiMode.ANI_DRAMA -> MugiModePalette(accent = Color(0xFF903BDD), background = Color(0xFF150B26), surface = Color(0xFF241433))
     MugiMode.READ -> MugiModePalette(accent = Color(0xFFCBA34F), background = Color(0xFF1A100B), surface = Color(0xFF302016))
@@ -85,13 +88,23 @@ fun currentMugiMode(): MugiMode {
 
 enum class WatchKind(val label: String) { MOVIES("Movies"), TV_SHOWS("TV Shows") }
 
+/** Modern look colours (approved Modern screens): black, graphite, white text. */
+object MugiModern {
+    val Background = Color(0xFF101114)
+    val Surface = Color(0xFF1B1C20)
+    val Raised = Color(0xFF24262B)
+    val Text = Color(0xFFF5F7FA)
+    val Secondary = Color(0xFFB4BCC8)
+    val Border = Color(0x26FFFFFF)
+}
+
 object MugiPalette {
-    val Navy = Color(0xFF071720)
-    val PurpleNavy = Color(0xFF130D21)
-    val Wood = Color(0xFF28170F)
+    val Navy: Color get() = if (MugiLookChoice.isModern()) MugiModern.Background else Color(0xFF071720)
+    val PurpleNavy: Color get() = if (MugiLookChoice.isModern()) MugiModern.Background else Color(0xFF130D21)
+    val Wood: Color get() = if (MugiLookChoice.isModern()) MugiModern.Background else Color(0xFF28170F)
     val Gold = Color(0xFFC9954D)
-    val Ivory = Color(0xFFF4E3C1)
-    val Muted = Color(0xFFB9B3A8)
+    val Ivory: Color get() = if (MugiLookChoice.isModern()) MugiModern.Text else Color(0xFFF4E3C1)
+    val Muted: Color get() = if (MugiLookChoice.isModern()) MugiModern.Secondary else Color(0xFFB9B3A8)
     fun background(mode: MugiMode) = paletteFor(mode).background
 }
 
