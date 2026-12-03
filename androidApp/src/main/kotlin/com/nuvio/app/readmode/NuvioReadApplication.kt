@@ -110,7 +110,8 @@ class NuvioReadApplication : App() {
         eu.kanade.tachiyomi.mugi.MugiProfileStore.active(this).let { prof ->
             val kids = prof.kind == eu.kanade.tachiyomi.mugi.MugiProfileStore.Kind.KIDS
             com.nuvio.app.core.storage.MugiLocalProfileGate.isKids = kids
-            com.nuvio.app.core.storage.MugiLocalProfileGate.adultAllowed = !kids && prof.adultContent
+            // Safe Browse adult filtering is off: every non-Kids profile sees all of its add-ons and plugins
+            com.nuvio.app.core.storage.MugiLocalProfileGate.adultAllowed = !kids
         }
         super.onCreate()
 

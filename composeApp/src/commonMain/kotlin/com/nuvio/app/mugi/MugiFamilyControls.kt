@@ -99,7 +99,8 @@ fun MugiManageProfilesDialog(activeId: String?, onChanged: () -> Unit, onDismiss
                         }
                         if (!p.isOwner && p.id != activeId) SmallAction("Delete") { deleting = p }
                     }
-                    if (!p.isKids) {
+                    // the adult-content filter is off (every grown-up profile sees all its sources)
+                    if (false && !p.isKids) {
                         val adult = MugiLocalProfiles.adultContent?.invoke(p.id) == true
                         Row(
                             Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -218,7 +219,7 @@ fun MugiSafeBrowseSection(cardColor: Color, textColor: Color, secondaryColor: Co
     var managing by remember { mutableStateOf(false) }
     val owner = remember { MugiLocalProfiles.list?.invoke()?.firstOrNull { it.isOwner } }
     val kids = MugiLocalProfiles.isKids
-    val adult = active?.let { MugiLocalProfiles.adultContent?.invoke(it.id) } == true
+    @Suppress("UNUSED_VARIABLE") val adult = active?.let { MugiLocalProfiles.adultContent?.invoke(it.id) } == true
 
     Column(
         Modifier
@@ -234,8 +235,7 @@ fun MugiSafeBrowseSection(cardColor: Color, textColor: Color, secondaryColor: Co
         Text(
             when {
                 kids -> "On and locked for this Kids profile. Add-ons, plugins, extensions and web pages are off. Only the owner can change family controls."
-                adult -> "Adult-only sources are shown for this profile."
-                else -> "Family friendly: adult-only sources are hidden for this profile."
+                else -> "Off for grown-up profiles: all your sources show. Kids profiles stay locked."
             },
             color = secondaryColor,
             fontSize = 13.sp,
