@@ -78,7 +78,8 @@ object ProfileRepository {
     private var activeProfileIndex: Int = 1
     private var loadedCacheForUserId: String? = null
 
-    val activeProfileId: Int get() = activeProfileIndex
+    // MugiVerse: a local (non-owner) profile has its own number so its Watch data is kept apart
+    val activeProfileId: Int get() = com.nuvio.app.core.storage.MugiLocalProfileGate.localSlot ?: activeProfileIndex
 
     fun setRememberLastProfileEnabled(enabled: Boolean) {
         if (_state.value.rememberLastProfileEnabled == enabled) return

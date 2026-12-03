@@ -2,6 +2,7 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build.
 
+- Add profiles: tap + on "Who's exploring?" (needs an owner PIN). Each profile has its own Read library and settings, its own Watch lists and history, and its own Captain's Log. New profiles don't sync with your Nuvio account. Profile → Switch opens the chooser.
 - "Who's exploring?" after the intro on every fresh start (not when you come back from another app). Adding profiles comes in a following update.
 - Settings redesigned: your profile, Captain's Log, then Personal · Media · General groups with light-blue accents. Pick another accent in Appearance & Layout (with reset).
 - Spotlight card lines up with the header and rows (no peeking neighbours on phones) and is a bit shorter.

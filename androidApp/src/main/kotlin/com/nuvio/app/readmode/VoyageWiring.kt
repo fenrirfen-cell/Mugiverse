@@ -31,7 +31,12 @@ import java.util.TimeZone
 /** Connects the MugiVerse voyage screens (Watch side) to the Read side's real data. */
 internal object VoyageWiring {
     fun install(app: Application, modes: ReadModeController) {
-        val prefs = app.getSharedPreferences("mugi_voyage", Context.MODE_PRIVATE)
+        // MugiVerse profiles: the owner keeps "mugi_voyage"; other profiles have their own (log, bounties, appearance…)
+        val activeProfile = eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(app)
+        val prefs = app.getSharedPreferences(
+            if (activeProfile == eu.kanade.tachiyomi.mugi.MugiProfileStore.OWNER_ID) "mugi_voyage" else "mugi_voyage_p_$activeProfile",
+            Context.MODE_PRIVATE,
+        )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + CoroutineExceptionHandler { _, _ -> })
 
         VoyageBridge.load = { key -> prefs.getString(key, null) }

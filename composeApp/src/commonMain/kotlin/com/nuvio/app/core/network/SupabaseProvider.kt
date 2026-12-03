@@ -42,6 +42,16 @@ object SupabaseProvider {
             supabaseKey = configuration.publishableKey,
         ) {
             httpConfig {
+                // MugiVerse local profiles never read or write the Nuvio account's data
+                install(io.ktor.client.plugins.api.createClientPlugin("MugiLocalProfileGate") {
+                    onRequest { request, _ ->
+                        if (com.nuvio.app.core.storage.MugiLocalProfileGate.isLocalOnly &&
+                            com.nuvio.app.core.storage.MugiLocalProfileGate.isAccountDataPath(request.url.encodedPath)
+                        ) {
+                            throw IllegalStateException("Account sync is off for this local profile")
+                        }
+                    }
+                })
                 install(BackendRateLimitPlugin) {
                     coordinator = rateLimitCoordinator
                 }
