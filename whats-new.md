@@ -2,6 +2,7 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build.
 
+- Swiping the bottom bar to change world is now off by default; tap the compass. Turn swiping on in Settings → Appearance & Layout
 - Your original Modern look is back (all screens), with the straw-hat logo, ice-blue Read lock and Private Library vault. Two looks: Modern or Voyage (Settings → Appearance & Layout)
 - Owner PIN recovery code (shown once when you set the PIN; "Forgot PIN?" uses it). Other profiles no longer see your extension or novel plugin names
 - Two looks only, Modern or Pirate (Profile → Settings → Appearance & Layout). Modern now restyles the whole app: black screens, plain headings, a dark bar
