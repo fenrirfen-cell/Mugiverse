@@ -168,18 +168,6 @@ fun Modifier.voyageBackground(walnut: Boolean): Modifier = if (com.nuvio.app.mug
  */
 @Composable
 fun VoyageShip(modifier: Modifier = Modifier, small: Boolean = false) {
-    if (com.nuvio.app.mugi.MugiLookChoice.isModern()) {
-        // Modern: a simple compass glyph instead of the sailing ship
-        Box(modifier, contentAlignment = Alignment.Center) {
-            androidx.compose.material3.Icon(
-                androidx.compose.material.icons.Icons.Outlined.Explore,
-                contentDescription = null,
-                tint = com.nuvio.app.mugi.MugiModern.Secondary,
-                modifier = Modifier.fillMaxSize(if (small) 0.9f else 0.6f),
-            )
-        }
-        return
-    }
     Image(
         painterResource(if (small) Res.drawable.sailing_ship_small else Res.drawable.sailing_ship),
         contentDescription = null,
@@ -191,14 +179,12 @@ fun VoyageShip(modifier: Modifier = Modifier, small: Boolean = false) {
 /** The ship's wheel artwork (a heading decoration). */
 @Composable
 fun VoyageWheel(modifier: Modifier = Modifier) {
-    if (com.nuvio.app.mugi.MugiLookChoice.isModern()) return // Modern has no ship decorations
     Image(painterResource(Res.drawable.mugi_ship_wheel), contentDescription = null, contentScale = ContentScale.Fit, modifier = modifier)
 }
 
 /** The brass lantern artwork (a heading decoration). */
 @Composable
 fun VoyageLantern(modifier: Modifier = Modifier) {
-    if (com.nuvio.app.mugi.MugiLookChoice.isModern()) return
     Image(painterResource(Res.drawable.mugi_lantern), contentDescription = null, contentScale = ContentScale.Fit, modifier = modifier)
 }
 
@@ -302,7 +288,6 @@ fun VoyageSectionTitle(title: String, modifier: Modifier = Modifier) {
 /** The rope frame artwork as a nine-slice: corners kept (72px of the art), straight runs repeated, never stretched. */
 @Composable
 fun Modifier.ropeFrame(radius: Dp = 14.dp): Modifier {
-    if (com.nuvio.app.mugi.MugiLookChoice.isModern()) return this.border(1.dp, com.nuvio.app.mugi.MugiModern.Border, RoundedCornerShape(radius))
     val rope = imageResource(Res.drawable.rope_frame)
     val corner = radius + 8.dp
     return drawWithContent {
@@ -314,7 +299,6 @@ fun Modifier.ropeFrame(radius: Dp = 14.dp): Modifier {
 /** The wooden panel artwork behind a block (corners kept, wood stretched to fit). */
 @Composable
 fun Modifier.woodPanel(radius: Dp = 12.dp): Modifier {
-    if (com.nuvio.app.mugi.MugiLookChoice.isModern()) return this.clip(RoundedCornerShape(radius)).background(com.nuvio.app.mugi.MugiModern.Surface)
     val wood = imageResource(Res.drawable.wood_panel)
     return this
         .clip(RoundedCornerShape(radius))
@@ -682,8 +666,7 @@ fun SurpriseChestButton(modifier: Modifier = Modifier, size: Dp = 40.dp, onClick
             .clickable(onClickLabel = "Surprise me", role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        if (com.nuvio.app.mugi.MugiLookChoice.isModern()) androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Redeem, contentDescription = null, tint = Color.White, modifier = Modifier.size(size * 0.7f))
-        else Image(painterResource(Res.drawable.mugi_chest_icon), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.width(size))
+        Image(painterResource(Res.drawable.mugi_chest_icon), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.width(size))
     }
 }
 

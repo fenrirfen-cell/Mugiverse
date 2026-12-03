@@ -10,12 +10,12 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TimeSource
 
 object MugiPrivacyColors {
-    val Navy: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Background else Color(0xFF06141E)
-    val Surface: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Surface else Color(0xFF10202D)
-    val Gold: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Accent else Color(0xFFD4AF65)
-    val BrightGold: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Text else Color(0xFFFFD478)
-    val Ivory: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Text else Color(0xFFF5E8D0)
-    val Secondary: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Secondary else Color(0xFFB8B9B9)
+    val Navy = Color(0xFF06141E)
+    val Surface = Color(0xFF10202D)
+    val Gold = Color(0xFFD4AF65)
+    val BrightGold = Color(0xFFFFD478)
+    val Ivory = Color(0xFFF5E8D0)
+    val Secondary = Color(0xFFB8B9B9)
     val Red = Color(0xFFC92D35)
     val Purple = Color(0xFF993BDF)
 }
