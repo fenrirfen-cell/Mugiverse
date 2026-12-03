@@ -46,7 +46,7 @@ object SupabaseProvider {
                 install(io.ktor.client.plugins.api.createClientPlugin("MugiLocalProfileGate") {
                     onRequest { request, _ ->
                         if (com.nuvio.app.core.storage.MugiLocalProfileGate.isLocalOnly &&
-                            com.nuvio.app.core.storage.MugiLocalProfileGate.isAccountDataPath(request.url.encodedPath)
+                            com.nuvio.app.core.storage.MugiLocalProfileGate.isAccountDataPath(request.url.build().encodedPath)
                         ) {
                             throw IllegalStateException("Account sync is off for this local profile")
                         }
