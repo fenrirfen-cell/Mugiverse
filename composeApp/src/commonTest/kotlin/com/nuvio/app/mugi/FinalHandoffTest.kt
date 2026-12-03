@@ -22,7 +22,8 @@ class FinalHandoffTest {
         MugiAppStyle.install(AppStyle.MODERN) {}
         assertEquals(0xFFE91D42.toInt(), MugiMode.WATCH.accent.value.toLong().shr(32).toInt())
         assertEquals(0xFF9345DB.toInt(), MugiMode.ANI_DRAMA.accent.value.toLong().shr(32).toInt())
-        assertEquals(0xFFFFBE32.toInt(), MugiMode.READ.accent.value.toLong().shr(32).toInt())
+        // Silent Reveal brief: Modern Read is ice blue throughout (READ pill included)
+        assertEquals(0xFF83C9F4.toInt(), MugiMode.READ.accent.value.toLong().shr(32).toInt())
         assertEquals(MugiModern.Background, paletteFor(MugiMode.ANI_DRAMA).background)
     }
 
