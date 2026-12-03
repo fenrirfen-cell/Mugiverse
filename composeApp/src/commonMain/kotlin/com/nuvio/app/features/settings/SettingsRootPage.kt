@@ -122,7 +122,11 @@ internal fun LazyListScope.settingsRootContent(
                     }
                     SettingsCategory.Look -> {
                         if (com.nuvio.app.mugi.MugiStyle.isAvailable) {
-                            MugiLookRow(isTablet = isTablet)
+                            MugiStyleRow(isTablet = isTablet)
+                            SettingsGroupDivider(isTablet = isTablet)
+                        }
+                        if (com.nuvio.app.readmode.FenrirStyle.isAvailable) {
+                            FenrirStyleRow(isTablet = isTablet)
                             SettingsGroupDivider(isTablet = isTablet)
                         }
                         SettingsPageRow(
