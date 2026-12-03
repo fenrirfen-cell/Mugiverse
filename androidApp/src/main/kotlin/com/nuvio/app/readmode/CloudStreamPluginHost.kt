@@ -115,7 +115,7 @@ internal class CloudStreamPluginHost(private val app: Application) : FenrirPlugi
         }
         // CloudStream's library needs the app context (web view helper, preferences).
         runCatching { com.lagradost.api.setContext(app) }
-        _state.update { it.copy(repos = repos(), showNsfw = prefs().getBoolean(KEY_SHOW_NSFW, false)) }
+        _state.update { it.copy(repos = repos(), showNsfw = (prefs().getBoolean(KEY_SHOW_NSFW, false) && com.nuvio.app.core.storage.MugiLocalProfileGate.adultAllowed)) }
         scope.launch {
             reload()
             refreshAvailable()
@@ -169,7 +169,7 @@ internal class CloudStreamPluginHost(private val app: Application) : FenrirPlugi
     // ------------------------------------------------------------------ state
 
     private fun publish(busy: Boolean? = null, message: String? = null, keepMessage: Boolean = true) {
-        val showNsfw = prefs().getBoolean(KEY_SHOW_NSFW, false)
+        val showNsfw = (prefs().getBoolean(KEY_SHOW_NSFW, false) && com.nuvio.app.core.storage.MugiLocalProfileGate.adultAllowed)
         val savedByName = savedPlugins().associateBy { it.internalName }
         val availableByName = available.associateBy { it.internalName }
         val installed = savedByName.values.map { saved ->
@@ -228,7 +228,7 @@ internal class CloudStreamPluginHost(private val app: Application) : FenrirPlugi
     /** Fenrir: plugins saved on the phone that may still be loading (right after the app starts). */
     override val mayHaveSources: Boolean
         get() = hasSources || run {
-            val showNsfw = prefs().getBoolean(KEY_SHOW_NSFW, false)
+            val showNsfw = (prefs().getBoolean(KEY_SHOW_NSFW, false) && com.nuvio.app.core.storage.MugiLocalProfileGate.adultAllowed)
             savedPlugins().any { (showNsfw || !it.nsfw) && fileFor(it.internalName).exists() } &&
                 // loaded and still none: they don't work, don't wait for them
                 synchronized(loaded) { loaded.isEmpty() }
@@ -241,6 +241,10 @@ internal class CloudStreamPluginHost(private val app: Application) : FenrirPlugi
     }
 
     override fun setShowNsfw(show: Boolean) {
+        if (show && !com.nuvio.app.core.storage.MugiLocalProfileGate.adultAllowed) {
+            publish(message = "Adult content is off for this profile. The owner can turn it on in Profile → Privacy & Safety.")
+            return
+        }
         prefs().edit().putBoolean(KEY_SHOW_NSFW, show).apply()
         publish()
     }
@@ -546,7 +550,7 @@ internal class CloudStreamPluginHost(private val app: Application) : FenrirPlugi
     // ------------------------------------------------------------------ loading
 
     private suspend fun reload() = loadMutex.withLock {
-        val showNsfw = prefs().getBoolean(KEY_SHOW_NSFW, false)
+        val showNsfw = (prefs().getBoolean(KEY_SHOW_NSFW, false) && com.nuvio.app.core.storage.MugiLocalProfileGate.adultAllowed)
         savedPlugins().forEach { saved ->
             if (synchronized(loaded) { saved.internalName in loaded }) return@forEach
             if (saved.nsfw && !showNsfw) return@forEach

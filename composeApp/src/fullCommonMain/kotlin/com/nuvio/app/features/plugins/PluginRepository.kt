@@ -84,6 +84,7 @@ actual object PluginRepository {
     private val persistedRevisionByProfile = mutableMapOf<Int, Long>()
 
     actual fun initialize() {
+        if (!com.nuvio.app.core.storage.MugiLocalProfileGate.pluginsAllowed) return
         val effectiveProfileId = resolveEffectiveProfileId(ProfileRepository.activeProfileId)
         val shouldRefreshStoredRepos = !initialized || currentProfileId != effectiveProfileId
         ensureStateLoadedForProfile(effectiveProfileId)
@@ -175,6 +176,7 @@ actual object PluginRepository {
     }
 
     actual suspend fun addRepository(rawUrl: String): AddPluginRepositoryResult {
+        if (!com.nuvio.app.core.storage.MugiLocalProfileGate.pluginsAllowed) return AddPluginRepositoryResult.Error(com.nuvio.app.core.storage.MugiLocalProfileGate.KIDS_BLOCKED)
         initialize()
         val manifestUrl = try {
             normalizeManifestUrl(rawUrl)
@@ -323,6 +325,7 @@ actual object PluginRepository {
     }
 
     actual fun getEnabledScrapersForType(type: String): List<PluginScraper> {
+        if (!com.nuvio.app.core.storage.MugiLocalProfileGate.pluginsAllowed) return emptyList()
         initialize()
         if (!_uiState.value.pluginsEnabled) return emptyList()
         return _uiState.value.scrapers.filter { scraper ->
@@ -371,6 +374,9 @@ actual object PluginRepository {
         episode: Int?,
         respectSearchPause: Boolean,
     ): Result<List<PluginRuntimeResult>> {
+        if (!com.nuvio.app.core.storage.MugiLocalProfileGate.pluginsAllowed) {
+            return Result.failure(IllegalStateException(com.nuvio.app.core.storage.MugiLocalProfileGate.KIDS_BLOCKED))
+        }
         val resolvedTmdbId = resolvePluginTmdbId(
             tmdbId = tmdbId,
             mediaType = mediaType,

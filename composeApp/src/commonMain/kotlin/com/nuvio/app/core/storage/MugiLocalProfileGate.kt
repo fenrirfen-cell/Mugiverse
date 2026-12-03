@@ -13,6 +13,23 @@ object MugiLocalProfileGate {
 
     val isLocalOnly: Boolean get() = localSlot != null
 
+    /**
+     * Safe Browse, set once at start from the active profile (a switch restarts the app).
+     * Kids: no add-ons, plugins or scrapers at all (their content can't be age-checked, so it's
+     * blocked rather than guessed). Others: adult-only add-ons and plugins stay hidden until the
+     * owner turns adult content on for that profile.
+     */
+    @kotlin.concurrent.Volatile var isKids: Boolean = false
+    @kotlin.concurrent.Volatile var adultAllowed: Boolean = false
+
+    val pluginsAllowed: Boolean get() = !isKids
+
+    /** Whether something flagged adult-only (Stremio `behaviorHints.adult`, CloudStream NSFW) may show. */
+    fun allowsAdult(isAdult: Boolean): Boolean = !isAdult || (adultAllowed && !isKids)
+
+    const val KIDS_BLOCKED = "Not available in Kids profiles"
+    const val ADULT_HIDDEN = "Hidden by Safe Browse (adult only). The owner can allow it in Profile → Privacy & Safety."
+
     /** A stable number for a local profile id (kept clear of Nuvio's own profile numbers 1–6). */
     fun slotFor(id: String): Int = 1000 + (id.hashCode() and 0x7FFF)
 

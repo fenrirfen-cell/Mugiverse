@@ -90,6 +90,8 @@ object AddonRepository {
         if (initialized) return
         initialized = true
         currentProfileId = effectiveProfileId
+        // MugiVerse Kids profiles have no add-ons
+        if (!com.nuvio.app.core.storage.MugiLocalProfileGate.pluginsAllowed) return
         log.d { "initialize() — loading local addons for profile $currentProfileId" }
 
         // Fenrir: drop the removed built-in "Fenrir Catalogs" add-on if an older build left it here
@@ -227,6 +229,7 @@ object AddonRepository {
     }
 
     suspend fun addAddon(rawUrl: String): AddAddonResult {
+        if (!com.nuvio.app.core.storage.MugiLocalProfileGate.pluginsAllowed) return AddAddonResult.Error(com.nuvio.app.core.storage.MugiLocalProfileGate.KIDS_BLOCKED)
         if (isUsingPrimaryAddonsFromSecondaryProfile()) {
             return AddAddonResult.Error(getString(Res.string.profile_primary_addons_required))
         }
@@ -260,6 +263,8 @@ object AddonRepository {
     }
 
     private fun installManifest(manifestUrl: String, manifest: AddonManifest): AddAddonResult {
+        if (!com.nuvio.app.core.storage.MugiLocalProfileGate.pluginsAllowed) return AddAddonResult.Error(com.nuvio.app.core.storage.MugiLocalProfileGate.KIDS_BLOCKED)
+        if (!com.nuvio.app.core.storage.MugiLocalProfileGate.allowsAdult(manifest.behaviorHints.adult)) return AddAddonResult.Error(com.nuvio.app.core.storage.MugiLocalProfileGate.ADULT_HIDDEN)
         _uiState.update { current ->
             current.copy(
                 addons = current.addons + ManagedAddon(
@@ -378,11 +383,16 @@ object AddonRepository {
                             } else {
                                 result.fold(
                                     onSuccess = { manifest ->
-                                        addon.copy(
-                                            manifest = manifest,
-                                            isRefreshing = false,
-                                            errorMessage = null,
-                                        )
+                                        if (!com.nuvio.app.core.storage.MugiLocalProfileGate.allowsAdult(manifest.behaviorHints.adult)) {
+                                            // Safe Browse: kept in the list but never used
+                                            addon.copy(manifest = null, isRefreshing = false, errorMessage = com.nuvio.app.core.storage.MugiLocalProfileGate.ADULT_HIDDEN)
+                                        } else {
+                                            addon.copy(
+                                                manifest = manifest,
+                                                isRefreshing = false,
+                                                errorMessage = null,
+                                            )
+                                        }
                                     },
                                     onFailure = { error ->
                                         addon.copy(
