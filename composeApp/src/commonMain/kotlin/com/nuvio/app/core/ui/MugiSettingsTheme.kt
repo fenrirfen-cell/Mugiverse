@@ -18,7 +18,7 @@ object MugiSettingsColors {
     val Gold: Color get() = if (modern) Color(0x40FFFFFF) else Color(0xFFD4AF65)
     val BrightGold: Color get() = if (modern) Color(0xFFF5F7FA) else Color(0xFFF2D592)
     val Ivory: Color get() = if (modern) Color(0xFFF5F7FA) else Color(0xFFF5E8D0)
-    val Navy: Color get() = if (modern) Color(0xFF101114) else Color(0xFF06141E)
+    val Navy: Color get() = if (modern) Color(0xFF0D0F12) else Color(0xFF06141E)
     val Panel: Color get() = if (modern) Color(0xFF191D23) else Color(0xFF0B1E2C)
     val PanelRaised: Color get() = if (modern) Color(0xFF22262D) else Color(0xFF10283A)
     val Muted: Color get() = if (modern) Color(0xFFB4BCC8) else Color(0xFFBFAE8E)

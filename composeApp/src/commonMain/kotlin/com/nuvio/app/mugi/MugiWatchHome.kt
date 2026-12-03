@@ -59,11 +59,11 @@ import org.jetbrains.compose.resources.painterResource
 
 /** MugiVerse Watch home colours. */
 object MugiWatchColors {
-    val Ocean = Color(0xFF061C25)
-    val Gold = Color(0xFFD6AF65)
-    val BrightGold = Color(0xFFF2D592)
-    val Cream = Color(0xFFF5E8D0)
-    val Muted = Color(0xFFB7AE9A)
+    val Ocean: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Background else Color(0xFF061C25)
+    val Gold: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Accent else Color(0xFFD6AF65)
+    val BrightGold: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Text else Color(0xFFF2D592)
+    val Cream: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Text else Color(0xFFF5E8D0)
+    val Muted: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Secondary else Color(0xFFB7AE9A)
     val Ink = Color(0xFF3A2410)
     val Crimson = Color(0xFFB3202B)
     val CrimsonDark = Color(0xFF6E0E16)
@@ -114,8 +114,13 @@ fun MugiPlayButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
             .height(46.dp)
             .width(150.dp)
             .clip(shape)
-            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(MugiWatchColors.Crimson, MugiWatchColors.CrimsonDark)))
-            .border(1.5.dp, MugiWatchColors.Gold, shape)
+            .then(
+                // Modern: a flat red pill
+                if (MugiLookChoice.isModern()) Modifier.background(MugiMode.WATCH.compassRim)
+                else Modifier
+                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(MugiWatchColors.Crimson, MugiWatchColors.CrimsonDark)))
+                    .border(1.5.dp, MugiWatchColors.Gold, shape),
+            )
             .clickable(onClickLabel = "Play", onClick = onClick),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,

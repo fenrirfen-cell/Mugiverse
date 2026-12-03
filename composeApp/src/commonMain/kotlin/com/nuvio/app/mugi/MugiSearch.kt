@@ -63,19 +63,19 @@ import org.jetbrains.compose.resources.painterResource
 
 /** MugiVerse Search (Watch in red and navy, Ani-Drama in violet). */
 object MugiScreenColors {
-    val Gold = Color(0xFFD4AF65)
-    val BrightGold = Color(0xFFFFD478)
-    val DarkGold = Color(0xFFA87832)
-    val Ivory = Color(0xFFF5E8D0)
-    val Secondary = Color(0xFFBDAE98)
-    val WatchBackground = Color(0xFF06141E)
-    val WatchSurface = Color(0xFF101D27)
+    val Gold: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Accent else Color(0xFFD4AF65)
+    val BrightGold: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Text else Color(0xFFFFD478)
+    val DarkGold: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) Color(0xFF2E3138) else Color(0xFFA87832)
+    val Ivory: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Text else Color(0xFFF5E8D0)
+    val Secondary: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Secondary else Color(0xFFBDAE98)
+    val WatchBackground: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Background else Color(0xFF06141E)
+    val WatchSurface: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Surface else Color(0xFF101D27)
     val Red = Color(0xFFAB2028)
     val DarkRed = Color(0xFF591219)
     val Purple = Color(0xFF7732B5)
     val DarkPurple = Color(0xFF3A1659)
-    val AniBackground = Color(0xFF21102F)
-    val AniSurface = Color(0xFF1B1127)
+    val AniBackground: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Background else Color(0xFF21102F)
+    val AniSurface: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Surface else Color(0xFF1B1127)
 }
 
 /** True while Watch is in Ani-Drama mode (set by the main tabs), so shared screens pick violet. */
@@ -99,14 +99,15 @@ private val AniSailcloth = androidx.compose.ui.graphics.ColorFilter.colorMatrix(
 @Composable
 fun MugiSearchBackground(ani: Boolean, modifier: Modifier = Modifier, sail: Boolean = true, gradientHeightPx: Float? = null) {
     val c = MugiScreenColors
-    val top = if (ani) c.AniBackground else Color(0xFF0B1E2C)
-    val mid = if (ani) Color(0xFF150B1F) else c.WatchBackground
+    val modern = MugiLookChoice.isModern()
+    val top = if (modern) MugiModern.Background else if (ani) c.AniBackground else Color(0xFF0B1E2C)
+    val mid = if (modern) MugiModern.Background else if (ani) Color(0xFF150B1F) else c.WatchBackground
     // always spread over the whole screen height: the sticky header and the page behind it then
     // show the same colour at every height (no hard line under the header)
     Box(
         modifier
             .fillMaxSize()
-            .drawBehind { drawRect(Brush.verticalGradient(listOf(top, mid, Color(0xFF03090E)), startY = 0f, endY = gradientHeightPx ?: size.height)) },
+            .drawBehind { drawRect(Brush.verticalGradient(listOf(top, mid, if (modern) MugiModern.Background else Color(0xFF03090E)), startY = 0f, endY = gradientHeightPx ?: size.height)) },
     ) {
         if (sail && MugiMotion.showDecorations()) Image(
             painterResource(Res.drawable.red_sailcloth),
@@ -186,6 +187,11 @@ fun MugiSearchField(
 /** "Discover" written on the parchment, with a rope running behind it. */
 @Composable
 fun MugiDiscoverBanner(title: String, modifier: Modifier = Modifier) {
+    if (MugiLookChoice.isModern()) {
+        // Modern: a plain section heading
+        Text(title, color = MugiModern.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = modifier.fillMaxWidth().padding(vertical = 8.dp))
+        return
+    }
     val rope = org.jetbrains.compose.resources.imageResource(Res.drawable.surprise_rope)
     Box(modifier.fillMaxWidth().height(46.dp), contentAlignment = Alignment.Center) {
         // the supplied twisted rope, its twist repeated across (never stretched)
@@ -245,7 +251,7 @@ fun MugiSegmentedSelector(
             .height(44.dp)
             .clip(shape)
             .background(surface)
-            .border(1.dp, MugiScreenColors.Gold, shape),
+            .border(1.dp, if (MugiLookChoice.isModern()) Color.Transparent else MugiScreenColors.Gold, shape),
     ) {
         options.forEachIndexed { i, label ->
             val selected = i == selectedIndex

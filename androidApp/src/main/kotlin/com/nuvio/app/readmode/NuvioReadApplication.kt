@@ -1,5 +1,6 @@
 package com.nuvio.app.readmode
 
+import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import android.content.Context
@@ -185,6 +186,7 @@ class NuvioReadApplication : App() {
         EmbeddedHost.mugi = { FenrirStyle.enabled.value && com.nuvio.app.mugi.MugiStyle.enabled.value }
         // Read uses the same Modern / Voyage style choice (logo and compass)
         EmbeddedHost.modernLookProvider = { com.nuvio.app.mugi.MugiLookChoice.isModern() }
+        EmbeddedHost.modernAccentProvider = { com.nuvio.app.mugi.MugiAccent.current().toArgb() }
         installMugiProfiles()
         val power = getSystemService(android.os.PowerManager::class.java)
         com.nuvio.app.mugi.MugiStyle.systemReduceMotion = {
