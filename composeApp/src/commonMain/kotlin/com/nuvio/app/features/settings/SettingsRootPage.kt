@@ -388,6 +388,8 @@ private fun LazyListScope.mugiSettingsRootContent(
         MugiSettingsTitle(group, onSearchClick)
     }
     if (group == null) {
+        // Profile hub: who's using the app, switch/manage, then App Settings
+        item(key = "mugi-profile-card") { MugiProfileCard(onSwitchProfileClick) }
         item(key = "mugi-captains-log") { com.nuvio.app.voyage.CaptainsLogCard() }
         if (onWatchPartyClick != null) {
             item(key = "mugi-watch-party") {
@@ -402,6 +404,16 @@ private fun LazyListScope.mugiSettingsRootContent(
                     )
                 }
             }
+        }
+        item(key = "mugi-app-settings-heading") {
+            Text(
+                "App Settings",
+                color = MugiSettingsColors.Gold,
+                fontSize = 18.sp,
+                fontFamily = com.nuvio.app.mugi.MugiPlayfair,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 20.dp, top = 10.dp, bottom = 2.dp),
+            )
         }
         item(key = "mugi-categories") {
             val sourceCount = rememberInstalledSourceCount()
@@ -500,7 +512,7 @@ private fun MugiSettingsTitle(group: MugiSettingsGroup?, onSearchClick: (() -> U
             }
         }
         Text(
-            group?.title ?: "Settings",
+            group?.title ?: "Profile",
             color = MugiSettingsColors.Gold,
             fontSize = if (group == null) 28.sp else 22.sp,
             fontFamily = com.nuvio.app.mugi.MugiPlayfair,
@@ -580,5 +592,50 @@ private fun MugiSettingsRow(
             Text(subtitle, color = MugiSettingsColors.Secondary, fontSize = 13.sp)
         }
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MugiSettingsColors.Gold, modifier = Modifier.size(24.dp))
+    }
+}
+
+
+/** Profile hub header: avatar, name and Switch / manage profiles (when profiles are available). */
+@Composable
+private fun MugiProfileCard(onSwitchProfileClick: (() -> Unit)?) {
+    val state by com.nuvio.app.features.profiles.ProfileRepository.state.collectAsStateWithLifecycle()
+    val profile = state.activeProfile
+    val name = profile?.name?.takeIf { it.isNotBlank() } ?: "You"
+    val color = profile?.let { com.nuvio.app.features.profiles.parseHexColor(it.avatarColorHex) } ?: MugiSettingsColors.Gold
+    MugiCard(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            androidx.compose.foundation.layout.Box(
+                Modifier.size(52.dp).clip(CircleShape).background(color.copy(alpha = 0.85f)).border(1.5.dp, MugiSettingsColors.Gold, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(name.take(1).uppercase(), color = androidx.compose.ui.graphics.Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            }
+            androidx.compose.foundation.layout.Spacer(Modifier.size(14.dp))
+            androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+                Text(name, color = MugiSettingsColors.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(
+                    if (state.profiles.size > 1) "${state.profiles.size} profiles on this device" else "Your profile",
+                    color = MugiSettingsColors.Secondary, fontSize = 13.sp, maxLines = 1,
+                )
+            }
+            if (onSwitchProfileClick != null) {
+                Text(
+                    "Switch",
+                    color = MugiSettingsColors.Gold,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .border(1.dp, MugiSettingsColors.Gold.copy(alpha = 0.6f), RoundedCornerShape(24.dp))
+                        .clickable(onClickLabel = "Switch or manage profiles", onClick = onSwitchProfileClick)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                )
+            }
+        }
     }
 }
