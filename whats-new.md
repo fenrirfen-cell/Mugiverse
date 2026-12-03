@@ -4,7 +4,8 @@ Short notes for the next build, shown in the app after updating. Edit these befo
 
 - Modern Watch, Ani-Drama and Read tops match the approved design: logo with the mode pill on the left, Log · Surprise · Alerts on the right (no extra profile bubble, gear or line). Settings and Switch profile are under Profile
 - Modern Ani-Drama has the Anime | Asian Drama switch again (K-, C- and J-Drama chips below it)
-- The top bar comes back when you flick back to the top of a page (it used to stay hidden), and Read no longer slides under the clock while scrolling
+- The top bar comes back when you flick back to the top of a page (it used to stay hidden). Read and its settings no longer slide under the clock while scrolling
+- Modern Read: Updates buttons and the Browse title are plain (no gold pirate circles or star)
 - Silent Reveal: one Read library. Private books stay hidden until you hold the Read compass for about a second and verify with your fingerprint, face or PIN; hold again to hide them. Also in Privacy & Safety → Silent Reveal
 - Make Private / Make Public from the long-press menu. Each profile has its own private books and lock settings
 - Modern Read uses light blue (like the lock screen) for buttons, compass and highlights
