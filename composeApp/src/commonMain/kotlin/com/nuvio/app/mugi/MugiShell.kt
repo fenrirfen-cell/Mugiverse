@@ -162,7 +162,6 @@ fun MugiTopBar(
                     com.nuvio.app.readmode.FenrirWordmarkSourceButton(onPicked = onSourcePicked, label = { _ -> MugiLogoWithRibbon(mode, art.logo, dropdown = true) })
                 }
             }
-            Box(Modifier.width(1.dp).height(40.dp).background(MugiPalette.Gold.copy(alpha = 0.45f)))
             MugiHeaderTile("Log", narrow, onClick = { com.nuvio.app.voyage.VoyageNav.open(com.nuvio.app.voyage.VoyageScreen.LOG) }) {
                 Image(painterResource(Res.drawable.mugi_log_ship), null, Modifier.size(width = 38.dp, height = 30.dp), contentScale = ContentScale.Fit)
             }

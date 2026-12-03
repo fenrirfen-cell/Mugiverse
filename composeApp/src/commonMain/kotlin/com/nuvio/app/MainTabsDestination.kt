@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -599,10 +600,10 @@ internal fun MainTabsDestination(
                                     painter = mugiListIcon,
                                 ),
                                 com.nuvio.app.mugi.MugiNavItem(
-                                    label = "Settings",
+                                    label = "Profile",
                                     selected = here && selectedTab == AppScreenTab.Settings,
                                     onClick = { onTabSelected(AppScreenTab.Settings) },
-                                    icon = Icons.Rounded.Settings,
+                                    icon = Icons.Rounded.Person,
                                 ),
                             )
                         }
