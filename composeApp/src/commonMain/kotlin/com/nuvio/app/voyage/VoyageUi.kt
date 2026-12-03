@@ -1,5 +1,6 @@
 package com.nuvio.app.voyage
 
+import androidx.compose.material.icons.outlined.DirectionsBoat
 import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -725,13 +726,19 @@ fun CaptainsLogCard(modifier: Modifier = Modifier) {
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        VoyageShip(Modifier.size(44.dp))
+        val modern = com.nuvio.app.mugi.MugiAppStyle.modern
+        // Modern (approved settings reference): outline boat icon, white title, light-blue chevron
+        if (modern) {
+            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.DirectionsBoat, contentDescription = null, tint = com.nuvio.app.mugi.MugiAccent.current(), modifier = Modifier.size(32.dp))
+        } else {
+            VoyageShip(Modifier.size(44.dp))
+        }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text("Captain's Log", color = Color(0xFFF2D592), fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            Text("Streaks, stats & bounties", color = VoyageColors.Secondary, fontSize = 13.sp)
+            Text("Captain's Log", color = if (modern) com.nuvio.app.mugi.MugiModern.Text else Color(0xFFF2D592), fontFamily = if (modern) null else VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text("Streaks, stats & bounties", color = if (modern) com.nuvio.app.mugi.MugiModern.Muted else VoyageColors.Secondary, fontSize = 13.sp)
         }
-        Text("›", color = VoyageColors.Gold, fontSize = 24.sp)
+        Text("›", color = if (modern) com.nuvio.app.mugi.MugiAccent.current() else VoyageColors.Gold, fontSize = 24.sp)
     }
 }
 

@@ -99,6 +99,20 @@ def swipe_bar(direction):
     time.sleep(3.5)
 
 
+def go_mode(title):
+    """Swipe the bar toward the next world; if that didn't land, tap the compass and pick it."""
+    swipe_bar("left")
+    want = title.upper()
+    if any(want in (t + " " + d).upper() for t, d, _, _ in nodes()[:80]):
+        return
+    for t, d, x, y in nodes():
+        if "compass" in d.lower():
+            adb(f"shell input tap {x} {y}"); time.sleep(2.5)
+            tap_text(title, exact=True) or tap_text(title)
+            time.sleep(5)
+            return
+
+
 def scroll(px):
     w, h = size()
     adb(f"shell input swipe {w//2} {int(h*0.7)} {w//2} {int(h*0.7)-px} 600")
@@ -177,7 +191,11 @@ def get_past_setup():
                 moved = True
                 break
         if not moved:
-            # a profile picker shows profile names; tap the first big clickable if "Who's watching"
+            # the sign-in page may hide "Continue Without Account" below the fold: scroll and retry once
+            if any("Sign In" in (t + d) for t, d, _, _ in nodes()):
+                scroll(700)
+                if tap_text("Continue Without Account", exact=True):
+                    continue
             break
 
 
@@ -304,7 +322,7 @@ def run(tag):
     tap_text("My List", exact=True); time.sleep(3); shot(f, "18_watch_list")
     back_to_home()
     tap_text("Home", exact=True)
-    swipe_bar("left")  # Watch -> Ani-Drama
+    go_mode("Ani-Drama")  # Watch -> Ani-Drama
     time.sleep(6); shot(f, "20_anidrama")
     scroll(800); shot(f, "21_anidrama_scrolled")
     scroll(-3000)
@@ -315,7 +333,7 @@ def run(tag):
     tap_text("My List", exact=True); time.sleep(3); shot(f, "25_anidrama_list")
     tap_settings_tab(); time.sleep(3); shot(f, "26_anidrama_settings")
     tap_text("Home", exact=True); time.sleep(2)
-    swipe_bar("left")  # Ani-Drama -> Read
+    go_mode("Read")  # Ani-Drama -> Read
     time.sleep(8)
     past_read_setup(f)
     time.sleep(4); shot(f, "30_read")
@@ -333,7 +351,7 @@ def run(tag):
         if tap_text(tab, exact=True):
             time.sleep(4); shot(f, f"3{3 + i}_read_{tab.lower()}")
     tap_text("Library", exact=True); time.sleep(2)
-    swipe_bar("left")  # Read -> Watch (cycle)
+    go_mode("Watch")  # Read -> Watch (cycle)
     time.sleep(5); shot(f, "40_back_to_watch")
     # the same main screens in Voyage, to check Voyage is unchanged (then back to Modern)
     back_to_home()
@@ -348,8 +366,8 @@ def run(tag):
             shot(f, "51_voyage_watch_home")
             tap_settings_tab(); time.sleep(3); shot(f, "52_voyage_settings")
             tap_text("Home", exact=True); time.sleep(2)
-            swipe_bar("left"); time.sleep(6); shot(f, "53_voyage_anidrama")
-            swipe_bar("left"); time.sleep(8); shot(f, "54_voyage_read")
+            go_mode("Ani-Drama"); time.sleep(6); shot(f, "53_voyage_anidrama")
+            go_mode("Read"); time.sleep(8); shot(f, "54_voyage_read")
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 package com.nuvio.app
 
+import kotlinx.coroutines.launch
 import com.nuvio.app.features.settings.PreloadAppBrandWordmark
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.MutableTransitionState
@@ -291,6 +292,18 @@ internal fun AppGate(
         profileSelectionLoading = false
         profileSelectionTransitionActive = false
         if (profiles.isEmpty()) {
+            // MugiVerse: the person already made their profile on "Who's exploring?", so give the
+            // account side a matching profile once instead of a second, empty "Who's watching?".
+            if (com.nuvio.app.mugi.MugiLocalProfiles.available && !MugiAccountProfileOnce.tried) {
+                MugiAccountProfileOnce.tried = true
+                val me = com.nuvio.app.mugi.MugiLocalProfiles.active()
+                gateScreen = AppGateScreen.Loading.name
+                kotlinx.coroutines.MainScope().launch {
+                    runCatching { ProfileRepository.createProfile(me?.name ?: "You", me?.colorHex ?: "#6FB24A") }
+                    enterProfileGate(ProfileRepository.state.value.profiles, syncOnEnter)
+                }
+                return
+            }
             autoSkipProfileSelection = true
             gateScreen = AppGateScreen.ProfileSelection.name
             return
@@ -632,4 +645,10 @@ internal fun AppGate(
             }
         }
     }
+}
+
+
+/** Makes the account-side profile for a fresh MugiVerse owner at most once per app start. */
+internal object MugiAccountProfileOnce {
+    var tried = false
 }
