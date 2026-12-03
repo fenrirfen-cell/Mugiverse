@@ -5,6 +5,7 @@ Short notes for the next build, shown in the app after updating. Edit these befo
 - Safety features are off for now: no Kids profiles or adult-content filter; every profile sees all its sources. The CloudStream ad blocker stays. Privacy & Safety keeps Profiles & PINs
 - Settings → Sources & Tracking → "Manga & novel sources" opens your sources again
 - Modern Voyage Map: no pirate islands; a dark orbit page with your two worlds and their real share, like Log Pose and Recap
+- Read: History stays reachable on an empty library
 - Browse: the update count on the Extensions tab sits in its corner (it was cut off next to Migrate); Modern "Latest" buttons are graphite, not brown
 - Fixed: manga extensions and plugins marked as adult content stopped loading for the owner and showed as "Not installed". Nothing was removed; they're back. The adult-content filter is off for all profiles (Kids profiles still have no extensions or plugins)
 - Modern Watch, Ani-Drama and Read tops match the approved design: logo with the mode pill on the left, Log · Surprise · Alerts on the right (no extra profile bubble, gear or line). Settings and Switch profile are under Profile
