@@ -134,18 +134,18 @@ fun MugiRowHeader(title: String, subtitle: String?, horizontalPadding: androidx.
 
 /** The Ani-Drama colours (purple near the header, near-black below). */
 object AniDramaColors {
-    val BackgroundTop = Color(0xFF21102F)
-    val BackgroundBottom = Color(0xFF090710)
-    val Surface = Color(0xFF21142E)
-    val CardBackground = Color(0xFF190F24)
-    val CardBorder = Color(0xFF59347A)
+    val BackgroundTop: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Background else Color(0xFF21102F)
+    val BackgroundBottom: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Background else Color(0xFF090710)
+    val Surface: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Surface else Color(0xFF21142E)
+    val CardBackground: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Surface else Color(0xFF190F24)
+    val CardBorder: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) Color(0xFF2E3138) else Color(0xFF59347A)
     val Purple = Color(0xFF992BE8)
     val PurpleDark = Color(0xFF59139E)
-    val Gold = Color(0xFFD4AF65)
-    val Ivory = Color(0xFFF5E8D0)
-    val Secondary = Color(0xFFBDB0C8)
-    val NavigationBackground = Color(0xFF110C19)
-    val Divider = Color(0xFF382A43)
+    val Gold: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Accent else Color(0xFFD4AF65)
+    val Ivory: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Text else Color(0xFFF5E8D0)
+    val Secondary: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Secondary else Color(0xFFBDB0C8)
+    val NavigationBackground: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Background else Color(0xFF110C19)
+    val Divider: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) Color(0xFF2E3138) else Color(0xFF382A43)
 }
 
 /** Which Ani-Drama category (index into AniDramaRegion) is showing; the header picker sets it. */

@@ -164,10 +164,12 @@ fun MugiTopBar(
                 }
             }
             MugiHeaderTile("Log", narrow, onClick = { com.nuvio.app.voyage.VoyageNav.open(com.nuvio.app.voyage.VoyageScreen.LOG) }) {
-                Image(painterResource(Res.drawable.mugi_log_ship), null, Modifier.size(width = 38.dp, height = 30.dp), contentScale = ContentScale.Fit)
+                if (MugiLookChoice.isModern()) Icon(androidx.compose.material.icons.Icons.Outlined.MenuBook, null, tint = Color.White, modifier = Modifier.size(26.dp))
+                else Image(painterResource(Res.drawable.mugi_log_ship), null, Modifier.size(width = 38.dp, height = 30.dp), contentScale = ContentScale.Fit)
             }
             MugiHeaderTile("Surprise", narrow, onClick = { com.nuvio.app.voyage.VoyageNav.open(com.nuvio.app.voyage.VoyageScreen.SURPRISE) }) {
-                Image(painterResource(Res.drawable.mugi_chest_icon), null, Modifier.size(width = 38.dp, height = 30.dp), contentScale = ContentScale.Fit)
+                if (MugiLookChoice.isModern()) Icon(androidx.compose.material.icons.Icons.Outlined.Redeem, null, tint = Color.White, modifier = Modifier.size(26.dp))
+                else Image(painterResource(Res.drawable.mugi_chest_icon), null, Modifier.size(width = 38.dp, height = 30.dp), contentScale = ContentScale.Fit)
             }
             MugiBell(narrow)
         }
@@ -184,12 +186,18 @@ fun MugiHeaderTile(
     icon: @Composable () -> Unit,
 ) {
     val shape = RoundedCornerShape(11.dp)
+    val modern = MugiLookChoice.isModern()
     Box(
         Modifier
             .size(width = if (narrow) 48.dp else 60.dp, height = if (narrow) 56.dp else 64.dp)
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(Color(0xFF3A2414), Color(0xFF1C110A))))
-            .border(1.dp, Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF7A5520))), shape)
+            // Modern: plain icon and label, no brass tile
+            .then(
+                if (modern) Modifier
+                else Modifier
+                    .background(Brush.verticalGradient(listOf(Color(0xFF3A2414), Color(0xFF1C110A))))
+                    .border(1.dp, Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF7A5520))), shape),
+            )
             .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
@@ -232,8 +240,13 @@ fun MugiLogoWithRibbon(mode: MugiMode, logo: Painter, dropdown: Boolean = false)
                 .align(Alignment.BottomStart)
                 .offset(x = 26.dp, y = (-2).dp)
                 .clip(shape)
-                .background(Brush.verticalGradient(listOf(mode.accent.copy(red = (mode.accent.red * 1.15f).coerceAtMost(1f)), mode.accent, mode.accent.copy(red = mode.accent.red * 0.6f, green = mode.accent.green * 0.6f, blue = mode.accent.blue * 0.6f))))
-                .border(0.8.dp, Color(0x66FFE2A8), shape)
+                .then(
+                    // Modern: a flat pill in the mode colour
+                    if (MugiLookChoice.isModern()) Modifier.background(mode.compassRim)
+                    else Modifier
+                        .background(Brush.verticalGradient(listOf(mode.accent.copy(red = (mode.accent.red * 1.15f).coerceAtMost(1f)), mode.accent, mode.accent.copy(red = mode.accent.red * 0.6f, green = mode.accent.green * 0.6f, blue = mode.accent.blue * 0.6f))))
+                        .border(0.8.dp, Color(0x66FFE2A8), shape),
+                )
                 .padding(horizontal = 18.dp, vertical = 2.dp),
         )
     }
@@ -247,15 +260,15 @@ private fun MugiBell(narrow: Boolean = false) {
     val update = updater?.update?.takeIf { updater.showDialog }
     Box {
         MugiHeaderTile("Alerts", narrow, onClick = { open = true }, badge = update != null) {
-            Icon(Icons.Rounded.Notifications, contentDescription = null, tint = Color(0xFFF2C14E), modifier = Modifier.size(30.dp))
+            Icon(Icons.Rounded.Notifications, contentDescription = null, tint = if (MugiLookChoice.isModern()) Color.White else Color(0xFFF2C14E), modifier = Modifier.size(if (MugiLookChoice.isModern()) 26.dp else 30.dp))
         }
         DropdownMenu(
             expanded = open,
             onDismissRequest = { open = false },
             modifier = Modifier.width(240.dp).padding(horizontal = 6.dp),
             shape = RoundedCornerShape(18.dp),
-            containerColor = Color(0xFF0E1822),
-            border = BorderStroke(1.dp, MugiPalette.Gold),
+            containerColor = if (MugiLookChoice.isModern()) MugiModern.Surface else Color(0xFF0E1822),
+            border = BorderStroke(1.dp, if (MugiLookChoice.isModern()) MugiModern.Border else MugiPalette.Gold),
         ) {
             if (update != null && updater != null) {
                 val ready = updater.downloadedApkPath != null

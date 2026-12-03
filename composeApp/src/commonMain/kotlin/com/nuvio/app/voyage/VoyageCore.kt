@@ -20,8 +20,8 @@ import kotlinx.serialization.json.Json
 /* ───────────── colours and modes ───────────── */
 
 object VoyageColors {
-    val Gold = Color(0xFFD4AF65)
-    val BrightGold = Color(0xFFFFD478)
+    val Gold: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Accent else Color(0xFFD4AF65)
+    val BrightGold: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Text else Color(0xFFFFD478)
     val Ivory: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Text else Color(0xFFF5E8D0)
     val Secondary: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Secondary else Color(0xFFBDAE98)
     val Navy: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Background else Color(0xFF06141E)

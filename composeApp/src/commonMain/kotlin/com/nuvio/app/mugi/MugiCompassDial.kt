@@ -38,7 +38,8 @@ val MugiMode.compassRim: Color
     get() = when (this) {
         MugiMode.WATCH -> Color(0xFFE0313E)
         MugiMode.ANI_DRAMA -> Color(0xFF9B4BEA)
-        MugiMode.READ -> Color(0xFFE7A93A)
+        // Read is light blue in Modern (no yellow), amber in Pirate
+        MugiMode.READ -> if (MugiLookChoice.isModern()) MugiModern.Accent else Color(0xFFE7A93A)
     }
 
 /**

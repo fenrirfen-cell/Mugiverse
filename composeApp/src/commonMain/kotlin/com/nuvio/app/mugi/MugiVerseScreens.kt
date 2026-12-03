@@ -243,7 +243,7 @@ fun <T> MugiReadLibrary(art:MugiArt,books:List<T>,headerActions:@Composable RowS
         LazyColumn(contentPadding=PaddingValues(bottom=96.dp)) {
             item {
                 Box(Modifier.fillMaxWidth()) {
-                    Image(art.libraryCabin,null,Modifier.matchParentSize(),contentScale=ContentScale.Crop)
+                    if (!MugiLookChoice.isModern()) Image(art.libraryCabin,null,Modifier.matchParentSize(),contentScale=ContentScale.Crop)
                     Column {
                         MugiHeader(MugiMode.READ,art,actions=headerActions)
                         CaptainReadingPanel(art,Modifier.padding(12.dp),content=resumeContent)

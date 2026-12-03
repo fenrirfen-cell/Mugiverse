@@ -2,6 +2,7 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build.
 
+- Modern is fully Modern now: no sails, parchment, rope or wood; plain dark cards and header icons; light blue instead of gold (Read too)
 - Owner PIN recovery code (shown once when you set the PIN; "Forgot PIN?" uses it). Other profiles no longer see your extension or novel plugin names
 - Two looks only, Modern or Pirate (Profile → Settings → Appearance & Layout). Modern now restyles the whole app: black screens, plain headings, a dark bar
 - Each profile keeps its own CloudStream and Aniyomi plugin list, Ani-Drama choices and reminders; shared plugin files stay while another profile uses them

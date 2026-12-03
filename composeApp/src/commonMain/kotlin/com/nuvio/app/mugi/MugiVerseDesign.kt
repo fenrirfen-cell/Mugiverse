@@ -90,9 +90,11 @@ enum class WatchKind(val label: String) { MOVIES("Movies"), TV_SHOWS("TV Shows")
 
 /** Modern look colours (approved Modern screens): black, graphite, white text. */
 object MugiModern {
-    val Background = Color(0xFF101114)
-    val Surface = Color(0xFF1B1C20)
-    val Raised = Color(0xFF24262B)
+    val Background = Color(0xFF0D0F12)
+    val Surface = Color(0xFF191D23)
+    val Raised = Color(0xFF22262D)
+    /** Light blue by default (approved Modern palette), or the accent picked in Appearance & Layout. */
+    val Accent: Color get() = MugiAccent.current()
     val Text = Color(0xFFF5F7FA)
     val Secondary = Color(0xFFB4BCC8)
     val Border = Color(0x26FFFFFF)
@@ -317,9 +319,10 @@ fun WatchKindSelector(value: WatchKind,onChange:(WatchKind)->Unit,modifier:Modif
 
 @Composable
 fun ParchmentLabel(text:String, art:Painter, modifier:Modifier=Modifier, textSize:Int=16) {
+    val modern = MugiLookChoice.isModern()
     Box(modifier,contentAlignment=Alignment.Center) {
-        Image(art,null,Modifier.matchParentSize(),contentScale=ContentScale.FillBounds)
-        Text(text,color=Color(0xFF2E180A),fontFamily=MugiPlayfair,fontWeight=FontWeight.Bold,
+        if (!modern) Image(art,null,Modifier.matchParentSize(),contentScale=ContentScale.FillBounds)
+        Text(text,color=if (modern) MugiModern.Text else Color(0xFF2E180A),fontFamily=MugiPlayfair,fontWeight=FontWeight.Bold,
             fontSize=textSize.sp, maxLines=1,overflow=TextOverflow.Ellipsis, modifier=Modifier.padding(horizontal=8.dp))
     }
 }
@@ -346,7 +349,7 @@ fun SailingProgress(progress:Float,accent:Color,modifier:Modifier=Modifier) {
 fun RopeResumeCard(art:MugiArt, modifier:Modifier=Modifier, content:@Composable RowScope.()->Unit) {
     Box(modifier.heightIn(min=112.dp)) {
         Box(Modifier.matchParentSize().padding(6.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xEE0A1018)))
-        Image(art.ropeFrame,null,Modifier.matchParentSize(),contentScale=ContentScale.FillBounds)
+        if (!MugiLookChoice.isModern()) Image(art.ropeFrame,null,Modifier.matchParentSize(),contentScale=ContentScale.FillBounds)
         Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically,content=content)
     }
 }
@@ -356,7 +359,7 @@ fun RopeResumeCard(art:MugiArt, modifier:Modifier=Modifier, content:@Composable 
 fun CaptainReadingPanel(art:MugiArt,modifier:Modifier=Modifier,content:@Composable RowScope.()->Unit) {
     Box(modifier.fillMaxWidth().heightIn(min=190.dp)) {
         Box(Modifier.matchParentSize().padding(16.dp).background(Color(0xCC28170F),RoundedCornerShape(10.dp)))
-        Image(art.readingFrame,null,Modifier.matchParentSize(),contentScale=ContentScale.FillBounds)
+        if (!MugiLookChoice.isModern()) Image(art.readingFrame,null,Modifier.matchParentSize(),contentScale=ContentScale.FillBounds)
         ParchmentLabel("Continue Reading",art.parchment,Modifier.align(Alignment.TopCenter).padding(top=25.dp).width(165.dp).height(28.dp),14)
         Row(Modifier.fillMaxWidth().padding(start=29.dp,end=29.dp,top=58.dp,bottom=28.dp),verticalAlignment=Alignment.CenterVertically,content=content)
     }
@@ -366,7 +369,7 @@ fun CaptainReadingPanel(art:MugiArt,modifier:Modifier=Modifier,content:@Composab
 @Composable
 fun CaptainShelfRow(art:MugiArt,modifier:Modifier=Modifier,content:@Composable RowScope.()->Unit) {
     Box(modifier.fillMaxWidth().height(176.dp)) {
-        Image(art.shelfRow,null,Modifier.matchParentSize(),contentScale=ContentScale.FillBounds)
+        if (!MugiLookChoice.isModern()) Image(art.shelfRow,null,Modifier.matchParentSize(),contentScale=ContentScale.FillBounds)
         Row(Modifier.fillMaxSize().padding(start=15.dp,end=15.dp,bottom=23.dp,top=8.dp),
             verticalAlignment=Alignment.Bottom,horizontalArrangement=Arrangement.spacedBy(10.dp),content=content)
     }
