@@ -273,9 +273,9 @@ fun ClearWaterBar(
         scope.launch {
             val reduce = MugiStyle.reduceMotion()
             launch {
-                needle.animateTo(nearestAngle(needle.value, MugiModeCycle.indexOf(from)) + 120f * dir, if (reduce) tween(0) else tween(220, easing = FastOutSlowInEasing))
+                needle.animateTo(nearestAngle(needle.value, MugiModeCycle.indexOf(from)) + 120f * dir, if (reduce) tween(0) else tween(400, easing = FastOutSlowInEasing))
             }
-            progress.animateTo(1f, if (reduce) tween(0) else tween(200, easing = FastOutSlowInEasing))
+            progress.animateTo(1f, if (reduce) tween(0) else tween(250, easing = FastOutSlowInEasing))
             shown = to
             roll = null
             progress.snapTo(0f)
@@ -551,16 +551,13 @@ fun EternalLens(
     val swipe by rememberUpdatedState(onSwipe)
     val threshold = with(LocalDensity.current) { 22.dp.toPx() }
     val slop = with(LocalDensity.current) { 10.dp.toPx() }
-    val base = lensArt(mode)
-    val target = toMode?.let { lensArt(it) }
-    val needle = painterResource(Res.drawable.mugi_lens_needle)
     Box(
         modifier
             .clip(CircleShape)
             .pointerInput(Unit) { detectTapGestures(onTap = { tap() }) }
             .semantics {
                 role = Role.Button
-                contentDescription = "Eternal Lens, ${mode.title}. Swipe the island left or right to change mode"
+                contentDescription = "Mode compass, ${mode.title}. Tap to choose a mode"
                 onClick(label = "Choose mode") { tap(); true }
                 customActions = listOf(
                     CustomAccessibilityAction("Next mode") { swipe(1); true },
@@ -569,15 +566,11 @@ fun EternalLens(
             },
         contentAlignment = Alignment.Center,
     ) {
-        Image(base, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-        if (target != null && progress > 0f) {
-            Image(target, null, Modifier.fillMaxSize().graphicsLayer { alpha = progress }, contentScale = ContentScale.Fit)
+        // Approved premium compass, drawn as vectors (Modern matte / Voyage antique brass)
+        val look = MugiLookChoice.current.value
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            drawMugiCompass(look, mode.compassRim, needleAngle, toMode?.compassRim, progress)
         }
-        Image(
-            needle, null,
-            Modifier.fillMaxSize(NEEDLE_SCALE).graphicsLayer { rotationZ = needleAngle },
-            contentScale = ContentScale.Fit,
-        )
     }
 }
 
