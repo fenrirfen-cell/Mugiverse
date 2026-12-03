@@ -21,6 +21,14 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ManageAccounts
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -337,11 +345,23 @@ internal fun FenrirUpdatesGroup(isTablet: Boolean) {
 // ------------------------------------------------------------------ MugiVerse settings
 
 /** The four MugiVerse settings categories (Watch Party and Captain's Log stay outside them). */
-internal enum class MugiSettingsGroup(val title: String, val subtitle: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
-    AccountPrivacy("Account & Privacy", "Profiles, sync and privacy", Icons.Outlined.ManageAccounts),
-    AppearanceLayout("Appearance & Layout", "Themes, navigation and motion", Icons.Outlined.AutoAwesome),
-    MediaSources("Media & Sources", "Playback and tracking", Icons.Outlined.VideoLibrary),
-    AppNotifications("App & Notifications", "Alerts, advanced settings and about", Icons.Outlined.Notifications),
+internal enum class MugiSettingsSection(val label: String) { Personal("PERSONAL"), Media("MEDIA"), General("GENERAL") }
+
+internal enum class MugiSettingsGroup(
+    val title: String,
+    val subtitle: String,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val section: MugiSettingsSection,
+) {
+    AccountProfiles("Account & Profiles", "Profiles, accounts and sync", Icons.Outlined.ManageAccounts, MugiSettingsSection.Personal),
+    AppearanceLayout("Appearance & Layout", "Themes, navigation and motion", Icons.Outlined.AutoAwesome, MugiSettingsSection.Personal),
+    PrivacySafety("Privacy & Safety", "Family controls and content filters", Icons.Outlined.Shield, MugiSettingsSection.Personal),
+    SourcesExtensions("Sources & Extensions", "Manage providers", Icons.Outlined.VideoLibrary, MugiSettingsSection.Media),
+    PlaybackReading("Playback & Reading", "Player and reader preferences", Icons.Outlined.PlayCircle, MugiSettingsSection.Media),
+    LibraryTracking("Library & Tracking", "Auto-sort, progress and trackers", Icons.Outlined.Layers, MugiSettingsSection.Media),
+    Notifications("Notifications", "Alerts and reminders", Icons.Outlined.Notifications, MugiSettingsSection.General),
+    Advanced("Advanced Settings", "Storage, data and troubleshooting", Icons.Outlined.Settings, MugiSettingsSection.General),
+    About("About MugiVerse", "Version, credits and updates", Icons.Outlined.Info, MugiSettingsSection.General),
 }
 
 /** Which category is open on the MugiVerse settings screen (null = the overview). */
@@ -350,10 +370,13 @@ internal object MugiSettingsNav {
 }
 
 private object MugiSettingsColors {
-    val Card = androidx.compose.ui.graphics.Color(0xFF102630)
-    val Gold = androidx.compose.ui.graphics.Color(0xFFD9B56E)
-    val Text = androidx.compose.ui.graphics.Color(0xFFF4E5C7)
-    val Secondary = androidx.compose.ui.graphics.Color(0xFFA9AAA5)
+    private val modern get() = com.nuvio.app.mugi.MugiLookChoice.isModern()
+    // Modern: graphite; Voyage: ocean navy (palette.json). Gold only for decorative things.
+    val Card get() = if (modern) androidx.compose.ui.graphics.Color(0xFF191D23) else androidx.compose.ui.graphics.Color(0xFF0C2639)
+    val Gold = androidx.compose.ui.graphics.Color(0xFFD4AF70)
+    val Accent get() = com.nuvio.app.mugi.MugiAccent.current()
+    val Text = androidx.compose.ui.graphics.Color(0xFFF5F7FA)
+    val Secondary = androidx.compose.ui.graphics.Color(0xFFB4BCC8)
     val WatchRed = androidx.compose.ui.graphics.Color(0xFFD53842)
 }
 
@@ -388,44 +411,36 @@ private fun LazyListScope.mugiSettingsRootContent(
         MugiSettingsTitle(group, onSearchClick)
     }
     if (group == null) {
-        // Profile hub: who's using the app, switch/manage, then App Settings
         item(key = "mugi-profile-card") { MugiProfileCard(onSwitchProfileClick) }
         item(key = "mugi-captains-log") { com.nuvio.app.voyage.CaptainsLogCard() }
-        if (onWatchPartyClick != null) {
-            item(key = "mugi-watch-party") {
-                MugiCard(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {
-                    MugiSettingsRow(
-                        title = stringResource(Res.string.party_title),
-                        subtitle = "Watch together with friends",
-                        icon = Icons.Rounded.Groups,
-                        iconTint = MugiSettingsColors.WatchRed,
-                        onClick = onWatchPartyClick,
-                        dividerBeforeText = true,
-                    )
+        val sections = MugiSettingsGroup.entries.groupBy { it.section }
+        MugiSettingsSection.entries.forEach { section ->
+            item(key = "mugi-section-${section.name}") { MugiSectionLabel(section.label) }
+            item(key = "mugi-groups-${section.name}") {
+                val sourceCount = if (section == MugiSettingsSection.Media) rememberInstalledSourceCount() else 0
+                MugiCard(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    sections[section].orEmpty().forEachIndexed { i, g ->
+                        if (i > 0) MugiDivider()
+                        MugiSettingsRow(
+                            title = g.title,
+                            subtitle = if (g == MugiSettingsGroup.SourcesExtensions && sourceCount > 0) "$sourceCount installed · ${g.subtitle}" else g.subtitle,
+                            icon = g.icon,
+                            onClick = { MugiSettingsNav.group.value = g },
+                        )
+                    }
                 }
             }
-        }
-        item(key = "mugi-app-settings-heading") {
-            Text(
-                "App Settings",
-                color = MugiSettingsColors.Gold,
-                fontSize = 18.sp,
-                fontFamily = com.nuvio.app.mugi.MugiPlayfair,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 20.dp, top = 10.dp, bottom = 2.dp),
-            )
-        }
-        item(key = "mugi-categories") {
-            val sourceCount = rememberInstalledSourceCount()
-            MugiCard(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {
-                MugiSettingsGroup.entries.forEachIndexed { i, g ->
-                    if (i > 0) MugiDivider()
-                    MugiSettingsRow(
-                        title = g.title,
-                        subtitle = if (g == MugiSettingsGroup.MediaSources && sourceCount > 0) "$sourceCount sources · ${g.subtitle}" else g.subtitle,
-                        icon = g.icon,
-                        onClick = { MugiSettingsNav.group.value = g },
-                    )
+            // Watch Party stands on its own after Media
+            if (section == MugiSettingsSection.Media && onWatchPartyClick != null) {
+                item(key = "mugi-watch-party") {
+                    MugiCard(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        MugiSettingsRow(
+                            title = stringResource(Res.string.party_title),
+                            subtitle = "Watch together with friends",
+                            icon = Icons.Rounded.Groups,
+                            onClick = onWatchPartyClick,
+                        )
+                    }
                 }
             }
         }
@@ -433,7 +448,7 @@ private fun LazyListScope.mugiSettingsRootContent(
         item(key = "mugi-group-${group.name}") {
             androidx.compose.foundation.layout.Column {
                 when (group) {
-                    MugiSettingsGroup.AccountPrivacy -> {
+                    MugiSettingsGroup.AccountProfiles -> {
                         SettingsGroup(isTablet = isTablet) {
                             SettingsPageRow(SettingsPage.Account, Res.string.compose_settings_root_account_description, isTablet, onPageClick)
                             if (onSwitchProfileClick != null) {
@@ -447,8 +462,6 @@ private fun LazyListScope.mugiSettingsRootContent(
                                 )
                             }
                         }
-                        // reading privacy and authentication (Watch, Ani-Drama and Read)
-                        com.nuvio.app.voyage.PrivacySettingsEntry()
                     }
                     MugiSettingsGroup.AppearanceLayout -> {
                         SettingsGroup(isTablet = isTablet) {
@@ -466,29 +479,46 @@ private fun LazyListScope.mugiSettingsRootContent(
                             SettingsGroupDivider(isTablet = isTablet)
                             SettingsPageRow(SettingsPage.Layout, Res.string.compose_settings_root_layout_description, isTablet, onPageClick)
                         }
+                        if (com.nuvio.app.mugi.MugiStyle.isAvailable) MugiAccentPicker()
                         // animation, haptics, sound and decorations
                         com.nuvio.app.voyage.AppearanceSettingsEntry()
                     }
-                    MugiSettingsGroup.MediaSources -> {
+                    MugiSettingsGroup.PrivacySafety -> {
+                        // reading privacy and authentication (Watch, Ani-Drama and Read); family controls come with profiles
+                        com.nuvio.app.voyage.PrivacySettingsEntry()
+                    }
+                    MugiSettingsGroup.SourcesExtensions -> {
                         if (com.nuvio.app.readmode.FenrirSources.openReadExtensions != null) {
                             FenrirSourcesGroup(isTablet = isTablet, onPageClick = onPageClick)
                         }
                         SettingsGroup(isTablet = isTablet) {
                             SettingsPageRow(SettingsPage.ContentDiscovery, Res.string.compose_settings_root_content_discovery_description, isTablet, onPageClick)
-                            SettingsGroupDivider(isTablet = isTablet)
-                            SettingsPageRow(SettingsPage.Playback, Res.string.settings_playback_subtitle, isTablet, onPageClick)
-                            SettingsGroupDivider(isTablet = isTablet)
-                            SettingsPageRow(SettingsPage.Integrations, Res.string.compose_settings_root_integrations_description, isTablet, onPageClick)
-                            SettingsGroupDivider(isTablet = isTablet)
-                            SettingsPageRow(SettingsPage.TraktAuthentication, Res.string.compose_settings_root_tracking_description, isTablet, onPageClick)
                         }
                     }
-                    MugiSettingsGroup.AppNotifications -> {
+                    MugiSettingsGroup.PlaybackReading -> {
+                        SettingsGroup(isTablet = isTablet) {
+                            SettingsPageRow(SettingsPage.Playback, Res.string.settings_playback_subtitle, isTablet, onPageClick)
+                        }
+                    }
+                    MugiSettingsGroup.LibraryTracking -> {
+                        SettingsGroup(isTablet = isTablet) {
+                            SettingsPageRow(SettingsPage.TraktAuthentication, Res.string.compose_settings_root_tracking_description, isTablet, onPageClick)
+                            SettingsGroupDivider(isTablet = isTablet)
+                            SettingsPageRow(SettingsPage.Integrations, Res.string.compose_settings_root_integrations_description, isTablet, onPageClick)
+                        }
+                    }
+                    MugiSettingsGroup.Notifications -> {
                         SettingsGroup(isTablet = isTablet) {
                             SettingsPageRow(SettingsPage.Notifications, Res.string.compose_settings_root_notifications_description, isTablet, onPageClick)
-                            SettingsGroupDivider(isTablet = isTablet)
+                        }
+                    }
+                    MugiSettingsGroup.Advanced -> {
+                        SettingsGroup(isTablet = isTablet) {
                             SettingsPageRow(SettingsPage.Advanced, Res.string.compose_settings_root_advanced_description, isTablet, onPageClick)
-                            SettingsGroupDivider(isTablet = isTablet)
+                        }
+                    }
+                    MugiSettingsGroup.About -> {
+                        SettingsGroup(isTablet = isTablet) {
                             SettingsPageRow(SettingsPage.About, Res.string.compose_settings_root_about_description, isTablet, onPageClick)
                         }
                     }
@@ -510,16 +540,14 @@ private fun MugiSettingsTitle(group: MugiSettingsGroup?, onSearchClick: (() -> U
                 Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Back to Settings") { MugiSettingsNav.group.value = null },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = MugiSettingsColors.Gold)
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = MugiSettingsColors.Accent)
             }
         }
         Text(
-            group?.title ?: "Profile",
-            color = MugiSettingsColors.Gold,
+            group?.title ?: "Settings",
+            color = MugiSettingsColors.Text,
             fontSize = if (group == null) 28.sp else 22.sp,
-            fontFamily = com.nuvio.app.mugi.MugiPlayfair,
             fontWeight = FontWeight.Bold,
-            fontStyle = if (group == null) FontStyle.Italic else FontStyle.Normal,
             maxLines = 1,
             modifier = Modifier.weight(1f),
         )
@@ -528,7 +556,6 @@ private fun MugiSettingsTitle(group: MugiSettingsGroup?, onSearchClick: (() -> U
                 Modifier
                     .size(48.dp)
                     .clip(CircleShape)
-                    .border(1.dp, MugiSettingsColors.Gold.copy(alpha = 0.6f), CircleShape)
                     .background(MugiSettingsColors.Card)
                     .clickable(onClickLabel = "Search settings") {
                         MugiSettingsNav.group.value = null
@@ -536,7 +563,7 @@ private fun MugiSettingsTitle(group: MugiSettingsGroup?, onSearchClick: (() -> U
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Rounded.Search, contentDescription = "Search settings", tint = MugiSettingsColors.Text, modifier = Modifier.size(24.dp))
+                Icon(Icons.Rounded.Search, contentDescription = "Search settings", tint = MugiSettingsColors.Accent, modifier = Modifier.size(24.dp))
             }
         }
     }
@@ -554,7 +581,7 @@ private fun MugiCard(modifier: Modifier = Modifier, content: @Composable android
                     listOf(MugiSettingsColors.Card.copy(alpha = 0.96f), MugiSettingsColors.Card.copy(alpha = 0.86f)),
                 ),
             )
-            .border(1.dp, MugiSettingsColors.Gold.copy(alpha = 0.55f), shape),
+            .border(1.dp, MugiSettingsColors.Accent.copy(alpha = 0.12f), shape),
         content = content,
     )
 }
@@ -562,7 +589,7 @@ private fun MugiCard(modifier: Modifier = Modifier, content: @Composable android
 @Composable
 private fun MugiDivider() {
     androidx.compose.foundation.layout.Box(
-        Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(1.dp).background(MugiSettingsColors.Gold.copy(alpha = 0.28f)),
+        Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp).height(1.dp).background(MugiSettingsColors.Text.copy(alpha = 0.08f)),
     )
 }
 
@@ -572,28 +599,23 @@ private fun MugiSettingsRow(
     subtitle: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     onClick: () -> Unit,
-    iconTint: androidx.compose.ui.graphics.Color = MugiSettingsColors.Gold,
-    dividerBeforeText: Boolean = false,
+    iconTint: androidx.compose.ui.graphics.Color = MugiSettingsColors.Accent,
 ) {
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 72.dp)
+            .heightIn(min = 56.dp)
             .mugiPress(title, onClick)
-            .padding(horizontal = 18.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(24.dp))
-        if (dividerBeforeText) {
-            Spacer(Modifier.width(14.dp))
-            androidx.compose.foundation.layout.Box(Modifier.width(1.dp).height(32.dp).background(MugiSettingsColors.Gold.copy(alpha = 0.6f)))
-        }
         Spacer(Modifier.width(16.dp))
         androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
-            Text(title, color = MugiSettingsColors.Text, fontSize = 18.sp, fontFamily = com.nuvio.app.mugi.MugiPlayfair, fontWeight = FontWeight.Bold)
-            Text(subtitle, color = MugiSettingsColors.Secondary, fontSize = 13.sp)
+            Text(title, color = MugiSettingsColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(subtitle, color = MugiSettingsColors.Secondary, fontSize = 13.5.sp)
         }
-        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MugiSettingsColors.Gold, modifier = Modifier.size(24.dp))
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MugiSettingsColors.Accent, modifier = Modifier.size(24.dp))
     }
 }
 
@@ -611,7 +633,7 @@ private fun MugiProfileCard(onSwitchProfileClick: (() -> Unit)?) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             androidx.compose.foundation.layout.Box(
-                Modifier.size(52.dp).clip(CircleShape).background(color.copy(alpha = 0.85f)).border(1.5.dp, MugiSettingsColors.Gold, CircleShape),
+                Modifier.size(52.dp).clip(CircleShape).background(color.copy(alpha = 0.9f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(name.take(1).uppercase(), color = androidx.compose.ui.graphics.Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -620,20 +642,20 @@ private fun MugiProfileCard(onSwitchProfileClick: (() -> Unit)?) {
             androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
                 Text(name, color = MugiSettingsColors.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 Text(
-                    if (state.profiles.size > 1) "${state.profiles.size} profiles on this device" else "Your profile",
+                    "Your profile",
                     color = MugiSettingsColors.Secondary, fontSize = 13.sp, maxLines = 1,
                 )
             }
             if (onSwitchProfileClick != null) {
                 Text(
                     "Switch",
-                    color = MugiSettingsColors.Gold,
+                    color = MugiSettingsColors.Accent,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
+                    fontSize = 15.sp,
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(24.dp))
-                        .border(1.dp, MugiSettingsColors.Gold.copy(alpha = 0.6f), RoundedCornerShape(24.dp))
+                        .border(1.5.dp, MugiSettingsColors.Accent, RoundedCornerShape(24.dp))
                         .clickable(onClickLabel = "Switch or manage profiles", onClick = onSwitchProfileClick)
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                 )
@@ -654,4 +676,75 @@ private fun MugiLookRow(isTablet: Boolean) {
         isTablet = isTablet,
         onCheckedChange = { on -> com.nuvio.app.mugi.MugiLookChoice.set(if (on) com.nuvio.app.mugi.MugiLook.MODERN else com.nuvio.app.mugi.MugiLook.VOYAGE) },
     )
+}
+
+
+/** PERSONAL / MEDIA / GENERAL, in the accent colour. */
+@Composable
+private fun MugiSectionLabel(label: String) {
+    Text(
+        label,
+        color = MugiSettingsColors.Accent,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 1.2.sp,
+        modifier = Modifier.padding(start = 24.dp, top = 14.dp, bottom = 4.dp).semantics { heading() },
+    )
+}
+
+/** Accent colour: light blue by default; pick another (dark text on light colours) or reset. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun MugiAccentPicker() {
+    val settings by com.nuvio.app.mugi.MugiMotion.settings.collectAsStateWithLifecycle()
+    val current = com.nuvio.app.mugi.MugiAccent.of(settings)
+    MugiCard(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+        androidx.compose.foundation.layout.Column(Modifier.padding(16.dp)) {
+            Text("Accent colour", color = MugiSettingsColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("Buttons, icons, links and section labels", color = MugiSettingsColors.Secondary, fontSize = 13.5.sp)
+            androidx.compose.foundation.layout.Spacer(Modifier.size(10.dp))
+            androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+            ) {
+                com.nuvio.app.mugi.MugiAccent.choices.forEach { (name, hex) ->
+                    val chosen = settings.accentHex == hex
+                    val swatch = com.nuvio.app.mugi.MugiAccent.of(settings.copy(accentHex = hex))
+                    Row(
+                        Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(if (chosen) swatch else MugiSettingsColors.Text.copy(alpha = 0.06f))
+                            .clickable(onClickLabel = "Use $name accent") { com.nuvio.app.mugi.MugiAccent.set(hex) }
+                            .semantics { selected = chosen }
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        androidx.compose.foundation.layout.Box(Modifier.size(16.dp).clip(CircleShape).background(swatch))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            if (chosen) "✓ $name" else name,
+                            color = if (chosen) androidx.compose.ui.graphics.Color(0xFF0D0F12) else MugiSettingsColors.Text,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+            if (settings.accentHex != null) {
+                Text(
+                    "Reset to theme default",
+                    color = current,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .padding(top = 8.dp)
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .clickable(onClickLabel = "Reset accent colour") { com.nuvio.app.mugi.MugiAccent.set(null) }
+                        .padding(horizontal = 8.dp, vertical = 14.dp),
+                )
+            }
+        }
+    }
 }

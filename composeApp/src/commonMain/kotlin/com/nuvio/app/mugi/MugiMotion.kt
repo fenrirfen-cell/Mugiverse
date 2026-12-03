@@ -23,6 +23,8 @@ data class MugiMotionSettings(
     val spotlightAutoplay: Boolean = true,
     /** MugiVerse style: Modern (smooth gold hat, matte compass) instead of Voyage (woven hat, brass). */
     val modernLook: Boolean = false,
+    /** Custom functional accent (#RRGGBB); null = the theme's default light blue. */
+    val accentHex: String? = null,
 )
 
 object MugiMotion {
