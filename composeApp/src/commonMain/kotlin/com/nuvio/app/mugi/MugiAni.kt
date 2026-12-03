@@ -174,7 +174,33 @@ object MugiAniState {
 /** "Anime | Asian Drama" under the header: royal purple when chosen, gold rim, like Movies | TV Shows. */
 @Composable
 fun AniDramaKindSelector(selectedIndex: Int, onSelected: (Int) -> Unit, modifier: Modifier = Modifier) {
-    // a compact centred dropdown: Anime, or one of the Asian drama kinds
+    if (MugiAppStyle.modern) {
+        // Approved Modern: full-width "Anime | Asian Drama" toggle (K/C/J-Drama chips sit below it)
+        val shape = RoundedCornerShape(50)
+        val drama = selectedIndex != 0
+        Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Row(
+                Modifier.padding(horizontal = 16.dp).widthIn(max = 600.dp).fillMaxWidth().height(44.dp)
+                    .clip(shape).background(MugiModern.Surface).border(1.dp, MugiModern.Border, shape).padding(3.dp),
+            ) {
+                listOf("Anime" to false, "Asian Drama" to true).forEach { (label, isDrama) ->
+                    val selected = isDrama == drama
+                    Box(
+                        Modifier.weight(1f).fillMaxHeight().clip(shape)
+                            .then(if (selected) Modifier.background(MugiMode.ANI_DRAMA.accent) else Modifier)
+                            .clickable(role = Role.Tab, onClickLabel = label) {
+                                if (!isDrama) onSelected(0) else if (!drama) onSelected(MugiAniState.lastDrama.coerceAtLeast(1))
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(label, color = if (selected) Color.White else MugiModern.Text, fontWeight = FontWeight.Bold, fontSize = 19.sp, maxLines = 1)
+                    }
+                }
+            }
+        }
+        return
+    }
+    // Voyage: a compact centred dropdown: Anime, or one of the Asian drama kinds
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         AniDramaCategorySelector(
             categories = com.nuvio.app.features.anidrama.AniDramaRegion.entries.map { it.label },
