@@ -2,6 +2,7 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build.
 
+- New island compass: brass dial with a rim in the mode's colour (red Watch, purple Ani-Drama, amber Read); the needle turns smoothly when you change mode.
 - New MugiVerse logo: the straw hat on the M, and a new intro (compass, wordmark, hat floats down). Tap to skip.
 - Island: Profile (person icon) replaces Settings; Read: Library · Updates · Browse · Profile, with History in Continue Reading. No swiping on the island; tap the compass to change mode.
 - Ani-Drama: the filters (Both, Airing, Trending… and Genres · Upcoming · Calendar) are part of the page now. They scroll away with it instead of sitting fixed on top and cutting off the first heading
