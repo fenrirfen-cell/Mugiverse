@@ -108,6 +108,14 @@ object MugiHeaderScroll {
             offsetPx = next
             return Offset(0f, used)
         }
+
+        override suspend fun onPostFling(consumed: androidx.compose.ui.unit.Velocity, available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+            // a flick up that reached the very top (velocity left over): bring the header back
+            if (available.y > 0f && offsetPx < 0f) {
+                androidx.compose.animation.core.animate(offsetPx, 0f, animationSpec = androidx.compose.animation.core.tween(220)) { v, _ -> offsetPx = v }
+            }
+            return androidx.compose.ui.unit.Velocity.Zero
+        }
     }
 }
 
