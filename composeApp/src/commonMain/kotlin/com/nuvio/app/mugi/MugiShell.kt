@@ -61,6 +61,7 @@ import nuvio.composeapp.generated.resources.mugi_log_ship
 import nuvio.composeapp.generated.resources.mugi_walnut_panel
 import nuvio.composeapp.generated.resources.mugi_library_cabin
 import nuvio.composeapp.generated.resources.mugi_logo
+import nuvio.composeapp.generated.resources.mugi_logo_modern
 import nuvio.composeapp.generated.resources.mugi_mode_anidrama
 import nuvio.composeapp.generated.resources.mugi_mode_read
 import nuvio.composeapp.generated.resources.mugi_mode_watch
@@ -101,7 +102,7 @@ object MugiStyle {
 
 @Composable
 fun rememberMugiArt(): MugiArt = MugiArt(
-    logo = painterResource(Res.drawable.mugi_logo),
+    logo = painterResource(if (MugiLookChoice.current.value == MugiLook.MODERN) Res.drawable.mugi_logo_modern else Res.drawable.mugi_logo),
     compass = painterResource(Res.drawable.mugi_compass),
     watch = painterResource(Res.drawable.mugi_mode_watch),
     aniDrama = painterResource(Res.drawable.mugi_mode_anidrama),

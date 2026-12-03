@@ -168,6 +168,8 @@ class NuvioReadApplication : App() {
             aniDramaPrefs.edit().putBoolean("mugiverse_look", on).apply()
         }
         EmbeddedHost.mugi = { FenrirStyle.enabled.value && com.nuvio.app.mugi.MugiStyle.enabled.value }
+        // Read uses the same Modern / Voyage style choice (logo and compass)
+        EmbeddedHost.modernLookProvider = { com.nuvio.app.mugi.MugiLookChoice.isModern() }
         val power = getSystemService(android.os.PowerManager::class.java)
         com.nuvio.app.mugi.MugiStyle.systemReduceMotion = {
             // the phone's animations are off, or Battery Saver is on: the moving decorations rest

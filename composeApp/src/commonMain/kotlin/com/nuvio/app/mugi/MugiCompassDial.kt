@@ -1,5 +1,6 @@
 package com.nuvio.app.mugi
 
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -16,9 +17,20 @@ import kotlin.math.sin
 /** The two approved looks: Modern (matte dial) and Voyage (antique brass). */
 enum class MugiLook { MODERN, VOYAGE }
 
-/** Which look the compass uses. Voyage matches the current walnut/brass screens. */
+/** Which look is chosen (Profile → App Settings → Appearance & Layout → MugiVerse style). */
 object MugiLookChoice {
-    val current = androidx.compose.runtime.mutableStateOf(MugiLook.VOYAGE)
+    val current: androidx.compose.runtime.State<MugiLook>
+        @androidx.compose.runtime.Composable get() {
+            val modern = MugiMotion.settings.collectAsState().value.modernLook
+            return androidx.compose.runtime.rememberUpdatedState(if (modern) MugiLook.MODERN else MugiLook.VOYAGE)
+        }
+
+    /** Outside composition (e.g. the Read side asking). */
+    fun isModern(): Boolean = MugiMotion.settings.value.modernLook
+
+    fun set(look: MugiLook) {
+        MugiMotion.update(MugiMotion.settings.value.copy(modernLook = look == MugiLook.MODERN))
+    }
 }
 
 /** Rim colours: red Watch, purple Ani-Drama, amber Read. */

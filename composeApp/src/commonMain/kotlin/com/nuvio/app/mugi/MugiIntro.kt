@@ -39,7 +39,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.mugi_intro_hat
+import nuvio.composeapp.generated.resources.mugi_intro_hat_modern
 import nuvio.composeapp.generated.resources.mugi_intro_wordmark
+import nuvio.composeapp.generated.resources.mugi_intro_wordmark_modern
 import org.jetbrains.compose.resources.painterResource
 import kotlin.math.PI
 import kotlin.math.cos
@@ -51,6 +53,7 @@ private val ChampagneLight = Color(0xFFF5E3B5)
 private val Graphite = Color(0xFF292A2D)
 private val Midnight = Color(0xFF101114)
 private val VoyageBackground = Color(0xFF2B1B13)
+private val ModernBackground = Color(0xFF101114)
 
 /** Width ÷ height of the logo canvas the hat and wordmark share (both cropped identically). */
 private const val LogoAspect = 995f / 246f
@@ -105,10 +108,12 @@ fun MugiVerseIntro(onFinished: () -> Unit, reduceMotion: Boolean = false) {
     val hatAlpha = phase(time, 300f, 650f)
     val moveUp = FastOutSlowInEasing.transform(phase(time, 2100f, 2650f))
 
+    // Modern: smooth gold hat on midnight; Voyage: woven straw hat on walnut
+    val modern = MugiLookChoice.isModern()
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
-            .background(VoyageBackground)
+            .background(if (modern) ModernBackground else VoyageBackground)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { skipped = true }
             .semantics { contentDescription = "MugiVerse. Tap to skip." },
         contentAlignment = Alignment.Center,
@@ -136,14 +141,14 @@ fun MugiVerseIntro(onFinished: () -> Unit, reduceMotion: Boolean = false) {
                 },
         ) {
             Image(
-                painterResource(Res.drawable.mugi_intro_wordmark),
+                painterResource(if (modern) Res.drawable.mugi_intro_wordmark_modern else Res.drawable.mugi_intro_wordmark),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = wordmarkAlpha },
             )
             // the hat floats straight down (no turning or stretching) and lands on the M
             Image(
-                painterResource(Res.drawable.mugi_intro_hat),
+                painterResource(if (modern) Res.drawable.mugi_intro_hat_modern else Res.drawable.mugi_intro_hat),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize().graphicsLayer {

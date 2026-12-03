@@ -2,6 +2,7 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build.
 
+- New: Modern style (Profile → App Settings → Appearance & Layout): smooth gold hat and a matte compass instead of the woven hat and brass.
 - Profile tab: your profile (avatar, name, Switch) at the top, then App Settings.
 - New island compass: brass dial with a rim in the mode's colour (red Watch, purple Ani-Drama, amber Read); the needle turns smoothly when you change mode.
 - New MugiVerse logo: the straw hat on the M, and a new intro (compass, wordmark, hat floats down). Tap to skip.

@@ -21,6 +21,8 @@ data class MugiMotionSettings(
     val weekStartsSunday: Boolean = false,
     /** Spotlight moves to the next title every 8 seconds (paused while you scroll or touch it). */
     val spotlightAutoplay: Boolean = true,
+    /** MugiVerse style: Modern (smooth gold hat, matte compass) instead of Voyage (woven hat, brass). */
+    val modernLook: Boolean = false,
 )
 
 object MugiMotion {
