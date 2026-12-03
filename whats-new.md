@@ -2,6 +2,7 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build.
 
+- Fixed: manga extensions and plugins marked as adult content stopped loading for the owner and showed as "Not installed". Nothing was removed; they're back. Safe Browse still applies to Kids and other profiles
 - Modern Watch, Ani-Drama and Read tops match the approved design: logo with the mode pill on the left, Log · Surprise · Alerts on the right (no extra profile bubble, gear or line). Settings and Switch profile are under Profile
 - Modern Ani-Drama has the Anime | Asian Drama switch again (K-, C- and J-Drama chips below it)
 - Settings (Profile tab) opens straight on its own Settings title, as in the approved design
