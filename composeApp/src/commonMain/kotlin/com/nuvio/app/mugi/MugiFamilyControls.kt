@@ -87,6 +87,11 @@ fun MugiManageProfilesDialog(activeId: String?, onChanged: () -> Unit, onDismiss
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         SmallAction("Edit") { editing = p }
+                        if (p.isOwner && p.hasPin) {
+                            SmallAction("New recovery code") {
+                                MugiLocalProfiles.createRecoveryCode?.invoke()?.let { MugiLocalProfiles.pendingRecoveryCode.value = it }
+                            }
+                        }
                         if (!p.isKids) SmallAction(if (p.hasPin) "Change PIN" else "Set PIN") { pinFor = p }
                         // a grown-up profile keeps its PIN while Kids use the phone; the owner always keeps one
                         if (p.hasPin && !p.isOwner && !(kidsExist && !p.isKids)) {
@@ -143,7 +148,7 @@ fun MugiManageProfilesDialog(activeId: String?, onChanged: () -> Unit, onDismiss
             message = if (p.isOwner) "The owner PIN protects your profile and every family control." else "Asked when someone opens ${p.name}.",
             onDismiss = { pinFor = null },
             onSet = { pin ->
-                MugiLocalProfiles.setPin?.invoke(p.id, pin)
+                if (p.isOwner) MugiLocalProfiles.setOwnerPin(p.id, pin) else MugiLocalProfiles.setPin?.invoke(p.id, pin)
                 pinFor = null
                 reload()
             },
@@ -253,10 +258,12 @@ fun MugiSafeBrowseSection(cardColor: Color, textColor: Color, secondaryColor: Co
         }
     }
 
+    MugiRecoveryCodeHost()
     if (askPin && owner != null) {
         PinDialog(
             title = "Owner PIN",
             onDismiss = { askPin = false },
+            canRecover = true,
             onPin = { pin ->
                 val ok = MugiLocalProfiles.checkPin?.invoke(owner.id, pin) == true
                 if (ok) { askPin = false; managing = true }
@@ -270,7 +277,7 @@ fun MugiSafeBrowseSection(cardColor: Color, textColor: Color, secondaryColor: Co
             message = "Family controls are protected by the owner PIN.",
             onDismiss = { settingOwnerPin = false },
             onSet = { pin ->
-                MugiLocalProfiles.setPin?.invoke(owner.id, pin)
+                MugiLocalProfiles.setOwnerPin(owner.id, pin)
                 settingOwnerPin = false
                 managing = true
             },

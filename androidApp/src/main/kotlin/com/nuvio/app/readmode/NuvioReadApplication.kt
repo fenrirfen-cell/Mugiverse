@@ -382,6 +382,9 @@ class NuvioReadApplication : App() {
         p.setAdultContent = { id, on -> store.setAdultContent(app, id, on) }
         p.needsWelcome = { store.needsWelcome(app) }
         p.finishWelcome = { name, color -> store.finishWelcome(app, name, color) }
+        p.createRecoveryCode = { store.createRecoveryCode(app) }
+        p.hasRecoveryCode = { store.hasRecoveryCode(app) }
+        p.recoverOwner = { code, pin -> store.recoverOwner(app, code, pin) }
         // applying a Safe Browse change needs a fresh start of the app
         p.restart = {
             flags.edit().putBoolean("skip_chooser_once", true).commit()

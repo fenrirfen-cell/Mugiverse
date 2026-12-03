@@ -78,6 +78,20 @@ object MugiLocalProfiles {
     /** Fresh install that hasn't been set up yet. */
     var needsWelcome: (() -> Boolean)? = null
     var finishWelcome: ((name: String, colorHex: String) -> Unit)? = null
+    /** Owner PIN recovery: makes a new one-time code (shown once), or resets the owner PIN with one. */
+    var createRecoveryCode: (() -> String)? = null
+    var hasRecoveryCode: (() -> Boolean)? = null
+    var recoverOwner: ((code: String, newPin: String) -> Boolean)? = null
+
+    /** A recovery code waiting to be shown to the owner (once). */
+    val pendingRecoveryCode = androidx.compose.runtime.mutableStateOf<String?>(null)
+
+    /** Sets the owner PIN and makes a fresh recovery code to show. */
+    fun setOwnerPin(ownerId: String, pin: String) {
+        setPin?.invoke(ownerId, pin)
+        createRecoveryCode?.invoke()?.let { pendingRecoveryCode.value = it }
+    }
+
     /** Restarts the app as the same profile (to apply a Safe Browse change). */
     var restart: (() -> Unit)? = null
     /** Restarts the app straight to "Who's exploring?" (Profile → Switch). */
@@ -231,6 +245,7 @@ fun MugiProfileChooser(onContinue: () -> Unit) {
         PinDialog(
             title = if (pinPurpose == "add") "Owner PIN" else "PIN for ${p.name}",
             onDismiss = { pinFor = null },
+            canRecover = p.isOwner,
             onPin = { pin ->
                 val ok = MugiLocalProfiles.checkPin?.invoke(p.id, pin) == true
                 if (ok) {
@@ -246,13 +261,14 @@ fun MugiProfileChooser(onContinue: () -> Unit) {
             },
         )
     }
+    MugiRecoveryCodeHost()
     if (settingOwnerPin && owner != null) {
         NewPinDialog(
             title = "Set an owner PIN first",
             message = "Only the owner can add profiles. This PIN protects your profile and its settings.",
             onDismiss = { settingOwnerPin = false },
             onSet = { pin ->
-                MugiLocalProfiles.setPin?.invoke(owner.id, pin)
+                MugiLocalProfiles.setOwnerPin(owner.id, pin)
                 settingOwnerPin = false
                 profiles = MugiLocalProfiles.list?.invoke().orEmpty()
                 if (afterOwnerPin == "manage") managing = true else adding = true
@@ -281,9 +297,20 @@ fun MugiProfileChooser(onContinue: () -> Unit) {
 }
 
 @Composable
-internal fun PinDialog(title: String, onDismiss: () -> Unit, onPin: (String) -> Boolean) {
+internal fun PinDialog(title: String, onDismiss: () -> Unit, canRecover: Boolean = false, onPin: (String) -> Boolean) {
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    var recovering by remember { mutableStateOf(false) }
+    if (recovering) {
+        RecoverOwnerDialog(
+            onDismiss = { recovering = false },
+            onRecovered = { newPin ->
+                recovering = false
+                onPin(newPin)
+            },
+        )
+        return
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -298,6 +325,9 @@ internal fun PinDialog(title: String, onDismiss: () -> Unit, onPin: (String) -> 
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 )
                 error?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
+                if (canRecover && MugiLocalProfiles.hasRecoveryCode?.invoke() == true) {
+                    TextButton(onClick = { recovering = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Forgot PIN?") }
+                }
             }
         },
         confirmButton = {
@@ -421,6 +451,86 @@ private fun AddProfileDialog(
         },
         confirmButton = {
             TextButton(onClick = { if (ok) onAdd(name, color, kids, pin.ifBlank { null }?.takeIf { !kids }) }, enabled = ok, modifier = Modifier.heightIn(min = 48.dp)) { Text("Add") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel") } },
+    )
+}
+
+/** Shows a new owner recovery code once, so the owner can write it down. */
+@Composable
+internal fun MugiRecoveryCodeHost() {
+    val code = MugiLocalProfiles.pendingRecoveryCode.value ?: return
+    AlertDialog(
+        onDismissRequest = {},
+        title = { Text("Write down your recovery code") },
+        text = {
+            Column {
+                Text(
+                    "If you forget the owner PIN, this code lets you set a new one. Keep it somewhere Kids can't find it. " +
+                        "It's shown only now, and it works once.",
+                    fontSize = 14.sp,
+                )
+                Spacer(Modifier.height(14.dp))
+                Text(code, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { MugiLocalProfiles.pendingRecoveryCode.value = null }, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text("I've written it down")
+            }
+        },
+    )
+}
+
+@Composable
+private fun RecoverOwnerDialog(onDismiss: () -> Unit, onRecovered: (String) -> Unit) {
+    var code by remember { mutableStateOf("") }
+    var pin by remember { mutableStateOf("") }
+    var again by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Reset the owner PIN") },
+        text = {
+            Column {
+                Text("Enter the recovery code you wrote down when you set the owner PIN.", fontSize = 14.sp)
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = code, onValueChange = { code = it.uppercase().filter { c -> c.isLetterOrDigit() || c == '-' }.take(14); error = null },
+                    label = { Text("Recovery code") }, singleLine = true,
+                )
+                OutlinedTextField(
+                    value = pin, onValueChange = { pin = it.filter(Char::isDigit).take(8); error = null },
+                    label = { Text("New PIN (4–8 digits)") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                )
+                OutlinedTextField(
+                    value = again, onValueChange = { again = it.filter(Char::isDigit).take(8); error = null },
+                    label = { Text("Repeat PIN") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                )
+                error?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                error = when {
+                    pin.length < 4 -> "Use at least 4 digits"
+                    pin != again -> "The PINs don't match"
+                    else -> null
+                }
+                if (error != null) return@TextButton
+                if (MugiLocalProfiles.recoverOwner?.invoke(code, pin) == true) {
+                    // the old code is used up; give the owner a new one
+                    MugiLocalProfiles.createRecoveryCode?.invoke()?.let { MugiLocalProfiles.pendingRecoveryCode.value = it }
+                    onRecovered(pin)
+                } else {
+                    val wait = MugiLocalProfiles.lockedSeconds?.invoke() ?: 0L
+                    error = if (wait > 0) "Too many tries. Wait ${wait}s." else "That code doesn't match"
+                }
+            }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Reset PIN") }
         },
         dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel") } },
     )
