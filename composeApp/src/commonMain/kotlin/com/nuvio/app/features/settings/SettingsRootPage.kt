@@ -336,7 +336,7 @@ internal enum class MugiSettingsGroup(
 ) {
     AccountProfiles("Account & Profiles", "Profiles, accounts and sync", Icons.Outlined.ManageAccounts, MugiSettingsSection.Personal),
     AppearanceLayout("Appearance & Layout", "Themes, navigation and motion", Icons.Outlined.AutoAwesome, MugiSettingsSection.Personal),
-    PrivacySafety("Privacy & Safety", "Family controls and content filters", Icons.Outlined.Shield, MugiSettingsSection.Personal),
+    PrivacySafety("Privacy & Safety", "Profiles, PINs, locks and privacy", Icons.Outlined.Shield, MugiSettingsSection.Personal),
     SourcesExtensions("Sources & Extensions", "Manage providers", Icons.Outlined.VideoLibrary, MugiSettingsSection.Media),
     PlaybackReading("Playback & Reading", "Player and reader preferences", Icons.Outlined.PlayCircle, MugiSettingsSection.Media),
     LibraryTracking("Library & Tracking", "Auto-sort, progress and trackers", Icons.Outlined.Layers, MugiSettingsSection.Media),
