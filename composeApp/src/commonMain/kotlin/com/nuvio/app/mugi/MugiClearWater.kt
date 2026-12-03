@@ -328,6 +328,7 @@ fun ClearWaterBar(
     val islandH = 64.dp
     val lensSize = 72.dp
     val barDensity = androidx.compose.ui.platform.LocalDensity.current
+    val navBottomPx = WindowInsets.navigationBars.getBottom(barDensity).toFloat()
     val modern = MugiAppStyle.modern
     val motion by MugiMotion.settings.collectAsStateWithLifecycle()
     Column(
@@ -335,6 +336,25 @@ fun ClearWaterBar(
             .fillMaxWidth()
             // the bar's real height (lens and the phone's own bottom bar included), for page padding
             .onSizeChanged { MugiBarSpace.height.value = with(barDensity) { it.height.toDp() } }
+            // With the phone's own buttons or taskbar at the bottom, the page shouldn't show through
+            // under them: a solid strip behind the system bar, fading up to the middle of the island.
+            // With gesture navigation (or no bar) this is only a few dp and looks the same as before.
+            .drawBehind {
+                val nav = navBottomPx
+                if (nav > 0f) {
+                    val bg = paletteFor(shown).background
+                    val fadeTop = (size.height - nav - 40.dp.toPx()).coerceAtLeast(0f)
+                    drawRect(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            0f to Color.Transparent, 1f to bg,
+                            startY = fadeTop, endY = size.height - nav,
+                        ),
+                        topLeft = androidx.compose.ui.geometry.Offset(0f, fadeTop),
+                        size = androidx.compose.ui.geometry.Size(size.width, size.height - nav - fadeTop),
+                    )
+                    drawRect(bg, topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - nav), size = androidx.compose.ui.geometry.Size(size.width, nav))
+                }
+            }
             .windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
