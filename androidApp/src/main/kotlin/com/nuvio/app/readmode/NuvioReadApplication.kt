@@ -106,6 +106,12 @@ class NuvioReadApplication : App() {
         com.nuvio.app.core.storage.MugiLocalProfileGate.localSlot =
             if (mugiProfile == eu.kanade.tachiyomi.mugi.MugiProfileStore.OWNER_ID) null
             else com.nuvio.app.core.storage.MugiLocalProfileGate.slotFor(mugiProfile)
+        // Safe Browse for this profile (Kids: no add-ons/plugins; adult-only hidden unless allowed)
+        eu.kanade.tachiyomi.mugi.MugiProfileStore.active(this).let { prof ->
+            val kids = prof.kind == eu.kanade.tachiyomi.mugi.MugiProfileStore.Kind.KIDS
+            com.nuvio.app.core.storage.MugiLocalProfileGate.isKids = kids
+            com.nuvio.app.core.storage.MugiLocalProfileGate.adultAllowed = !kids && prof.adultContent
+        }
         super.onCreate()
 
         val modes = ReadModeController(this)
@@ -252,13 +258,16 @@ class NuvioReadApplication : App() {
         FenrirSources.mangaExtensionCount = EmbeddedHost::mangaExtensionCount
         FenrirSources.novelPluginCount = EmbeddedHost::novelPluginCount
 
-        // Aniyomi extensions (anime plugins from the user's own repositories).
-        FenrirPlugins.aniyomi = AniyomiPluginHost(this)
-        // CloudStream plugins (.cs3 from the user's own repositories).
-        FenrirPlugins.cloudStream = CloudStreamPluginHost(this)
+        // Aniyomi extensions and CloudStream plugins (from the user's own repositories). Kids profiles
+        // run no third-party code, so neither is started for them.
+        if (com.nuvio.app.core.storage.MugiLocalProfileGate.pluginsAllowed) {
+            FenrirPlugins.aniyomi = AniyomiPluginHost(this)
+            FenrirPlugins.cloudStream = CloudStreamPluginHost(this)
+        }
         // Backup of both (Downloads/Fenrir Vault, kept when the app is deleted; restore in Settings → Sources).
         com.nuvio.app.readmode.FenrirPluginBackup.files = com.nuvio.app.readmode.FenrirBackupFilesAndroid(this)
-        com.nuvio.app.readmode.FenrirPluginBackup.startAutoSave()
+        // The backup file is the owner's; other profiles must never overwrite it
+        if (!com.nuvio.app.core.storage.MugiLocalProfileGate.isLocalOnly) com.nuvio.app.readmode.FenrirPluginBackup.startAutoSave()
         // Which CloudStream source Home shows (picked from the FENRIR WATCH drop-down); none = Nuvio home.
         // Where each plugin source is used (Home menu, pinned, search, streams).
         com.nuvio.app.readmode.FenrirSourceFlags.install(aniDramaPrefs.getString(KEY_SOURCE_FLAGS, null)) { text ->
@@ -361,7 +370,23 @@ class NuvioReadApplication : App() {
         p.lockedSeconds = { store.lockedForSeconds(app) }
         p.setPin = { id, pin -> store.setPin(app, id, pin) }
         // Each new profile: own Read library/settings, own Watch data keys, no account sync
-        p.create = { name, color -> store.create(app, name, color, eu.kanade.tachiyomi.mugi.MugiProfileStore.Kind.ADULT) }
+        p.create = { name, color, kids ->
+            store.create(app, name, color, if (kids) eu.kanade.tachiyomi.mugi.MugiProfileStore.Kind.KIDS else eu.kanade.tachiyomi.mugi.MugiProfileStore.Kind.ADULT).id
+        }
+        p.rename = { id, name, color -> store.rename(app, id, name, color) }
+        p.delete = { id -> if (id != store.activeId(app)) store.delete(app, id) }
+        p.adultContent = { id -> store.profiles(app).firstOrNull { it.id == id }?.adultContent == true }
+        p.setAdultContent = { id, on -> store.setAdultContent(app, id, on) }
+        p.needsWelcome = { store.needsWelcome(app) }
+        p.finishWelcome = { name, color -> store.finishWelcome(app, name, color) }
+        // applying a Safe Browse change needs a fresh start of the app
+        p.restart = {
+            flags.edit().putBoolean("skip_chooser_once", true).commit()
+            val launch = packageManager.getLaunchIntentForPackage(packageName)
+                ?.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            if (launch != null) startActivity(launch)
+            android.os.Process.killProcess(android.os.Process.myPid())
+        }
         p.consumeSkipChooser = {
             val skip = flags.getBoolean("skip_chooser_once", false)
             if (skip) flags.edit().putBoolean("skip_chooser_once", false).commit()

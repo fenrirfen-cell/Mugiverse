@@ -127,9 +127,13 @@ fun FenrirSplash() {
             }
         }
         // Every fresh start: intro, then "Who's exploring?" (skipped once right after a profile switch)
+        // First install goes to the welcome first (people updating skip it)
+        var welcome by remember {
+            mutableStateOf(com.nuvio.app.mugi.MugiLocalProfiles.available && com.nuvio.app.mugi.MugiLocalProfiles.needsWelcome?.invoke() == true)
+        }
         val withChooser = remember {
             com.nuvio.app.mugi.MugiLocalProfiles.available &&
-                com.nuvio.app.mugi.MugiLocalProfiles.consumeSkipChooser?.invoke() != true
+                (welcome || com.nuvio.app.mugi.MugiLocalProfiles.consumeSkipChooser?.invoke() != true)
         }
         var choosing by remember { mutableStateOf(false) }
         val introDone: () -> Unit = { if (withChooser) { choosing = true } else { ending = true } }
@@ -143,7 +147,9 @@ fun FenrirSplash() {
                 .graphicsLayer { alpha = leave.value }
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, enabled = !choosing) { introDone() },
         ) {
-            if (choosing) {
+            if (choosing && welcome) {
+                com.nuvio.app.mugi.MugiWelcome(onDone = { welcome = false })
+            } else if (choosing) {
                 com.nuvio.app.mugi.MugiProfileChooser(onContinue = { ending = true })
             } else {
                 com.nuvio.app.mugi.MugiVerseIntro(

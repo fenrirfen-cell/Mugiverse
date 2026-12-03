@@ -413,7 +413,11 @@ private fun LazyListScope.mugiSettingsRootContent(
     if (group == null) {
         item(key = "mugi-profile-card") { MugiProfileCard(onSwitchProfileClick) }
         item(key = "mugi-captains-log") { com.nuvio.app.voyage.CaptainsLogCard() }
-        val sections = MugiSettingsGroup.entries.groupBy { it.section }
+        // Kids profiles: no sources/extensions and no tracker accounts
+        val kidsHidden = setOf(MugiSettingsGroup.SourcesExtensions, MugiSettingsGroup.LibraryTracking)
+        val sections = MugiSettingsGroup.entries
+            .filterNot { com.nuvio.app.core.storage.MugiLocalProfileGate.isKids && it in kidsHidden }
+            .groupBy { it.section }
         MugiSettingsSection.entries.forEach { section ->
             item(key = "mugi-section-${section.name}") { MugiSectionLabel(section.label) }
             item(key = "mugi-groups-${section.name}") {
@@ -450,9 +454,10 @@ private fun LazyListScope.mugiSettingsRootContent(
                 when (group) {
                     MugiSettingsGroup.AccountProfiles -> {
                         SettingsGroup(isTablet = isTablet) {
-                            SettingsPageRow(SettingsPage.Account, Res.string.compose_settings_root_account_description, isTablet, onPageClick)
+                            val kids = com.nuvio.app.core.storage.MugiLocalProfileGate.isKids
+                            if (!kids) SettingsPageRow(SettingsPage.Account, Res.string.compose_settings_root_account_description, isTablet, onPageClick)
                             if (onSwitchProfileClick != null) {
-                                SettingsGroupDivider(isTablet = isTablet)
+                                if (!kids) SettingsGroupDivider(isTablet = isTablet)
                                 SettingsNavigationRow(
                                     title = stringResource(Res.string.compose_settings_root_switch_profile_title),
                                     description = stringResource(Res.string.compose_settings_root_switch_profile_description),
@@ -484,10 +489,16 @@ private fun LazyListScope.mugiSettingsRootContent(
                         com.nuvio.app.voyage.AppearanceSettingsEntry()
                     }
                     MugiSettingsGroup.PrivacySafety -> {
-                        // reading privacy and authentication (Watch, Ani-Drama and Read); family controls come with profiles
+                        // Safe Browse and family controls (owner PIN), then reading privacy and authentication
+                        com.nuvio.app.mugi.MugiSafeBrowseSection(
+                            cardColor = MugiSettingsColors.Card,
+                            textColor = MugiSettingsColors.Text,
+                            secondaryColor = MugiSettingsColors.Secondary,
+                            accent = MugiSettingsColors.Accent,
+                        )
                         com.nuvio.app.voyage.PrivacySettingsEntry()
                     }
-                    MugiSettingsGroup.SourcesExtensions -> {
+                    MugiSettingsGroup.SourcesExtensions -> if (!com.nuvio.app.core.storage.MugiLocalProfileGate.isKids) {
                         if (com.nuvio.app.readmode.FenrirSources.openReadExtensions != null) {
                             FenrirSourcesGroup(isTablet = isTablet, onPageClick = onPageClick)
                         }
@@ -500,7 +511,7 @@ private fun LazyListScope.mugiSettingsRootContent(
                             SettingsPageRow(SettingsPage.Playback, Res.string.settings_playback_subtitle, isTablet, onPageClick)
                         }
                     }
-                    MugiSettingsGroup.LibraryTracking -> {
+                    MugiSettingsGroup.LibraryTracking -> if (!com.nuvio.app.core.storage.MugiLocalProfileGate.isKids) {
                         SettingsGroup(isTablet = isTablet) {
                             SettingsPageRow(SettingsPage.TraktAuthentication, Res.string.compose_settings_root_tracking_description, isTablet, onPageClick)
                             SettingsGroupDivider(isTablet = isTablet)
@@ -650,7 +661,7 @@ private fun MugiProfileCard(onSwitchProfileClick: (() -> Unit)?) {
             androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
                 Text(name, color = MugiSettingsColors.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 Text(
-                    "Your profile",
+                    if (local?.isKids == true) "Kids profile · Safe Browse on" else "Your profile",
                     color = MugiSettingsColors.Secondary, fontSize = 13.sp, maxLines = 1,
                 )
             }

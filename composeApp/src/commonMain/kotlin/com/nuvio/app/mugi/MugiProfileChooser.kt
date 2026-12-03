@@ -58,6 +58,7 @@ import org.jetbrains.compose.resources.painterResource
 object MugiLocalProfiles {
     data class Profile(val id: String, val name: String, val colorHex: String, val kind: String, val hasPin: Boolean) {
         val isOwner: Boolean get() = kind == "OWNER"
+        val isKids: Boolean get() = kind == "KIDS"
     }
 
     var list: (() -> List<Profile>)? = null
@@ -67,18 +68,37 @@ object MugiLocalProfiles {
     var checkPin: ((id: String, pin: String) -> Boolean)? = null
     var lockedSeconds: (() -> Long)? = null
     var setPin: ((id: String, pin: String?) -> Unit)? = null
-    var create: ((name: String, colorHex: String) -> Unit)? = null
+    /** Adds a profile (Kids when [kids]) and returns its id. */
+    var create: ((name: String, colorHex: String, kids: Boolean) -> String)? = null
+    var rename: ((id: String, name: String, colorHex: String) -> Unit)? = null
+    /** Removes a profile and its data (never the owner or the profile in use). */
+    var delete: ((id: String) -> Unit)? = null
+    var adultContent: ((id: String) -> Boolean)? = null
+    var setAdultContent: ((id: String, on: Boolean) -> Unit)? = null
+    /** Fresh install that hasn't been set up yet. */
+    var needsWelcome: (() -> Boolean)? = null
+    var finishWelcome: ((name: String, colorHex: String) -> Unit)? = null
+    /** Restarts the app as the same profile (to apply a Safe Browse change). */
+    var restart: (() -> Unit)? = null
     /** Restarts the app straight to "Who's exploring?" (Profile → Switch). */
     var showChooser: (() -> Unit)? = null
     /** True once after a profile switch restart, so the chooser isn't shown twice in a row. */
     var consumeSkipChooser: (() -> Boolean)? = null
 
     val available: Boolean get() = list != null && switchTo != null
+
+    fun active(): Profile? {
+        val id = activeId?.invoke() ?: return null
+        return list?.invoke()?.firstOrNull { it.id == id }
+    }
+
+    /** The app is running as a Kids profile. */
+    val isKids: Boolean get() = com.nuvio.app.core.storage.MugiLocalProfileGate.isKids
 }
 
-private val AvatarColors = listOf("#6FB24A", "#4F8FE8", "#E2804A", "#C462C9", "#3FB8A8", "#E0B341")
+internal val AvatarColors = listOf("#6FB24A", "#4F8FE8", "#E2804A", "#C462C9", "#3FB8A8", "#E0B341")
 
-private fun hexColor(hex: String): Color =
+internal fun hexColor(hex: String): Color =
     runCatching { Color(("FF" + hex.removePrefix("#")).toLong(16)) }.getOrDefault(Color(0xFF6FB24A))
 
 /**
@@ -96,6 +116,8 @@ fun MugiProfileChooser(onContinue: () -> Unit) {
     var pinPurpose by remember { mutableStateOf("open") } // open | add
     var adding by remember { mutableStateOf(false) }
     var settingOwnerPin by remember { mutableStateOf(false) }
+    var afterOwnerPin by remember { mutableStateOf("add") } // add | manage
+    var managing by remember { mutableStateOf(false) }
     val modern = MugiLookChoice.isModern()
     val accent = MugiAccent.current()
     val owner = profiles.firstOrNull { it.isOwner }
@@ -151,6 +173,15 @@ fun MugiProfileChooser(onContinue: () -> Unit) {
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(p.name, color = Color.White, fontSize = 15.sp, maxLines = 1, textAlign = TextAlign.Center)
+                        if (p.isKids) {
+                            Text(
+                                "KIDS",
+                                color = Color(0xFF101114),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(top = 3.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF8FD16A)).padding(horizontal = 6.dp, vertical = 1.dp),
+                            )
+                        }
                         if (p.hasPin) Text("🔒", fontSize = 12.sp)
                     }
                 }
@@ -161,7 +192,7 @@ fun MugiProfileChooser(onContinue: () -> Unit) {
                             .clip(RoundedCornerShape(14.dp))
                             .clickable(role = Role.Button, onClickLabel = "Add a profile") {
                                 // adding a profile is an owner action
-                                if (owner?.hasPin == true) { pinPurpose = "add"; pinFor = owner } else settingOwnerPin = true
+                                if (owner?.hasPin == true) { pinPurpose = "add"; pinFor = owner } else { afterOwnerPin = "add"; settingOwnerPin = true }
                             }
                             .padding(vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -176,6 +207,23 @@ fun MugiProfileChooser(onContinue: () -> Unit) {
             }
             Spacer(Modifier.height(18.dp))
             Text("Choose a profile to continue", color = Color(0xFFB4BCC8), fontSize = 13.sp)
+            if (MugiLocalProfiles.rename != null && owner != null) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Manage profiles",
+                    color = accent,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .clickable(role = Role.Button, onClickLabel = "Manage profiles") {
+                            // managing profiles is an owner action
+                            if (owner.hasPin) { pinPurpose = "manage"; pinFor = owner } else { afterOwnerPin = "manage"; settingOwnerPin = true }
+                        }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                )
+            }
         }
     }
 
@@ -189,6 +237,7 @@ fun MugiProfileChooser(onContinue: () -> Unit) {
                     pinFor = null
                     when {
                         pinPurpose == "add" -> adding = true
+                        pinPurpose == "manage" -> managing = true
                         p.id == active -> onContinue()
                         else -> MugiLocalProfiles.switchTo?.invoke(p.id)
                     }
@@ -206,24 +255,33 @@ fun MugiProfileChooser(onContinue: () -> Unit) {
                 MugiLocalProfiles.setPin?.invoke(owner.id, pin)
                 settingOwnerPin = false
                 profiles = MugiLocalProfiles.list?.invoke().orEmpty()
-                adding = true
+                if (afterOwnerPin == "manage") managing = true else adding = true
             },
         )
     }
     if (adding) {
         AddProfileDialog(
+            profiles = profiles,
             onDismiss = { adding = false },
-            onAdd = { name, color ->
-                MugiLocalProfiles.create?.invoke(name, color)
+            onAdd = { name, color, kids, pin ->
+                val id = MugiLocalProfiles.create?.invoke(name, color, kids)
+                if (id != null && !pin.isNullOrBlank()) MugiLocalProfiles.setPin?.invoke(id, pin)
                 profiles = MugiLocalProfiles.list?.invoke().orEmpty()
                 adding = false
             },
         )
     }
+    if (managing) {
+        MugiManageProfilesDialog(
+            activeId = active,
+            onChanged = { profiles = MugiLocalProfiles.list?.invoke().orEmpty() },
+            onDismiss = { managing = false },
+        )
+    }
 }
 
 @Composable
-private fun PinDialog(title: String, onDismiss: () -> Unit, onPin: (String) -> Boolean) {
+internal fun PinDialog(title: String, onDismiss: () -> Unit, onPin: (String) -> Boolean) {
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(
@@ -256,7 +314,7 @@ private fun PinDialog(title: String, onDismiss: () -> Unit, onPin: (String) -> B
 }
 
 @Composable
-private fun NewPinDialog(title: String, message: String, onDismiss: () -> Unit, onSet: (String) -> Unit) {
+internal fun NewPinDialog(title: String, message: String, onDismiss: () -> Unit, onSet: (String) -> Unit) {
     var pin by remember { mutableStateOf("") }
     var again by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
@@ -297,14 +355,26 @@ private fun NewPinDialog(title: String, message: String, onDismiss: () -> Unit, 
 }
 
 @Composable
-private fun AddProfileDialog(onDismiss: () -> Unit, onAdd: (String, String) -> Unit) {
+private fun AddProfileDialog(
+    profiles: List<MugiLocalProfiles.Profile>,
+    onDismiss: () -> Unit,
+    onAdd: (name: String, color: String, kids: Boolean, pin: String?) -> Unit,
+) {
     var name by remember { mutableStateOf("") }
     var color by remember { mutableStateOf(AvatarColors[1]) }
+    var kids by remember { mutableStateOf(false) }
+    var pin by remember { mutableStateOf("") }
+    // With Kids on the phone, every grown-up profile needs a PIN so Kids can't open it
+    val kidsExist = profiles.any { it.isKids }
+    val unprotected = profiles.filter { !it.isKids && !it.hasPin }.map { it.name }
+    val pinRequired = !kids && kidsExist
+    val kidsBlocked = kids && unprotected.isNotEmpty()
+    val ok = name.isNotBlank() && !kidsBlocked && (!pinRequired || pin.length >= 4) && (pin.isEmpty() || pin.length >= 4)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Add a profile") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(value = name, onValueChange = { name = it.take(24) }, label = { Text("Name") }, singleLine = true)
                 Spacer(Modifier.height(10.dp))
                 androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -316,15 +386,41 @@ private fun AddProfileDialog(onDismiss: () -> Unit, onAdd: (String, String) -> U
                         )
                     }
                 }
+                Spacer(Modifier.height(12.dp))
+                androidx.compose.foundation.layout.Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Switch, onClickLabel = "Kids profile") { kids = !kids },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Kids profile", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text("Safe Browse locked on", fontSize = 13.sp)
+                    }
+                    androidx.compose.material3.Switch(checked = kids, onCheckedChange = { kids = it })
+                }
+                if (!kids) {
+                    OutlinedTextField(
+                        value = pin,
+                        onValueChange = { pin = it.filter(Char::isDigit).take(8) },
+                        label = { Text(if (pinRequired) "PIN (needed while Kids use this phone)" else "PIN (optional)") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    )
+                }
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "This profile gets its own Read library, history and settings. Kids profiles come with Safe Browse in a later update.",
+                    when {
+                        kidsBlocked -> "Before adding a Kids profile, give these profiles a PIN in Manage profiles so Kids can't open them: ${unprotected.joinToString()}."
+                        kids -> "Kids get their own library and history. Add-ons, plugins, extensions and web pages are off, and only the owner can change that."
+                        else -> "This profile gets its own Watch and Read library, history and settings. Adult-only sources stay hidden until the owner allows them."
+                    },
                     fontSize = 13.sp,
+                    color = if (kidsBlocked) Color(0xFFFF8A80) else Color.Unspecified,
                 )
             }
         },
         confirmButton = {
-            TextButton(onClick = { if (name.isNotBlank()) onAdd(name, color) }, enabled = name.isNotBlank(), modifier = Modifier.heightIn(min = 48.dp)) { Text("Add") }
+            TextButton(onClick = { if (ok) onAdd(name, color, kids, pin.ifBlank { null }?.takeIf { !kids }) }, enabled = ok, modifier = Modifier.heightIn(min = 48.dp)) { Text("Add") }
         },
         dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel") } },
     )
