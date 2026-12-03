@@ -625,8 +625,16 @@ private fun MugiSettingsRow(
 private fun MugiProfileCard(onSwitchProfileClick: (() -> Unit)?) {
     val state by com.nuvio.app.features.profiles.ProfileRepository.state.collectAsStateWithLifecycle()
     val profile = state.activeProfile
-    val name = profile?.name?.takeIf { it.isNotBlank() } ?: "You"
-    val color = profile?.let { com.nuvio.app.features.profiles.parseHexColor(it.avatarColorHex) } ?: MugiSettingsColors.Gold
+    // MugiVerse local profiles (on this phone) take over the card when available
+    val local = remember {
+        val lp = com.nuvio.app.mugi.MugiLocalProfiles
+        val id = lp.activeId?.invoke()
+        lp.list?.invoke()?.firstOrNull { it.id == id }
+    }
+    val name = local?.name ?: profile?.name?.takeIf { it.isNotBlank() } ?: "You"
+    val color = local?.let { com.nuvio.app.features.profiles.parseHexColor(it.colorHex) }
+        ?: profile?.let { com.nuvio.app.features.profiles.parseHexColor(it.avatarColorHex) } ?: MugiSettingsColors.Gold
+    val onSwitch: (() -> Unit)? = com.nuvio.app.mugi.MugiLocalProfiles.showChooser ?: onSwitchProfileClick
     MugiCard(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
@@ -646,7 +654,7 @@ private fun MugiProfileCard(onSwitchProfileClick: (() -> Unit)?) {
                     color = MugiSettingsColors.Secondary, fontSize = 13.sp, maxLines = 1,
                 )
             }
-            if (onSwitchProfileClick != null) {
+            if (onSwitch != null) {
                 Text(
                     "Switch",
                     color = MugiSettingsColors.Accent,
@@ -656,7 +664,7 @@ private fun MugiProfileCard(onSwitchProfileClick: (() -> Unit)?) {
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(24.dp))
                         .border(1.5.dp, MugiSettingsColors.Accent, RoundedCornerShape(24.dp))
-                        .clickable(onClickLabel = "Switch or manage profiles", onClick = onSwitchProfileClick)
+                        .clickable(onClickLabel = "Switch or manage profiles", onClick = onSwitch)
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                 )
             }

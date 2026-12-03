@@ -68,6 +68,8 @@ object MugiLocalProfiles {
     var lockedSeconds: (() -> Long)? = null
     var setPin: ((id: String, pin: String?) -> Unit)? = null
     var create: ((name: String, colorHex: String) -> Unit)? = null
+    /** Restarts the app straight to "Who's exploring?" (Profile → Switch). */
+    var showChooser: (() -> Unit)? = null
     /** True once after a profile switch restart, so the chooser isn't shown twice in a row. */
     var consumeSkipChooser: (() -> Boolean)? = null
 

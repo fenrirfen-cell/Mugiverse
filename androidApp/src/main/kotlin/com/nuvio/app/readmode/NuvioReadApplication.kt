@@ -100,6 +100,12 @@ class NuvioReadApplication : App() {
     }
 
     override fun onCreate() {
+        // MugiVerse profiles: decide before anything loads which profile this process runs as.
+        // A non-owner local profile gets its own Watch data keys and no Nuvio account sync.
+        val mugiProfile = eu.kanade.tachiyomi.mugi.MugiProfileStore.activeId(this)
+        com.nuvio.app.core.storage.MugiLocalProfileGate.localSlot =
+            if (mugiProfile == eu.kanade.tachiyomi.mugi.MugiProfileStore.OWNER_ID) null
+            else com.nuvio.app.core.storage.MugiLocalProfileGate.slotFor(mugiProfile)
         super.onCreate()
 
         val modes = ReadModeController(this)
@@ -354,13 +360,19 @@ class NuvioReadApplication : App() {
         p.checkPin = { id, pin -> store.checkPin(app, id, pin) }
         p.lockedSeconds = { store.lockedForSeconds(app) }
         p.setPin = { id, pin -> store.setPin(app, id, pin) }
-        // Adding profiles is switched on once the Watch side keeps each profile's data apart too
-        // (today Watch data is keyed by the Nuvio account profile and syncs to its server).
-        p.create = null
+        // Each new profile: own Read library/settings, own Watch data keys, no account sync
+        p.create = { name, color -> store.create(app, name, color, eu.kanade.tachiyomi.mugi.MugiProfileStore.Kind.ADULT) }
         p.consumeSkipChooser = {
             val skip = flags.getBoolean("skip_chooser_once", false)
             if (skip) flags.edit().putBoolean("skip_chooser_once", false).commit()
             skip
+        }
+        p.showChooser = {
+            flags.edit().putBoolean("skip_chooser_once", false).commit()
+            val launch = packageManager.getLaunchIntentForPackage(packageName)
+                ?.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            if (launch != null) startActivity(launch)
+            android.os.Process.killProcess(android.os.Process.myPid())
         }
         p.switchTo = { id ->
             store.setActive(app, id)
