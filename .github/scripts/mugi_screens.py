@@ -342,6 +342,19 @@ def run(tag):
     if tap_text("Sources ›", exact=True) or tap_text("Sources"):
         time.sleep(2); shot(f, "30b_read_quick_sources")
         adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
+    # Silent Reveal: hold the Read compass ~1.3 s (no screen lock on the emulator, so no prompt)
+    for t, d, x, y in nodes():
+        if "compass" in d.lower():
+            adb(f"shell input swipe {x} {y} {x} {y} 1300"); time.sleep(0.4)
+            shot(f, "30r1_read_hold_reveal"); time.sleep(1.5)
+            shot(f, "30r2_read_revealed")
+            adb(f"shell input swipe {x} {y} {x} {y} 1300"); time.sleep(1.5)
+            shot(f, "30r3_read_locked_again")
+            # a short tap still opens the mode chooser (no hold)
+            adb(f"shell input tap {x} {y}"); time.sleep(1.5)
+            shot(f, "30r4_read_tap_chooser")
+            adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+            break
     if tap_text("Private Library"):
         time.sleep(3); shot(f, "30c_read_private_library")
         adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
