@@ -512,43 +512,29 @@ fun MugiModernHeader(mode: MugiMode, modifier: Modifier = Modifier, onSourcePick
             .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.displayCutout.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal))
             .fillMaxWidth(),
     ) {
-        val compact = mugiHeaderCompact(maxWidth, 190.dp + 60.dp * 5 + 40.dp)
-        // the page below moves down by however much taller the two-row header is
-        MugiHeaderSpace.report(if (compact) 28.dp else 0.dp)
-    androidx.compose.foundation.layout.BoxWithConstraints(
+        // Approved compact header: logo + mode pill stacked left, Log · Surprise · Alerts right.
+        // No avatar, gear or divider (Settings and Switch profile live under Profile).
+        val compact = maxWidth < 360.dp
+        MugiHeaderSpace.report(0.dp)
+    Row(
         Modifier
             .fillMaxWidth()
-            .height(if (compact) 104.dp else 76.dp)
+            .height(76.dp)
             .padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         val narrow = false
-        Row(Modifier.matchParentSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                com.nuvio.app.readmode.FenrirWordmarkSourceButton(onPicked = onSourcePicked, label = { _ -> MugiModernBrand(mode, dropdown = true) })
-                // the chosen Watch profile: tap to switch (the usual profile chooser)
-                if (MugiProfileSwitch.open != null) MugiProfileAvatar(mode)
-            }
-            Box(Modifier.width(1.dp).height(36.dp).background(MugiModern.Border))
-            Spacer(Modifier.width(4.dp))
-            Column(horizontalAlignment = Alignment.End) {
-                if (compact && onSettings != null) MugiGear(voyage = false, onClick = onSettings)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    MugiHeaderTile("Log", narrow, compact = compact, onClick = { com.nuvio.app.voyage.VoyageNav.open(com.nuvio.app.voyage.VoyageScreen.LOG) }) {
-                        Icon(Icons.Outlined.MenuBook, null, tint = MugiModern.Text, modifier = Modifier.size(24.dp))
-                    }
-                    MugiHeaderTile("Surprise", narrow, compact = compact, onClick = { com.nuvio.app.voyage.VoyageNav.open(com.nuvio.app.voyage.VoyageScreen.SURPRISE) }) {
-                        Icon(Icons.Outlined.CardGiftcard, null, tint = MugiModern.Text, modifier = Modifier.size(24.dp))
-                    }
-                    MugiBell(narrow, compact)
-                    more?.invoke()
-                    if (!compact && onSettings != null) {
-                        MugiHeaderTile("Settings", narrow, onClick = onSettings) {
-                            Icon(Icons.Outlined.Settings, null, tint = MugiModern.Text, modifier = Modifier.size(24.dp))
-                        }
-                    }
-                }
-            }
+        Box(Modifier.weight(1f)) {
+            com.nuvio.app.readmode.FenrirWordmarkSourceButton(onPicked = onSourcePicked, label = { _ -> MugiModernBrand(mode, dropdown = true) })
         }
+        MugiHeaderTile("Log", narrow, compact = compact, onClick = { com.nuvio.app.voyage.VoyageNav.open(com.nuvio.app.voyage.VoyageScreen.LOG) }) {
+            Icon(Icons.Outlined.MenuBook, null, tint = MugiModern.Text, modifier = Modifier.size(24.dp))
+        }
+        MugiHeaderTile("Surprise", narrow, compact = compact, onClick = { com.nuvio.app.voyage.VoyageNav.open(com.nuvio.app.voyage.VoyageScreen.SURPRISE) }) {
+            Icon(Icons.Outlined.CardGiftcard, null, tint = MugiModern.Text, modifier = Modifier.size(24.dp))
+        }
+        MugiBell(narrow, compact)
+        more?.invoke()
     }
     }
 }
