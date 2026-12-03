@@ -33,7 +33,10 @@ import kotlin.math.abs
 /** Android side of the Ani-drama episode reminders: WorkManager alerts, notifications and voice. */
 object AniDramaRemindersAndroid : AniDramaReminderPlatform {
     internal const val CHANNEL_ID = "anidrama_episode_reminders"
-    private const val PREFS = "fenrir_anidrama_reminders"
+    private const val PREFS_BASE = "fenrir_anidrama_reminders"
+    // MugiVerse: each local profile keeps its own reminders (the owner keeps the existing file)
+    private val PREFS: String
+        get() = com.nuvio.app.core.storage.MugiLocalProfileGate.localSlot?.let { "${PREFS_BASE}_$it" } ?: PREFS_BASE
     private const val KEY_PAYLOAD = "reminders"
     private const val WORK_PREFIX = "anidrama_reminder:"
 

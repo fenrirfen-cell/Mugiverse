@@ -279,6 +279,15 @@ internal fun AppGate(
             return
         }
 
+        // MugiVerse local profiles were chosen on "Who's exploring?"; they never see the account's
+        // profiles (and don't sync), so skip the account chooser.
+        if (com.nuvio.app.core.storage.MugiLocalProfileGate.isLocalOnly) {
+            selectProfile(profiles.first(), sync = false)
+            gateScreen = AppGateScreen.Main.name
+            autoSkipProfileSelection = false
+            return
+        }
+
         rememberedStartupProfile(profiles)?.let { profile ->
             selectProfile(profile, sync = syncOnEnter)
             gateScreen = AppGateScreen.Main.name

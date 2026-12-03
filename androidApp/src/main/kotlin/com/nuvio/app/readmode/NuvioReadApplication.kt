@@ -131,7 +131,8 @@ class NuvioReadApplication : App() {
         MainActivityLaunchRedirect.handler = modes::redirectLaunchIfNeeded
 
         // Ani-drama tab: anime + K/C/J-drama browser. Remembers whether its rows also stay on Home.
-        val aniDramaPrefs = getSharedPreferences("fenrir_anidrama", MODE_PRIVATE)
+        // Per profile (the owner keeps the existing file): Ani-Drama and source choices, looks
+        val aniDramaPrefs = getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileStore.scopedPrefsName(this, "fenrir_anidrama"), MODE_PRIVATE)
         AniDramaBridge.install(
             keepRowsOnHome = aniDramaPrefs.getBoolean(KEY_KEEP_ROWS_ON_HOME, false),
         ) { keep -> aniDramaPrefs.edit().putBoolean(KEY_KEEP_ROWS_ON_HOME, keep).apply() }
