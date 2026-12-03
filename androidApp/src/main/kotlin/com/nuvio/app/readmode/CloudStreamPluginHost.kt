@@ -122,7 +122,22 @@ internal class CloudStreamPluginHost(private val app: Application) : FenrirPlugi
         }
     }
 
-    private fun prefs() = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    // MugiVerse: repositories, the installed list and the adult switch belong to the profile; the
+    // plugin files are shared and only deleted when no other profile still uses them
+    private fun prefs() = app.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileStore.scopedPrefsName(app, PREFS), Context.MODE_PRIVATE)
+
+    private fun usedByAnotherProfile(internalName: String): Boolean {
+        val mine = eu.kanade.tachiyomi.mugi.MugiProfileStore.scopedPrefsName(app, PREFS)
+        return eu.kanade.tachiyomi.mugi.MugiProfileStore.allScopedPrefsNames(app, PREFS)
+            .filter { it != mine }
+            .any { name ->
+                val raw = app.getSharedPreferences(name, Context.MODE_PRIVATE).getString(KEY_INSTALLED, null) ?: return@any false
+                runCatching {
+                    val array = JSONArray(raw)
+                    (0 until array.length()).any { array.getJSONObject(it).optString("internalName") == internalName }
+                }.getOrDefault(false)
+            }
+    }
     private fun repos(): List<String> = prefs().getStringSet(KEY_REPOS, emptySet()).orEmpty().sorted()
     private fun pluginDir() = File(app.filesDir, "cs_plugins").apply { mkdirs() }
 
@@ -462,7 +477,7 @@ internal class CloudStreamPluginHost(private val app: Application) : FenrirPlugi
     override fun uninstall(id: String) {
         scope.launch {
             unload(id)
-            fileFor(id).apply { setWritable(true); delete() }
+            if (!usedByAnotherProfile(id)) fileFor(id).apply { setWritable(true); delete() }
             saveSaved(savedPlugins().filter { it.internalName != id })
             publish()
         }
