@@ -1,5 +1,7 @@
 package com.nuvio.app.features.settings
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -67,6 +69,17 @@ internal fun LazyListScope.aboutSettingsContent(
                     isTablet = isTablet,
                     onClick = { uriHandler.openUri(PRIVACY_POLICY_URL) },
                 )
+                SettingsGroupDivider(isTablet = isTablet)
+                // Report a problem: a reviewed, copy-only diagnostic (nothing is uploaded)
+                var reportOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                SettingsNavigationRow(
+                    title = "Report a problem",
+                    description = "Make a short report to copy and share yourself",
+                    icon = Icons.Default.BugReport,
+                    isTablet = isTablet,
+                    onClick = { reportOpen = true },
+                )
+                if (reportOpen) ReportProblemDialog(onDismiss = { reportOpen = false })
                 SettingsGroupDivider(isTablet = isTablet)
                 SettingsNavigationRow(
                     title = stringResource(Res.string.compose_settings_page_licenses_attributions),

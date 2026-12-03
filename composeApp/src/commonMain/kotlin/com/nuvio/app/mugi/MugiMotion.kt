@@ -16,6 +16,8 @@ data class MugiMotionSettings(
     val haptics: Boolean = true,
     val sounds: Boolean = false,
     val reduceDecorations: Boolean = false,
+    /** Swipe the bottom bar to switch modes (off: tap the lens to switch). */
+    val swipeModes: Boolean = true,
     val lowPower: Boolean = false,
     /** Calendars (Read and Ani-Drama) start the week on Sunday instead of Monday. */
     val weekStartsSunday: Boolean = false,
@@ -25,6 +27,12 @@ data class MugiMotionSettings(
     val modernLook: Boolean = false,
     /** Custom functional accent (#RRGGBB); null = the theme's default light blue. */
     val accentHex: String? = null,
+    /** The one-time "Swipe the navigation bar to switch worlds." tip was seen (Got it or a real switch). */
+    val swipeHintSeen: Boolean = false,
+    /** How many times the tip was actually shown on its own (it shows at most twice). */
+    val swipeHintShown: Int = 0,
+    /** Settings → "Show the swipe tip": one explicit replay (doesn't touch the automatic budget). */
+    val swipeHintReplay: Boolean = false,
 )
 
 object MugiMotion {
@@ -40,6 +48,26 @@ object MugiMotion {
         VoyageBridge.load(KEY)?.let { raw ->
             runCatching { json.decodeFromString(MugiMotionSettings.serializer(), raw) }.getOrNull()?.let { _settings.value = it }
         }
+    }
+
+    private var hintCountedThisRun = false
+
+    /** True when the swipe tip may show: an explicit replay, or not dismissed and shown fewer than twice. */
+    fun swipeHintEligible(s: MugiMotionSettings = settings.value): Boolean =
+        s.swipeHintReplay || (!s.swipeHintSeen && (s.swipeHintShown < 2 || hintCountedThisRun))
+
+    /** Counts one real (visible) impression per app run; a replay never counts. */
+    fun countSwipeHintImpression() {
+        val s = settings.value
+        if (s.swipeHintReplay || hintCountedThisRun || s.swipeHintSeen) return
+        hintCountedThisRun = true
+        update(s.copy(swipeHintShown = s.swipeHintShown + 1))
+    }
+
+    /** Got it or a real swipe: never shown automatically again. */
+    fun dismissSwipeHint() {
+        val s = settings.value
+        if (!s.swipeHintSeen || s.swipeHintReplay) update(s.copy(swipeHintSeen = true, swipeHintReplay = false))
     }
 
     fun update(next: MugiMotionSettings) {

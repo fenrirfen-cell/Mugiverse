@@ -1,5 +1,11 @@
 package com.nuvio.app.features.search
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -97,6 +103,16 @@ internal fun LazyListScope.discoverContent(
         return
     }
     if (mugi) {
+        val modernLayout = com.nuvio.app.mugi.MugiAppStyle.modern
+        // Modern: the type switch and filters come first, then genre tiles, then Discover (reference 01)
+        if (modernLayout) {
+            item(key = "mugi-discover-filters") {
+                MugiDiscoverFilters(state, ani, onTypeSelected, onCatalogSelected, onGenreSelected, Modifier.padding(horizontal = 16.dp))
+            }
+            if (state.genreOptions.isNotEmpty()) item(key = "modern-genres") {
+                ModernGenreTiles(state.genreOptions, state.selectedGenre, onGenreSelected)
+            }
+        }
         item(key = "mugi-discover-banner") {
             Box(Modifier.fillMaxWidth()) {
                 com.nuvio.app.mugi.MugiDiscoverBanner(stringResource(Res.string.compose_search_discover_title))
@@ -104,7 +120,7 @@ internal fun LazyListScope.discoverContent(
                 com.nuvio.app.voyage.SurpriseChestButton(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp), size = 34.dp)
             }
         }
-        item(key = "mugi-discover-filters") {
+        if (!modernLayout) item(key = "mugi-discover-filters") {
             MugiDiscoverFilters(state, ani, onTypeSelected, onCatalogSelected, onGenreSelected, Modifier.padding(horizontal = 16.dp))
         }
         state.selectedCatalog?.let { selectedCatalog ->
@@ -416,3 +432,36 @@ private fun String.displayTypeLabel(): String =
         "tv" -> stringResource(Res.string.media_tv)
         else -> replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
     }
+
+
+/** Modern: "Genres" with a scrolling row of tiles; tapping one picks that genre (again clears it). */
+@androidx.compose.runtime.Composable
+private fun ModernGenreTiles(genres: List<String>, selected: String?, onGenreSelected: (String?) -> Unit) {
+    val ani = com.nuvio.app.mugi.MugiAniMode.on.value
+    val accent = if (ani) com.nuvio.app.mugi.MugiMode.ANI_DRAMA.accent else com.nuvio.app.mugi.MugiMode.WATCH.accent
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        androidx.compose.material3.Text(
+            "Genres", color = com.nuvio.app.mugi.MugiModern.Text, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+        )
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            genres.take(20).forEach { g ->
+                val on = g == selected
+                val shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
+                Box(
+                    Modifier.width(104.dp).height(64.dp).clip(shape)
+                        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(accent.copy(alpha = if (on) 0.9f else 0.45f), com.nuvio.app.mugi.MugiModern.SurfaceHigh)))
+                        .border(1.dp, if (on) accent else com.nuvio.app.mugi.MugiModern.Border, shape)
+                        .clickable(onClickLabel = g) { onGenreSelected(if (on) null else g) }
+                        .padding(8.dp),
+                    contentAlignment = Alignment.BottomStart,
+                ) {
+                    androidx.compose.material3.Text(g, color = androidx.compose.ui.graphics.Color.White, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 2)
+                }
+            }
+        }
+    }
+}

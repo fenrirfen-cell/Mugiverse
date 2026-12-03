@@ -18,18 +18,16 @@ import kotlin.math.sin
 enum class MugiLook { MODERN, VOYAGE }
 
 /** Which look is chosen (Profile → App Settings → Appearance & Layout → MugiVerse style). */
+/** Logo, compass and intro follow the one App Style (MugiAppStyle: Modern or Voyage). */
 object MugiLookChoice {
     val current: androidx.compose.runtime.State<MugiLook>
-        @androidx.compose.runtime.Composable get() {
-            val modern = MugiMotion.settings.collectAsState().value.modernLook
-            return androidx.compose.runtime.rememberUpdatedState(if (modern) MugiLook.MODERN else MugiLook.VOYAGE)
-        }
+        @androidx.compose.runtime.Composable get() =
+            androidx.compose.runtime.rememberUpdatedState(if (MugiAppStyle.modern) MugiLook.MODERN else MugiLook.VOYAGE)
 
-    /** Outside composition (e.g. the Read side asking). */
-    fun isModern(): Boolean = MugiMotion.settings.value.modernLook
+    fun isModern(): Boolean = MugiAppStyle.modern
 
     fun set(look: MugiLook) {
-        MugiMotion.update(MugiMotion.settings.value.copy(modernLook = look == MugiLook.MODERN))
+        MugiAppStyle.set(if (look == MugiLook.MODERN) AppStyle.MODERN else AppStyle.VOYAGE)
     }
 }
 

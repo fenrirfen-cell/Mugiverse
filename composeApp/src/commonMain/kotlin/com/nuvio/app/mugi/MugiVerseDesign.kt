@@ -39,11 +39,59 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.PI
 import kotlin.math.sin
 
-enum class MugiMode(val title: String, val description: String, val accent: Color) {
-    WATCH("Watch", "Movies & TV", Color(0xFFB82430)),
-    ANI_DRAMA("Ani-Drama", "Anime & drama", Color(0xFF903BDD)),
-    READ("Read", "Manga & novels", Color(0xFFCBA34F))
+enum class MugiMode(val title: String, val description: String, private val voyageAccent: Color, private val modernAccent: Color) {
+    WATCH("Watch", "Movies & TV", Color(0xFFB82430), Color(0xFFE91D42)),
+    ANI_DRAMA("Ani-Drama", "Anime & drama", Color(0xFF903BDD), Color(0xFF9345DB)),
+    READ("Read", "Manga & novels", Color(0xFFCBA34F), Color(0xFFFFBE32));
+
+    /** This world's accent in the app style in use (Modern or Voyage). */
+    val accent: Color get() = if (MugiAppStyle.modern) modernAccent else voyageAccent
 }
+
+/** Modern (clean, flat, sans-serif) or Voyage (the pirate artwork). */
+enum class AppStyle(val title: String) { MODERN("Modern"), VOYAGE("Voyage") }
+
+/**
+ * The app-wide style, independent of the world you're in. Changing it only changes how things
+ * look: data, progress, sources, sign-ins and settings stay as they are.
+ */
+object MugiAppStyle {
+    private val state = mutableStateOf(AppStyle.MODERN)
+    private var persist: ((AppStyle) -> Unit)? = null
+
+    /** Read in composition: screens redraw when the style changes. */
+    val style: AppStyle get() = state.value
+    val modern: Boolean get() = state.value == AppStyle.MODERN
+
+    fun install(style: AppStyle, persist: (AppStyle) -> Unit) {
+        this.persist = persist
+        state.value = style
+    }
+
+    fun set(style: AppStyle) {
+        if (state.value == style) return
+        state.value = style
+        persist?.invoke(style)
+    }
+}
+
+/** Modern's shared colours (graphite surfaces; each world adds its accent). */
+object MugiModern {
+    val Background = Color(0xFF0D0F12)
+    val Surface = Color(0xFF191D23)
+    val SurfaceHigh = Color(0xFF262A34)
+    val Border = Color(0xFF2E323D)
+    val Text = Color(0xFFF5F7FA)
+    val Muted = Color(0xFFB9BEC9)
+}
+
+/** The MugiVerse shell in its Modern style. */
+@Composable
+fun mugiModern(): Boolean = mugiOn() && MugiAppStyle.modern
+
+/** The MugiVerse shell in its Voyage (pirate artwork) style. */
+@Composable
+fun mugiVoyage(): Boolean = mugiOn() && !MugiAppStyle.modern
 
 /**
  * One set of colours per mode, shared by every MugiVerse screen (Home, Search, My List, Settings,
@@ -63,7 +111,9 @@ data class MugiModePalette(
     val accentLight: Color get() = androidx.compose.ui.graphics.lerp(accent, Color.White, 0.18f)
 }
 
-fun paletteFor(mode: MugiMode): MugiModePalette = when (mode) {
+fun paletteFor(mode: MugiMode): MugiModePalette = if (MugiAppStyle.modern) {
+    MugiModePalette(accent = mode.accent, background = MugiModern.Background, surface = MugiModern.Surface, gold = mode.accent, text = MugiModern.Text)
+} else when (mode) {
     MugiMode.WATCH -> MugiModePalette(accent = Color(0xFFB82430), background = Color(0xFF071A25), surface = Color(0xFF102430))
     MugiMode.ANI_DRAMA -> MugiModePalette(accent = Color(0xFF903BDD), background = Color(0xFF150B26), surface = Color(0xFF241433))
     MugiMode.READ -> MugiModePalette(accent = Color(0xFFCBA34F), background = Color(0xFF1A100B), surface = Color(0xFF302016))
@@ -89,9 +139,9 @@ object MugiPalette {
     val Navy = Color(0xFF071720)
     val PurpleNavy = Color(0xFF130D21)
     val Wood = Color(0xFF28170F)
-    val Gold = Color(0xFFC9954D)
-    val Ivory = Color(0xFFF4E3C1)
-    val Muted = Color(0xFFB9B3A8)
+    val Gold get() = if (MugiAppStyle.modern) MugiModern.Border else Color(0xFFC9954D)
+    val Ivory get() = if (MugiAppStyle.modern) MugiModern.Text else Color(0xFFF4E3C1)
+    val Muted get() = if (MugiAppStyle.modern) MugiModern.Muted else Color(0xFFB9B3A8)
     fun background(mode: MugiMode) = paletteFor(mode).background
 }
 
@@ -277,18 +327,19 @@ fun MugiHeader(mode: MugiMode, art: MugiArt, modifier: Modifier = Modifier,
 fun WatchKindSelector(value: WatchKind,onChange:(WatchKind)->Unit,modifier:Modifier=Modifier,compact:Boolean=false) {
     // See-through pill so the art behind shows through. [compact] is the small one in the header.
     val shape=RoundedCornerShape(50)
+    val modern = MugiAppStyle.modern
     val pill = @Composable { m: Modifier ->
         Row(m.clip(shape)
-            .background(MugiPalette.Navy.copy(alpha=if(compact) .7f else .8f))
-            .border(if(compact) 1.dp else 1.5.dp,Brush.verticalGradient(listOf(Color(0xFFF6DA92),Color(0xFFB0812F))),shape)
+            .background(if (modern) MugiModern.Surface else MugiPalette.Navy.copy(alpha=if(compact) .7f else .8f))
+            .border(1.dp, if (modern) Brush.verticalGradient(listOf(MugiModern.Border, MugiModern.Border)) else Brush.verticalGradient(listOf(Color(0xFFF6DA92),Color(0xFFB0812F))),shape)
             .padding(if(compact) 2.5.dp else 3.dp)) {
             WatchKind.values().forEach { kind ->
                 val selected=kind==value
                 Box(Modifier.weight(1f).fillMaxHeight().clip(shape)
-                    .then(if(selected) Modifier.background(Brush.verticalGradient(listOf(Color(0xFFDE3038),Color(0xFF8B1019)))) else Modifier)
+                    .then(if(selected) Modifier.background(if (modern) Brush.verticalGradient(listOf(MugiMode.WATCH.accent, MugiMode.WATCH.accent)) else Brush.verticalGradient(listOf(Color(0xFFDE3038),Color(0xFF8B1019)))) else Modifier)
                     .clickable(role=Role.Tab,onClickLabel=kind.label){onChange(kind)},contentAlignment=Alignment.Center) {
-                    Text(kind.label,color=if(selected) Color.White else Color(0xFFF4E5C7),
-                        fontFamily=MugiPlayfair,fontWeight=FontWeight.Bold,
+                    Text(kind.label,color=if(selected) Color.White else if (modern) MugiModern.Text else Color(0xFFF4E5C7),
+                        fontFamily=if (modern) null else MugiPlayfair,fontWeight=FontWeight.Bold,
                         fontSize=if(compact) 12.sp else 19.sp,maxLines=1)
                 }
             }
@@ -298,7 +349,11 @@ fun WatchKindSelector(value: WatchKind,onChange:(WatchKind)->Unit,modifier:Modif
         // 48dp tall touch area around the 32dp pill
         Box(modifier.width(164.dp).heightIn(min=48.dp),contentAlignment=Alignment.Center) { pill(Modifier.fillMaxWidth().height(32.dp)) }
     } else {
-        Box(modifier.fillMaxWidth(),contentAlignment=Alignment.Center) { pill(Modifier.widthIn(max=300.dp).fillMaxWidth(0.82f).height(44.dp)) }
+        Box(modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
+            // Modern: full-width toggle like the reference; Voyage: the centred capsule
+            if (modern) pill(Modifier.padding(horizontal = 16.dp).widthIn(max = 600.dp).fillMaxWidth().height(44.dp))
+            else pill(Modifier.widthIn(max=300.dp).fillMaxWidth(0.82f).height(44.dp))
+        }
     }
 }
 

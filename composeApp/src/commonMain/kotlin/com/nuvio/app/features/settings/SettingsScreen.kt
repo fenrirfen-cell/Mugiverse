@@ -1,5 +1,9 @@
 package com.nuvio.app.features.settings
 
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
 import com.nuvio.app.core.build.AppFeaturePolicy
 
 import androidx.compose.foundation.layout.Arrangement
@@ -606,12 +610,29 @@ private fun MobileSettingsScreen(
             modifier = Modifier.nestedScroll(rootSearchRevealConnection),
             listState = listState,
         ) {
-            if (showInternalHeader) {
+            // MugiVerse Voyage: the root page has its own "Settings" title and search button, so the
+            // big plain header isn't drawn a second time above it
+            val voyageRoot = mugiSettings && !com.nuvio.app.mugi.MugiAppStyle.modern && page == SettingsPage.Root
+            if (showInternalHeader && !voyageRoot) {
                 stickyHeader {
                     val previousPage = page.previousPage()
                     NuvioScreenHeader(
                         title = stringResource(page.titleRes),
                         onBack = previousPage?.let { { onNavigateBack() } },
+                        actions = {
+                            // Modern: settings search sits beside the title (no extra row)
+                            if (mugiSettings && com.nuvio.app.mugi.MugiAppStyle.modern && page == SettingsPage.Root && mugiGroup == null) {
+                                androidx.compose.foundation.layout.Box(
+                                    Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable(onClickLabel = "Search settings") {
+                                        rootSearchVisible = true
+                                        rootSearchRevealAnimating = true
+                                    },
+                                    contentAlignment = androidx.compose.ui.Alignment.Center,
+                                ) {
+                                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Search, contentDescription = "Search settings", tint = com.nuvio.app.mugi.MugiModern.Text)
+                                }
+                            }
+                        },
                     )
                 }
             } else {
@@ -888,7 +909,7 @@ private fun TabletSettingsScreen(
 ) {
     var selectedCategory by rememberSaveable { mutableStateOf(SettingsCategory.Look.name) }
     val activeCategory = settingsCategoryForName(selectedCategory)
-    val statusBarPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val statusBarPadding = if (com.nuvio.app.core.ui.LocalHeaderCoversStatusBar.current) 0.dp else WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val topOffset = max(statusBarPadding + 24.dp, 48.dp) + 64.dp
 
     LaunchedEffect(page) {

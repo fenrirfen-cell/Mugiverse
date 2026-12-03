@@ -13,14 +13,17 @@ val LocalMugiSettingsLook = staticCompositionLocalOf { false }
 
 /** MugiVerse colours for settings pages. */
 object MugiSettingsColors {
-    val Gold = Color(0xFFD4AF65)
-    val BrightGold = Color(0xFFF2D592)
-    val Ivory = Color(0xFFF5E8D0)
-    val Navy = Color(0xFF06141E)
-    val Panel = Color(0xFF0B1E2C)
-    val PanelRaised = Color(0xFF10283A)
-    val Muted = Color(0xFFBFAE8E)
-    val WatchRed = Color(0xFFC92D35)
+    // Modern: graphite panels, plain borders and the world's accent; Voyage: navy with gold edges
+    private val modern get() = com.nuvio.app.mugi.MugiAppStyle.modern
+    private val world get() = if (com.nuvio.app.mugi.MugiAniMode.on.value) com.nuvio.app.mugi.MugiMode.ANI_DRAMA else com.nuvio.app.mugi.MugiMode.WATCH
+    val Gold get() = if (modern) com.nuvio.app.mugi.MugiModern.Border else Color(0xFFD4AF65)
+    val BrightGold get() = if (modern) com.nuvio.app.mugi.MugiModern.Text else Color(0xFFF2D592)
+    val Ivory get() = if (modern) com.nuvio.app.mugi.MugiModern.Text else Color(0xFFF5E8D0)
+    val Navy get() = if (modern) com.nuvio.app.mugi.MugiModern.Background else Color(0xFF06141E)
+    val Panel get() = if (modern) com.nuvio.app.mugi.MugiModern.Surface else Color(0xFF0B1E2C)
+    val PanelRaised get() = if (modern) com.nuvio.app.mugi.MugiModern.SurfaceHigh else Color(0xFF10283A)
+    val Muted get() = if (modern) com.nuvio.app.mugi.MugiModern.Muted else Color(0xFFBFAE8E)
+    val WatchRed get() = if (modern) world.accent else Color(0xFFC92D35)
 }
 
 /**

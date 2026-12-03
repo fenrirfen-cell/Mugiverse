@@ -172,17 +172,42 @@ class NuvioReadApplication : App() {
         EmbeddedHost.updateSettings = { com.nuvio.app.readmode.FenrirUpdateSettingsCard() }
 
         // Fenrir style (Zangetsu-like layout), on by default; the Read side follows it too.
-        FenrirStyle.install(enabled = aniDramaPrefs.getBoolean(KEY_FENRIR_STYLE, true)) { on ->
+        // two looks only (App Style: Modern or Voyage): the MugiVerse look and Fenrir style are always on
+        FenrirStyle.install(enabled = true) { on ->
             aniDramaPrefs.edit().putBoolean(KEY_FENRIR_STYLE, on).apply()
         }
         EmbeddedHost.fenrirStyle = { FenrirStyle.enabled.value }
         // MugiVerse look (compass bar, header, Three Tides opening), on by default; both sides.
-        com.nuvio.app.mugi.MugiStyle.install(enabled = aniDramaPrefs.getBoolean("mugiverse_look", true)) { on ->
+        com.nuvio.app.mugi.MugiStyle.install(enabled = true) { on ->
             aniDramaPrefs.edit().putBoolean("mugiverse_look", on).apply()
         }
         EmbeddedHost.mugi = { FenrirStyle.enabled.value && com.nuvio.app.mugi.MugiStyle.enabled.value }
-        // Read uses the same Modern / Voyage style choice (logo and compass)
-        EmbeddedHost.modernLookProvider = { com.nuvio.app.mugi.MugiLookChoice.isModern() }
+        // App Style: Modern (default for new installs) or Voyage (the pirate artwork). Someone who
+        // already used the app keeps the look they had (Voyage); a fresh install starts on Modern.
+        val styleKey = "mugi_app_style"
+        val savedStyle = aniDramaPrefs.getString(styleKey, null)
+        val appStyle = when (savedStyle) {
+            "voyage" -> com.nuvio.app.mugi.AppStyle.VOYAGE
+            "modern" -> com.nuvio.app.mugi.AppStyle.MODERN
+            else -> {
+                val existingUser = aniDramaPrefs.contains("mugiverse_look") || aniDramaPrefs.contains(KEY_FENRIR_STYLE) ||
+                    runCatching { packageManager.getPackageInfo(packageName, 0).let { it.firstInstallTime != it.lastUpdateTime } }.getOrDefault(false)
+                val chosen = if (existingUser) com.nuvio.app.mugi.AppStyle.VOYAGE else com.nuvio.app.mugi.AppStyle.MODERN
+                aniDramaPrefs.edit().putString(styleKey, chosen.name.lowercase()).apply()
+                chosen
+            }
+        }
+        com.nuvio.app.mugi.MugiAppStyle.install(appStyle) { style ->
+            aniDramaPrefs.edit().putString(styleKey, style.name.lowercase()).apply()
+        }
+        EmbeddedHost.mugiModern = { com.nuvio.app.mugi.MugiAppStyle.modern }
+        EmbeddedHost.setMugiModern = { modern -> com.nuvio.app.mugi.MugiAppStyle.set(if (modern) com.nuvio.app.mugi.AppStyle.MODERN else com.nuvio.app.mugi.AppStyle.VOYAGE) }
+        // the swipe tip: shown at most twice on its own (Watch and Read share the count)
+        EmbeddedHost.swipeHintSeen = { !com.nuvio.app.mugi.MugiMotion.swipeHintEligible() }
+        EmbeddedHost.markSwipeHintSeen = { com.nuvio.app.mugi.MugiMotion.dismissSwipeHint() }
+        EmbeddedHost.countSwipeHint = { com.nuvio.app.mugi.MugiMotion.countSwipeHintImpression() }
+        // compass and logo follow the same App Style
+        EmbeddedHost.modernLookProvider = { com.nuvio.app.mugi.MugiAppStyle.modern }
         installMugiProfiles()
         val power = getSystemService(android.os.PowerManager::class.java)
         com.nuvio.app.mugi.MugiStyle.systemReduceMotion = {
@@ -194,6 +219,7 @@ class NuvioReadApplication : App() {
         // Appearance & Motion reaches the Read side too
         EmbeddedHost.reduceMotion = { com.nuvio.app.mugi.MugiMotion.reduceMotion() }
         EmbeddedHost.showDecorations = { com.nuvio.app.mugi.MugiMotion.showDecorations() }
+        EmbeddedHost.swipeModes = { com.nuvio.app.mugi.MugiMotion.settings.value.swipeModes }
         EmbeddedHost.weekStartsSunday = { com.nuvio.app.mugi.MugiMotion.settings.value.weekStartsSunday }
         com.nuvio.app.mugi.MugiMotion.playClick = {
             runCatching {

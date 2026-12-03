@@ -607,6 +607,7 @@ private fun MenuRow(
                     FenrirSourceHealth.Status.Broken -> "Not working right now"
                     FenrirSourceHealth.Status.Slow -> "$subtitle · slow"
                     FenrirSourceHealth.Status.Checking -> "$subtitle · checking…"
+                    FenrirSourceHealth.Status.Working -> "$subtitle · working"
                     else -> subtitle
                 },
                 color = if (health == FenrirSourceHealth.Status.Broken) Color(0xFFFF6B73) else pc.secondary,

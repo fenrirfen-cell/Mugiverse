@@ -1,6 +1,13 @@
 package com.nuvio.app.features.search
 
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -356,6 +363,18 @@ fun SearchScreen(
         }
 
         if (query.isBlank()) {
+            if (mugi && com.nuvio.app.mugi.MugiAppStyle.modern && !isSearchFocused && recentSearches.isNotEmpty()) {
+                // Modern: recent searches as removable chips, always shown above Discover
+                item(key = "recent_chips") {
+                    ModernRecentChips(
+                        recent = recentSearches,
+                        accent = if (ani) com.nuvio.app.mugi.MugiMode.ANI_DRAMA.accent else com.nuvio.app.mugi.MugiMode.WATCH.accent,
+                        onSearch = { query = it },
+                        onRemove = SearchHistoryRepository::removeSearch,
+                        onClearAll = { recentSearches.forEach { SearchHistoryRepository.removeSearch(it) } },
+                    )
+                }
+            }
             if (isSearchFocused && recentSearches.isNotEmpty()) {
                 item(key = "recent_searches") {
                     SearchRecentSection(
@@ -645,6 +664,51 @@ internal fun SearchRecentRow(
                 contentDescription = stringResource(Res.string.compose_search_remove_recent_search),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
+}
+
+
+/** Modern: "Recent Searches  Clear all" and a row of removable chips. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun ModernRecentChips(
+    recent: List<String>,
+    accent: androidx.compose.ui.graphics.Color,
+    onSearch: (String) -> Unit,
+    onRemove: (String) -> Unit,
+    onClearAll: () -> Unit,
+) {
+    val text = com.nuvio.app.mugi.MugiModern.Text
+    val muted = com.nuvio.app.mugi.MugiModern.Muted
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Recent Searches", color = text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text(
+                "Clear all", color = accent, fontSize = 14.sp,
+                modifier = Modifier.heightIn(min = 44.dp).clickable(onClick = onClearAll).padding(horizontal = 6.dp, vertical = 12.dp),
+            )
+        }
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+        ) {
+            recent.take(8).forEach { q ->
+                Row(
+                    Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(50))
+                        .border(1.dp, com.nuvio.app.mugi.MugiModern.Border, RoundedCornerShape(50))
+                        .clickable { onSearch(q) }.padding(start = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.Search, contentDescription = null, tint = muted, modifier = Modifier.size(16.dp))
+                    androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
+                    Text(q, color = text, fontSize = 14.sp, maxLines = 1)
+                    androidx.compose.foundation.layout.Box(
+                        Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable(onClickLabel = "Remove $q") { onRemove(q) },
+                        contentAlignment = Alignment.Center,
+                    ) { Text("✕", color = muted, fontSize = 13.sp) }
+                }
+            }
         }
     }
 }

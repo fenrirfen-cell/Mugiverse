@@ -1,5 +1,6 @@
 package com.nuvio.app.voyage
 
+import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -33,6 +34,9 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -63,6 +67,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -134,6 +139,8 @@ val VoyageDisplay: FontFamily @Composable get() = com.nuvio.app.mugi.MugiCinzel
 
 /** Navy sea or walnut cabin, with faint chart lines. */
 fun Modifier.voyageBackground(walnut: Boolean): Modifier = drawBehind {
+    // Modern: plain graphite
+    if (com.nuvio.app.mugi.MugiAppStyle.modern) { drawRect(com.nuvio.app.mugi.MugiModern.Background); return@drawBehind }
     val colors = if (walnut) {
         listOf(Color(0xFF2A190D), VoyageColors.Walnut, Color(0xFF120A05))
     } else {
@@ -248,7 +255,7 @@ fun DrawScope.drawNineSlice(image: ImageBitmap, srcCorner: Int, dstCorner: Float
 @Composable
 fun VoyageHeader(title: String, onBack: () -> Unit, subtitle: String? = null, decoration: (@Composable () -> Unit)? = null) {
     Box(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        if (com.nuvio.app.mugi.MugiMotion.showDecorations()) decoration?.let { Box(Modifier.align(Alignment.TopEnd).padding(end = 8.dp)) { it() } }
+        if (com.nuvio.app.mugi.MugiMotion.showDecorations() && !com.nuvio.app.mugi.MugiAppStyle.modern) decoration?.let { Box(Modifier.align(Alignment.TopEnd).padding(end = 8.dp)) { it() } }
         Column(Modifier.padding(horizontal = 8.dp)) {
             Box(
                 Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Back", onClick = onBack),
@@ -258,13 +265,13 @@ fun VoyageHeader(title: String, onBack: () -> Unit, subtitle: String? = null, de
             }
             Text(
                 title,
-                color = Color(0xFFF2D592),
+                color = if (com.nuvio.app.mugi.MugiAppStyle.modern) com.nuvio.app.mugi.MugiModern.Text else Color(0xFFF2D592),
                 fontFamily = VoyageDisplay,
                 fontWeight = FontWeight.Bold,
-                fontSize = 30.sp,
+                fontSize = if (com.nuvio.app.mugi.MugiAppStyle.modern) 26.sp else 30.sp,
                 modifier = Modifier.padding(horizontal = 8.dp),
             )
-            Box(Modifier.padding(start = 8.dp, top = 2.dp).width(110.dp).height(1.dp).background(Brush.horizontalGradient(listOf(VoyageColors.Gold, Color.Transparent))))
+            if (!com.nuvio.app.mugi.MugiAppStyle.modern) Box(Modifier.padding(start = 8.dp, top = 2.dp).width(110.dp).height(1.dp).background(Brush.horizontalGradient(listOf(VoyageColors.Gold, Color.Transparent))))
             subtitle?.let {
                 Text(it, color = VoyageColors.Secondary, fontFamily = VoyageSerif, fontStyle = FontStyle.Italic, fontSize = 14.sp, modifier = Modifier.padding(start = 8.dp, top = 8.dp))
             }
@@ -285,6 +292,7 @@ fun VoyageSectionTitle(title: String, modifier: Modifier = Modifier) {
 /** The rope frame artwork as a nine-slice: corners kept (72px of the art), straight runs repeated, never stretched. */
 @Composable
 fun Modifier.ropeFrame(radius: Dp = 14.dp): Modifier {
+    if (com.nuvio.app.mugi.MugiAppStyle.modern) return this.border(1.dp, com.nuvio.app.mugi.MugiModern.Border, RoundedCornerShape(radius))
     val rope = imageResource(Res.drawable.rope_frame)
     val corner = radius + 8.dp
     return drawWithContent {
@@ -296,6 +304,10 @@ fun Modifier.ropeFrame(radius: Dp = 14.dp): Modifier {
 /** The wooden panel artwork behind a block (corners kept, wood stretched to fit). */
 @Composable
 fun Modifier.woodPanel(radius: Dp = 12.dp): Modifier {
+    if (com.nuvio.app.mugi.MugiAppStyle.modern) {
+        return this.clip(RoundedCornerShape(radius)).background(com.nuvio.app.mugi.MugiModern.Surface)
+            .border(1.dp, com.nuvio.app.mugi.MugiModern.Border, RoundedCornerShape(radius))
+    }
     val wood = imageResource(Res.drawable.wood_panel)
     return this
         .clip(RoundedCornerShape(radius))
@@ -422,6 +434,10 @@ fun VoyageButton(text: String, color: Color, modifier: Modifier = Modifier, enab
 /** Parchment chart panel (the parchment chart artwork, stretched to fit). */
 @Composable
 fun ParchmentPanel(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    if (com.nuvio.app.mugi.MugiAppStyle.modern) {
+        Box(modifier.clip(RoundedCornerShape(12.dp)).background(com.nuvio.app.mugi.MugiModern.Surface).border(1.dp, com.nuvio.app.mugi.MugiModern.Border, RoundedCornerShape(12.dp))) { content() }
+        return
+    }
     Box(modifier.clip(RoundedCornerShape(8.dp))) {
         Image(painterResource(Res.drawable.parchment_chart), null, contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize())
         content()
@@ -430,6 +446,22 @@ fun ParchmentPanel(modifier: Modifier = Modifier, content: @Composable () -> Uni
 
 @Composable
 fun VoyageEmpty(title: String, message: String, modifier: Modifier = Modifier) {
+    // Modern style: a plain icon and the app's normal font (the ship and serif are Voyage-only)
+    if (com.nuvio.app.mugi.MugiAppStyle.modern) {
+        Column(modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            androidx.compose.material3.Icon(
+                androidx.compose.material.icons.Icons.Rounded.SearchOff,
+                contentDescription = null,
+                tint = com.nuvio.app.mugi.MugiModern.Muted,
+                modifier = Modifier.size(56.dp),
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(title, color = com.nuvio.app.mugi.MugiModern.Text, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(4.dp))
+            Text(message, color = com.nuvio.app.mugi.MugiModern.Muted, fontSize = 13.sp, textAlign = TextAlign.Center)
+        }
+        return
+    }
     Column(modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         VoyageShip(Modifier.size(width = 96.dp, height = 88.dp))
         Spacer(Modifier.height(10.dp))
@@ -461,8 +493,10 @@ fun WantedPoster(progress: BountyProgress, modifier: Modifier = Modifier, onClic
         ) {
             Text("WANTED", color = ink, fontFamily = VoyageDisplay, fontWeight = FontWeight.Bold, fontSize = 17.sp, letterSpacing = 1.sp, maxLines = 1)
             // the picture takes the room that's left, so pictures and titles line up across posters
-            Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 2.dp), contentAlignment = Alignment.Center) {
-                BountyEmblemArt(progress.definition.emblem, earned, Modifier.fillMaxHeight().aspectRatio(1f))
+            Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                // a little smaller than the room it has, so the poster breathes (and the earned
+                // ribbon below doesn't look squeezed), on big screens too
+                BountyEmblemArt(progress.definition.emblem, earned, Modifier.fillMaxHeight(0.74f).aspectRatio(1f))
             }
             Text(
                 progress.definition.name,
@@ -663,7 +697,9 @@ fun SurpriseChestButton(modifier: Modifier = Modifier, size: Dp = 40.dp, onClick
             .clickable(onClickLabel = "Surprise me", role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Image(painterResource(Res.drawable.mugi_chest_icon), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.width(size))
+        if (com.nuvio.app.mugi.MugiAppStyle.modern) {
+            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.CardGiftcard, contentDescription = null, tint = com.nuvio.app.mugi.MugiModern.Text, modifier = Modifier.size(24.dp))
+        } else Image(painterResource(Res.drawable.mugi_chest_icon), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.width(size))
     }
 }
 
@@ -770,6 +806,10 @@ private val BrassEdge = listOf(Color(0xFFF6DA92), Color(0xFFC79A45), Color(0xFF7
 /** A thin double brass edge with small rivets in the corners (drawn over the content). */
 fun Modifier.brassFrame(radius: Dp = 12.dp, rivets: Boolean = true): Modifier = this.drawWithContent {
     drawContent()
+    if (com.nuvio.app.mugi.MugiAppStyle.modern) {
+        drawRoundRect(com.nuvio.app.mugi.MugiModern.Border, cornerRadius = CornerRadius(radius.toPx()), style = Stroke(1.dp.toPx()))
+        return@drawWithContent
+    }
     val r = radius.toPx()
     val edge = Brush.verticalGradient(BrassEdge)
     drawRoundRect(edge, cornerRadius = CornerRadius(r), style = Stroke(1.6.dp.toPx()))
@@ -794,6 +834,21 @@ fun Modifier.brassFrame(radius: Dp = 12.dp, rivets: Boolean = true): Modifier = 
 fun VoyageBrassPill(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    if (com.nuvio.app.mugi.MugiAppStyle.modern) {
+        // Modern: flat pill, the chosen one filled with the world's colour
+        val accent = com.nuvio.app.mugi.currentMugiMode().accent
+        Box(
+            modifier.height(40.dp).clip(shape)
+                .background(if (selected) accent else com.nuvio.app.mugi.MugiModern.Surface)
+                .border(1.dp, if (selected) accent else com.nuvio.app.mugi.MugiModern.Border, shape)
+                .selectable(selected = selected, role = Role.Tab, onClick = { com.nuvio.app.mugi.MugiMotion.tap(haptic); onClick() })
+                .padding(horizontal = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(label, color = if (selected) Color.White else com.nuvio.app.mugi.MugiModern.Text, fontWeight = FontWeight.SemiBold, fontSize = if (label.length > 8) 13.sp else 15.sp, maxLines = 1, softWrap = false)
+        }
+        return
+    }
     Box(
         modifier
             .height(40.dp)
@@ -825,6 +880,25 @@ fun VoyageBrassPill(label: String, selected: Boolean, modifier: Modifier = Modif
 /** Illustrated shortcut tile (art on the left, two-line label). */
 @Composable
 fun VoyageArtShortcut(label: String, art: org.jetbrains.compose.resources.DrawableResource, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    if (com.nuvio.app.mugi.MugiAppStyle.modern) {
+        // Modern: a simple icon tile
+        val icon = when {
+            label.contains("Recap") -> androidx.compose.material.icons.Icons.Outlined.BarChart
+            label.contains("Map") -> androidx.compose.material.icons.Icons.Outlined.Map
+            else -> androidx.compose.material.icons.Icons.Outlined.Explore
+        }
+        Row(
+            modifier.height(56.dp).clip(RoundedCornerShape(12.dp)).background(com.nuvio.app.mugi.MugiModern.Surface)
+                .border(1.dp, com.nuvio.app.mugi.MugiModern.Border, RoundedCornerShape(12.dp))
+                .clickable(onClickLabel = label, onClick = onClick).padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, contentDescription = null, tint = com.nuvio.app.mugi.currentMugiMode().accent, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(label, color = com.nuvio.app.mugi.MugiModern.Text, fontSize = 13.sp, lineHeight = 15.sp, maxLines = 2, modifier = Modifier.weight(1f))
+        }
+        return
+    }
     Row(
         modifier
             .height(64.dp)
@@ -852,6 +926,16 @@ fun VoyageArtShortcut(label: String, art: org.jetbrains.compose.resources.Drawab
 /** Screen title inside a brass-framed walnut panel, back arrow above, picture on the right. */
 @Composable
 fun VoyageFramedHeader(title: String, onBack: () -> Unit, decoration: (@Composable () -> Unit)? = null) {
+    if (com.nuvio.app.mugi.MugiAppStyle.modern) {
+        // Modern: back arrow and a plain bold title
+        Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 12.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Back", onClick = onBack), contentAlignment = Alignment.Center) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = com.nuvio.app.mugi.MugiModern.Text)
+            }
+            Text(title, color = com.nuvio.app.mugi.MugiModern.Text, fontWeight = FontWeight.Bold, fontSize = 26.sp, maxLines = 1)
+        }
+        return
+    }
     Box(
         Modifier
             .fillMaxWidth()

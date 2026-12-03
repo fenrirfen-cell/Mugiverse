@@ -338,12 +338,14 @@ enum class SurpriseKind(val label: String) {
     MOVIES("Movies"), TV("TV Shows"),
     ANIME("Anime"), KDRAMA("K-Drama"), CDRAMA("C-Drama"), JDRAMA("J-Drama"),
     MANGA("Manga"), NOVELS("Novels"),
+    /** Modern's one "Asian Drama" choice: K-, C- and J-dramas together. */
+    ASIAN_DRAMA("Asian Drama"),
     ;
 
     companion object {
         fun forMode(mode: VoyageMode): List<SurpriseKind> = when (mode) {
             VoyageMode.WATCH -> listOf(MOVIES, TV)
-            VoyageMode.ANI_DRAMA -> listOf(ANIME, KDRAMA, CDRAMA, JDRAMA)
+            VoyageMode.ANI_DRAMA -> if (com.nuvio.app.mugi.MugiAppStyle.modern) listOf(ANIME, ASIAN_DRAMA) else listOf(ANIME, KDRAMA, CDRAMA, JDRAMA)
             VoyageMode.READ -> listOf(MANGA, NOVELS)
             VoyageMode.ALL -> emptyList()
         }
@@ -369,7 +371,7 @@ fun chooseSurprise(
     excludedIds: Set<String>,
 ): SurpriseCandidate? = candidates.filter { item ->
     item.mode == mode &&
-        (kind == null || item.kind == kind) &&
+        (kind == null || item.kind == kind || (kind == SurpriseKind.ASIAN_DRAMA && item.kind in setOf(SurpriseKind.KDRAMA, SurpriseKind.CDRAMA, SurpriseKind.JDRAMA))) &&
         (mode == VoyageMode.READ || maxMinutes == null || (item.durationMinutes != null && item.durationMinutes <= maxMinutes)) &&
         (mode != VoyageMode.READ || length.range == null || (item.chaptersLeft != null && item.chaptersLeft in length.range)) &&
         item.available && !item.completed && item.id !in excludedIds

@@ -1,5 +1,7 @@
 package com.nuvio.app
 
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.material.icons.rounded.Recommend
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.draw.clipToBounds
@@ -113,6 +115,9 @@ internal fun MainTabsDestination(
         val mugi = fenrirBar && mugiStyleOn && ReadModeBridge.isAvailable
         var mugiMode by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(com.nuvio.app.mugi.MugiMode.WATCH) }
         val mugiLastTab = androidx.compose.runtime.remember { mutableMapOf<com.nuvio.app.mugi.MugiMode, AppScreenTab>() }
+        // when each mode was left: coming back within a minute returns to the same tab, later to its first tab
+        val mugiLeftAt = androidx.compose.runtime.remember { mutableMapOf<com.nuvio.app.mugi.MugiMode, kotlin.time.TimeMark>() }
+        fun mugiBackSoon(m: com.nuvio.app.mugi.MugiMode) = mugiLeftAt[m]?.let { it.elapsedNow().inWholeSeconds < 60 } == true
         androidx.compose.runtime.LaunchedEffect(selectedTab) {
             when (selectedTab) {
                 AppScreenTab.Home -> mugiMode = com.nuvio.app.mugi.MugiMode.WATCH
@@ -134,7 +139,7 @@ internal fun MainTabsDestination(
             com.nuvio.app.mugi.MugiModeRequest.pending.value = null
             if (want == com.nuvio.app.mugi.MugiMode.READ) return@LaunchedEffect
             val home = if (want == com.nuvio.app.mugi.MugiMode.ANI_DRAMA) AppScreenTab.AniDrama else AppScreenTab.Home
-            val last = mugiLastTab[want]
+            val last = mugiLastTab[want]?.takeIf { mugiBackSoon(want) }
             mugiMode = want
             onTabSelected(if (last == null || last == AppScreenTab.Home || last == AppScreenTab.AniDrama) home else last)
         }
@@ -295,8 +300,10 @@ internal fun MainTabsDestination(
             },
         ) { innerPadding ->
             // Fenrir: the Watch / Ani-drama / Read bar sits on top of Home and Ani-drama.
+            // Modern: the MugiVerse header stays on every tab (references 01-04); Voyage: Home only
             val showModeBar = ReadModeBridge.isAvailable &&
-                (selectedTab == AppScreenTab.Home || selectedTab == AppScreenTab.AniDrama)
+                (selectedTab == AppScreenTab.Home || selectedTab == AppScreenTab.AniDrama ||
+                    (mugi && com.nuvio.app.mugi.MugiAppStyle.modern))
             if (!mugi || (selectedTab != AppScreenTab.Home && selectedTab != AppScreenTab.AniDrama)) {
                 androidx.compose.runtime.SideEffect { com.nuvio.app.mugi.MugiWatch.selectorShown.value = false }
             }
@@ -342,10 +349,14 @@ internal fun MainTabsDestination(
                     // one background for the whole screen (header, page and island area), so there's no
                     // second copy behind the island making a rectangle; the pages themselves are see-through
                     // every tab of a mode gets that mode's illustrated background (Search, My List, Settings too)
-                    when (mugiMode) {
+                    when {
+                        // Modern: one calm graphite background in every world (no large artwork loaded)
+                        com.nuvio.app.mugi.MugiAppStyle.modern -> Box(Modifier.fillMaxSize().background(com.nuvio.app.mugi.MugiModern.Background))
+                        else -> when (mugiMode) {
                         com.nuvio.app.mugi.MugiMode.ANI_DRAMA -> com.nuvio.app.mugi.AniDramaBackdrop(Modifier.fillMaxSize())
                         com.nuvio.app.mugi.MugiMode.WATCH -> com.nuvio.app.mugi.MugiWatchBackground(Modifier.fillMaxSize())
                         else -> Box(Modifier.fillMaxSize().background(com.nuvio.app.mugi.MugiPalette.background(mugiMode)))
+                        }
                     }
                 }
                 CompositionLocalProvider(
@@ -354,6 +365,7 @@ internal fun MainTabsDestination(
                     // cut-off line); each page's own scroll padding keeps its last row above the island
                     com.nuvio.app.core.ui.LocalBottomInsetsConsumed provides false,
                     com.nuvio.app.mugi.LocalMugiMode provides mugiMode,
+                    com.nuvio.app.core.ui.LocalHeaderCoversStatusBar provides (mugi && showModeBar && selectedTab != AppScreenTab.Home && selectedTab != AppScreenTab.AniDrama),
                     LocalNuvioNavBarScrollState provides navBarScrollState,
                 ) {
                     val tabScheme = androidx.compose.material3.MaterialTheme.colorScheme
@@ -391,15 +403,49 @@ internal fun MainTabsDestination(
                                     Modifier.padding(innerPadding)
                                 },
                             )
-                            .then(if (mugi) Modifier.padding(top = if (showModeBar) com.nuvio.app.readmode.modeBarHeight() else 0.dp) else Modifier)
-                            .then(if (selectedTab == AppScreenTab.Home && ReadModeBridge.isAvailable) Modifier.nestedScroll(ModeBarScroll.connection) else Modifier),
+                            .then(
+                                if (mugi) {
+                                    val headerShift = with(androidx.compose.ui.platform.LocalDensity.current) { com.nuvio.app.readmode.MugiHeaderScroll.offsetPx.toDp() }
+                                    Modifier.padding(top = if (showModeBar) (com.nuvio.app.readmode.modeBarHeight() + headerShift).coerceAtLeast(0.dp) else 0.dp)
+                                } else Modifier,
+                            )
+                            // MugiVerse: the header (and the Movies / TV or Anime switch) stays on top; the
+                            // page is cut off right under it with a short soft fade, so only the rows you
+                            // scroll are seen (nothing shows behind or between the header parts)
+                            .then(
+                                if (mugi && showModeBar) {
+                                    Modifier
+                                        .clipToBounds()
+                                        .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                                        .drawWithContent {
+                                            drawContent()
+                                            val fade = 14.dp.toPx()
+                                            drawRect(
+                                                androidx.compose.ui.graphics.Brush.verticalGradient(
+                                                    listOf(androidx.compose.ui.graphics.Color.Black, androidx.compose.ui.graphics.Color.Transparent),
+                                                    startY = 0f, endY = fade,
+                                                ),
+                                                size = androidx.compose.ui.geometry.Size(size.width, fade),
+                                                blendMode = androidx.compose.ui.graphics.BlendMode.DstOut,
+                                            )
+                                        }
+                                } else Modifier,
+                            )
+                            // the header already covers the status bar: pages under it don't add that space again
+                            .then(if (mugi && showModeBar && selectedTab != AppScreenTab.Home && selectedTab != AppScreenTab.AniDrama) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)
+                            .then(if (mugi && showModeBar) Modifier.nestedScroll(com.nuvio.app.readmode.MugiHeaderScroll.connection) else if (selectedTab == AppScreenTab.Home && ReadModeBridge.isAvailable) Modifier.nestedScroll(ModeBarScroll.connection) else Modifier),
                     )
                     }
                 }
 
                 // Watch / Ani-drama / Read switch (Android app with Read mode only).
                 if (showModeBar) {
-                    androidx.compose.runtime.LaunchedEffect(selectedTab) { ModeBarScroll.reset() }
+                    androidx.compose.runtime.LaunchedEffect(selectedTab) { ModeBarScroll.reset(); com.nuvio.app.readmode.MugiHeaderScroll.reset() }
+                    // how far the header can scroll away: its full height (status bar included)
+                    // (the status bar strip stays, so the clock never sits on top of posters)
+                    com.nuvio.app.readmode.MugiHeaderScroll.maxPx = with(androidx.compose.ui.platform.LocalDensity.current) {
+                        (modeBarHeight() - WindowInsets.statusBars.asPaddingValues().calculateTopPadding()).toPx().coerceAtLeast(0f)
+                    }
                     // Soft fade behind the switch; Home content scrolls underneath it.
                     ModeBarBackground()
                     if (fenrirStyleOn && !mugi) {
@@ -408,7 +454,7 @@ internal fun MainTabsDestination(
                             withSourceLine = selectedTab == AppScreenTab.Home && fenrirSourcePicked != null,
                             modifier = Modifier
                                 .align(Alignment.TopStart)
-                                .modeBarHideable(modeBarHiddenFraction(), modeBarHeight()),
+                                .mugiHeaderShift(mugi).modeBarHideable(modeBarHiddenFraction(), modeBarHeight()),
                         )
                     }
                     if (mugi) {
@@ -419,12 +465,15 @@ internal fun MainTabsDestination(
                         val showAniPicker = selectedTab == AppScreenTab.AniDrama
                         androidx.compose.runtime.SideEffect { com.nuvio.app.mugi.MugiWatch.selectorShown.value = showKind || showAniPicker }
                         com.nuvio.app.mugi.MugiTopBar(
-                            mode = if (selectedTab == AppScreenTab.AniDrama) com.nuvio.app.mugi.MugiMode.ANI_DRAMA else com.nuvio.app.mugi.MugiMode.WATCH,
+                            // the world on screen (Search, My List and Settings keep Ani-Drama's pill too)
+                            mode = if (selectedTab == AppScreenTab.AniDrama || mugiMode == com.nuvio.app.mugi.MugiMode.ANI_DRAMA) com.nuvio.app.mugi.MugiMode.ANI_DRAMA else com.nuvio.app.mugi.MugiMode.WATCH,
                             art = mugiArt,
                             onSourcePicked = { if (selectedTab != AppScreenTab.Home) onTabSelected(AppScreenTab.Home) },
+                            // the header's gear: the same Settings screen as the bottom bar's tab
+                            onSettings = { onTabSelected(AppScreenTab.Settings) },
                             modifier = Modifier
                                 .align(Alignment.TopStart)
-                                .modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
+                                .mugiHeaderShift(mugi).modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
                                 .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 2.dp),
                         )
                         if (showKind || showAniPicker) {
@@ -432,9 +481,9 @@ internal fun MainTabsDestination(
                             Box(
                                 Modifier
                                     .align(Alignment.TopStart)
-                                    .modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
+                                    .mugiHeaderShift(mugi).modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
                                     .fillMaxWidth()
-                                    .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 92.dp)
+                                    .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 92.dp + com.nuvio.app.mugi.MugiHeaderSpace.extra.value)
                                     .height(46.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -452,7 +501,8 @@ internal fun MainTabsDestination(
                                     com.nuvio.app.mugi.WatchKindSelector(
                                         value = kind,
                                         onChange = { com.nuvio.app.mugi.MugiWatch.kind.value = it },
-                                        modifier = Modifier.width(260.dp),
+                                        // Modern: across the width like the reference; Voyage: the centred capsule
+                                        modifier = if (com.nuvio.app.mugi.MugiAppStyle.modern) Modifier.fillMaxWidth() else Modifier.width(260.dp),
                                     )
                                 }
                             }
@@ -461,7 +511,7 @@ internal fun MainTabsDestination(
                             com.nuvio.app.readmode.FenrirSourcePillOverlay(
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
-                                    .modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
+                                    .mugiHeaderShift(mugi).modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
                                     .padding(
                                         top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 2.dp + 62.dp,
                                         start = 150.dp,
@@ -480,7 +530,7 @@ internal fun MainTabsDestination(
                             hazeState = navBarHazeState,
                             modifier = Modifier
                                 .align(Alignment.TopStart)
-                                .modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
+                                .mugiHeaderShift(mugi).modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
                                 .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 14.dp),
                         )
                         // The picked CloudStream source as a subtitle under the FENRIR WATCH wordmark. Drawn
@@ -489,7 +539,7 @@ internal fun MainTabsDestination(
                             com.nuvio.app.readmode.FenrirSourcePillOverlay(
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
-                                    .modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
+                                    .mugiHeaderShift(mugi).modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
                                     .padding(
                                         top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 14.dp + 38.dp,
                                         start = 18.dp,
@@ -506,7 +556,7 @@ internal fun MainTabsDestination(
                         } else null,
                         modifier = Modifier
                             .align(if (isTabletLayout) Alignment.TopStart else Alignment.TopCenter)
-                            .modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
+                            .mugiHeaderShift(mugi).modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
                             .padding(
                                 top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 10.dp,
                                 start = if (isTabletLayout) 16.dp else 0.dp,
@@ -561,11 +611,12 @@ internal fun MainTabsDestination(
                     ) {
                         // Clear Water island + Eternal Lens: swipe the lens to roll between modes, tap it for the popover
                         val mugiSwitch: (com.nuvio.app.mugi.MugiMode) -> Unit = { picked ->
+                            mugiLeftAt[mugiMode] = kotlin.time.TimeSource.Monotonic.markNow()
                             when (picked) {
                                 com.nuvio.app.mugi.MugiMode.READ -> ReadModeBridge.openRead?.invoke()
                                 else -> {
                                     val home = if (picked == com.nuvio.app.mugi.MugiMode.ANI_DRAMA) AppScreenTab.AniDrama else AppScreenTab.Home
-                                    val last = mugiLastTab[picked]
+                                    val last = mugiLastTab[picked]?.takeIf { mugiBackSoon(picked) }
                                     mugiMode = picked
                                     onTabSelected(if (last == null || last == AppScreenTab.Home || last == AppScreenTab.AniDrama) home else last)
                                 }
@@ -674,3 +725,14 @@ internal fun MainTabsDestination(
         }
     }
 }
+
+
+/** MugiVerse: moves a header piece up with the page as it scrolls away (see MugiHeaderScroll). */
+private fun Modifier.mugiHeaderShift(mugi: Boolean): Modifier =
+    if (!mugi) this else this.graphicsLayer {
+        val off = com.nuvio.app.readmode.MugiHeaderScroll.offsetPx
+        val max = com.nuvio.app.readmode.MugiHeaderScroll.maxPx
+        translationY = off
+        // fades as it goes, so nothing of it is left behind the clock
+        alpha = if (max > 0f) (1f + off / max).coerceIn(0f, 1f) else 1f
+    }

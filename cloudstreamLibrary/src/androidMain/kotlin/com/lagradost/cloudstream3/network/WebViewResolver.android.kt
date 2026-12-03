@@ -131,6 +131,9 @@ actual class WebViewResolver actual constructor(
                     // Bare minimum to bypass captcha
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
+                    // MugiVerse: no new windows from the page (pop-ups / pop-unders)
+                    settings.javaScriptCanOpenWindowsAutomatically = false
+                    settings.setSupportMultipleWindows(false)
 
                     webViewUserAgent = settings.userAgentString
                     // Don't set user agent, setting user agent will make cloudflare break.
@@ -148,6 +151,12 @@ actual class WebViewResolver actual constructor(
                     ): WebResourceResponse? = runBlocking {
                         val webViewUrl = request.url.toString()
                         Log.i(TAG, "Loading WebView URL: $webViewUrl")
+
+                        // MugiVerse: ad / pop-under networks get an empty answer (CloudStream add-ons only)
+                        if (CloudStreamAdBlock.isAd(request.url.host)) {
+                            CloudStreamAdBlock.count()
+                            return@runBlocking WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
+                        }
 
                         if (script != null) {
                             runOnMainThread {
@@ -243,6 +252,17 @@ actual class WebViewResolver actual constructor(
                         } catch (_: Exception) {
                             null
                         }
+                    }
+
+                    // MugiVerse: the hidden page may not jump to an ad site or hand a link to another app
+                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                        val scheme = request.url.scheme?.lowercase()
+                        if (scheme != "http" && scheme != "https") return true
+                        if (CloudStreamAdBlock.isAd(request.url.host)) {
+                            CloudStreamAdBlock.count()
+                            return true
+                        }
+                        return false
                     }
 
                     @SuppressLint("WebViewClientOnReceivedSslError")

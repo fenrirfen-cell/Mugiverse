@@ -18,6 +18,10 @@ on:
         description: "Publish as a beta (only phones with 'Get beta builds' on get it; use 'Promote Fenrir release' to send it to everyone)"
         type: boolean
         default: true
+      publish:
+        description: "Publish a release (off: build and keep the APK with the run only, e.g. to check screenshots first)"
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -30,7 +34,7 @@ concurrency:
 env:
   UPSTREAM: https://github.com/NuvioMedia/NuvioMobile.git
   TSUNDOKU_UPSTREAM: https://github.com/tsundoku-otaku/tsundoku.git
-  BRANCH: read-mode
+  BRANCH: ${{ github.ref_name }}
 
 jobs:
   build:
@@ -235,7 +239,7 @@ jobs:
           retention-days: 7
 
       - name: Publish release
-        if: steps.go.outputs.build == 'true'
+        if: steps.go.outputs.build == 'true' && (github.event_name != 'workflow_dispatch' || inputs.publish)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

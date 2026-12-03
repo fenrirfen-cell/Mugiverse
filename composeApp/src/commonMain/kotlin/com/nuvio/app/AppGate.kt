@@ -201,6 +201,20 @@ internal fun AppGate(
         }
     }
 
+    // MugiVerse: the header avatar opens the existing profile chooser
+    // (on Android there's no gate controller: use the same chooser as Settings → Switch profile)
+    androidx.compose.runtime.DisposableEffect(appGateController) {
+        com.nuvio.app.mugi.MugiProfileSwitch.open = appGateController?.let { c -> { c.requestProfileSelection() } }
+            ?: {
+                autoSkipProfileSelection = false
+                profileSelectionLoading = false
+                profileSelectionTransitionActive = false
+                skipProfileSelectionEnterAnimation = false
+                gateScreen = AppGateScreen.ProfileSelection.name
+            }
+        onDispose { com.nuvio.app.mugi.MugiProfileSwitch.open = null }
+    }
+
     LaunchedEffect(nativeProfileSwitcherController, appGateController, renderMainContent) {
         if (renderMainContent || appGateController == null) return@LaunchedEffect
         nativeProfileSwitcherController?.requestedManageProfiles?.collect {
@@ -248,8 +262,11 @@ internal fun AppGate(
 
     fun rememberedStartupProfile(profiles: List<NuvioProfile>): NuvioProfile? {
         val currentProfileState = ProfileRepository.state.value
+        // MugiVerse: the chosen Watch profile is kept (no picker when coming back from Read, on a
+        // mode switch or after a restart) while it still exists; PIN-protected profiles still ask.
+        val keepChosen = com.nuvio.app.readmode.FenrirStyle.isAvailable
         if (
-            !currentProfileState.rememberLastProfileEnabled ||
+            !(currentProfileState.rememberLastProfileEnabled || keepChosen) ||
             !currentProfileState.hasEverSelectedProfile
         ) {
             return null
