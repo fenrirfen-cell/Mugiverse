@@ -288,6 +288,23 @@ internal fun AppGate(
             return
         }
 
+        // MugiVerse: the owner already picked themselves on "Who's exploring?", so there's no second
+        // "Who's watching?". Use the account profile used last (or the first); one with its own PIN
+        // still asks. Other account profiles stay reachable from Profile → Switch profile.
+        if (com.nuvio.app.mugi.MugiLocalProfiles.available) {
+            val pick = profiles.find { it.profileIndex == ProfileRepository.activeProfileId } ?: profiles.first()
+            if (!pick.pinEnabled) {
+                // the owner card shows the account name instead of the placeholder "You"
+                com.nuvio.app.mugi.MugiLocalProfiles.list?.invoke()?.firstOrNull { it.isOwner }?.let { owner ->
+                    if (owner.name == "You" && pick.name.isNotBlank()) com.nuvio.app.mugi.MugiLocalProfiles.rename?.invoke(owner.id, pick.name, owner.colorHex)
+                }
+                selectProfile(pick, sync = syncOnEnter)
+                gateScreen = AppGateScreen.Main.name
+                autoSkipProfileSelection = false
+                return
+            }
+        }
+
         rememberedStartupProfile(profiles)?.let { profile ->
             selectProfile(profile, sync = syncOnEnter)
             gateScreen = AppGateScreen.Main.name
