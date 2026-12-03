@@ -21,12 +21,12 @@ enum class MugiLook { MODERN, VOYAGE }
 object MugiLookChoice {
     val current: androidx.compose.runtime.State<MugiLook>
         @androidx.compose.runtime.Composable get() {
-            val modern = MugiMotion.settings.collectAsState().value.modernLook
+            val modern = MugiMotion.modernLookState.value
             return androidx.compose.runtime.rememberUpdatedState(if (modern) MugiLook.MODERN else MugiLook.VOYAGE)
         }
 
     /** Outside composition (e.g. the Read side asking). */
-    fun isModern(): Boolean = MugiMotion.settings.value.modernLook
+    fun isModern(): Boolean = MugiMotion.modernLookState.value
 
     fun set(look: MugiLook) {
         MugiMotion.update(MugiMotion.settings.value.copy(modernLook = look == MugiLook.MODERN))

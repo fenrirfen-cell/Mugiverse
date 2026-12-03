@@ -231,30 +231,6 @@ private fun FenrirHowlRow(isTablet: Boolean) {
     )
 }
 
-@Composable
-private fun MugiStyleRow(isTablet: Boolean) {
-    val enabled by com.nuvio.app.mugi.MugiStyle.enabled.collectAsStateWithLifecycle()
-    SettingsSwitchRow(
-        title = "MugiVerse look",
-        description = "Compass bar to switch Watch, Ani-Drama and Read, the MugiVerse header and the Three Tides opening. Off: the Fenrir look.",
-        checked = enabled,
-        isTablet = isTablet,
-        onCheckedChange = { com.nuvio.app.mugi.MugiStyle.setEnabled(it) },
-    )
-}
-
-@Composable
-private fun FenrirStyleRow(isTablet: Boolean) {
-    val enabled by com.nuvio.app.readmode.FenrirStyle.enabled.collectAsStateWithLifecycle()
-    SettingsSwitchRow(
-        title = "Fenrir style",
-        description = "Big Home banner, red pill tab bar and white Play buttons. Pick colors in Appearance.",
-        checked = enabled,
-        isTablet = isTablet,
-        onCheckedChange = { com.nuvio.app.readmode.FenrirStyle.setEnabled(it) },
-    )
-}
-
 /** Every installed source: Stremio add-ons, CloudStream / Aniyomi plugins, manga and novel sources. */
 @Composable
 private fun rememberInstalledSourceCount(): Int {
@@ -470,14 +446,9 @@ private fun LazyListScope.mugiSettingsRootContent(
                     }
                     MugiSettingsGroup.AppearanceLayout -> {
                         SettingsGroup(isTablet = isTablet) {
+                            // One choice, two looks: Modern or Pirate
                             if (com.nuvio.app.mugi.MugiStyle.isAvailable) {
-                                MugiStyleRow(isTablet = isTablet)
-                                SettingsGroupDivider(isTablet = isTablet)
                                 MugiLookRow(isTablet = isTablet)
-                                SettingsGroupDivider(isTablet = isTablet)
-                            }
-                            if (com.nuvio.app.readmode.FenrirStyle.isAvailable) {
-                                FenrirStyleRow(isTablet = isTablet)
                                 SettingsGroupDivider(isTablet = isTablet)
                             }
                             SettingsPageRow(SettingsPage.Appearance, Res.string.settings_appearance_description, isTablet, onPageClick)
@@ -688,13 +659,37 @@ private fun MugiProfileCard(onSwitchProfileClick: (() -> Unit)?) {
 @Composable
 private fun MugiLookRow(isTablet: Boolean) {
     val look by com.nuvio.app.mugi.MugiLookChoice.current
-    SettingsSwitchRow(
-        title = "Modern style",
-        description = if (look == com.nuvio.app.mugi.MugiLook.MODERN) "Smooth gold hat and matte compass" else "Off: Voyage (woven straw hat and brass compass)",
-        checked = look == com.nuvio.app.mugi.MugiLook.MODERN,
-        isTablet = isTablet,
-        onCheckedChange = { on -> com.nuvio.app.mugi.MugiLookChoice.set(if (on) com.nuvio.app.mugi.MugiLook.MODERN else com.nuvio.app.mugi.MugiLook.VOYAGE) },
-    )
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text("Look", color = MugiSettingsColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text(
+            if (look == com.nuvio.app.mugi.MugiLook.MODERN) "Modern: black screens, plain headings, dark bar" else "Pirate: navy sea, gold lettering, woven hat and brass compass",
+            color = MugiSettingsColors.Secondary,
+            fontSize = 13.sp,
+        )
+        androidx.compose.foundation.layout.Spacer(Modifier.size(10.dp))
+        Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+            listOf(com.nuvio.app.mugi.MugiLook.MODERN to "Modern", com.nuvio.app.mugi.MugiLook.VOYAGE to "Pirate").forEach { (value, label) ->
+                val selected = look == value
+                Text(
+                    label,
+                    color = if (selected) androidx.compose.ui.graphics.Color(0xFF101114) else MugiSettingsColors.Text,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(if (selected) MugiSettingsColors.Accent else androidx.compose.ui.graphics.Color.Transparent)
+                        .border(1.5.dp, MugiSettingsColors.Accent, RoundedCornerShape(24.dp))
+                        .clickable(role = androidx.compose.ui.semantics.Role.RadioButton, onClickLabel = "Use the $label look") {
+                            com.nuvio.app.mugi.MugiLookChoice.set(value)
+                        }
+                        .padding(vertical = 13.dp),
+                )
+            }
+        }
+    }
 }
 
 

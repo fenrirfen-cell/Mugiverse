@@ -133,7 +133,10 @@ val VoyageSerif: FontFamily @Composable get() = com.nuvio.app.mugi.MugiPlayfair
 val VoyageDisplay: FontFamily @Composable get() = com.nuvio.app.mugi.MugiCinzel
 
 /** Navy sea or walnut cabin, with faint chart lines. */
-fun Modifier.voyageBackground(walnut: Boolean): Modifier = drawBehind {
+fun Modifier.voyageBackground(walnut: Boolean): Modifier = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) {
+    // Modern look: plain near-black, no wood grain or chart lines
+    drawBehind { drawRect(com.nuvio.app.mugi.MugiModern.Background) }
+} else drawBehind {
     val colors = if (walnut) {
         listOf(Color(0xFF2A190D), VoyageColors.Walnut, Color(0xFF120A05))
     } else {

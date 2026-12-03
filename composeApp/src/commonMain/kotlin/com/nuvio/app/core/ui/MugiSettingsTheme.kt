@@ -13,13 +13,15 @@ val LocalMugiSettingsLook = staticCompositionLocalOf { false }
 
 /** MugiVerse colours for settings pages. */
 object MugiSettingsColors {
-    val Gold = Color(0xFFD4AF65)
-    val BrightGold = Color(0xFFF2D592)
-    val Ivory = Color(0xFFF5E8D0)
-    val Navy = Color(0xFF06141E)
-    val Panel = Color(0xFF0B1E2C)
-    val PanelRaised = Color(0xFF10283A)
-    val Muted = Color(0xFFBFAE8E)
+    private val modern: Boolean get() = com.nuvio.app.mugi.MugiLookChoice.isModern()
+    // Modern look: black and graphite with white text and neutral edges; Voyage: navy and gold
+    val Gold: Color get() = if (modern) Color(0x40FFFFFF) else Color(0xFFD4AF65)
+    val BrightGold: Color get() = if (modern) Color(0xFFF5F7FA) else Color(0xFFF2D592)
+    val Ivory: Color get() = if (modern) Color(0xFFF5F7FA) else Color(0xFFF5E8D0)
+    val Navy: Color get() = if (modern) Color(0xFF101114) else Color(0xFF06141E)
+    val Panel: Color get() = if (modern) Color(0xFF191D23) else Color(0xFF0B1E2C)
+    val PanelRaised: Color get() = if (modern) Color(0xFF22262D) else Color(0xFF10283A)
+    val Muted: Color get() = if (modern) Color(0xFFB4BCC8) else Color(0xFFBFAE8E)
     val WatchRed = Color(0xFFC92D35)
 }
 

@@ -352,6 +352,13 @@ fun ClearWaterBar(
                     // no mode that way: the island gives a little and bounces back
                     .graphicsLayer { if (r != null && r.closed) translationX = -r.dir * p * 30.dp.toPx() }
                     .drawBehind {
+                        if (MugiLookChoice.isModern()) {
+                            // Modern look: a plain dark bar with a hairline edge (no sea glass)
+                            val radius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
+                            drawRoundRect(MugiModern.Surface, cornerRadius = radius)
+                            drawRoundRect(MugiModern.Border, cornerRadius = radius, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                            return@drawBehind
+                        }
                         drawPillSlices(fromArt)
                         if (r != null && !r.closed && p > 0f) {
                             // the new colour flows in from the side you're swiping toward, with a soft edge
