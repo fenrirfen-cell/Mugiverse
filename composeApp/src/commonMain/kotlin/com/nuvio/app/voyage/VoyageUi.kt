@@ -1,7 +1,5 @@
 package com.nuvio.app.voyage
 
-import androidx.compose.material.icons.outlined.Explore
-import androidx.compose.material.icons.outlined.Redeem
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
