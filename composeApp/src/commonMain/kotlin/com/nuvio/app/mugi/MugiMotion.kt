@@ -17,7 +17,10 @@ data class MugiMotionSettings(
     val sounds: Boolean = false,
     val reduceDecorations: Boolean = false,
     /** Swipe the bottom bar to switch modes (off: tap the lens to switch). */
-    val swipeModes: Boolean = true,
+    /** Swipe the bottom bar to switch worlds. Off by default: the compass switches. */
+    val swipeModes: Boolean = false,
+    /** The one-time move to swipe-off-by-default was applied to these saved settings. */
+    val swipeOffByDefaultApplied: Boolean = false,
     val lowPower: Boolean = false,
     /** Calendars (Read and Ani-Drama) start the week on Sunday instead of Monday. */
     val weekStartsSunday: Boolean = false,
@@ -48,13 +51,20 @@ object MugiMotion {
         VoyageBridge.load(KEY)?.let { raw ->
             runCatching { json.decodeFromString(MugiMotionSettings.serializer(), raw) }.getOrNull()?.let { _settings.value = it }
         }
+        // Swiping between worlds is now off by default, for people updating too (once; turning it
+        // back on in Appearance & Layout sticks)
+        if (!_settings.value.swipeOffByDefaultApplied) {
+            update(_settings.value.copy(swipeModes = false, swipeOffByDefaultApplied = true))
+        }
     }
 
     private var hintCountedThisRun = false
 
     /** True when the swipe tip may show: an explicit replay, or not dismissed and shown fewer than twice. */
     fun swipeHintEligible(s: MugiMotionSettings = settings.value): Boolean =
-        s.swipeHintReplay || (!s.swipeHintSeen && (s.swipeHintShown < 2 || hintCountedThisRun))
+        // no swipe tip while swiping is off (the compass is how you switch then)
+        s.swipeModes && s.swipeHintReplay ||
+            s.swipeModes && (!s.swipeHintSeen && (s.swipeHintShown < 2 || hintCountedThisRun))
 
     /** Counts one real (visible) impression per app run; a replay never counts. */
     fun countSwipeHintImpression() {
