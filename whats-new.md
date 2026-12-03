@@ -2,6 +2,7 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build.
 
+- "Who's exploring?" after the intro on every fresh start (not when you come back from another app). Adding profiles comes in a following update.
 - Settings redesigned: your profile, Captain's Log, then Personal · Media · General groups with light-blue accents. Pick another accent in Appearance & Layout (with reset).
 - Spotlight card lines up with the header and rows (no peeking neighbours on phones) and is a bit shorter.
 - New: Modern style (Profile → App Settings → Appearance & Layout): smooth gold hat and a matte compass instead of the woven hat and brass.

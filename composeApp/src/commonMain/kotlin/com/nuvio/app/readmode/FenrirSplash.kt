@@ -126,20 +126,31 @@ fun FenrirSplash() {
                 done = true
             }
         }
+        // Every fresh start: intro, then "Who's exploring?" (skipped once right after a profile switch)
+        val withChooser = remember {
+            com.nuvio.app.mugi.MugiLocalProfiles.available &&
+                com.nuvio.app.mugi.MugiLocalProfiles.consumeSkipChooser?.invoke() != true
+        }
+        var choosing by remember { mutableStateOf(false) }
+        val introDone: () -> Unit = { if (withChooser) { choosing = true } else { ending = true } }
         LaunchedEffect(Unit) {
             delay(6000)
-            ending = true
+            if (!choosing) introDone()
         }
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = leave.value }
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { ending = true },
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, enabled = !choosing) { introDone() },
         ) {
-            com.nuvio.app.mugi.MugiVerseIntro(
-                onFinished = { ending = true },
-                reduceMotion = com.nuvio.app.mugi.MugiStyle.reduceMotion(),
-            )
+            if (choosing) {
+                com.nuvio.app.mugi.MugiProfileChooser(onContinue = { ending = true })
+            } else {
+                com.nuvio.app.mugi.MugiVerseIntro(
+                    onFinished = introDone,
+                    reduceMotion = com.nuvio.app.mugi.MugiStyle.reduceMotion(),
+                )
+            }
         }
         return
     }
