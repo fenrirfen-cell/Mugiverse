@@ -36,7 +36,7 @@ val MugiMode.compassRim: Color
     get() = when (this) {
         MugiMode.WATCH -> Color(0xFFE0313E)
         MugiMode.ANI_DRAMA -> Color(0xFF9B4BEA)
-        MugiMode.READ -> Color(0xFFE7A93A)
+        MugiMode.READ -> if (MugiAppStyle.modern) Color(0xFF83C9F4) else Color(0xFFE7A93A)
     }
 
 /**
