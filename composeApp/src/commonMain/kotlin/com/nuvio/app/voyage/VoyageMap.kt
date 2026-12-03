@@ -1,6 +1,7 @@
 package com.nuvio.app.voyage
 
 import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
@@ -55,6 +56,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.mugi_logo_modern
 import nuvio.composeapp.generated.resources.island_anime
 import nuvio.composeapp.generated.resources.island_kdrama
 import nuvio.composeapp.generated.resources.island_manga
@@ -134,6 +136,11 @@ internal fun VoyageMapScreen(onBack: () -> Unit, bottom: Dp) {
     val title = if (com.nuvio.app.mugi.MugiAppStyle.modern) "Voyage Map" else if (mode == VoyageMode.READ) "Reading Voyage" else "Grand Line Map"
     val subtitle = when (mode) { VoyageMode.READ -> "Your Reading Expedition"; VoyageMode.ANI_DRAMA -> "Your Ani-Drama Voyage"; else -> "Your Watching Voyage" }
 
+    if (com.nuvio.app.mugi.MugiAppStyle.modern) {
+        // Modern: no pirate islands or ocean; the same dark orbit style as Log Pose and Voyage Recap
+        ModernVoyageMap(mode, islands, subtitle, onBack, bottom, hidden = mode == VoyageMode.READ && !showReading)
+        return
+    }
     Box(Modifier.fillMaxSize().background(Color(0xFF0B2442))) {
         // sunset sky over a deep navy ocean, full screen
         Image(painterResource(Res.drawable.map_ocean_sunset), null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.matchParentSize())
@@ -455,5 +462,89 @@ private fun ModernIslandCard(island: VoyageMapIsland, accent: Color, line: Strin
                 .clickable(onClickLabel = "View activity", onClick = onView).padding(horizontal = 14.dp, vertical = 10.dp),
             contentAlignment = Alignment.Center,
         ) { Text("View activity ›", color = Color(0xFF0D0F12), fontWeight = FontWeight.Bold, fontSize = 14.sp) }
+    }
+}
+
+
+/** Modern Voyage Map: two "worlds" on one orbit, each card showing its real share of your voyage. */
+@Composable
+private fun ModernVoyageMap(mode: VoyageMode, islands: List<VoyageMapIsland>, subtitle: String, onBack: () -> Unit, bottom: Dp, hidden: Boolean) {
+    val accent = when (mode) {
+        VoyageMode.ANI_DRAMA -> Color(0xFF9345DB)
+        VoyageMode.READ -> Color(0xFF83C9F4)
+        else -> Color(0xFFE91D42)
+    }
+    val bg = com.nuvio.app.mugi.MugiModern.Background
+    Box(Modifier.fillMaxSize().background(bg)) {
+        // static orbit lines in the world's colour (no idle animation)
+        Canvas(Modifier.matchParentSize()) {
+            val w = size.width; val h = size.height
+            drawOval(accent.copy(alpha = 0.22f), topLeft = Offset(-w * 0.25f, h * 0.18f), size = androidx.compose.ui.geometry.Size(w * 1.5f, h * 0.42f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2f))
+            drawOval(accent.copy(alpha = 0.12f), topLeft = Offset(-w * 0.1f, h * 0.24f), size = androidx.compose.ui.geometry.Size(w * 1.2f, h * 0.30f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5f))
+            drawCircle(accent.copy(alpha = 0.9f), radius = 6f, center = Offset(w * 0.12f, h * 0.36f))
+            drawCircle(accent.copy(alpha = 0.7f), radius = 5f, center = Offset(w * 0.9f, h * 0.30f))
+        }
+        Column(
+            Modifier.fillMaxSize().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars).padding(bottom = bottom),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                Box(
+                    Modifier.padding(start = 8.dp).size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                        .clickable(onClickLabel = "Back", onClick = onBack).align(Alignment.CenterStart),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = com.nuvio.app.mugi.MugiModern.Text)
+                }
+                Image(
+                    painterResource(Res.drawable.mugi_logo_modern), "MugiVerse",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.align(Alignment.Center).height(28.dp).aspectRatio(995f / 246f),
+                )
+            }
+            Text("Voyage Map", color = com.nuvio.app.mugi.MugiModern.Text, fontWeight = FontWeight.Bold, fontSize = 32.sp, modifier = Modifier.padding(top = 4.dp))
+            Text(subtitle, color = com.nuvio.app.mugi.MugiModern.Muted, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
+            Spacer(Modifier.height(28.dp))
+            if (hidden) {
+                VoyageEmpty("Reading is private", "Unlock Read to see your reading voyage.")
+                return@Column
+            }
+            val total = islands.sumOf { it.count }
+            islands.forEach { isl ->
+                val share = if (total > 0) isl.count.toFloat() / total else 0f
+                val label = isl.name.removeSuffix(" Island")
+                val shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+                Column(
+                    Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(shape)
+                        .background(com.nuvio.app.mugi.MugiModern.Surface).border(1.dp, com.nuvio.app.mugi.MugiModern.Border, shape)
+                        .padding(16.dp)
+                        .semantics { contentDescription = "$label: ${isl.count} ${isl.unit}, ${(share * 100).toInt()} percent of your voyage" },
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(accent))
+                        Spacer(Modifier.width(10.dp))
+                        Text(label, color = com.nuvio.app.mugi.MugiModern.Text, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.weight(1f))
+                        Text("${isl.count} ${isl.unit}", color = com.nuvio.app.mugi.MugiModern.Text, fontSize = 15.sp)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f).height(8.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp)).background(com.nuvio.app.mugi.MugiModern.Border)) {
+                            Box(Modifier.fillMaxWidth(share.coerceIn(0f, 1f)).height(8.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp)).background(accent))
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Text("${(share * 100).toInt()}%", color = com.nuvio.app.mugi.MugiModern.Muted, fontSize = 13.sp)
+                    }
+                }
+            }
+            if (total == 0L) {
+                Text(
+                    "Your voyage is just beginning.",
+                    color = com.nuvio.app.mugi.MugiModern.Muted,
+                    fontSize = 15.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 20.dp, start = 24.dp, end = 24.dp),
+                )
+            }
+        }
     }
 }
