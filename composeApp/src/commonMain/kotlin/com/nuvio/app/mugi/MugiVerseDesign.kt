@@ -42,7 +42,7 @@ import kotlin.math.sin
 enum class MugiMode(val title: String, val description: String, private val voyageAccent: Color, private val modernAccent: Color) {
     WATCH("Watch", "Movies & TV", Color(0xFFB82430), Color(0xFFE91D42)),
     ANI_DRAMA("Ani-Drama", "Anime & drama", Color(0xFF903BDD), Color(0xFF9345DB)),
-    READ("Read", "Manga & novels", Color(0xFFCBA34F), Color(0xFF83C9F4));
+    READ("Read", "Manga & novels", Color(0xFFCBA34F), Color(0xFF7DD3FC));
 
     /** This world's accent in the app style in use (Modern or Voyage). */
     val accent: Color get() = if (MugiAppStyle.modern) modernAccent else voyageAccent
