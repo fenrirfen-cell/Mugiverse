@@ -170,6 +170,7 @@ class NuvioReadApplication : App() {
         EmbeddedHost.mugi = { FenrirStyle.enabled.value && com.nuvio.app.mugi.MugiStyle.enabled.value }
         // Read uses the same Modern / Voyage style choice (logo and compass)
         EmbeddedHost.modernLookProvider = { com.nuvio.app.mugi.MugiLookChoice.isModern() }
+        installMugiProfiles()
         val power = getSystemService(android.os.PowerManager::class.java)
         com.nuvio.app.mugi.MugiStyle.systemReduceMotion = {
             // the phone's animations are off, or Battery Saver is on: the moving decorations rest
@@ -334,5 +335,40 @@ class NuvioReadApplication : App() {
                 }
             }
         }.start()
+    }
+
+    /**
+     * MugiVerse local profiles (stored by the Read side's MugiProfileStore). Switching profile
+     * restarts the app so the new profile's library and settings load cleanly and nothing from
+     * the previous profile stays in memory.
+     */
+    private fun installMugiProfiles() {
+        val store = eu.kanade.tachiyomi.mugi.MugiProfileStore
+        val app = this
+        val flags = getSharedPreferences("mugi_profiles", MODE_PRIVATE)
+        val p = com.nuvio.app.mugi.MugiLocalProfiles
+        p.list = {
+            store.profiles(app).map { com.nuvio.app.mugi.MugiLocalProfiles.Profile(it.id, it.name, it.colorHex, it.kind.name, it.hasPin) }
+        }
+        p.activeId = { store.activeId(app) }
+        p.checkPin = { id, pin -> store.checkPin(app, id, pin) }
+        p.lockedSeconds = { store.lockedForSeconds(app) }
+        p.setPin = { id, pin -> store.setPin(app, id, pin) }
+        // Adding profiles is switched on once the Watch side keeps each profile's data apart too
+        // (today Watch data is keyed by the Nuvio account profile and syncs to its server).
+        p.create = null
+        p.consumeSkipChooser = {
+            val skip = flags.getBoolean("skip_chooser_once", false)
+            if (skip) flags.edit().putBoolean("skip_chooser_once", false).commit()
+            skip
+        }
+        p.switchTo = { id ->
+            store.setActive(app, id)
+            flags.edit().putBoolean("skip_chooser_once", true).commit()
+            val launch = packageManager.getLaunchIntentForPackage(packageName)
+                ?.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            if (launch != null) startActivity(launch)
+            android.os.Process.killProcess(android.os.Process.myPid())
+        }
     }
 }
