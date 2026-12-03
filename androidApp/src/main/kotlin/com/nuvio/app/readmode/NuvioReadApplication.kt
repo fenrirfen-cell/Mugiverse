@@ -108,7 +108,8 @@ class NuvioReadApplication : App() {
             else com.nuvio.app.core.storage.MugiLocalProfileGate.slotFor(mugiProfile)
         // Safe Browse for this profile (Kids: no add-ons/plugins; adult-only hidden unless allowed)
         eu.kanade.tachiyomi.mugi.MugiProfileStore.active(this).let { prof ->
-            val kids = prof.kind == eu.kanade.tachiyomi.mugi.MugiProfileStore.Kind.KIDS
+            // Safety features are off for now (no Kids limits, no adult filter); CloudStream ad blocking stays
+            val kids = false
             com.nuvio.app.core.storage.MugiLocalProfileGate.isKids = kids
             // Safe Browse adult filtering is off: every non-Kids profile sees all of its add-ons and plugins
             com.nuvio.app.core.storage.MugiLocalProfileGate.adultAllowed = !kids

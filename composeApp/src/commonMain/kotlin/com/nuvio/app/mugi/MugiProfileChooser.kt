@@ -417,7 +417,8 @@ private fun AddProfileDialog(
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                androidx.compose.foundation.layout.Row(
+                // Kids profiles are off for now (safety features removed)
+                if (false) androidx.compose.foundation.layout.Row(
                     Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Switch, onClickLabel = "Kids profile") { kids = !kids },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
