@@ -1,5 +1,7 @@
 package com.nuvio.app.mugi
 
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Redeem
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -164,7 +166,7 @@ fun MugiTopBar(
                 }
             }
             MugiHeaderTile("Log", narrow, onClick = { com.nuvio.app.voyage.VoyageNav.open(com.nuvio.app.voyage.VoyageScreen.LOG) }) {
-                if (MugiLookChoice.isModern()) Icon(androidx.compose.material.icons.Icons.Outlined.MenuBook, null, tint = Color.White, modifier = Modifier.size(26.dp))
+                if (MugiLookChoice.isModern()) Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.MenuBook, null, tint = Color.White, modifier = Modifier.size(26.dp))
                 else Image(painterResource(Res.drawable.mugi_log_ship), null, Modifier.size(width = 38.dp, height = 30.dp), contentScale = ContentScale.Fit)
             }
             MugiHeaderTile("Surprise", narrow, onClick = { com.nuvio.app.voyage.VoyageNav.open(com.nuvio.app.voyage.VoyageScreen.SURPRISE) }) {
