@@ -172,14 +172,12 @@ class NuvioReadApplication : App() {
         EmbeddedHost.updateSettings = { com.nuvio.app.readmode.FenrirUpdateSettingsCard() }
 
         // Fenrir style (Zangetsu-like layout), on by default; the Read side follows it too.
-        // MugiVerse has two looks only (Modern / Pirate, chosen in Appearance & Layout): the MugiVerse
-        // look and the Fenrir style underneath it are always on now.
-        FenrirStyle.install(enabled = true) { on ->
+        FenrirStyle.install(enabled = aniDramaPrefs.getBoolean(KEY_FENRIR_STYLE, true)) { on ->
             aniDramaPrefs.edit().putBoolean(KEY_FENRIR_STYLE, on).apply()
         }
         EmbeddedHost.fenrirStyle = { FenrirStyle.enabled.value }
         // MugiVerse look (compass bar, header, Three Tides opening), on by default; both sides.
-        com.nuvio.app.mugi.MugiStyle.install(enabled = true) { on ->
+        com.nuvio.app.mugi.MugiStyle.install(enabled = aniDramaPrefs.getBoolean("mugiverse_look", true)) { on ->
             aniDramaPrefs.edit().putBoolean("mugiverse_look", on).apply()
         }
         EmbeddedHost.mugi = { FenrirStyle.enabled.value && com.nuvio.app.mugi.MugiStyle.enabled.value }

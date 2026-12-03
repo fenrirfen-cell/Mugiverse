@@ -32,25 +32,18 @@ object MugiMotion {
     private val _settings = MutableStateFlow(MugiMotionSettings())
     val settings: StateFlow<MugiMotionSettings> = _settings.asStateFlow()
 
-    /** Modern look on/off as Compose state, so every screen restyles straight away when it changes. */
-    val modernLookState = androidx.compose.runtime.mutableStateOf(false)
-
     /** Set by the Android app: a short system click sound (only used when sound effects are on). */
     var playClick: (() -> Unit)? = null
 
     /** Reads the saved choices (called once the app's storage is wired up). */
     fun load() {
         VoyageBridge.load(KEY)?.let { raw ->
-            runCatching { json.decodeFromString(MugiMotionSettings.serializer(), raw) }.getOrNull()?.let {
-                _settings.value = it
-                modernLookState.value = it.modernLook
-            }
+            runCatching { json.decodeFromString(MugiMotionSettings.serializer(), raw) }.getOrNull()?.let { _settings.value = it }
         }
     }
 
     fun update(next: MugiMotionSettings) {
         _settings.value = next
-        modernLookState.value = next.modernLook
         VoyageBridge.save(KEY, json.encodeToString(MugiMotionSettings.serializer(), next))
     }
 
@@ -63,8 +56,7 @@ object MugiMotion {
     /** False when the extra background details (sails, maps, ship's wheel...) should be left out. */
     fun showDecorations(): Boolean {
         val s = _settings.value
-        // Modern look has no sails, maps or ship's wheel
-        return !s.reduceDecorations && !s.lowPower && !modernLookState.value
+        return !s.reduceDecorations && !s.lowPower
     }
 
     /** A tap's feedback: a light vibration and/or a click, each only if switched on. */
