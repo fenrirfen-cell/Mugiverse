@@ -455,6 +455,8 @@ private fun LazyListScope.mugiSettingsRootContent(
                             if (com.nuvio.app.mugi.MugiStyle.isAvailable) {
                                 MugiStyleRow(isTablet = isTablet)
                                 SettingsGroupDivider(isTablet = isTablet)
+                                MugiLookRow(isTablet = isTablet)
+                                SettingsGroupDivider(isTablet = isTablet)
                             }
                             if (com.nuvio.app.readmode.FenrirStyle.isAvailable) {
                                 FenrirStyleRow(isTablet = isTablet)
@@ -638,4 +640,18 @@ private fun MugiProfileCard(onSwitchProfileClick: (() -> Unit)?) {
             }
         }
     }
+}
+
+
+/** MugiVerse style: Modern (smooth gold hat, matte compass) or Voyage (woven hat, antique brass). */
+@Composable
+private fun MugiLookRow(isTablet: Boolean) {
+    val look by com.nuvio.app.mugi.MugiLookChoice.current
+    SettingsSwitchRow(
+        title = "Modern style",
+        description = if (look == com.nuvio.app.mugi.MugiLook.MODERN) "Smooth gold hat and matte compass" else "Off: Voyage (woven straw hat and brass compass)",
+        checked = look == com.nuvio.app.mugi.MugiLook.MODERN,
+        isTablet = isTablet,
+        onCheckedChange = { on -> com.nuvio.app.mugi.MugiLookChoice.set(if (on) com.nuvio.app.mugi.MugiLook.MODERN else com.nuvio.app.mugi.MugiLook.VOYAGE) },
+    )
 }
