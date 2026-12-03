@@ -90,7 +90,7 @@ fun MugiWelcome(onDone: () -> Unit) {
             if (step == 0) {
                 Text("Welcome aboard", color = text, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
-                Text("Three worlds in one app. Turn the compass to switch.", color = secondary, fontSize = 15.sp, textAlign = TextAlign.Center)
+                Text("Three worlds in one app. Swipe the bottom bar or tap the compass to switch.", color = secondary, fontSize = 15.sp, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(22.dp))
                 WelcomeMode(MugiMode.WATCH.compassRim, "Watch", "Movies and shows", text, secondary)
                 WelcomeMode(MugiMode.ANI_DRAMA.compassRim, "Ani-Drama", "Anime and dramas", text, secondary)
