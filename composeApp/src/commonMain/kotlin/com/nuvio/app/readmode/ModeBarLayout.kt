@@ -87,7 +87,10 @@ object MugiHeaderScroll {
         private set
     var maxPx = 0f
 
-    fun reset() { offsetPx = 0f }
+    /** How far the page itself has scrolled (0 = at its very top). */
+    private var pagePx = 0f
+
+    fun reset() { offsetPx = 0f; pagePx = 0f }
 
     val connection: NestedScrollConnection = object : NestedScrollConnection {
         override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -100,6 +103,14 @@ object MugiHeaderScroll {
         }
 
         override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+            // keep track of the page's own position; back at its very top, the header returns
+            // (even when pull-to-refresh or a flick used up the rest of the gesture)
+            pagePx = (pagePx + consumed.y).coerceAtMost(0f)
+            if (available.y > 0f) pagePx = 0f
+            if (consumed.y > 0f && pagePx > -1f && offsetPx < 0f) {
+                offsetPx = 0f
+                return Offset.Zero
+            }
             val dy = available.y
             if (dy <= 0f) return Offset.Zero
             // the list is at its very top: the rest of the pull brings the header back
