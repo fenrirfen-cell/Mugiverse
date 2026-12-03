@@ -2,6 +2,10 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build.
 
+- Continue Reading follows the category you pick: its own books only (All also includes books you haven't saved), newest read first, up to 10, finished ones left out
+- Not saved yet? Tap "+ Add to library" on the card: auto-sort picks the folder when it's sure (you can change it), otherwise you choose. Saved books show "✓ In library". Resume is full width, History sits in the header
+- Modern Read: a "Library" row with a small Sources button, and the new ice blue
+- Silent Reveal hold is quicker: about half a second on the Read compass
 - Safety features are off for now: no Kids profiles or adult-content filter; every profile sees all its sources. The CloudStream ad blocker stays. Privacy & Safety keeps Profiles & PINs
 - Settings → Sources & Tracking → "Manga & novel sources" opens your sources again
 - Modern Voyage Map: no pirate islands; a dark orbit page with your two worlds and their real share, like Log Pose and Recap
