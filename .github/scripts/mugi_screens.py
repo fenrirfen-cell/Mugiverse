@@ -134,6 +134,40 @@ def make_profile(folder):
     time.sleep(6)
 
 
+def type_into_first_field(text):
+    adb("shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1"); adb("pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1")
+    xml = open("/tmp/ui.xml", encoding="utf-8").read()
+    m = re.search(r'<node [^>]*class="android.widget.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
+    if m:
+        x1, y1, x2, y2 = map(int, m.groups())
+        adb(f"shell input tap {(x1+x2)//2} {(y1+y2)//2}"); time.sleep(1)
+        adb(f"shell input text {text}"); time.sleep(1)
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(1)
+
+
+def mugi_welcome_and_chooser(folder):
+    # MugiVerse first install: Welcome -> Get started -> name -> Continue; then "Who's exploring?"
+    texts = " ".join((t + " " + d) for t, d, _, _ in nodes())
+    if "Welcome aboard" in texts:
+        shot(folder, "00a_welcome")
+        tap_text("Get started", exact=True)
+        time.sleep(2)
+        shot(folder, "00a2_welcome_profile")
+        type_into_first_field("Jose")
+        tap_text("Continue", exact=True)
+        time.sleep(3)
+    texts = " ".join((t + " " + d) for t, d, _, _ in nodes())
+    if "exploring" in texts:
+        shot(folder, "00a3_chooser")
+        tap_text("Jose", exact=True) or tap_text("You", exact=True)
+        time.sleep(8)
+
+
+def tap_settings_tab():
+    # the bottom-right tab is "Profile" in MugiVerse (Settings in older builds)
+    return tap_text("Profile", exact=True) or tap_text("Settings", exact=True)
+
+
 def get_past_setup():
     # first launch: permission prompts, intro, profile pick… tap whatever moves us forward
     for _ in range(12):
@@ -219,6 +253,7 @@ def run(tag):
     adb(f"shell monkey -p {PKG} -c android.intent.category.LAUNCHER 1")
     time.sleep(14)
     shot(f, "00_launch")
+    mugi_welcome_and_chooser(f)
     get_past_setup()
     time.sleep(6)
     shot(f, "00b_after_setup")
@@ -263,7 +298,7 @@ def run(tag):
     voyage_shots(f, "14_")
     tap_text("Surprise", exact=True); shot(f, "15_surprise")
     adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
-    tap_text("Settings", exact=True); shot(f, "16_watch_settings")
+    tap_settings_tab(); shot(f, "16_watch_settings")
     scroll(900); shot(f, "16b_watch_settings_more")
     tap_text("Search", exact=True); time.sleep(3); shot(f, "17_watch_search")
     tap_text("My List", exact=True); time.sleep(3); shot(f, "18_watch_list")
@@ -278,7 +313,7 @@ def run(tag):
     voyage_shots(f, "23_anidrama_")
     tap_text("Search", exact=True); time.sleep(3); shot(f, "24_anidrama_search")
     tap_text("My List", exact=True); time.sleep(3); shot(f, "25_anidrama_list")
-    tap_text("Settings", exact=True); time.sleep(3); shot(f, "26_anidrama_settings")
+    tap_settings_tab(); time.sleep(3); shot(f, "26_anidrama_settings")
     tap_text("Home", exact=True); time.sleep(2)
     swipe_bar("left")  # Ani-Drama -> Read
     time.sleep(8)
@@ -289,7 +324,10 @@ def run(tag):
     if tap_text("Sources ›", exact=True) or tap_text("Sources"):
         time.sleep(2); shot(f, "30b_read_quick_sources")
         adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
-    tap_text("More", exact=True); shot(f, "32_read_more")
+    if tap_text("Private Library"):
+        time.sleep(3); shot(f, "30c_read_private_library")
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
+    tap_text("Profile", exact=True) or tap_text("More", exact=True); shot(f, "32_read_more")
     adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
     for i, tab in enumerate(["Updates", "History", "Browse"]):
         if tap_text(tab, exact=True):
@@ -297,6 +335,21 @@ def run(tag):
     tap_text("Library", exact=True); time.sleep(2)
     swipe_bar("left")  # Read -> Watch (cycle)
     time.sleep(5); shot(f, "40_back_to_watch")
+    # the same main screens in Voyage, to check Voyage is unchanged (then back to Modern)
+    back_to_home()
+    tap_settings_tab(); time.sleep(2)
+    if tap_text("Appearance & Layout"):
+        time.sleep(2)
+        if tap_text("Voyage", exact=True):
+            time.sleep(3)
+            shot(f, "50_voyage_appearance")
+            adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
+            back_to_home(); tap_text("Home", exact=True); time.sleep(8)
+            shot(f, "51_voyage_watch_home")
+            tap_settings_tab(); time.sleep(3); shot(f, "52_voyage_settings")
+            tap_text("Home", exact=True); time.sleep(2)
+            swipe_bar("left"); time.sleep(6); shot(f, "53_voyage_anidrama")
+            swipe_bar("left"); time.sleep(8); shot(f, "54_voyage_read")
 
 
 if __name__ == "__main__":
