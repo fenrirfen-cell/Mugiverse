@@ -1,5 +1,6 @@
 package com.nuvio.app.mugi
 
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -80,6 +81,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.offset
 import kotlinx.coroutines.flow.first
@@ -134,7 +137,7 @@ private fun lensArt(mode: MugiMode) = when (mode) {
 
 /** The accent for icons and the underline: red on Watch, purple on Ani-Drama, gold on Read. */
 val MugiMode.clearWaterAccent: Color
-    get() = when (this) {
+    get() = if (MugiAppStyle.modern) accent else when (this) {
         MugiMode.WATCH -> Color(0xFFD53842)
         MugiMode.ANI_DRAMA -> Color(0xFF9951DF)
         MugiMode.READ -> Color(0xFFD9AE54)
@@ -280,6 +283,8 @@ fun ClearWaterBar(
             roll = null
             progress.snapTo(0f)
             MugiMotion.tap(haptic)
+            // a real switch: the one-time tip has done its job
+            MugiMotion.dismissSwipeHint()
             settle(to)
             if (to == MugiMode.READ) {
                 // Read opens in its own screen (sliding in); once it's up, put this bar back
@@ -323,21 +328,90 @@ fun ClearWaterBar(
     val islandH = 64.dp
     val lensSize = 72.dp
     val barDensity = androidx.compose.ui.platform.LocalDensity.current
-    Box(
+    val modern = MugiAppStyle.modern
+    val motion by MugiMotion.settings.collectAsStateWithLifecycle()
+    Column(
         modifier
             .fillMaxWidth()
-            // the bar's real height (lens, dots and the phone's own bottom bar included), for page padding
+            // the bar's real height (lens and the phone's own bottom bar included), for page padding
             .onSizeChanged { MugiBarSpace.height.value = with(barDensity) { it.height.toDp() } }
-            .windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 24.dp),
-        contentAlignment = Alignment.BottomCenter,
+            .windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+    // first use only: how to switch worlds (gone after "Got it" or the first real switch)
+    // at most twice on its own (counted only when it really shows), or once more when replayed from Settings
+    if (motion.swipeModes && MugiMotion.swipeHintEligible(motion)) {
+        androidx.compose.runtime.LaunchedEffect(Unit) { MugiMotion.countSwipeHintImpression() }
+        MugiSwipeHint(onDismiss = { MugiMotion.dismissSwipeHint() })
+        Spacer(Modifier.height(8.dp))
+    }
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
         Box(
             Modifier
                 .widthIn(max = 560.dp)
                 .fillMaxWidth()
                 .height(lensSize + 4.dp)
-                // No swipe-to-switch on the island (approved brief): tap the compass to change mode.
-                .then(Modifier),
+                // Swipe left / right anywhere on the island to switch mode. Only a clear sideways
+                // swipe that starts here counts; a tap that barely moves still opens its tab.
+                .pointerInput(Unit) {
+                    val slop = 12.dp.toPx()
+                    // a clear, deliberate swipe: about a third of the bar (a drifting tap never counts)
+                    val commitPx = maxOf(80.dp.toPx(), size.width * 0.24f)
+                    // a quick flick counts sooner (still clearly sideways)
+                    val flickPx = 44.dp.toPx()
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        if (busy || popOpen || MugiScrollGuard.recentlyScrolled) return@awaitEachGesture
+                        // swiping turned off in Appearance & Motion: tap the lens to switch
+                        if (!MugiMotion.settings.value.swipeModes) return@awaitEachGesture
+                        val full = (size.width * 0.42f).coerceAtLeast(commitPx * 1.6f)
+                        var dx = 0f
+                        var dy = 0f
+                        var dir = 0
+                        var target: MugiMode? = null
+                        var dragging = false
+                        var lastTime = down.uptimeMillis
+                        var ticked = false
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            lastTime = change.uptimeMillis
+                            val d = change.positionChange()
+                            dx += d.x
+                            dy += d.y
+                            if (!dragging) {
+                                if (abs(dy) > slop * 1.5f && abs(dy) > abs(dx)) break   // vertical: not ours
+                                if (abs(dx) > slop && abs(dx) > abs(dy) * 2f) {
+                                    dragging = true
+                                    dir = if (dx < 0) 1 else -1               // left = forward
+                                    val from = shown
+                                    target = mugiNeighbour(from, dir)?.takeIf { enter(it) }
+                                    roll = Roll(from, target ?: from, dir, closed = target == null, name = mugiNeighbour(from, dir))
+                                    onPopoverChange(false)
+                                }
+                            }
+                            // a swipe that turns mostly vertical (or diagonal) is cancelled
+                            if (dragging && abs(dy) > abs(dx) * 0.9f) target = null
+                            if (dragging) {
+                                event.changes.forEach { it.consume() }       // the tabs and lens don't see it
+                                val along = (-dx * dir).coerceAtLeast(0f)
+                                val p = if (target == null) (along / full * 0.5f).coerceAtMost(0.5f) else (along / full).coerceIn(0f, 1f)
+                                scope.launch { progress.snapTo(p) }
+                                if (target != null) {
+                                    scope.launch { needle.snapTo(nearestAngle(needle.value, MugiModeCycle.indexOf(shown)) + 120f * dir * p) }
+                                    val over = along >= commitPx
+                                    if (over && !ticked) { ticked = true; MugiMotion.tap(haptic) }
+                                    if (!over) ticked = false
+                                }
+                            }
+                            if (!change.pressed) break
+                        }
+                        if (dragging) {
+                            val t = target
+                            if (t != null && ((-dx * dir) >= commitPx || ((-dx * dir) >= flickPx && lastTime - down.uptimeMillis < 220))) commit(t, dir) else cancel()
+                        }
+                    }
+                },
             contentAlignment = Alignment.BottomCenter,
         ) {
             val r = roll
@@ -351,14 +425,14 @@ fun ClearWaterBar(
                     .height(islandH)
                     // no mode that way: the island gives a little and bounces back
                     .graphicsLayer { if (r != null && r.closed) translationX = -r.dir * p * 30.dp.toPx() }
+                    .then(
+                        if (modern) {
+                            // Modern: a plain charcoal pill, the world's colour only on icons and the lens
+                            Modifier.clip(RoundedCornerShape(32.dp)).background(Color(0xF21D2028)).border(1.dp, MugiModern.Border, RoundedCornerShape(32.dp))
+                        } else Modifier,
+                    )
                     .drawBehind {
-                        if (MugiLookChoice.isModern()) {
-                            // Modern look: a plain dark bar with a hairline edge (no sea glass)
-                            val radius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
-                            drawRoundRect(MugiModern.Surface, cornerRadius = radius)
-                            drawRoundRect(MugiModern.Border, cornerRadius = radius, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
-                            return@drawBehind
-                        }
+                        if (modern) return@drawBehind
                         drawPillSlices(fromArt)
                         if (r != null && !r.closed && p > 0f) {
                             // the new colour flows in from the side you're swiping toward, with a soft edge
@@ -418,8 +492,6 @@ fun ClearWaterBar(
                 onSwipe = { dir -> step(dir) },
                 modifier = Modifier.align(Alignment.TopCenter).size(lensSize),
             )
-            // where you are: Watch • Ani-Drama • Read, just under the lens
-            ModeDots(current = shown, target = r?.takeIf { !it.closed }?.to, progress = p, modifier = Modifier.align(Alignment.BottomCenter).offset(y = 20.dp))
             // the destination chip just above the lens: "‹ Ani-Drama" / "Watch ›"
             // remembers the last swipe so the capsule can fade out smoothly after it ends
             var chipRoll by remember { mutableStateOf<Roll?>(null) }
@@ -445,6 +517,47 @@ fun ClearWaterBar(
             }
         }
     }
+    }
+}
+
+/** The one-time tip above the bar. Tapping Got it (or switching once) hides it for good. */
+@Composable
+fun MugiSwipeHint(onDismiss: () -> Unit) {
+    val modern = MugiAppStyle.modern
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier
+            .widthIn(max = 520.dp)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (modern) MugiModern.SurfaceHigh else Color(0xF23A2414))
+            .border(1.dp, if (modern) MugiModern.Border else Color(0xFFD6AF65), shape)
+            .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "Swipe the navigation bar to switch worlds.",
+            color = if (modern) MugiModern.Text else MugiPalette.Ivory,
+            fontFamily = if (modern) null else MugiPlayfair,
+            fontSize = 14.sp,
+            modifier = Modifier.weight(1f),
+        )
+        Box(
+            Modifier
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(50))
+                .clickable(role = Role.Button, onClickLabel = "Got it", onClick = onDismiss)
+                .padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "Got it",
+                color = if (modern) MugiMode.WATCH.accent else Color(0xFFF2C14E),
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
+            )
+        }
+    }
 }
 
 /** The compact capsule naming where the swipe leads: mode-coloured glass, thin gold trim. */
@@ -462,10 +575,10 @@ private fun SwitchChip(r: Roll, modifier: Modifier) {
             .clip(RoundedCornerShape(50))
             .background(Color(0xB3100A14))
             .background(glass)
-            .border(0.75.dp, Color(0xFFD6AF65), RoundedCornerShape(50))
+            .border(0.75.dp, if (MugiAppStyle.modern) MugiModern.Border else Color(0xFFD6AF65), RoundedCornerShape(50))
             .padding(horizontal = 16.dp, vertical = 5.dp),
     ) {
-        Text(label, color = MugiPalette.Ivory.copy(alpha = if (r.closed) 0.6f else 1f), fontFamily = MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
+        Text(label, color = MugiPalette.Ivory.copy(alpha = if (r.closed) 0.6f else 1f), fontFamily = if (MugiAppStyle.modern) null else MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
     }
 }
 
@@ -512,7 +625,8 @@ private fun TabsRow(row: ClearWaterRow, interactive: Boolean, modifier: Modifier
 private fun androidx.compose.foundation.layout.RowScope.ClearWaterTab(item: MugiNavItem, mode: MugiMode, interactive: Boolean) {
     val haptic = LocalHapticFeedback.current
     val accent = mode.clearWaterAccent
-    val tint = if (item.selected) accent else MugiPalette.Ivory.copy(alpha = 0.86f)
+    val modern = MugiAppStyle.modern
+    val tint = if (item.selected) accent else if (modern) MugiModern.Text.copy(alpha = 0.9f) else MugiPalette.Ivory.copy(alpha = 0.86f)
     Column(
         Modifier
             .weight(1f)
@@ -530,7 +644,7 @@ private fun androidx.compose.foundation.layout.RowScope.ClearWaterTab(item: Mugi
             item.painter != null -> Icon(item.painter, null, tint = tint, modifier = Modifier.size(23.dp))
         }
         Text(
-            item.label, color = tint, fontSize = 11.5.sp, fontFamily = MugiPlayfair, maxLines = 1,
+            item.label, color = tint, fontSize = if (modern) 12.sp else 11.5.sp, fontFamily = if (modern) null else MugiPlayfair, maxLines = 1,
             fontWeight = if (item.selected) FontWeight.Bold else FontWeight.Normal,
         )
         Box(
@@ -625,8 +739,15 @@ private fun EternalLensPopover(
                     scaleY = s
                     transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
                 }
-                .drawBehind { drawPillSlices(menuArt) }
-                .padding(horizontal = 22.dp, vertical = 10.dp),
+                .then(
+                    if (MugiAppStyle.modern) {
+                        // Modern: a compact matte charcoal island with a thin neutral outline
+                        Modifier.clip(RoundedCornerShape(24.dp)).background(Color(0xF21D2028)).border(1.dp, MugiModern.Border, RoundedCornerShape(24.dp))
+                    } else {
+                        Modifier.drawBehind { drawPillSlices(menuArt) }
+                    },
+                )
+                .padding(horizontal = if (MugiAppStyle.modern) 12.dp else 22.dp, vertical = 10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 MugiModeCycle.forEach { m ->
@@ -641,18 +762,21 @@ private fun EternalLensPopover(
                         Modifier
                             .width(74.dp)
                             .clip(RoundedCornerShape(16.dp))
-                            .background(if (selected) m.clearWaterAccent.copy(alpha = 0.22f) else Color.Transparent)
+                            .background(if (selected && !MugiAppStyle.modern) m.clearWaterAccent.copy(alpha = 0.22f) else Color.Transparent)
                             .clickable(enabled = enabled, role = Role.Button, onClickLabel = m.title) { onPick(m) }
                             .padding(vertical = 6.dp)
                             .graphicsLayer { alpha = if (enabled) 1f else 0.4f },
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Image(painter, null, Modifier.size(48.dp).scale(if (selected) 1.06f else 1f), contentScale = ContentScale.Fit)
+                        if (MugiAppStyle.modern) ModernModeIcon(m.name, Modifier.size(44.dp))
+                        else Image(painter, null, Modifier.size(48.dp).scale(if (selected) 1.06f else 1f), contentScale = ContentScale.Fit)
                         Text(
                             m.title, color = if (selected) m.clearWaterAccent else MugiPalette.Ivory, fontSize = 12.sp,
                             fontFamily = MugiPlayfair, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                             textAlign = TextAlign.Center, maxLines = 1,
                         )
+                        // Modern: the picked world is underlined in its colour
+                        if (MugiAppStyle.modern && selected) Box(Modifier.padding(top = 3.dp).width(22.dp).height(2.dp).clip(RoundedCornerShape(1.dp)).background(m.clearWaterAccent))
                     }
                 }
                 if (extras.isNotEmpty()) {
@@ -670,7 +794,8 @@ private fun EternalLensPopover(
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                                Icon(action.icon, null, tint = MugiPalette.Gold, modifier = Modifier.size(26.dp))
+                                if (MugiAppStyle.modern && action.label.contains("Assistant", true)) ModernModeIcon("ASSISTANT", Modifier.size(44.dp))
+                                else Icon(action.icon, null, tint = if (MugiAppStyle.modern) MugiModern.Text else MugiPalette.Gold, modifier = Modifier.size(26.dp))
                             }
                             Text(action.label, color = MugiPalette.Ivory, fontSize = 12.sp, fontFamily = MugiPlayfair, maxLines = 1)
                         }
@@ -685,4 +810,70 @@ private fun EternalLensPopover(
 /** How tall the island bar really is right now (0 until it has been measured). */
 object MugiBarSpace {
     val height = androidx.compose.runtime.mutableStateOf(0.dp)
+}
+
+
+/**
+ * Modern world icons, drawn as vectors (scale cleanly): Watch = red cinema aperture with a play
+ * triangle, Ani-Drama = violet screen with a crescent, Read = amber open book, Assistant = cyan
+ * orbital star.
+ */
+@Composable
+fun ModernModeIcon(kind: String, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Canvas(modifier) {
+        val w = size.width
+        val c = androidx.compose.ui.geometry.Offset(w / 2, size.height / 2)
+        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.06f, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+        when (kind) {
+            "WATCH" -> {
+                val red = Color(0xFFE91D42)
+                drawCircle(Brush.radialGradient(listOf(Color(0xFFFF5A6E), red, Color(0xFF8E1022)), center = c, radius = w * 0.42f), radius = w * 0.42f, center = c)
+                // aperture blades
+                for (i in 0 until 6) {
+                    val a = (i * 60.0 + 15.0) * kotlin.math.PI / 180.0
+                    val p1 = androidx.compose.ui.geometry.Offset(c.x + (kotlin.math.cos(a) * w * 0.16f).toFloat(), c.y + (kotlin.math.sin(a) * w * 0.16f).toFloat())
+                    val p2 = androidx.compose.ui.geometry.Offset(c.x + (kotlin.math.cos(a + 1.1) * w * 0.4f).toFloat(), c.y + (kotlin.math.sin(a + 1.1) * w * 0.4f).toFloat())
+                    drawLine(Color(0x66000000), p1, p2, strokeWidth = w * 0.035f)
+                }
+                drawCircle(Color(0xFF2A0A10), radius = w * 0.17f, center = c)
+                val tri = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(c.x - w * 0.06f, c.y - w * 0.09f); lineTo(c.x + w * 0.1f, c.y); lineTo(c.x - w * 0.06f, c.y + w * 0.09f); close()
+                }
+                drawPath(tri, Color.White)
+            }
+            "ANI_DRAMA" -> {
+                val violet = Color(0xFF9345DB)
+                drawRoundRect(violet, topLeft = androidx.compose.ui.geometry.Offset(w * 0.1f, w * 0.18f), size = androidx.compose.ui.geometry.Size(w * 0.8f, w * 0.52f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.06f), style = stroke)
+                drawLine(violet, androidx.compose.ui.geometry.Offset(w * 0.38f, w * 0.82f), androidx.compose.ui.geometry.Offset(w * 0.62f, w * 0.82f), strokeWidth = w * 0.06f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                // crescent
+                drawCircle(Color(0xFFE9D5FF), radius = w * 0.13f, center = androidx.compose.ui.geometry.Offset(w * 0.52f, w * 0.44f))
+                drawCircle(Color(0xFF191D23), radius = w * 0.11f, center = androidx.compose.ui.geometry.Offset(w * 0.58f, w * 0.40f))
+            }
+            "READ" -> {
+                val amber = Color(0xFFFFBE32)
+                val left = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(c.x, w * 0.3f); cubicTo(w * 0.36f, w * 0.2f, w * 0.18f, w * 0.22f, w * 0.08f, w * 0.28f)
+                    lineTo(w * 0.08f, w * 0.78f); cubicTo(w * 0.2f, w * 0.72f, w * 0.38f, w * 0.72f, c.x, w * 0.82f); close()
+                }
+                val right = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(c.x, w * 0.3f); cubicTo(w * 0.64f, w * 0.2f, w * 0.82f, w * 0.22f, w * 0.92f, w * 0.28f)
+                    lineTo(w * 0.92f, w * 0.78f); cubicTo(w * 0.8f, w * 0.72f, w * 0.62f, w * 0.72f, c.x, w * 0.82f); close()
+                }
+                drawPath(left, Brush.verticalGradient(listOf(Color(0xFFFFD27A), amber)))
+                drawPath(right, Brush.verticalGradient(listOf(Color(0xFFFFC24D), Color(0xFFE08E12))))
+                drawLine(Color(0xFF7A4A08), androidx.compose.ui.geometry.Offset(c.x, w * 0.3f), androidx.compose.ui.geometry.Offset(c.x, w * 0.82f), strokeWidth = w * 0.03f)
+            }
+            else -> {
+                val cyan = Color(0xFF4FD8F5)
+                drawOval(cyan, topLeft = androidx.compose.ui.geometry.Offset(w * 0.05f, w * 0.36f), size = androidx.compose.ui.geometry.Size(w * 0.9f, w * 0.28f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.045f))
+                val star = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(c.x, w * 0.14f); quadraticTo(c.x + w * 0.04f, c.y - w * 0.04f, w * 0.86f, c.y)
+                    quadraticTo(c.x + w * 0.04f, c.y + w * 0.04f, c.x, w * 0.86f)
+                    quadraticTo(c.x - w * 0.04f, c.y + w * 0.04f, w * 0.14f, c.y)
+                    quadraticTo(c.x - w * 0.04f, c.y - w * 0.04f, c.x, w * 0.14f); close()
+                }
+                drawPath(star, Brush.radialGradient(listOf(Color.White, cyan), center = c, radius = w * 0.4f))
+            }
+        }
+    }
 }

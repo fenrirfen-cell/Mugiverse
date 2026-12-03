@@ -99,6 +99,20 @@ def swipe_bar(direction):
     time.sleep(3.5)
 
 
+def go_mode(title):
+    """Swipe the bar toward the next world; if that didn't land, tap the compass and pick it."""
+    swipe_bar("left")
+    want = title.upper()
+    if any(want in (t + " " + d).upper() for t, d, _, _ in nodes()[:80]):
+        return
+    for t, d, x, y in nodes():
+        if "compass" in d.lower():
+            adb(f"shell input tap {x} {y}"); time.sleep(2.5)
+            tap_text(title, exact=True) or tap_text(title)
+            time.sleep(5)
+            return
+
+
 def scroll(px):
     w, h = size()
     adb(f"shell input swipe {w//2} {int(h*0.7)} {w//2} {int(h*0.7)-px} 600")
@@ -134,6 +148,40 @@ def make_profile(folder):
     time.sleep(6)
 
 
+def type_into_first_field(text):
+    adb("shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1"); adb("pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1")
+    xml = open("/tmp/ui.xml", encoding="utf-8").read()
+    m = re.search(r'<node [^>]*class="android.widget.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
+    if m:
+        x1, y1, x2, y2 = map(int, m.groups())
+        adb(f"shell input tap {(x1+x2)//2} {(y1+y2)//2}"); time.sleep(1)
+        adb(f"shell input text {text}"); time.sleep(1)
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(1)
+
+
+def mugi_welcome_and_chooser(folder):
+    # MugiVerse first install: Welcome -> Get started -> name -> Continue; then "Who's exploring?"
+    texts = " ".join((t + " " + d) for t, d, _, _ in nodes())
+    if "Welcome aboard" in texts:
+        shot(folder, "00a_welcome")
+        tap_text("Get started", exact=True)
+        time.sleep(2)
+        shot(folder, "00a2_welcome_profile")
+        type_into_first_field("Jose")
+        tap_text("Continue", exact=True)
+        time.sleep(3)
+    texts = " ".join((t + " " + d) for t, d, _, _ in nodes())
+    if "exploring" in texts:
+        shot(folder, "00a3_chooser")
+        tap_text("Jose", exact=True) or tap_text("You", exact=True)
+        time.sleep(8)
+
+
+def tap_settings_tab():
+    # the bottom-right tab is "Profile" in MugiVerse (Settings in older builds)
+    return tap_text("Profile", exact=True) or tap_text("Settings", exact=True)
+
+
 def get_past_setup():
     # first launch: permission prompts, intro, profile pick… tap whatever moves us forward
     for _ in range(12):
@@ -143,7 +191,11 @@ def get_past_setup():
                 moved = True
                 break
         if not moved:
-            # a profile picker shows profile names; tap the first big clickable if "Who's watching"
+            # the sign-in page may hide "Continue Without Account" below the fold: scroll and retry once
+            if any("Sign In" in (t + d) for t, d, _, _ in nodes()):
+                scroll(700)
+                if tap_text("Continue Without Account", exact=True):
+                    continue
             break
 
 
@@ -167,15 +219,28 @@ def back_to_home():
 
 def past_read_setup(f):
     # the reader's first-run setup (theme, storage folder, permissions): tap through it once
-    for i in range(14):
+    folder_done = False
+    for i in range(24):
         ns = nodes()
         texts = " ".join((t + " " + d) for t, d, _, _ in ns)
-        if "Welcome" not in texts and "storage" not in texts.lower() and "Next" not in texts and "Get started" not in texts and "USE THIS FOLDER" not in texts.upper():
+        if "Welcome" not in texts and "storage" not in texts.lower() and "Next" not in texts and "Get started" not in texts and "USE THIS FOLDER" not in texts.upper() and "ALLOW" not in texts.upper() and "Files in" not in texts:
             return
         if i == 0:
             shot(f, "29_read_setup")
-        for label in ["Select a folder", "USE THIS FOLDER", "Use this folder", "ALLOW", "Allow", "Get started", "Next"]:
+        # the folder picker won't use its top level: make a folder, then use it
+        if "Can't use this folder" in texts or "CREATE NEW FOLDER" in texts.upper():
+            if tap_text("CREATE NEW FOLDER", exact=True) or tap_text("Create new folder", exact=True):
+                time.sleep(2)
+                adb("shell input text MugiRead"); time.sleep(1)
+                tap_text("OK", exact=True) or tap_text("Ok", exact=True)
+                time.sleep(3)
+                continue
+        # once the folder is granted, never pick it again (the storage step keeps its button)
+        labels = ["ALLOW", "Allow", "USE THIS FOLDER", "Use this folder"] + ([] if folder_done else ["Select a folder"]) + ["Get started", "Next"]
+        for label in labels:
             if tap_text(label, exact=True):
+                if label.upper() in ("ALLOW", "USE THIS FOLDER"):
+                    folder_done = True
                 break
         else:
             adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
@@ -206,6 +271,7 @@ def run(tag):
     adb(f"shell monkey -p {PKG} -c android.intent.category.LAUNCHER 1")
     time.sleep(14)
     shot(f, "00_launch")
+    mugi_welcome_and_chooser(f)
     get_past_setup()
     time.sleep(6)
     shot(f, "00b_after_setup")
@@ -250,25 +316,58 @@ def run(tag):
     voyage_shots(f, "14_")
     tap_text("Surprise", exact=True); shot(f, "15_surprise")
     adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
-    tap_text("Settings", exact=True); shot(f, "16_watch_settings")
+    tap_settings_tab(); shot(f, "16_watch_settings")
+    scroll(900); shot(f, "16b_watch_settings_more")
+    tap_text("Search", exact=True); time.sleep(3); shot(f, "17_watch_search")
+    tap_text("My List", exact=True); time.sleep(3); shot(f, "18_watch_list")
     back_to_home()
     tap_text("Home", exact=True)
-    swipe_bar("left")  # Watch -> Ani-Drama
+    go_mode("Ani-Drama")  # Watch -> Ani-Drama
     time.sleep(6); shot(f, "20_anidrama")
     scroll(800); shot(f, "21_anidrama_scrolled")
     scroll(-3000)
     tap_text("Log", exact=True); shot(f, "22_anidrama_log")
     adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
     voyage_shots(f, "23_anidrama_")
-    swipe_bar("left")  # Ani-Drama -> Read
+    tap_text("Search", exact=True); time.sleep(3); shot(f, "24_anidrama_search")
+    tap_text("My List", exact=True); time.sleep(3); shot(f, "25_anidrama_list")
+    tap_settings_tab(); time.sleep(3); shot(f, "26_anidrama_settings")
+    tap_text("Home", exact=True); time.sleep(2)
+    go_mode("Read")  # Ani-Drama -> Read
     time.sleep(8)
     past_read_setup(f)
     time.sleep(4); shot(f, "30_read")
     scroll(800); shot(f, "31_read_scrolled")
-    tap_text("More", exact=True); shot(f, "32_read_more")
+    scroll(-3000)
+    if tap_text("Sources ›", exact=True) or tap_text("Sources"):
+        time.sleep(2); shot(f, "30b_read_quick_sources")
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
+    if tap_text("Private Library"):
+        time.sleep(3); shot(f, "30c_read_private_library")
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
+    tap_text("Profile", exact=True) or tap_text("More", exact=True); shot(f, "32_read_more")
     adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
-    swipe_bar("left")  # Read -> Watch (cycle)
+    for i, tab in enumerate(["Updates", "History", "Browse"]):
+        if tap_text(tab, exact=True):
+            time.sleep(4); shot(f, f"3{3 + i}_read_{tab.lower()}")
+    tap_text("Library", exact=True); time.sleep(2)
+    go_mode("Watch")  # Read -> Watch (cycle)
     time.sleep(5); shot(f, "40_back_to_watch")
+    # the same main screens in Voyage, to check Voyage is unchanged (then back to Modern)
+    back_to_home()
+    tap_settings_tab(); time.sleep(2)
+    if tap_text("Appearance & Layout"):
+        time.sleep(2)
+        if tap_text("Voyage", exact=True):
+            time.sleep(3)
+            shot(f, "50_voyage_appearance")
+            adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
+            back_to_home(); tap_text("Home", exact=True); time.sleep(8)
+            shot(f, "51_voyage_watch_home")
+            tap_settings_tab(); time.sleep(3); shot(f, "52_voyage_settings")
+            tap_text("Home", exact=True); time.sleep(2)
+            go_mode("Ani-Drama"); time.sleep(6); shot(f, "53_voyage_anidrama")
+            go_mode("Read"); time.sleep(8); shot(f, "54_voyage_read")
 
 
 if __name__ == "__main__":

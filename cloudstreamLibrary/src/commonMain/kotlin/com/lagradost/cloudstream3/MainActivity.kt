@@ -49,7 +49,8 @@ private val jsonResponseParser = object : ResponseParser {
  * If you need to make requests to websites with invalid SSL certificates use insecureApp instead. */
 var app = Requests(responseParser = jsonResponseParser).apply {
     defaultHeaders = mapOf("user-agent" to USER_AGENT)
-    baseClient = baseClient.newBuilder().addInterceptor(PluginErrorGuard).build()
+    baseClient = baseClient.newBuilder().addInterceptor(PluginErrorGuard)
+        .addInterceptor(com.lagradost.cloudstream3.network.CloudStreamAdBlock.interceptor).build()
 }
 
 /** Same as the default app networking helper, but this instance ignores SSL certificates.
@@ -57,5 +58,6 @@ var app = Requests(responseParser = jsonResponseParser).apply {
 @UnsafeSSL
 var insecureApp = Requests(responseParser = jsonResponseParser).apply {
     defaultHeaders = mapOf("user-agent" to USER_AGENT)
-    baseClient = baseClient.newBuilder().addInterceptor(PluginErrorGuard).build()
+    baseClient = baseClient.newBuilder().addInterceptor(PluginErrorGuard)
+        .addInterceptor(com.lagradost.cloudstream3.network.CloudStreamAdBlock.interceptor).build()
 }

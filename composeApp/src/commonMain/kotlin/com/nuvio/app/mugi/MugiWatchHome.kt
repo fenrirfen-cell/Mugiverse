@@ -59,11 +59,11 @@ import org.jetbrains.compose.resources.painterResource
 
 /** MugiVerse Watch home colours. */
 object MugiWatchColors {
-    val Ocean: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Background else Color(0xFF061C25)
-    val Gold: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Accent else Color(0xFFD6AF65)
-    val BrightGold: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Text else Color(0xFFF2D592)
-    val Cream: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Text else Color(0xFFF5E8D0)
-    val Muted: Color get() = if (com.nuvio.app.mugi.MugiLookChoice.isModern()) com.nuvio.app.mugi.MugiModern.Secondary else Color(0xFFB7AE9A)
+    val Ocean = Color(0xFF061C25)
+    val Gold = Color(0xFFD6AF65)
+    val BrightGold = Color(0xFFF2D592)
+    val Cream = Color(0xFFF5E8D0)
+    val Muted = Color(0xFFB7AE9A)
     val Ink = Color(0xFF3A2410)
     val Crimson = Color(0xFFB3202B)
     val CrimsonDark = Color(0xFF6E0E16)
@@ -76,6 +76,7 @@ fun mugiWatchOn(): Boolean = mugiOn() && !MugiAniMode.on.value
 /** The supplied ocean map behind the Watch home; fixed to the screen, not stretched along the list. */
 @Composable
 fun MugiWatchBackground(modifier: Modifier = Modifier) {
+    if (MugiAppStyle.modern) { Box(modifier.background(MugiModern.Background)); return }
     Box(modifier.background(MugiWatchColors.Ocean)) {
         if (MugiMotion.showDecorations()) {
             Image(
@@ -114,13 +115,8 @@ fun MugiPlayButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
             .height(46.dp)
             .width(150.dp)
             .clip(shape)
-            .then(
-                // Modern: a flat red pill
-                if (MugiLookChoice.isModern()) Modifier.background(MugiMode.WATCH.compassRim)
-                else Modifier
-                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(MugiWatchColors.Crimson, MugiWatchColors.CrimsonDark)))
-                    .border(1.5.dp, MugiWatchColors.Gold, shape),
-            )
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(MugiWatchColors.Crimson, MugiWatchColors.CrimsonDark)))
+            .border(1.5.dp, MugiWatchColors.Gold, shape)
             .clickable(onClickLabel = "Play", onClick = onClick),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
@@ -170,8 +166,8 @@ fun MugiWatchRowHeader(title: String, subtitle: String?, horizontalPadding: Dp, 
         if (onSeeAll != null) {
             Text(
                 "See all ›",
-                color = MugiWatchColors.Gold,
-                fontFamily = MugiPlayfair,
+                color = if (MugiAppStyle.modern) currentMugiMode().accent else MugiWatchColors.Gold,
+                fontFamily = if (MugiAppStyle.modern) null else MugiPlayfair,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
@@ -215,6 +211,23 @@ private val rankArt = listOf(
 /** One Top 10 entry: the engraved gold number, partly beside the poster (gold-edged). */
 @Composable
 fun MugiRankPoster(rank: Int, poster: String?, title: String, onClick: () -> Unit) {
+    if (MugiAppStyle.modern) {
+        // Modern: a plain rounded poster with a bold number in the corner
+        Box(
+            Modifier.width(104.dp).height(146.dp).clip(RoundedCornerShape(10.dp)).background(MugiModern.Surface)
+                .clickable(onClick = onClick).semantics { contentDescription = "Rank $rank, $title" },
+        ) {
+            if (!poster.isNullOrBlank()) {
+                AsyncImage(model = poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+            }
+            Text(
+                "$rank", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(6.dp))
+                    .background(MugiMode.WATCH.accent).padding(horizontal = 7.dp, vertical = 1.dp),
+            )
+        }
+        return
+    }
     Box(
         modifier = Modifier
             .width(if (rank == 10) 138.dp else 126.dp)

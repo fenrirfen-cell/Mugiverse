@@ -118,7 +118,7 @@ private fun PosterGridTile(
     onLongClick: (() -> Unit)? = null,
 ) {
     // MugiVerse: thin antique-gold frame (violet in Ani-Drama), ivory serif title, muted year
-    val mugi = com.nuvio.app.mugi.mugiOn()
+    val mugi = com.nuvio.app.mugi.mugiOn() && !com.nuvio.app.mugi.MugiAppStyle.modern
     val radius = if (mugi) 10 else cornerRadiusDp
     Column(
         modifier = modifier,

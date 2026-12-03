@@ -95,6 +95,8 @@ internal class CloudStreamPluginHost(private val app: Application) : FenrirPlugi
 
     private class Loaded(val saved: Saved, val file: File, val providers: List<MainAPI>, val error: String?)
 
+    /** What add-ons get as their context: the app's, minus opening the browser or other apps (ads). */
+    private val safeContext = CloudStreamSafeContext(app)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val loadMutex = Mutex()
     private val _state = MutableStateFlow(FenrirPluginState())
@@ -114,7 +116,7 @@ internal class CloudStreamPluginHost(private val app: Application) : FenrirPlugi
             }
         }
         // CloudStream's library needs the app context (web view helper, preferences).
-        runCatching { com.lagradost.api.setContext(app) }
+        runCatching { com.lagradost.api.setContext(safeContext) }
         _state.update { it.copy(repos = repos(), showNsfw = (prefs().getBoolean(KEY_SHOW_NSFW, false) && com.nuvio.app.core.storage.MugiLocalProfileGate.adultAllowed)) }
         scope.launch {
             reload()
@@ -597,7 +599,7 @@ internal class CloudStreamPluginHost(private val app: Application) : FenrirPlugi
             @Suppress("DEPRECATION")
             instance.resources = Resources(assets, app.resources.displayMetrics, app.resources.configuration)
         }
-        if (instance is Plugin) instance.load(app) else instance.load()
+        if (instance is Plugin) instance.load(safeContext) else instance.load()
         return APIHolder.allProviders.filter { it.sourcePlugin == file.absolutePath }.toList()
     }
 

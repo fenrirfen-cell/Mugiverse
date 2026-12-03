@@ -1,5 +1,6 @@
 package com.nuvio.app.voyage
 
+import androidx.compose.material.icons.rounded.Place
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
@@ -130,7 +131,7 @@ internal fun VoyageMapScreen(onBack: () -> Unit, bottom: Dp) {
     val target = if (total == 0L) 0.5f else (0.18f + 0.64f * islands[1].count.toFloat() / total.toFloat())
     val reduce = com.nuvio.app.mugi.MugiMotion.reduceMotion()
     var picked by remember { mutableStateOf<VoyageMapIsland?>(null) }
-    val title = if (mode == VoyageMode.READ) "Reading Voyage" else "Grand Line Map"
+    val title = if (com.nuvio.app.mugi.MugiAppStyle.modern) "Voyage Map" else if (mode == VoyageMode.READ) "Reading Voyage" else "Grand Line Map"
     val subtitle = when (mode) { VoyageMode.READ -> "Your Reading Expedition"; VoyageMode.ANI_DRAMA -> "Your Ani-Drama Voyage"; else -> "Your Watching Voyage" }
 
     Box(Modifier.fillMaxSize().background(Color(0xFF0B2442))) {
@@ -235,14 +236,22 @@ internal fun VoyageMapScreen(onBack: () -> Unit, bottom: Dp) {
                             .semantics { contentDescription = "${island.name}, ${island.count} ${island.unit}" },
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Image(painterResource(island.art), null, contentScale = ContentScale.Fit, modifier = Modifier.width(islandW).height(islandH))
+                        Box {
+                            Image(painterResource(island.art), null, contentScale = ContentScale.Fit, modifier = Modifier.width(islandW).height(islandH))
+                            // Modern: a small location marker on each island (the picked one in the world's colour)
+                            if (com.nuvio.app.mugi.MugiAppStyle.modern) androidx.compose.material3.Icon(
+                                androidx.compose.material.icons.Icons.Rounded.Place, contentDescription = null,
+                                tint = if (picked == island) routeColor else Color(0xFFF1CF7E),
+                                modifier = Modifier.align(Alignment.TopCenter).offset(y = (-6).dp).size(30.dp),
+                            )
+                        }
                         Box(Modifier.onSizeChanged { measuredLabelH = maxOf(measuredLabelH, with(mapDensity) { it.height.toDp() }) }) {
                             MapLabel(island.name, if (picked == island) "${island.count} ${island.unit}" else null)
                         }
                     }
                 }
-                // compass rose, lower left
-                Image(
+                // compass rose, lower left (Voyage only)
+                if (!com.nuvio.app.mugi.MugiAppStyle.modern) Image(
                     painterResource(Res.drawable.mugi_compass), null, contentScale = ContentScale.Fit,
                     modifier = Modifier.offset(x = w * 0.06f, y = h * 0.78f).size(minOf(w * 0.2f, 96.dp)).graphicsLayer { alpha = 0.9f },
                 )
@@ -304,6 +313,12 @@ internal fun VoyageMapScreen(onBack: () -> Unit, bottom: Dp) {
                     )
                 }
             }
+            if (com.nuvio.app.mugi.MugiAppStyle.modern) {
+                val shown = picked ?: islands.maxByOrNull { it.count } ?: islands[0]
+                ModernIslandCard(shown, routeColor, if (mode == VoyageMode.READ) "View your reading activity" else "View your watch activity") {
+                    VoyageNav.open(VoyageScreen.RECAP)
+                }
+            } else
             // the two island cards on a gold-edged glass panel
             Box(
                 Modifier
@@ -330,6 +345,22 @@ internal fun VoyageMapScreen(onBack: () -> Unit, bottom: Dp) {
 /** The map's title bar: dark glass with a gold edge, back arrow, title and subtitle centred. */
 @Composable
 private fun MapHeader(title: String, subtitle: String, onBack: () -> Unit) {
+    if (com.nuvio.app.mugi.MugiAppStyle.modern) {
+        // Modern: a clean title and back button over the artwork
+        Row(
+            Modifier.fillMaxWidth().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars).padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable(onClickLabel = "Back", onClick = onBack), contentAlignment = Alignment.Center) {
+                Text("←", color = Color.White, fontSize = 26.sp)
+            }
+            Column {
+                Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 28.sp, maxLines = 1)
+                Text(subtitle, color = Color(0xFFE6E8EE), fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, fontSize = 16.sp, maxLines = 1)
+            }
+        }
+        return
+    }
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
     Box(
         Modifier
@@ -380,11 +411,49 @@ private fun IslandCard(island: VoyageMapIsland, active: Boolean, accent: Color, 
 
 @Composable
 private fun MapLabel(name: String, detail: String?) {
+    if (com.nuvio.app.mugi.MugiAppStyle.modern) {
+        val shape = androidx.compose.foundation.shape.RoundedCornerShape(50)
+        Column(
+            Modifier.offset(y = (-10).dp).clip(shape).background(Color(0xE6111318)).border(1.dp, Color(0xFFF1CF7E).copy(alpha = 0.8f), shape)
+                .padding(horizontal = 14.dp, vertical = 5.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 1)
+            detail?.let { Text(it, color = Color(0xFFB9BEC9), fontSize = 11.sp) }
+        }
+        return
+    }
     Box(Modifier.wrapContentSize().offset(y = (-14).dp), contentAlignment = Alignment.Center) {
         Image(painterResource(Res.drawable.parchment_banner), null, contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize())
         Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(name, color = MapInk, fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 13.sp, textAlign = TextAlign.Center)
             detail?.let { Text(it, color = MapInk.copy(alpha = 0.8f), fontSize = 11.sp) }
         }
+    }
+}
+
+
+/** Modern Voyage Map: the selected island's card with View activity (Phase 2 picture 2, middle). */
+@Composable
+private fun ModernIslandCard(island: VoyageMapIsland, accent: Color, line: String, onView: () -> Unit) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
+    Row(
+        Modifier.fillMaxWidth().widthIn(max = 640.dp).padding(horizontal = 12.dp, vertical = 10.dp)
+            .clip(shape).background(Color(0xE6111318)).border(1.5.dp, accent, shape).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Image(painterResource(island.art), null, contentScale = ContentScale.Fit, modifier = Modifier.size(64.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)))
+        Spacer(Modifier.width(10.dp))
+        Box(Modifier.width(1.dp).height(44.dp).background(Color(0xFF2E323D)))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(island.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1)
+            Text("${island.count} ${island.unit} · $line", color = Color(0xFFB9BEC9), fontSize = 13.sp, maxLines = 2)
+        }
+        Box(
+            Modifier.heightIn(min = 44.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp)).background(Color(0xFFFFBE32))
+                .clickable(onClickLabel = "View activity", onClick = onView).padding(horizontal = 14.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text("View activity ›", color = Color(0xFF0D0F12), fontWeight = FontWeight.Bold, fontSize = 14.sp) }
     }
 }

@@ -44,11 +44,11 @@ fun MugiResumeRail(art:MugiArt,mode:MugiMode,entries:List<ResumeUi>,
         // one card fills the phone's width; wide screens show two side by side
         val cardWidth = if (maxWidth < 600.dp) maxWidth - 24.dp else minOf(420.dp, maxWidth * .47f)
         Column {
-            Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(start = if (MugiAppStyle.modern) 16.dp else 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 MugiParchmentTab(title)
                 Spacer(Modifier.weight(1f))
                 if (onSeeAll != null) {
-                    Text("See all ›", color = MugiPalette.Gold, fontFamily = MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                    Text("See all ›", color = if (MugiAppStyle.modern) mode.accent else MugiPalette.Gold, fontFamily = if (MugiAppStyle.modern) null else MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = 15.sp,
                         modifier = Modifier.clickable(onClickLabel = "See all to continue", onClick = onSeeAll).padding(horizontal = 12.dp, vertical = 10.dp))
                 }
             }
@@ -74,6 +74,11 @@ fun MugiParchmentTab(title: String, modifier: Modifier = Modifier, @Suppress("UN
 
 @Composable
 fun MugiWoodPlaque(title: String, modifier: Modifier = Modifier) {
+    if (MugiAppStyle.modern) {
+        // Modern: a plain bold heading
+        Text(title, color = MugiModern.Text, fontWeight = FontWeight.Bold, fontSize = 20.sp, maxLines = 1, softWrap = false, modifier = modifier)
+        return
+    }
     val shape = RoundedCornerShape(6.dp)
     Box(
         modifier
@@ -97,6 +102,45 @@ fun MugiWoodPlaque(title: String, modifier: Modifier = Modifier) {
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun MugiRopeResumeCard(item: ResumeUi, mode: MugiMode, modifier: Modifier = Modifier, thumbnail: @Composable () -> Unit, onResume: () -> Unit, onMenu: () -> Unit) {
+    if (MugiAppStyle.modern) {
+        // Modern: a plain card with a regular progress bar (red on Watch, purple on Ani-Drama)
+        val accent = mode.accent
+        Row(
+            modifier
+                .height(96.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MugiModern.Surface)
+                .border(1.dp, MugiModern.Border, RoundedCornerShape(12.dp))
+                .combinedClickable(onClickLabel = "Resume ${item.title}", onClick = onResume, onLongClick = onMenu),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.fillMaxHeight().aspectRatio(16f / 9f).clip(RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp))) { thumbnail() }
+            Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                Row(verticalAlignment = Alignment.Top) {
+                    Column(Modifier.weight(1f)) {
+                        Text(item.title, color = MugiModern.Text, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (item.subtitle.isNotBlank()) Text(item.subtitle, color = MugiModern.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Box(
+                        Modifier.size(40.dp).clip(CircleShape).border(1.5.dp, MugiModern.Text.copy(alpha = 0.8f), CircleShape)
+                            .clickable(onClickLabel = "Play ${item.title}", onClick = onResume),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("▶", color = MugiModern.Text, fontSize = 14.sp) }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val v = item.progress.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+                    Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(MugiModern.Border)) {
+                        Box(Modifier.fillMaxWidth(v).fillMaxHeight().background(accent))
+                    }
+                    if (item.remaining.isNotBlank()) {
+                        Spacer(Modifier.width(10.dp))
+                        Text(item.remaining, color = MugiModern.Muted, fontSize = 12.sp, maxLines = 1)
+                    }
+                }
+            }
+        }
+        return
+    }
     val accent = if (mode == MugiMode.ANI_DRAMA) Color(0xFF9B5CFF) else Color(0xFFE0262E)
     Box(
         modifier
@@ -243,7 +287,7 @@ fun <T> MugiReadLibrary(art:MugiArt,books:List<T>,headerActions:@Composable RowS
         LazyColumn(contentPadding=PaddingValues(bottom=96.dp)) {
             item {
                 Box(Modifier.fillMaxWidth()) {
-                    if (!MugiLookChoice.isModern()) Image(art.libraryCabin,null,Modifier.matchParentSize(),contentScale=ContentScale.Crop)
+                    Image(art.libraryCabin,null,Modifier.matchParentSize(),contentScale=ContentScale.Crop)
                     Column {
                         MugiHeader(MugiMode.READ,art,actions=headerActions)
                         CaptainReadingPanel(art,Modifier.padding(12.dp),content=resumeContent)

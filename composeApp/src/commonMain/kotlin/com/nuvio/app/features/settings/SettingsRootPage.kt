@@ -18,6 +18,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Brush
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.ManageAccounts
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.VideoLibrary
@@ -121,8 +127,9 @@ internal fun LazyListScope.settingsRootContent(
                         }
                     }
                     SettingsCategory.Look -> {
+                        // two looks only: Modern or Voyage
                         if (com.nuvio.app.mugi.MugiStyle.isAvailable) {
-                            MugiLookRow(isTablet = isTablet)
+                            AppStyleRow()
                             SettingsGroupDivider(isTablet = isTablet)
                         }
                         SettingsPageRow(
@@ -226,6 +233,8 @@ private fun FenrirHowlRow(isTablet: Boolean) {
         onCheckedChange = { com.nuvio.app.readmode.FenrirHowl.setEnabled(it) },
     )
 }
+
+
 
 /** Every installed source: Stremio add-ons, CloudStream / Aniyomi plugins, manga and novel sources. */
 @Composable
@@ -342,7 +351,7 @@ internal object MugiSettingsNav {
 }
 
 private object MugiSettingsColors {
-    private val modern get() = com.nuvio.app.mugi.MugiLookChoice.isModern()
+    private val modern get() = com.nuvio.app.mugi.MugiAppStyle.modern
     // Modern: graphite; Voyage: ocean navy (palette.json). Gold only for decorative things.
     val Card get() = if (modern) androidx.compose.ui.graphics.Color(0xFF191D23) else androidx.compose.ui.graphics.Color(0xFF0C2639)
     val Gold = androidx.compose.ui.graphics.Color(0xFFD4AF70)
@@ -442,9 +451,9 @@ private fun LazyListScope.mugiSettingsRootContent(
                     }
                     MugiSettingsGroup.AppearanceLayout -> {
                         SettingsGroup(isTablet = isTablet) {
-                            // One choice, two looks: Modern or Pirate
+                            // two looks only: Modern or Voyage (the one App Style for the whole app)
                             if (com.nuvio.app.mugi.MugiStyle.isAvailable) {
-                                MugiLookRow(isTablet = isTablet)
+                                AppStyleRow()
                                 SettingsGroupDivider(isTablet = isTablet)
                             }
                             SettingsPageRow(SettingsPage.Appearance, Res.string.settings_appearance_description, isTablet, onPageClick)
@@ -509,6 +518,8 @@ private fun LazyListScope.mugiSettingsRootContent(
 
 @Composable
 private fun MugiSettingsTitle(group: MugiSettingsGroup?, onSearchClick: (() -> Unit)?) {
+    // Modern root: the page title and its search button are in the screen header
+    if (com.nuvio.app.mugi.MugiAppStyle.modern && group == null) return
     Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 4.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -521,9 +532,11 @@ private fun MugiSettingsTitle(group: MugiSettingsGroup?, onSearchClick: (() -> U
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = MugiSettingsColors.Accent)
             }
         }
-        Text(
+        if (com.nuvio.app.mugi.MugiAppStyle.modern && group == null) {
+            Spacer(Modifier.weight(1f))
+        } else Text(
             group?.title ?: "Settings",
-            color = MugiSettingsColors.Text,
+            color = if (com.nuvio.app.mugi.MugiAppStyle.modern) MugiSettingsColors.Text else MugiSettingsColors.Gold,
             fontSize = if (group == null) 28.sp else 22.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
@@ -652,41 +665,6 @@ private fun MugiProfileCard(onSwitchProfileClick: (() -> Unit)?) {
 
 
 /** MugiVerse style: Modern (smooth gold hat, matte compass) or Voyage (woven hat, antique brass). */
-@Composable
-private fun MugiLookRow(isTablet: Boolean) {
-    val look by com.nuvio.app.mugi.MugiLookChoice.current
-    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Text("Look", color = MugiSettingsColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-        Text(
-            if (look == com.nuvio.app.mugi.MugiLook.MODERN) "Modern: black screens, plain headings, dark bar" else "Pirate: navy sea, gold lettering, woven hat and brass compass",
-            color = MugiSettingsColors.Secondary,
-            fontSize = 13.sp,
-        )
-        androidx.compose.foundation.layout.Spacer(Modifier.size(10.dp))
-        Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
-            listOf(com.nuvio.app.mugi.MugiLook.MODERN to "Modern", com.nuvio.app.mugi.MugiLook.VOYAGE to "Pirate").forEach { (value, label) ->
-                val selected = look == value
-                Text(
-                    label,
-                    color = if (selected) androidx.compose.ui.graphics.Color(0xFF101114) else MugiSettingsColors.Text,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(if (selected) MugiSettingsColors.Accent else androidx.compose.ui.graphics.Color.Transparent)
-                        .border(1.5.dp, MugiSettingsColors.Accent, RoundedCornerShape(24.dp))
-                        .clickable(role = androidx.compose.ui.semantics.Role.RadioButton, onClickLabel = "Use the $label look") {
-                            com.nuvio.app.mugi.MugiLookChoice.set(value)
-                        }
-                        .padding(vertical = 13.dp),
-                )
-            }
-        }
-    }
-}
 
 
 /** PERSONAL / MEDIA / GENERAL, in the accent colour. */
@@ -753,6 +731,100 @@ private fun MugiAccentPicker() {
                         .clip(RoundedCornerShape(24.dp))
                         .clickable(onClickLabel = "Reset accent colour") { com.nuvio.app.mugi.MugiAccent.set(null) }
                         .padding(horizontal = 8.dp, vertical = 14.dp),
+                )
+            }
+        }
+    }
+}
+
+
+/** App Style: Modern (clean) or Voyage (pirate artwork). App-wide; only the look changes. */
+@Composable
+private fun AppStyleRow() {
+    val style = com.nuvio.app.mugi.MugiAppStyle.style
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text("App Style", style = androidx.compose.material3.MaterialTheme.typography.titleMedium, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface)
+        Text(
+            "Modern is clean and simple; Voyage is the full pirate look. Your lists, progress and sources stay the same.",
+            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        androidx.compose.foundation.layout.Row(
+            Modifier.padding(top = 10.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+        ) {
+            com.nuvio.app.mugi.AppStyle.entries.forEach { s ->
+                androidx.compose.material3.FilterChip(
+                    selected = style == s,
+                    onClick = { com.nuvio.app.mugi.MugiAppStyle.set(s) },
+                    label = { Text(s.title) },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                )
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun ModernSettingsHeading(text: String) {
+    Text(
+        text, color = com.nuvio.app.mugi.MugiModern.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 6.dp),
+    )
+}
+
+@Composable
+private fun ModernSettingsCard(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    androidx.compose.foundation.layout.Column(
+        Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth()
+            .clip(shape).background(com.nuvio.app.mugi.MugiModern.Surface)
+            .border(1.dp, com.nuvio.app.mugi.MugiModern.Border, shape),
+        content = content,
+    )
+}
+
+@Composable
+private fun ModernDivider() {
+    androidx.compose.foundation.layout.Box(Modifier.padding(start = 56.dp).fillMaxWidth().height(1.dp).background(com.nuvio.app.mugi.MugiModern.Border))
+}
+
+@Composable
+private fun ModernSettingsRow(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(onClickLabel = title, onClick = onClick).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = com.nuvio.app.mugi.MugiModern.Text, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(18.dp))
+        Text(title, color = com.nuvio.app.mugi.MugiModern.Text, fontSize = 16.sp, modifier = Modifier.weight(1f), maxLines = 1)
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = com.nuvio.app.mugi.MugiModern.Muted)
+    }
+}
+
+/** App Style with Modern | Voyage right in the row (Modern settings). */
+@Composable
+private fun AppStyleInlineRow() {
+    val style = com.nuvio.app.mugi.MugiAppStyle.style
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.Brush, contentDescription = null, tint = com.nuvio.app.mugi.MugiModern.Text, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(18.dp))
+        Text("App Style", color = com.nuvio.app.mugi.MugiModern.Text, fontSize = 16.sp, modifier = Modifier.weight(1f), maxLines = 1)
+        Row(Modifier.clip(RoundedCornerShape(50)).border(1.dp, com.nuvio.app.mugi.MugiModern.Border, RoundedCornerShape(50))) {
+            com.nuvio.app.mugi.AppStyle.entries.forEach { s ->
+                val on = style == s
+                Text(
+                    (if (on) "✓ " else "") + s.title,
+                    color = if (on) androidx.compose.ui.graphics.Color.White else com.nuvio.app.mugi.MugiModern.Text,
+                    fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(50))
+                        .background(if (on) com.nuvio.app.mugi.MugiMode.WATCH.accent else androidx.compose.ui.graphics.Color.Transparent)
+                        .clickable(onClickLabel = s.title) { com.nuvio.app.mugi.MugiAppStyle.set(s) }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                 )
             }
         }

@@ -39,11 +39,59 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.PI
 import kotlin.math.sin
 
-enum class MugiMode(val title: String, val description: String, val accent: Color) {
-    WATCH("Watch", "Movies & TV", Color(0xFFB82430)),
-    ANI_DRAMA("Ani-Drama", "Anime & drama", Color(0xFF903BDD)),
-    READ("Read", "Manga & novels", Color(0xFFCBA34F))
+enum class MugiMode(val title: String, val description: String, private val voyageAccent: Color, private val modernAccent: Color) {
+    WATCH("Watch", "Movies & TV", Color(0xFFB82430), Color(0xFFE91D42)),
+    ANI_DRAMA("Ani-Drama", "Anime & drama", Color(0xFF903BDD), Color(0xFF9345DB)),
+    READ("Read", "Manga & novels", Color(0xFFCBA34F), Color(0xFFFFBE32));
+
+    /** This world's accent in the app style in use (Modern or Voyage). */
+    val accent: Color get() = if (MugiAppStyle.modern) modernAccent else voyageAccent
 }
+
+/** Modern (clean, flat, sans-serif) or Voyage (the pirate artwork). */
+enum class AppStyle(val title: String) { MODERN("Modern"), VOYAGE("Voyage") }
+
+/**
+ * The app-wide style, independent of the world you're in. Changing it only changes how things
+ * look: data, progress, sources, sign-ins and settings stay as they are.
+ */
+object MugiAppStyle {
+    private val state = mutableStateOf(AppStyle.MODERN)
+    private var persist: ((AppStyle) -> Unit)? = null
+
+    /** Read in composition: screens redraw when the style changes. */
+    val style: AppStyle get() = state.value
+    val modern: Boolean get() = state.value == AppStyle.MODERN
+
+    fun install(style: AppStyle, persist: (AppStyle) -> Unit) {
+        this.persist = persist
+        state.value = style
+    }
+
+    fun set(style: AppStyle) {
+        if (state.value == style) return
+        state.value = style
+        persist?.invoke(style)
+    }
+}
+
+/** Modern's shared colours (graphite surfaces; each world adds its accent). */
+object MugiModern {
+    val Background = Color(0xFF0D0F12)
+    val Surface = Color(0xFF191D23)
+    val SurfaceHigh = Color(0xFF262A34)
+    val Border = Color(0xFF2E323D)
+    val Text = Color(0xFFF5F7FA)
+    val Muted = Color(0xFFB9BEC9)
+}
+
+/** The MugiVerse shell in its Modern style. */
+@Composable
+fun mugiModern(): Boolean = mugiOn() && MugiAppStyle.modern
+
+/** The MugiVerse shell in its Voyage (pirate artwork) style. */
+@Composable
+fun mugiVoyage(): Boolean = mugiOn() && !MugiAppStyle.modern
 
 /**
  * One set of colours per mode, shared by every MugiVerse screen (Home, Search, My List, Settings,
@@ -63,9 +111,8 @@ data class MugiModePalette(
     val accentLight: Color get() = androidx.compose.ui.graphics.lerp(accent, Color.White, 0.18f)
 }
 
-fun paletteFor(mode: MugiMode): MugiModePalette = if (MugiLookChoice.isModern()) {
-    // Modern: near-black background and graphite surfaces; only the accent follows the mode
-    MugiModePalette(accent = mode.compassRim, background = MugiModern.Background, surface = MugiModern.Surface)
+fun paletteFor(mode: MugiMode): MugiModePalette = if (MugiAppStyle.modern) {
+    MugiModePalette(accent = mode.accent, background = MugiModern.Background, surface = MugiModern.Surface, gold = mode.accent, text = MugiModern.Text)
 } else when (mode) {
     MugiMode.WATCH -> MugiModePalette(accent = Color(0xFFB82430), background = Color(0xFF071A25), surface = Color(0xFF102430))
     MugiMode.ANI_DRAMA -> MugiModePalette(accent = Color(0xFF903BDD), background = Color(0xFF150B26), surface = Color(0xFF241433))
@@ -88,25 +135,13 @@ fun currentMugiMode(): MugiMode {
 
 enum class WatchKind(val label: String) { MOVIES("Movies"), TV_SHOWS("TV Shows") }
 
-/** Modern look colours (approved Modern screens): black, graphite, white text. */
-object MugiModern {
-    val Background = Color(0xFF0D0F12)
-    val Surface = Color(0xFF191D23)
-    val Raised = Color(0xFF22262D)
-    /** Light blue by default (approved Modern palette), or the accent picked in Appearance & Layout. */
-    val Accent: Color get() = MugiAccent.current()
-    val Text = Color(0xFFF5F7FA)
-    val Secondary = Color(0xFFB4BCC8)
-    val Border = Color(0x26FFFFFF)
-}
-
 object MugiPalette {
-    val Navy: Color get() = if (MugiLookChoice.isModern()) MugiModern.Background else Color(0xFF071720)
-    val PurpleNavy: Color get() = if (MugiLookChoice.isModern()) MugiModern.Background else Color(0xFF130D21)
-    val Wood: Color get() = if (MugiLookChoice.isModern()) MugiModern.Background else Color(0xFF28170F)
-    val Gold = Color(0xFFC9954D)
-    val Ivory: Color get() = if (MugiLookChoice.isModern()) MugiModern.Text else Color(0xFFF4E3C1)
-    val Muted: Color get() = if (MugiLookChoice.isModern()) MugiModern.Secondary else Color(0xFFB9B3A8)
+    val Navy = Color(0xFF071720)
+    val PurpleNavy = Color(0xFF130D21)
+    val Wood = Color(0xFF28170F)
+    val Gold get() = if (MugiAppStyle.modern) MugiModern.Border else Color(0xFFC9954D)
+    val Ivory get() = if (MugiAppStyle.modern) MugiModern.Text else Color(0xFFF4E3C1)
+    val Muted get() = if (MugiAppStyle.modern) MugiModern.Muted else Color(0xFFB9B3A8)
     fun background(mode: MugiMode) = paletteFor(mode).background
 }
 
@@ -292,18 +327,19 @@ fun MugiHeader(mode: MugiMode, art: MugiArt, modifier: Modifier = Modifier,
 fun WatchKindSelector(value: WatchKind,onChange:(WatchKind)->Unit,modifier:Modifier=Modifier,compact:Boolean=false) {
     // See-through pill so the art behind shows through. [compact] is the small one in the header.
     val shape=RoundedCornerShape(50)
+    val modern = MugiAppStyle.modern
     val pill = @Composable { m: Modifier ->
         Row(m.clip(shape)
-            .background(MugiPalette.Navy.copy(alpha=if(compact) .7f else .8f))
-            .border(if(compact) 1.dp else 1.5.dp,Brush.verticalGradient(listOf(Color(0xFFF6DA92),Color(0xFFB0812F))),shape)
+            .background(if (modern) MugiModern.Surface else MugiPalette.Navy.copy(alpha=if(compact) .7f else .8f))
+            .border(1.dp, if (modern) Brush.verticalGradient(listOf(MugiModern.Border, MugiModern.Border)) else Brush.verticalGradient(listOf(Color(0xFFF6DA92),Color(0xFFB0812F))),shape)
             .padding(if(compact) 2.5.dp else 3.dp)) {
             WatchKind.values().forEach { kind ->
                 val selected=kind==value
                 Box(Modifier.weight(1f).fillMaxHeight().clip(shape)
-                    .then(if(selected) Modifier.background(Brush.verticalGradient(listOf(Color(0xFFDE3038),Color(0xFF8B1019)))) else Modifier)
+                    .then(if(selected) Modifier.background(if (modern) Brush.verticalGradient(listOf(MugiMode.WATCH.accent, MugiMode.WATCH.accent)) else Brush.verticalGradient(listOf(Color(0xFFDE3038),Color(0xFF8B1019)))) else Modifier)
                     .clickable(role=Role.Tab,onClickLabel=kind.label){onChange(kind)},contentAlignment=Alignment.Center) {
-                    Text(kind.label,color=if(selected) Color.White else Color(0xFFF4E5C7),
-                        fontFamily=MugiPlayfair,fontWeight=FontWeight.Bold,
+                    Text(kind.label,color=if(selected) Color.White else if (modern) MugiModern.Text else Color(0xFFF4E5C7),
+                        fontFamily=if (modern) null else MugiPlayfair,fontWeight=FontWeight.Bold,
                         fontSize=if(compact) 12.sp else 19.sp,maxLines=1)
                 }
             }
@@ -313,16 +349,19 @@ fun WatchKindSelector(value: WatchKind,onChange:(WatchKind)->Unit,modifier:Modif
         // 48dp tall touch area around the 32dp pill
         Box(modifier.width(164.dp).heightIn(min=48.dp),contentAlignment=Alignment.Center) { pill(Modifier.fillMaxWidth().height(32.dp)) }
     } else {
-        Box(modifier.fillMaxWidth(),contentAlignment=Alignment.Center) { pill(Modifier.widthIn(max=300.dp).fillMaxWidth(0.82f).height(44.dp)) }
+        Box(modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
+            // Modern: full-width toggle like the reference; Voyage: the centred capsule
+            if (modern) pill(Modifier.padding(horizontal = 16.dp).widthIn(max = 600.dp).fillMaxWidth().height(44.dp))
+            else pill(Modifier.widthIn(max=300.dp).fillMaxWidth(0.82f).height(44.dp))
+        }
     }
 }
 
 @Composable
 fun ParchmentLabel(text:String, art:Painter, modifier:Modifier=Modifier, textSize:Int=16) {
-    val modern = MugiLookChoice.isModern()
     Box(modifier,contentAlignment=Alignment.Center) {
-        if (!modern) Image(art,null,Modifier.matchParentSize(),contentScale=ContentScale.FillBounds)
-        Text(text,color=if (modern) MugiModern.Text else Color(0xFF2E180A),fontFamily=MugiPlayfair,fontWeight=FontWeight.Bold,
+        Image(art,null,Modifier.matchParentSize(),contentScale=ContentScale.FillBounds)
+        Text(text,color=Color(0xFF2E180A),fontFamily=MugiPlayfair,fontWeight=FontWeight.Bold,
             fontSize=textSize.sp, maxLines=1,overflow=TextOverflow.Ellipsis, modifier=Modifier.padding(horizontal=8.dp))
     }
 }
@@ -349,7 +388,7 @@ fun SailingProgress(progress:Float,accent:Color,modifier:Modifier=Modifier) {
 fun RopeResumeCard(art:MugiArt, modifier:Modifier=Modifier, content:@Composable RowScope.()->Unit) {
     Box(modifier.heightIn(min=112.dp)) {
         Box(Modifier.matchParentSize().padding(6.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xEE0A1018)))
-        if (!MugiLookChoice.isModern()) Image(art.ropeFrame,null,Modifier.matchParentSize(),contentScale=ContentScale.FillBounds)
+        Image(art.ropeFrame,null,Modifier.matchParentSize(),contentScale=ContentScale.FillBounds)
         Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically,content=content)
     }
 }
@@ -359,7 +398,7 @@ fun RopeResumeCard(art:MugiArt, modifier:Modifier=Modifier, content:@Composable 
 fun CaptainReadingPanel(art:MugiArt,modifier:Modifier=Modifier,content:@Composable RowScope.()->Unit) {
     Box(modifier.fillMaxWidth().heightIn(min=190.dp)) {
         Box(Modifier.matchParentSize().padding(16.dp).background(Color(0xCC28170F),RoundedCornerShape(10.dp)))
-        if (!MugiLookChoice.isModern()) Image(art.readingFrame,null,Modifier.matchParentSize(),contentScale=ContentScale.FillBounds)
+        Image(art.readingFrame,null,Modifier.matchParentSize(),contentScale=ContentScale.FillBounds)
         ParchmentLabel("Continue Reading",art.parchment,Modifier.align(Alignment.TopCenter).padding(top=25.dp).width(165.dp).height(28.dp),14)
         Row(Modifier.fillMaxWidth().padding(start=29.dp,end=29.dp,top=58.dp,bottom=28.dp),verticalAlignment=Alignment.CenterVertically,content=content)
     }
@@ -369,7 +408,7 @@ fun CaptainReadingPanel(art:MugiArt,modifier:Modifier=Modifier,content:@Composab
 @Composable
 fun CaptainShelfRow(art:MugiArt,modifier:Modifier=Modifier,content:@Composable RowScope.()->Unit) {
     Box(modifier.fillMaxWidth().height(176.dp)) {
-        if (!MugiLookChoice.isModern()) Image(art.shelfRow,null,Modifier.matchParentSize(),contentScale=ContentScale.FillBounds)
+        Image(art.shelfRow,null,Modifier.matchParentSize(),contentScale=ContentScale.FillBounds)
         Row(Modifier.fillMaxSize().padding(start=15.dp,end=15.dp,bottom=23.dp,top=8.dp),
             verticalAlignment=Alignment.Bottom,horizontalArrangement=Arrangement.spacedBy(10.dp),content=content)
     }

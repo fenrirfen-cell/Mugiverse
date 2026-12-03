@@ -18,18 +18,16 @@ import kotlin.math.sin
 enum class MugiLook { MODERN, VOYAGE }
 
 /** Which look is chosen (Profile → App Settings → Appearance & Layout → MugiVerse style). */
+/** Logo, compass and intro follow the one App Style (MugiAppStyle: Modern or Voyage). */
 object MugiLookChoice {
     val current: androidx.compose.runtime.State<MugiLook>
-        @androidx.compose.runtime.Composable get() {
-            val modern = MugiMotion.modernLookState.value
-            return androidx.compose.runtime.rememberUpdatedState(if (modern) MugiLook.MODERN else MugiLook.VOYAGE)
-        }
+        @androidx.compose.runtime.Composable get() =
+            androidx.compose.runtime.rememberUpdatedState(if (MugiAppStyle.modern) MugiLook.MODERN else MugiLook.VOYAGE)
 
-    /** Outside composition (e.g. the Read side asking). */
-    fun isModern(): Boolean = MugiMotion.modernLookState.value
+    fun isModern(): Boolean = MugiAppStyle.modern
 
     fun set(look: MugiLook) {
-        MugiMotion.update(MugiMotion.settings.value.copy(modernLook = look == MugiLook.MODERN))
+        MugiAppStyle.set(if (look == MugiLook.MODERN) AppStyle.MODERN else AppStyle.VOYAGE)
     }
 }
 
@@ -38,8 +36,7 @@ val MugiMode.compassRim: Color
     get() = when (this) {
         MugiMode.WATCH -> Color(0xFFE0313E)
         MugiMode.ANI_DRAMA -> Color(0xFF9B4BEA)
-        // Read is light blue in Modern (no yellow), amber in Pirate
-        MugiMode.READ -> if (MugiLookChoice.isModern()) MugiModern.Accent else Color(0xFFE7A93A)
+        MugiMode.READ -> Color(0xFFE7A93A)
     }
 
 /**
