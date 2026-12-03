@@ -154,7 +154,7 @@ fun MugiWelcome(onDone: () -> Unit) {
                     if (error == null) {
                         MugiLocalProfiles.finishWelcome?.invoke(name, color)
                         if (pin.isNotEmpty()) {
-                            MugiLocalProfiles.list?.invoke()?.firstOrNull { it.isOwner }?.let { MugiLocalProfiles.setPin?.invoke(it.id, pin) }
+                            MugiLocalProfiles.list?.invoke()?.firstOrNull { it.isOwner }?.let { MugiLocalProfiles.setOwnerPin(it.id, pin) }
                         }
                         onDone()
                     }

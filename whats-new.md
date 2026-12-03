@@ -2,6 +2,7 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build.
 
+- Owner PIN recovery code (shown once when you set the PIN; "Forgot PIN?" uses it). Other profiles no longer see your extension or novel plugin names
 - Two looks only, Modern or Pirate (Profile → Settings → Appearance & Layout). Modern now restyles the whole app: black screens, plain headings, a dark bar
 - Each profile keeps its own CloudStream and Aniyomi plugin list, Ani-Drama choices and reminders; shared plugin files stay while another profile uses them
 - Kids profiles with Safe Browse locked on, adult-only sources hidden until the owner allows them, Manage profiles (owner PIN), a welcome on first install, and safer PINs
