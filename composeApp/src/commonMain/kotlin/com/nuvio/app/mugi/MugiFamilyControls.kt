@@ -77,7 +77,7 @@ fun MugiManageProfilesDialog(activeId: String?, onChanged: () -> Unit, onDismiss
                             Text(p.name, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1)
                             Text(
                                 buildString {
-                                    append(if (p.isOwner) "Owner" else if (p.isKids) "Kids · Safe Browse locked" else "Adult")
+                                    append(if (p.isOwner) "Owner" else "Profile")
                                     if (p.hasPin) append(" · PIN")
                                     if (p.id == activeId) append(" · in use")
                                 },
@@ -230,20 +230,17 @@ fun MugiSafeBrowseSection(cardColor: Color, textColor: Color, secondaryColor: Co
             .border(1.dp, accent.copy(alpha = 0.12f), RoundedCornerShape(18.dp))
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
-        Text("Safe Browse", color = textColor, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text("Profiles & PINs", color = textColor, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(4.dp))
         Text(
-            when {
-                kids -> "On and locked for this Kids profile. Add-ons, plugins, extensions and web pages are off. Only the owner can change family controls."
-                else -> "Off for grown-up profiles: all your sources show. Kids profiles stay locked."
-            },
+            "Add or remove profiles and change PINs (needs the owner PIN).",
             color = secondaryColor,
             fontSize = 13.sp,
         )
         if (!kids && owner != null) {
             Spacer(Modifier.height(6.dp))
             Text(
-                "Family controls",
+                "Manage profiles",
                 color = accent,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
