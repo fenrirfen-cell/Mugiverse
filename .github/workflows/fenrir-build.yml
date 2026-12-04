@@ -186,6 +186,7 @@ jobs:
 
       - name: Run tests (a failing test stops the release)
         if: steps.go.outputs.build == 'true'
+        timeout-minutes: 25
         run: |
           # Maven Central sometimes answers "429 Too Many Requests" while the test tools download;
           # that isn't a failing test, so wait and try again (up to 3 times). Real test failures
