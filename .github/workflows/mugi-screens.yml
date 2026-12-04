@@ -64,8 +64,8 @@ jobs:
           heap-size: 1024M
           disable-animations: false
           script: |
-            adb install -r -g app.apk
-            MUGI_SIZE=${{ matrix.size }} python3 .github/scripts/mugi_screens.py
+            for i in 1 2 3; do timeout 240 adb install -r -g app.apk && break; echo "install retry $i"; sleep 10; done
+            MUGI_SIZE=${{ matrix.size }} timeout 1800 python3 -u .github/scripts/mugi_screens.py || echo "screens script ended early"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

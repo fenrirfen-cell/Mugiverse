@@ -17,8 +17,14 @@ print("package", PKG)
 OUT = "screens"
 
 
-def sh(cmd, check=False):
-    r = subprocess.run(cmd, shell=True, capture_output=True, text=True)
+def sh(cmd, check=False, timeout=60):
+    # every emulator command has a time limit: one stuck call (e.g. a layout dump on an odd
+    # screen size) used to freeze the whole run with no output
+    try:
+        r = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        print(f"timed out after {timeout}s: {cmd}", flush=True)
+        return ""
     if check and r.returncode:
         print(r.stdout, r.stderr)
     return r.stdout
