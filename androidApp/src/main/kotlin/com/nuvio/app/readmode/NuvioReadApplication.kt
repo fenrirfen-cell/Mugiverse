@@ -202,6 +202,13 @@ class NuvioReadApplication : App() {
         com.nuvio.app.mugi.MugiAppStyle.install(appStyle) { style ->
             aniDramaPrefs.edit().putString(styleKey, style.name.lowercase()).apply()
         }
+        // fresh installs skip Nuvio's sign-in page once (existing installs keep their current flow)
+        run {
+            val flags = getSharedPreferences("mugi_flags", MODE_PRIVATE)
+            val freshInstall = runCatching { packageManager.getPackageInfo(packageName, 0).let { it.firstInstallTime == it.lastUpdateTime } }.getOrDefault(false)
+            val done = flags.getBoolean("auto_local_account_done", !freshInstall)
+            com.nuvio.app.MugiAutoLocalAccount.install(done) { flags.edit().putBoolean("auto_local_account_done", true).apply() }
+        }
         EmbeddedHost.mugiModern = { com.nuvio.app.mugi.MugiAppStyle.modern }
         EmbeddedHost.setMugiModern = { modern -> com.nuvio.app.mugi.MugiAppStyle.set(if (modern) com.nuvio.app.mugi.AppStyle.MODERN else com.nuvio.app.mugi.AppStyle.VOYAGE) }
         // the swipe tip: shown at most twice on its own (Watch and Read share the count)

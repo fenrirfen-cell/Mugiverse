@@ -382,6 +382,9 @@ internal fun AppGate(
             is AuthState.Unauthenticated -> {
                 if (allowCachedProfileAccess) {
                     enterProfileGate(cachedProfiles, syncOnEnter = false)
+                } else if (MugiAutoLocalAccount.takeOnce()) {
+                    // fresh install: no Nuvio sign-in page after the MugiVerse welcome
+                    AuthRepository.signInAnonymously()
                 } else {
                     ProfileRepository.clearInMemory()
                     profileSelectionLoading = false
@@ -651,4 +654,28 @@ internal fun AppGate(
 /** Makes the account-side profile for a fresh MugiVerse owner at most once per app start. */
 internal object MugiAccountProfileOnce {
     var tried = false
+}
+
+/**
+ * MugiVerse needs no account: on a fresh install, after the MugiVerse welcome, the app does
+ * "Continue without account" for you (a local ID on the phone, no network) instead of showing
+ * Nuvio's sign-in page. Only once: if you sign out later, the sign-in page shows as before.
+ * Sign in any time from Profile → Account.
+ */
+object MugiAutoLocalAccount {
+    private var done = true
+    private var persist: (() -> Unit)? = null
+
+    fun install(done: Boolean, persist: () -> Unit) {
+        this.done = done
+        this.persist = persist
+    }
+
+    /** True once: the caller should continue without an account now. */
+    fun takeOnce(): Boolean {
+        if (done) return false
+        done = true
+        persist?.invoke()
+        return true
+    }
 }
