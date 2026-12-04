@@ -371,6 +371,12 @@ def run(tag):
             adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
     tap_text("Profile", exact=True) or tap_text("More", exact=True); time.sleep(2); shot(f, "32_read_more")
     scroll(900); shot(f, "32b_read_more_scrolled")
+    # Read Privacy (Profile → Privacy & Security → Read privacy)
+    scroll(-3000)
+    if tap_text("Privacy & Security", exact=True) and tap_text("Read privacy", exact=True):
+        time.sleep(2); shot(f, "32c_read_privacy"); scroll(900); shot(f, "32d_read_privacy_more")
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
     for i, tab in enumerate(["Updates", "History", "Browse"]):
         if tap_text(tab, exact=True):
             time.sleep(4); shot(f, f"3{3 + i}_read_{tab.lower()}")
