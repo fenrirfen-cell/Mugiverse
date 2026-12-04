@@ -2,6 +2,8 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build.
 
+- Silent Reveal: the hologram now always shows when you hold the Read compass, before your fingerprint / PIN prompt, with a short "Verified" check before private books appear
+- Continue Reading includes books you read from History but didn't save, in the category they belong to (where auto-sort would file them, or a matching manga / novel category)
 - Read: a refresh button next to Sources checks your library for new chapters (pulling down on the books still works too)
 - Modern Read Privacy settings redesigned: Silent Reveal, Reveal controls, Access protection (Lock Read, Lock private books) and Auto-lock, in ice blue. Every setting is still there
 - Continue Reading shows a book only once when two sources are linked to the same tracker entry (the one you read last); titles that only look alike are never merged
