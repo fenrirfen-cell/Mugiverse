@@ -122,7 +122,7 @@ fun FenrirWhatsNewCard() {
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                shown.bullets.take(6).forEach { b ->
+                shown.bullets.take(4).forEach { b ->
                     Row(Modifier.padding(vertical = 6.dp)) {
                         Text("•", color = Color(0xFFFF4D57), fontSize = 15.sp, modifier = Modifier.width(16.dp))
                         Text(b, color = Color(0xFFE4E4EA), fontSize = 14.5.sp, lineHeight = 20.sp)
