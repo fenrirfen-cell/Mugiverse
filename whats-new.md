@@ -2,6 +2,9 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build.
 
+- Read: a refresh button next to Sources checks your library for new chapters (pulling down on the books still works too)
+- Modern Read Privacy settings redesigned: Silent Reveal, Reveal controls, Access protection (Lock Read, Lock private books) and Auto-lock, in ice blue. Every setting is still there
+- Continue Reading shows a book only once when two sources are linked to the same tracker entry (the one you read last); titles that only look alike are never merged
 - Continue Reading follows the category you pick: its own books only (All also includes books you haven't saved), newest read first, up to 10, finished ones left out
 - Not saved yet? Tap "+ Add to library" on the card: auto-sort picks the folder when it's sure (you can change it), otherwise you choose. Saved books show "✓ In library". Resume is full width, History sits in the header
 - Modern Read: a "Library" row with a small Sources button, and the new ice blue

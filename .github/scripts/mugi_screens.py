@@ -193,8 +193,14 @@ def get_past_setup():
         if not moved:
             # the sign-in page may hide "Continue Without Account" below the fold: scroll and retry once
             if any("Sign In" in (t + d) for t, d, _, _ in nodes()):
-                scroll(700)
-                if tap_text("Continue Without Account", exact=True):
+                # wide screens (unfolded Fold, tablets) put it lower: scroll a few times
+                found = False
+                for _ in range(3):
+                    scroll(700)
+                    if tap_text("Continue Without Account", exact=True):
+                        found = True
+                        break
+                if found:
                     continue
             break
 
