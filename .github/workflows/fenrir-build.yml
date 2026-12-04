@@ -192,7 +192,7 @@ jobs:
           # stop the release straight away.
           for attempt in 1 2 3; do
             set +e
-            ./gradlew :composeApp:testAndroidHostTest :tsundoku:embedded:testReleaseUnitTest --stacktrace --continue 2>&1 | tee test-output.log
+            ./gradlew :composeApp:testAndroidHostTest :tsundoku:embedded:testDebugUnitTest --stacktrace --continue 2>&1 | tee test-output.log
             status=${PIPESTATUS[0]}
             set -e
             # how many tests really ran on each side (Watch app and Read side)
