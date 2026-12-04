@@ -263,7 +263,7 @@ jobs:
           # "What's new" (shown in the app after updating): whats-new.md, only when it changed since the last release.
           PREV=$(gh release list --limit 20 --json tagName --jq '.[].tagName' | grep '^fenrir-' | head -n1 || true)
           if [ -f whats-new.md ] && { [ -z "$PREV" ] || ! git diff --quiet "$PREV" HEAD -- whats-new.md 2>/dev/null; }; then
-            NOTES="$(printf "## What's new\n%s\n\n%s" "$(grep -E '^[-*] ' whats-new.md)" "$NOTES")"
+            NOTES="$(printf "## What's new\n%s\n\n%s" "$(grep -E '^[-*] ' whats-new.md | head -4)" "$NOTES")"
           fi
           # Daily (scheduled) builds are always betas; by hand, the "beta" switch decides.
           BETA="${{ github.event_name == 'schedule' || inputs.beta != false }}"
