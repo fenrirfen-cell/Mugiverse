@@ -259,6 +259,219 @@ def past_read_setup(f):
         time.sleep(2)
 
 
+# ---- real books for the Continue Reading checks (Local source) --------------------------------
+
+def _png(w, h, rgb, band):
+    """A plain-colour PNG page with a lighter band (no imaging library needed)."""
+    import zlib, struct
+    rows = []
+    for y in range(h):
+        c = band if (h // 3) <= y < (h // 3 + h // 8) else rgb
+        rows.append(b"\x00" + bytes(c) * w)
+    raw = zlib.compress(b"".join(rows), 9)
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", raw) + chunk(b"IEND", b"")
+
+
+BOOKS = [("Alpha Voyage", (40, 90, 140), (230, 200, 120)), ("Beta Harbor", (120, 40, 60), (240, 220, 200)), ("Gamma Tide", (30, 110, 80), (200, 240, 220))]
+SEEDED = "/tmp/mugi_seeded"
+
+
+def seed_books():
+    """Three books with three chapters each, pushed into the app's Local source folder (once)."""
+    import zipfile
+    if os.path.exists(SEEDED):
+        return
+    for title, rgb, band in BOOKS:
+        d = f"/tmp/local/{title}"
+        os.makedirs(d, exist_ok=True)
+        for ch in (1, 2, 3):
+            with zipfile.ZipFile(f"{d}/Chapter {ch}.cbz", "w") as z:
+                for pg in range(1, 4):
+                    z.writestr(f"{pg:03d}.png", _png(360, 540, rgb, band))
+    for root in ("/sdcard/MugiRead/local", "/sdcard/Tsundoku/local"):
+        adb(f'shell mkdir -p "{root}"')
+        for title, _, _ in BOOKS:
+            adb(f'push "/tmp/local/{title}" "{root}/"')
+    open(SEEDED, "w").write("1")
+    print("seeded local books", flush=True)
+
+
+def leave_reader():
+    """Out of the reader and back to a screen with the island (dismiss the full-screen tip first)."""
+    tap_text("GOT IT", exact=True) or tap_text("Got it", exact=True)
+    for _ in range(4):
+        if any((t or d) in ("Library", "Updates", "Browse") for t, d, _, _ in nodes()):
+            return
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.8)
+        tap_text("GOT IT", exact=True)
+
+
+def shelf_save(f, where, tag):
+    """Save through the cover bookmark (the real path): open, pick My/Secret Library, folder if asked."""
+    bm = node_with("Collections")
+    if not bm:
+        shot(f, f"61x_no_bookmark_{tag}")
+        return False
+    adb(f"shell input tap {bm[0]} {bm[1]}"); time.sleep(0.25)
+    shot(f, f"61a_shelf_opening_{tag}")
+    time.sleep(1.2)
+    shot(f, f"61b_shelf_open_{tag}")
+    if not tap_text(where, exact=True):
+        return False
+    time.sleep(0.25)
+    # a folder picker appears when smart sorting is off/unsure: take the first folder
+    ns = nodes()
+    texts = [t for t, d, _, _ in ns if t]
+    if any("folder" in t.lower() for t in texts):
+        shot(f, f"61c_folder_picker_{tag}")
+        for t, d, x, y in ns:
+            if t and t not in ("Cancel",) and "folder" not in t.lower() and len(t) < 30 and y > 300:
+                adb(f"shell input tap {x} {y}"); break
+        time.sleep(0.3)
+    shot(f, f"61d_saved_check_{tag}")
+    time.sleep(2)
+    shot(f, f"61e_after_save_{tag}")
+    # reopen: the check must be on the destination that was really committed
+    bm = node_with("Collections")
+    if bm:
+        adb(f"shell input tap {bm[0]} {bm[1]}"); time.sleep(1.5)
+        shot(f, f"61f_reopen_{tag}")
+        tap_text("Close cover", exact=True) or adb("shell input keyevent KEYCODE_BACK")
+        time.sleep(1.2)
+    return True
+
+
+def open_local_book(f, title, where, chapter, tag):
+    """Browse → Local source → book → (save via the cover bookmark) → read a chapter → back."""
+    if not tap_text("Browse", exact=True):
+        return False
+    time.sleep(3)
+    if not (tap_text("Local source", exact=True) or tap_text("Local source") or tap_text("Local")):
+        shot(f, f"60x_no_local_{tag}")
+        return False
+    time.sleep(4)
+    if tag == "a":
+        shot(f, "60_local_source")
+    if not tap_text(title):
+        shot(f, f"60y_no_title_{tag}")
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+        return False
+    time.sleep(4)
+    shot(f, f"61_book_details_{tag}")
+    if where:
+        print("save", title, where, shelf_save(f, where, tag), flush=True)
+    scroll(700)
+    if tap_text(f"Chapter {chapter}", exact=True) or tap_text(f"Chapter {chapter}"):
+        time.sleep(6)
+        if tag == "a":
+            shot(f, "62_reader")
+        leave_reader()
+    else:
+        shot(f, f"62x_no_chapter_{tag}")
+    for _ in range(3):
+        if any((t or d) == "Library" for t, d, _, _ in nodes()):
+            break
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+    return True
+
+
+def node_with(sub, desc=True):
+    for t, d, x, y in nodes():
+        v = d if desc else t
+        if sub.lower() in v.lower():
+            return x, y
+    return None
+
+
+def card_checks(f):
+    """Continue Reading with real books: card, swipe, scroll, chapter and source pickers, cover shelf, details, sort, speed."""
+    tap_text("Library", exact=True); time.sleep(4)
+    shot(f, "63_library_card")
+    w, h = size()
+    pkg = PKG
+    adb(f"shell dumpsys gfxinfo {pkg} reset >/dev/null")
+    cover = node_with(", resume")
+    if cover:
+        cy = cover[1]
+        # a sideways swipe that starts on the text side of the card
+        adb(f"shell input swipe {int(w*0.85)} {cy} {int(w*0.15)} {cy} 450"); time.sleep(1.5)
+        shot(f, "64_card_swiped")
+        adb(f"shell input swipe {int(w*0.15)} {cy} {int(w*0.85)} {cy} 450"); time.sleep(1.5)
+        shot(f, "64b_card_swiped_back")
+        # a vertical drag over the card scrolls the page (does not move the card)
+        adb(f"shell input swipe {int(w*0.6)} {cy} {int(w*0.6)} {max(cy-500, 200)} 500"); time.sleep(1.5)
+        shot(f, "65_card_vertical_scroll")
+        scroll(-3000)
+    else:
+        shot(f, "63x_no_card")
+    ch = node_with("Choose chapter")
+    if ch:
+        adb(f"shell input tap {ch[0]} {ch[1]}"); time.sleep(2.5)
+        shot(f, "66_chapter_picker")
+        if tap_text("Chapter 1", exact=True):
+            time.sleep(1.5); shot(f, "67_read_ch_selected")
+        else:
+            adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+    src = node_with("Change source")
+    if src:
+        adb(f"shell input tap {src[0]} {src[1]}"); time.sleep(2.5)
+        shot(f, "68_source_picker")
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+    bm = node_with("Collections")
+    if bm:
+        adb(f"shell input tap {bm[0]} {bm[1]}"); time.sleep(0.25)
+        shot(f, "69a_cover_opening")
+        time.sleep(1.0); shot(f, "69_cover_open")
+        tap_text("Close cover", exact=True); time.sleep(1.2)
+        shot(f, "70_cover_closed")
+    # the unsaved book on the card: save it to My Library from the card's own cover
+    if tap_text("Gamma Tide"):
+        time.sleep(1)
+    gm = node_with("Collections")
+    if gm:
+        adb(f"shell input tap {gm[0]} {gm[1]}"); time.sleep(1.3)
+        if tap_text("My Library", exact=True):
+            time.sleep(0.3); shot(f, "70b_card_saved_check")
+            time.sleep(2); shot(f, "70c_card_after_save")
+    info = node_with("Book details")
+    if info:
+        adb(f"shell input tap {info[0]} {info[1]}"); time.sleep(4)
+        shot(f, "71_details_from_card")
+        bm2 = node_with("Collections")
+        if bm2:
+            adb(f"shell input tap {bm2[0]} {bm2[1]}"); time.sleep(1.5)
+            shot(f, "72_details_shelf")
+            tap_text("Close cover", exact=True) or adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.2)
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
+        shot(f, "72b_back_to_library")
+    if tap_text("Sort", exact=True):
+        time.sleep(2); shot(f, "73_sort_sheet")
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+    # frame timing for everything above (swipes, cover, pickers)
+    os.makedirs(f, exist_ok=True)
+    open(f"{f}/perf_gfxinfo.txt", "w").write(adb(f"shell dumpsys gfxinfo {pkg}"))
+    # a few category swipes on the top part of the library, timed separately
+    adb(f"shell dumpsys gfxinfo {pkg} reset >/dev/null")
+    for _ in range(3):
+        adb(f"shell input swipe {int(w*0.85)} {int(h*0.2)} {int(w*0.15)} {int(h*0.2)} 400"); time.sleep(1)
+        adb(f"shell input swipe {int(w*0.15)} {int(h*0.2)} {int(w*0.85)} {int(h*0.2)} 400"); time.sleep(1)
+    open(f"{f}/perf_shelf_gfxinfo.txt", "w").write(adb(f"shell dumpsys gfxinfo {pkg}"))
+    shot(f, "74_after_shelf_swipes")
+
+
+def real_books(f):
+    seed_books()
+    if not os.path.exists("/tmp/mugi_books_added"):
+        a = open_local_book(f, "Alpha Voyage", "My Library", 2, "a")
+        b = open_local_book(f, "Beta Harbor", "Secret Library", 1, "b")
+        c = open_local_book(f, "Gamma Tide", None, 1, "c")
+        print("books", a, b, c, flush=True)
+        open("/tmp/mugi_books_added", "w").write("1")
+    card_checks(f)
+
+
 def voyage_shots(f, prefix):
     for name in ["Voyage Recap", "Voyage Map", "Log Pose"]:
         if not tap_text("Log", exact=True):
@@ -383,6 +596,10 @@ def run(tag):
         time.sleep(2); shot(f, "32c_read_privacy"); scroll(900); shot(f, "32d_read_privacy_more")
         adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
         adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+    try:
+        real_books(f)
+    except Exception as e:
+        print("real books failed", e, flush=True)
     for i, tab in enumerate(["Updates", "History", "Browse"]):
         if tap_text(tab, exact=True):
             time.sleep(4); shot(f, f"3{3 + i}_read_{tab.lower()}")
