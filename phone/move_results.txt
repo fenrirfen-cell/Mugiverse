@@ -1,0 +1,18 @@
+PASS created a Webtoon folder
+PASS start: My Library shows ['Alpha Voyage', 'Gamma Tide']
+PASS Smart Categories on
+PASS Alpha to Secret with smart sort on and sure: no folder picker
+PASS after Alpha moved: My Library shows ['Gamma Tide'] (Gamma untouched)
+PASS Gamma to Secret with sorter unsure: folder picker shown
+PASS My Library now empty of moved books: []
+PASS after restart, My Library: []
+FAIL Secret Library shows ['Beta Harbor', 'Gamma Tide']
+PASS Secret Library shows the Webtoon folder
+PASS Smart Categories turned off
+FAIL Alpha back to My Library with smart sort off: folder picker shown
+FAIL My Library: []
+PASS Smart Categories back on
+PASS Gamma back to My Library, sorter unsure: folder picker shown
+FAIL My Library: ['Gamma Tide']
+FAIL after second restart, My Library: ['Gamma Tide']
+FAIL Alpha details after moves keep reading progress (next: ?)
