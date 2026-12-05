@@ -298,8 +298,53 @@ def seed_books():
     print("seeded local books", flush=True)
 
 
-def open_local_book(f, title, save, chapter, tag):
-    """Browse → Local source → book → (Add to library) → read a chapter → back to the library."""
+def leave_reader():
+    """Out of the reader and back to a screen with the island (dismiss the full-screen tip first)."""
+    tap_text("GOT IT", exact=True) or tap_text("Got it", exact=True)
+    for _ in range(4):
+        if any((t or d) in ("Library", "Updates", "Browse") for t, d, _, _ in nodes()):
+            return
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.8)
+        tap_text("GOT IT", exact=True)
+
+
+def shelf_save(f, where, tag):
+    """Save through the cover bookmark (the real path): open, pick My/Secret Library, folder if asked."""
+    bm = node_with("Collections")
+    if not bm:
+        shot(f, f"61x_no_bookmark_{tag}")
+        return False
+    adb(f"shell input tap {bm[0]} {bm[1]}"); time.sleep(0.25)
+    shot(f, f"61a_shelf_opening_{tag}")
+    time.sleep(1.2)
+    shot(f, f"61b_shelf_open_{tag}")
+    if not tap_text(where, exact=True):
+        return False
+    time.sleep(0.25)
+    # a folder picker appears when smart sorting is off/unsure: take the first folder
+    ns = nodes()
+    texts = [t for t, d, _, _ in ns if t]
+    if any("folder" in t.lower() for t in texts):
+        shot(f, f"61c_folder_picker_{tag}")
+        for t, d, x, y in ns:
+            if t and t not in ("Cancel",) and "folder" not in t.lower() and len(t) < 30 and y > 300:
+                adb(f"shell input tap {x} {y}"); break
+        time.sleep(0.3)
+    shot(f, f"61d_saved_check_{tag}")
+    time.sleep(2)
+    shot(f, f"61e_after_save_{tag}")
+    # reopen: the check must be on the destination that was really committed
+    bm = node_with("Collections")
+    if bm:
+        adb(f"shell input tap {bm[0]} {bm[1]}"); time.sleep(1.5)
+        shot(f, f"61f_reopen_{tag}")
+        tap_text("Close cover", exact=True) or adb("shell input keyevent KEYCODE_BACK")
+        time.sleep(1.2)
+    return True
+
+
+def open_local_book(f, title, where, chapter, tag):
+    """Browse → Local source → book → (save via the cover bookmark) → read a chapter → back."""
     if not tap_text("Browse", exact=True):
         return False
     time.sleep(3)
@@ -314,25 +359,21 @@ def open_local_book(f, title, save, chapter, tag):
         adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
         return False
     time.sleep(4)
-    if tag == "a":
-        shot(f, "61_book_details")
-    if save:
-        tap_text("Add to library", exact=True) or tap_text("Add to library") or tap_text("Library", exact=True)
-        time.sleep(2.5)
-        # a folder question can come up: take the first choice
-        if tap_text("OK", exact=True) or tap_text("Add", exact=True):
-            time.sleep(2)
+    shot(f, f"61_book_details_{tag}")
+    if where:
+        print("save", title, where, shelf_save(f, where, tag), flush=True)
+    scroll(700)
     if tap_text(f"Chapter {chapter}", exact=True) or tap_text(f"Chapter {chapter}"):
         time.sleep(6)
         if tag == "a":
             shot(f, "62_reader")
-        for _ in range(3):
-            adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
-            if any((t or d) == "Library" for t, d, _, _ in nodes()):
-                break
+        leave_reader()
     else:
-        for _ in range(2):
-            adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+        shot(f, f"62x_no_chapter_{tag}")
+    for _ in range(3):
+        if any((t or d) == "Library" for t, d, _, _ in nodes()):
+            break
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
     return True
 
 
@@ -378,22 +419,31 @@ def card_checks(f):
         adb(f"shell input tap {src[0]} {src[1]}"); time.sleep(2.5)
         shot(f, "68_source_picker")
         adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
-    bm = node_with("Save to library")
+    bm = node_with("Collections")
     if bm:
         adb(f"shell input tap {bm[0]} {bm[1]}"); time.sleep(0.25)
         shot(f, "69a_cover_opening")
         time.sleep(1.0); shot(f, "69_cover_open")
-        tap_text("Close", exact=True); time.sleep(1.2)
+        tap_text("Close cover", exact=True); time.sleep(1.2)
         shot(f, "70_cover_closed")
+    # the unsaved book on the card: save it to My Library from the card's own cover
+    if tap_text("Gamma Tide"):
+        time.sleep(1)
+    gm = node_with("Collections")
+    if gm:
+        adb(f"shell input tap {gm[0]} {gm[1]}"); time.sleep(1.3)
+        if tap_text("My Library", exact=True):
+            time.sleep(0.3); shot(f, "70b_card_saved_check")
+            time.sleep(2); shot(f, "70c_card_after_save")
     info = node_with("Book details")
     if info:
         adb(f"shell input tap {info[0]} {info[1]}"); time.sleep(4)
         shot(f, "71_details_from_card")
-        bm2 = node_with("Save to library")
+        bm2 = node_with("Collections")
         if bm2:
             adb(f"shell input tap {bm2[0]} {bm2[1]}"); time.sleep(1.5)
             shot(f, "72_details_shelf")
-            tap_text("Close", exact=True); time.sleep(1.2)
+            tap_text("Close cover", exact=True) or adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.2)
         adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
         shot(f, "72b_back_to_library")
     if tap_text("Sort", exact=True):
@@ -414,9 +464,9 @@ def card_checks(f):
 def real_books(f):
     seed_books()
     if not os.path.exists("/tmp/mugi_books_added"):
-        a = open_local_book(f, "Alpha Voyage", True, 2, "a")
-        b = open_local_book(f, "Beta Harbor", True, 1, "b")
-        c = open_local_book(f, "Gamma Tide", False, 1, "c")
+        a = open_local_book(f, "Alpha Voyage", "My Library", 2, "a")
+        b = open_local_book(f, "Beta Harbor", "Secret Library", 1, "b")
+        c = open_local_book(f, "Gamma Tide", None, 1, "c")
         print("books", a, b, c, flush=True)
         open("/tmp/mugi_books_added", "w").write("1")
     card_checks(f)
