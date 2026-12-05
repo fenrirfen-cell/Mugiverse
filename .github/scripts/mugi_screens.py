@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Opens MugiVerse on an emulator and saves screenshots of the main screens (for comparing with the
 design references). Run inside the emulator runner. Writes PNGs + UI dumps to ./screens/<size>/."""
-import os, re, subprocess, sys, time
+import html, os, re, subprocess, sys, time
 
 def find_pkg():
     out = subprocess.run("adb shell pm list packages -3", shell=True, capture_output=True, text=True).stdout
@@ -64,8 +64,8 @@ def nodes(folder="/tmp"):
     out = []
     for m in re.finditer(r'<node [^>]*>', xml):
         n = m.group(0)
-        t = re.search(r' text="([^"]*)"', n).group(1)
-        d = re.search(r' content-desc="([^"]*)"', n).group(1)
+        t = html.unescape(re.search(r' text="([^"]*)"', n).group(1))
+        d = html.unescape(re.search(r' content-desc="([^"]*)"', n).group(1))
         b = re.search(r' bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
         if b:
             x1, y1, x2, y2 = map(int, b.groups())
@@ -290,6 +290,10 @@ def seed_books():
             with zipfile.ZipFile(f"{d}/Chapter {ch}.cbz", "w") as z:
                 for pg in range(1, 4):
                     z.writestr(f"{pg:03d}.png", _png(360, 540, rgb, band))
+        # Alpha and Beta are tagged Manhwa (the smart sorter is sure: Webtoon folder); Gamma has no tags
+        if title != "Gamma Tide":
+            open(f"{d}/ComicInfo.xml", "w").write(
+                '<?xml version="1.0"?><ComicInfo><Series>%s</Series><Genre>Manhwa</Genre></ComicInfo>' % title)
     for root in ("/sdcard/MugiRead/local", "/sdcard/Tsundoku/local"):
         adb(f'shell mkdir -p "{root}"')
         for title, _, _ in BOOKS:
@@ -461,6 +465,283 @@ def card_checks(f):
     shot(f, "74_after_shelf_swipes")
 
 
+MOVE_LOG = []
+
+
+def mlog(ok, what):
+    line = ("PASS " if ok else "FAIL ") + what
+    MOVE_LOG.append(line); print("move:", line, flush=True)
+
+
+def library_titles():
+    """Book titles visible in the library grid (and on the reading card) right now."""
+    tap_text("Library", exact=True); time.sleep(3)
+    scroll(-3000)
+    seen = set()
+    for _ in range(3):
+        for t, d, _, _ in nodes():
+            for title, _, _ in BOOKS:
+                if title in t or title in d:
+                    seen.add(title)
+        scroll(700)
+    scroll(-3000)
+    return seen
+
+
+TABS = ("Default", "Webtoon")
+
+
+def _collect(seen):
+    scroll(-3000)
+    for _ in range(3):
+        for t, d, _, _ in nodes():
+            for title, _, _ in BOOKS:
+                if t == title:
+                    seen.add(title)
+        scroll(600)
+    scroll(-3000)
+
+
+def grid_titles():
+    """Titles in the library grid, across every category tab (Default, Webtoon)."""
+    tap_text("Library", exact=True); time.sleep(3)
+    seen = set()
+    _collect(seen)
+    for tab in TABS:
+        if tap_text(tab, exact=True):
+            time.sleep(1.5)
+            _collect(seen)
+    return seen
+
+
+def handle_auth():
+    """The phone's own PIN prompt (the emulator gets PIN 1234 for these checks): type it in."""
+    for _ in range(2):
+        time.sleep(1.5)
+        adb("shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1"); adb("pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1")
+        try:
+            xml = open("/tmp/ui.xml", encoding="utf-8").read()
+        except Exception:
+            return False
+        if "com.android.systemui" in xml and ("PIN" in xml or "password" in xml.lower()):
+            adb("shell input text 1234"); time.sleep(0.5)
+            adb("shell input keyevent 66"); time.sleep(2.5)
+            return True
+    return False
+
+
+def tap_scrolling(label, exact=True):
+    scroll(-3000)
+    for _ in range(5):
+        if tap_text(label, exact=exact):
+            return True
+        scroll(600)
+    return False
+
+
+def compass_hold():
+    for t, d, x, y in nodes():
+        if "compass" in d.lower():
+            adb(f"shell input swipe {x} {y} {x} {y} 1300"); time.sleep(2.0)
+            handle_auth()
+            return True
+    return False
+
+
+def shelf_move(f, title, where, tag, pick="Webtoon"):
+    """Open the book's details from the grid, use the cover bookmark to move it. Returns (moved_ui, picker_shown)."""
+    tap_text("Library", exact=True); time.sleep(2)
+    scroll(-3000)
+    found = False
+    for tab in (None,) + TABS:
+        if tab and not tap_text(tab, exact=True):
+            continue
+        time.sleep(1.2)
+        scroll(-3000)
+        for _ in range(3):
+            if tap_text(title, exact=True):
+                found = True; break
+            scroll(600)
+        if found:
+            break
+    if not found:
+        shot(f, f"8{tag}_no_{title.split()[0].lower()}"); return False, False
+    time.sleep(4)
+    bm = node_with("Collections")
+    if not bm:
+        shot(f, f"8{tag}_no_bookmark"); adb("shell input keyevent KEYCODE_BACK"); return False, False
+    adb(f"shell input tap {bm[0]} {bm[1]}"); time.sleep(1.4)
+    shot(f, f"8{tag}a_shelf")
+    tap_text(where, exact=True); time.sleep(0.5)
+    handle_auth()
+    texts = [t for t, d, _, _ in nodes() if t]
+    if any(t.startswith("Move to") for t in texts):
+        shot(f, f"8{tag}b_confirm")
+        tap_text("Move", exact=True); time.sleep(2)
+    texts = [t for t, d, _, _ in nodes() if t]
+    picker = any(t.startswith("Folder in") or t.startswith("Folder for") for t in texts)
+    if picker:
+        shot(f, f"8{tag}c_picker")
+        tap_text(pick, exact=True); time.sleep(0.6)
+        tap_text("Move", exact=True); time.sleep(2)
+    shot(f, f"8{tag}d_after")
+    for _ in range(3):
+        if any((t or d) == "Library" for t, d, _, _ in nodes()):
+            break
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+    return True, picker
+
+
+def restart_app(f, tag):
+    adb(f"shell am force-stop {PKG}"); time.sleep(2)
+    adb(f"shell monkey -p {PKG} -c android.intent.category.LAUNCHER 1 >/dev/null"); time.sleep(10)
+    if any(t == "Who's exploring?" for t, d, _, _ in nodes()):
+        for t, d, x, y in nodes():
+            if t and t not in ("Add", "Who's exploring?", "Manage profiles", "Choose a profile to continue") and len(t) < 20 and y > 500:
+                adb(f"shell input tap {x} {y}"); time.sleep(8); break
+    handle_auth()
+    if not any((t or d) == "Library" for t, d, _, _ in nodes()):
+        go_mode("Read"); time.sleep(6)
+    tap_text("Library", exact=True); time.sleep(4)
+    shot(f, f"8{tag}_restarted")
+
+
+def set_smart(on):
+    """Profile -> Smart Categories switch to [on]; returns the state read back (None if not found)."""
+    tap_text("Profile", exact=True) or tap_text("More", exact=True); time.sleep(2.5)
+    scroll(-3000)
+    state = None
+    for _ in range(6):
+        state = smart_state()
+        if state is not None:
+            break
+        scroll(600)
+    if state is not None and state != on:
+        tap_text("Smart Categories", exact=True); time.sleep(1.5)
+        state = smart_state()
+    scroll(-3000)
+    tap_text("Library", exact=True); time.sleep(2)
+    return state
+
+
+def smart_state():
+    adb("shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1"); adb("pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1")
+    xml = open("/tmp/ui.xml", encoding="utf-8").read()
+    i = xml.find('text="Smart Categories"')
+    if i < 0:
+        return None
+    best = None
+    for m in re.finditer(r'checkable="true" checked="(true|false)"', xml):
+        dist = abs(m.start() - i)
+        if dist < 3000 and (best is None or dist < best[0]):
+            best = (dist, m.group(1) == "true")
+    return None if best is None else best[1]
+
+
+def tap_fab():
+    """The floating Add button (its label isn't exposed as text): the clickable bottom-right node."""
+    adb("shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1"); adb("pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1")
+    xml = open("/tmp/ui.xml", encoding="utf-8").read()
+    w, h = size()
+    for m in re.finditer(r'clickable="true"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml):
+        x1, y1, x2, y2 = map(int, m.groups())
+        if x1 > w * 0.55 and y1 > h * 0.75 and y2 < h - 60:
+            adb(f"shell input tap {(x1 + x2) // 2} {(y1 + y2) // 2}"); time.sleep(2)
+            return True
+    return False
+
+
+def add_category(f, name):
+    tap_text("Profile", exact=True) or tap_text("More", exact=True); time.sleep(2.5)
+    scroll(-3000)
+    ok = False
+    if tap_scrolling("Library & Reader") and tap_text("Categories", exact=True):
+        time.sleep(2)
+        if tap_text("Add", exact=True) or tap_fab():
+            time.sleep(1.5)
+            type_into_first_field(name)
+            time.sleep(1)
+            for t, d, x, y in nodes():
+                if t == "Add":
+                    adb(f"shell input tap {x} {y}"); time.sleep(2); break
+            ok = any(t == name for t, d, _, _ in nodes())
+        shot(f, "80_categories")
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+    tap_text("Library", exact=True); time.sleep(3)
+    return ok
+
+
+def move_checks(f):
+    """Moves between My Library and Secret Library in both directions, smart sort on and off, with restarts."""
+    # Secret Library needs a phone lock to verify: give the emulator PIN 1234 for these checks
+    adb("shell locksettings set-pin 1234"); adb("shell svc power stayon true"); adb("shell settings put system screen_off_timeout 1800000"); time.sleep(1)
+    mlog(add_category(f, "Webtoon"), "created a Webtoon folder")
+    before = grid_titles()
+    shot(f, "81_before_moves")
+    mlog({"Alpha Voyage", "Gamma Tide"} <= before and "Beta Harbor" not in before, f"start: My Library shows {sorted(before)}")
+    mlog(smart_state_from_settings(True), "Smart Categories on")
+    # 1. sorter sure (Manhwa -> Webtoon), into Secret: no picker
+    moved, picker = shelf_move(f, "Alpha Voyage", "Secret Library", "2")
+    after = grid_titles(); shot(f, "82e_library")
+    mlog(moved and not picker, "Alpha to Secret with smart sort on and sure: no folder picker")
+    mlog("Alpha Voyage" not in after and "Gamma Tide" in after, f"after Alpha moved: My Library shows {sorted(after)} (Gamma untouched)")
+    # 2. sorter unsure (no tags), into Secret: picker, pick Webtoon
+    moved, picker = shelf_move(f, "Gamma Tide", "Secret Library", "3")
+    after = grid_titles(); shot(f, "83e_library_empty")
+    mlog(moved and picker, "Gamma to Secret with sorter unsure: folder picker shown")
+    mlog(not ({"Alpha Voyage", "Gamma Tide", "Beta Harbor"} & after), f"My Library now empty of moved books: {sorted(after)}")
+    # restart: both stay private
+    restart_app(f, "4")
+    after = grid_titles()
+    mlog(not ({"Alpha Voyage", "Gamma Tide", "Beta Harbor"} & after), f"after restart, My Library: {sorted(after)}")
+    # Secret Library holds all three, in the Webtoon folder tab
+    compass_hold()
+    secret = grid_titles()
+    tabs = [t for t, d, _, _ in nodes() if t == "Webtoon"]
+    mlog({"Alpha Voyage", "Gamma Tide", "Beta Harbor"} <= secret, f"Secret Library shows {sorted(secret)}")
+    mlog(bool(tabs), "Secret Library shows the Webtoon folder")
+    try:
+        diag = [l for l in adb("logcat -d -s MugiDiag:I").splitlines() if "MugiDiag" in l]
+        open(f"{f}/diag_secret.txt", "w").write("\n".join(diag[-30:]))
+        for l in diag[-8:]:
+            print("diag:", l[l.find("MugiDiag"):][:1500], flush=True)
+    except Exception as e:
+        print("diag failed", e, flush=True)
+    compass_hold()
+    # 3. smart sorting off, back to My Library: picker even though the sorter would be sure
+    mlog(smart_state_from_settings(False) is False, "Smart Categories turned off")
+    compass_hold()
+    moved, picker = shelf_move(f, "Alpha Voyage", "My Library", "5")
+    compass_hold()
+    after = grid_titles(); shot(f, "85e_library")
+    mlog(moved and picker, "Alpha back to My Library with smart sort off: folder picker shown")
+    mlog("Alpha Voyage" in after and "Gamma Tide" not in after and "Beta Harbor" not in after, f"My Library: {sorted(after)}")
+    # 4. smart sorting on again, Gamma back (unsure: picker)
+    mlog(smart_state_from_settings(True) is True, "Smart Categories back on")
+    compass_hold()
+    moved, picker = shelf_move(f, "Gamma Tide", "My Library", "6")
+    compass_hold()
+    after = grid_titles(); shot(f, "86e_library")
+    mlog(moved and picker, "Gamma back to My Library, sorter unsure: folder picker shown")
+    mlog({"Alpha Voyage", "Gamma Tide"} <= after and "Beta Harbor" not in after, f"My Library: {sorted(after)}")
+    restart_app(f, "7")
+    after = grid_titles()
+    mlog({"Alpha Voyage", "Gamma Tide"} <= after and "Beta Harbor" not in after, f"after second restart, My Library: {sorted(after)}")
+    # reading progress kept: Alpha was read to chapter 2 before the moves
+    tap_text("Alpha Voyage", exact=True); time.sleep(4)
+    shot(f, "87_alpha_details_after_moves")
+    txt = " ".join(t for t, d, _, _ in nodes())
+    mlog("Ch. 2" in txt or "Chapter 2" in txt or "Resume" in txt, f"Alpha details after moves keep reading progress (next: {'Ch. 2' if 'Ch. 2' in txt else '?'})")
+    adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
+    os.makedirs(f, exist_ok=True)
+    open(f"{f}/move_results.txt", "w").write("\n".join(MOVE_LOG) + "\n")
+
+
+def smart_state_from_settings(on):
+    return set_smart(on)
+
+
 def real_books(f):
     seed_books()
     if not os.path.exists("/tmp/mugi_books_added"):
@@ -470,6 +751,13 @@ def real_books(f):
         print("books", a, b, c, flush=True)
         open("/tmp/mugi_books_added", "w").write("1")
     card_checks(f)
+    if f.endswith("phone"):
+        try:
+            move_checks(f)
+        except Exception as e:
+            print("move checks failed", e, flush=True)
+            os.makedirs(f, exist_ok=True)
+            open(f"{f}/move_results.txt", "w").write("\n".join(MOVE_LOG) + f"\nERROR {e}\n")
 
 
 def voyage_shots(f, prefix):

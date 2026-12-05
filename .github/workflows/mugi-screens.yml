@@ -26,7 +26,7 @@ jobs:
       matrix:
         size: [phone, fold_cover, fold_inner, tablet]
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v5
         with:
@@ -65,7 +65,7 @@ jobs:
           disable-animations: false
           script: |
             for i in 1 2 3; do timeout 240 adb install -r -g app.apk && break; echo "install retry $i"; sleep 10; done
-            MUGI_SIZE=${{ matrix.size }} timeout 1800 python3 -u .github/scripts/mugi_screens.py || echo "screens script ended early"
+            MUGI_SIZE=${{ matrix.size }} timeout 2900 python3 -u .github/scripts/mugi_screens.py || echo "screens script ended early"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
