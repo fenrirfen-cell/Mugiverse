@@ -701,6 +701,13 @@ def move_checks(f):
     tabs = [t for t, d, _, _ in nodes() if t == "Webtoon"]
     mlog({"Alpha Voyage", "Gamma Tide", "Beta Harbor"} <= secret, f"Secret Library shows {sorted(secret)}")
     mlog(bool(tabs), "Secret Library shows the Webtoon folder")
+    try:
+        diag = [l for l in adb("logcat -d -s MugiDiag:I").splitlines() if "MugiDiag" in l]
+        open(f"{f}/diag_secret.txt", "w").write("\n".join(diag[-30:]))
+        for l in diag[-8:]:
+            print("diag:", l[l.find("MugiDiag"):][:1500], flush=True)
+    except Exception as e:
+        print("diag failed", e, flush=True)
     compass_hold()
     # 3. smart sorting off, back to My Library: picker even though the sorter would be sure
     mlog(smart_state_from_settings(False) is False, "Smart Categories turned off")
