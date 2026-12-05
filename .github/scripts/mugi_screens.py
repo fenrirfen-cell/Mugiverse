@@ -64,8 +64,8 @@ def nodes(folder="/tmp"):
     out = []
     for m in re.finditer(r'<node [^>]*>', xml):
         n = m.group(0)
-        t = re.search(r' text="([^"]*)"', n).group(1)
-        d = re.search(r' content-desc="([^"]*)"', n).group(1)
+        t = html.unescape(re.search(r' text="([^"]*)"', n).group(1))
+        d = html.unescape(re.search(r' content-desc="([^"]*)"', n).group(1))
         b = re.search(r' bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
         if b:
             x1, y1, x2, y2 = map(int, b.groups())
