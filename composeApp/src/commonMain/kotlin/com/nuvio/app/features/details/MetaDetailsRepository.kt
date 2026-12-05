@@ -189,6 +189,23 @@ object MetaDetailsRepository {
                     }
                 }
                 if (found == null) found = results.firstOrNull { it != null }
+                // Nuvio fix (upstream 3f4a467): a series answer without episodes keeps its name and art, and the
+                // episodes come from the next add-on (in your order) that has them — wait up to 3 s more for those
+                val needsEpisodes: (MetaDetails?) -> Boolean = { m ->
+                    m != null && normalizeMoreLikeThisType(type) == "series" &&
+                        (if (m.type == "series") m else m.copy(type = "series")).groupedEpisodesForDisplay().isEmpty()
+                }
+                if (needsEpisodes(found)) {
+                    val until = com.nuvio.app.features.trakt.TraktPlatformClock.nowEpochMs() + 3_000L
+                    while (finished.any { !it }) {
+                        val left = (until - com.nuvio.app.features.trakt.TraktPlatformClock.nowEpochMs()).coerceAtLeast(0L)
+                        val next = withTimeoutOrNull(left) { answers.receive() } ?: break
+                        finished[next.first] = true
+                        results[next.first] = next.second
+                        if (next.second != null && !needsEpisodes(next.second)) break
+                    }
+                    found = resolveMetaFromManifests(type, results.indices.toList()) { results[it] } ?: found
+                }
                 attempts.forEach { it.cancel() }
                 if (found != null) {
                     publishLoadedMeta(
@@ -296,19 +313,13 @@ object MetaDetailsRepository {
         val metaLookupId = resolveMetaLookupId(itemId = id, itemType = type)
         val manifests = findReadyMetaManifests(type = type, id = metaLookupId)
 
-        for (manifest in manifests) {
-            val result = withTimeoutOrNull(FETCH_TIMEOUT_MS) {
+        val meta = resolveMetaFromManifests(type, manifests) { manifest ->
+            withTimeoutOrNull(FETCH_TIMEOUT_MS) {
                 tryFetchMeta(manifest, type, metaLookupId, includeMdbList = false)
-            }
-            if (result != null) {
-                if (cacheResult) {
-                    cachedMetaByRequestKey[requestKey] = CachedMetaEntry(baseMeta = result)
-                }
-                return result
             }
         }
 
-        return tryFetchTmdbFallbackMeta(type = type, id = id)?.also { result ->
+        return (meta ?: tryFetchTmdbFallbackMeta(type = type, id = id))?.also { result ->
             if (cacheResult) {
                 cachedMetaByRequestKey[requestKey] = CachedMetaEntry(baseMeta = result)
             }
@@ -695,6 +706,39 @@ object MetaDetailsRepository {
         if (source != MoreLikeThisSourcePreference.SIMKL) return false
         com.nuvio.app.features.simkl.SimklAuthRepository.ensureLoaded()
         return com.nuvio.app.features.simkl.SimklAuthRepository.isAuthenticated.value
+    }
+
+    internal suspend fun <T> resolveMetaFromManifests(
+        requestedType: String,
+        manifests: List<T>,
+        fetchMeta: suspend (T) -> MetaDetails?,
+    ): MetaDetails? {
+        val isSeries = normalizeMoreLikeThisType(requestedType) == "series"
+        var preferred: MetaDetails? = null
+        for (manifest in manifests) {
+            val meta = fetchMeta(manifest) ?: continue
+            if (!isSeries) return meta
+            val series = if (meta.type == "series") meta else meta.copy(type = "series")
+            if (series.groupedEpisodesForDisplay().isEmpty()) {
+                if (preferred == null) preferred = meta
+                continue
+            }
+            val first = preferred ?: return series
+            return first.copy(
+                type = "series",
+                name = first.name.ifBlank { series.name },
+                poster = first.poster?.takeIf { it.isNotBlank() } ?: series.poster,
+                background = first.background?.takeIf { it.isNotBlank() } ?: series.background,
+                logo = first.logo?.takeIf { it.isNotBlank() } ?: series.logo,
+                description = first.description?.takeIf { it.isNotBlank() } ?: series.description,
+                imdbId = first.imdbId?.takeIf { it.isNotBlank() } ?: series.imdbId,
+                defaultVideoId = first.defaultVideoId?.takeIf { it.isNotBlank() } ?: series.defaultVideoId,
+                videos = series.videos,
+                seasonPosters = series.seasonPosters + first.seasonPosters,
+                hasScheduledVideos = first.hasScheduledVideos || series.hasScheduledVideos,
+            )
+        }
+        return preferred
     }
 
     private fun normalizeMoreLikeThisType(value: String?): String? =
