@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Opens MugiVerse on an emulator and saves screenshots of the main screens (for comparing with the
 design references). Run inside the emulator runner. Writes PNGs + UI dumps to ./screens/<size>/."""
-import os, re, subprocess, sys, time
+import html, os, re, subprocess, sys, time
 
 def find_pkg():
     out = subprocess.run("adb shell pm list packages -3", shell=True, capture_output=True, text=True).stdout
