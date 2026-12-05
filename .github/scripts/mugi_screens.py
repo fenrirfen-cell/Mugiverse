@@ -503,10 +503,36 @@ def grid_titles():
     return seen
 
 
+def handle_auth():
+    """The phone's own PIN prompt (the emulator gets PIN 1234 for these checks): type it in."""
+    for _ in range(2):
+        time.sleep(1.5)
+        adb("shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1"); adb("pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1")
+        try:
+            xml = open("/tmp/ui.xml", encoding="utf-8").read()
+        except Exception:
+            return False
+        if "com.android.systemui" in xml and ("PIN" in xml or "password" in xml.lower()):
+            adb("shell input text 1234"); time.sleep(0.5)
+            adb("shell input keyevent 66"); time.sleep(2.5)
+            return True
+    return False
+
+
+def tap_scrolling(label, exact=True):
+    scroll(-3000)
+    for _ in range(5):
+        if tap_text(label, exact=exact):
+            return True
+        scroll(600)
+    return False
+
+
 def compass_hold():
     for t, d, x, y in nodes():
         if "compass" in d.lower():
-            adb(f"shell input swipe {x} {y} {x} {y} 1300"); time.sleep(2.5)
+            adb(f"shell input swipe {x} {y} {x} {y} 1300"); time.sleep(2.0)
+            handle_auth()
             return True
     return False
 
@@ -528,7 +554,8 @@ def shelf_move(f, title, where, tag, pick="Webtoon"):
         shot(f, f"8{tag}_no_bookmark"); adb("shell input keyevent KEYCODE_BACK"); return False, False
     adb(f"shell input tap {bm[0]} {bm[1]}"); time.sleep(1.4)
     shot(f, f"8{tag}a_shelf")
-    tap_text(where, exact=True); time.sleep(1.2)
+    tap_text(where, exact=True); time.sleep(0.5)
+    handle_auth()
     texts = [t for t, d, _, _ in nodes() if t]
     if any(t.startswith("Move to") for t in texts):
         shot(f, f"8{tag}b_confirm")
@@ -550,6 +577,11 @@ def shelf_move(f, title, where, tag, pick="Webtoon"):
 def restart_app(f, tag):
     adb(f"shell am force-stop {PKG}"); time.sleep(2)
     adb(f"shell monkey -p {PKG} -c android.intent.category.LAUNCHER 1 >/dev/null"); time.sleep(10)
+    if any(t == "Who's exploring?" for t, d, _, _ in nodes()):
+        for t, d, x, y in nodes():
+            if t and t not in ("Add", "Who's exploring?", "Manage profiles", "Choose a profile to continue") and len(t) < 20 and y > 500:
+                adb(f"shell input tap {x} {y}"); time.sleep(8); break
+    handle_auth()
     if not any((t or d) == "Library" for t, d, _, _ in nodes()):
         go_mode("Read"); time.sleep(6)
     tap_text("Library", exact=True); time.sleep(4)
@@ -561,7 +593,7 @@ def set_smart(on):
     tap_text("Profile", exact=True) or tap_text("More", exact=True); time.sleep(2.5)
     scroll(-3000)
     state = None
-    for _ in range(4):
+    for _ in range(6):
         state = smart_state()
         if state is not None:
             break
@@ -592,7 +624,7 @@ def add_category(f, name):
     tap_text("Profile", exact=True) or tap_text("More", exact=True); time.sleep(2.5)
     scroll(-3000)
     ok = False
-    if tap_text("Library & Reader", exact=True) and tap_text("Categories", exact=True):
+    if tap_scrolling("Library & Reader") and tap_text("Categories", exact=True):
         time.sleep(2)
         if tap_text("Add", exact=True):
             time.sleep(1.5)
@@ -611,6 +643,8 @@ def add_category(f, name):
 
 def move_checks(f):
     """Moves between My Library and Secret Library in both directions, smart sort on and off, with restarts."""
+    # Secret Library needs a phone lock to verify: give the emulator PIN 1234 for these checks
+    adb("shell locksettings set-pin 1234"); adb("shell svc power stayon true"); adb("shell settings put system screen_off_timeout 1800000"); time.sleep(1)
     mlog(add_category(f, "Webtoon"), "created a Webtoon folder")
     before = grid_titles()
     shot(f, "81_before_moves")
