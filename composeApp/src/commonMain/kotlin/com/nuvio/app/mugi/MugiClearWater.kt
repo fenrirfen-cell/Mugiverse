@@ -93,10 +93,10 @@ import nuvio.composeapp.generated.resources.mugi_island_anidrama
 import nuvio.composeapp.generated.resources.mugi_island_menu
 import nuvio.composeapp.generated.resources.mugi_island_read
 import nuvio.composeapp.generated.resources.mugi_island_watch
-import nuvio.composeapp.generated.resources.mugi_mode_ani_drama
-import nuvio.composeapp.generated.resources.mugi_mode_assistant
-import nuvio.composeapp.generated.resources.mugi_mode_read
-import nuvio.composeapp.generated.resources.mugi_mode_watch
+import nuvio.composeapp.generated.resources.mugi_mode_icon_ani_drama
+import nuvio.composeapp.generated.resources.mugi_mode_icon_assistant
+import nuvio.composeapp.generated.resources.mugi_mode_icon_read
+import nuvio.composeapp.generated.resources.mugi_mode_icon_watch
 import nuvio.composeapp.generated.resources.mugi_lens_anidrama
 import nuvio.composeapp.generated.resources.mugi_lens_needle
 import nuvio.composeapp.generated.resources.mugi_lens_read
@@ -846,10 +846,10 @@ object MugiBarSpace {
 @Composable
 fun ModernModeIcon(kind: String, modifier: Modifier = Modifier) {
     val res = when (kind) {
-        "WATCH" -> Res.drawable.mugi_mode_watch
-        "ANI_DRAMA" -> Res.drawable.mugi_mode_ani_drama
-        "READ" -> Res.drawable.mugi_mode_read
-        else -> Res.drawable.mugi_mode_assistant
+        "WATCH" -> Res.drawable.mugi_mode_icon_watch
+        "ANI_DRAMA" -> Res.drawable.mugi_mode_icon_ani_drama
+        "READ" -> Res.drawable.mugi_mode_icon_read
+        else -> Res.drawable.mugi_mode_icon_assistant
     }
     Box(modifier, contentAlignment = Alignment.Center) {
         Image(
