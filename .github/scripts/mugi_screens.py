@@ -620,13 +620,26 @@ def smart_state():
     return None if best is None else best[1]
 
 
+def tap_fab():
+    """The floating Add button (its label isn't exposed as text): the clickable bottom-right node."""
+    adb("shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1"); adb("pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1")
+    xml = open("/tmp/ui.xml", encoding="utf-8").read()
+    w, h = size()
+    for m in re.finditer(r'clickable="true"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml):
+        x1, y1, x2, y2 = map(int, m.groups())
+        if x1 > w * 0.55 and y1 > h * 0.75 and y2 < h - 60:
+            adb(f"shell input tap {(x1 + x2) // 2} {(y1 + y2) // 2}"); time.sleep(2)
+            return True
+    return False
+
+
 def add_category(f, name):
     tap_text("Profile", exact=True) or tap_text("More", exact=True); time.sleep(2.5)
     scroll(-3000)
     ok = False
     if tap_scrolling("Library & Reader") and tap_text("Categories", exact=True):
         time.sleep(2)
-        if tap_text("Add", exact=True):
+        if tap_text("Add", exact=True) or tap_fab():
             time.sleep(1.5)
             type_into_first_field(name)
             time.sleep(1)
@@ -694,7 +707,7 @@ def move_checks(f):
     tap_text("Alpha Voyage", exact=True); time.sleep(4)
     shot(f, "87_alpha_details_after_moves")
     txt = " ".join(t for t, d, _, _ in nodes())
-    mlog("Chapter 2" in txt or "Continue" in txt or "Resume" in txt, "Alpha details after moves (progress shown)")
+    mlog("Ch. 2" in txt or "Chapter 2" in txt or "Resume" in txt, f"Alpha details after moves keep reading progress (next: {'Ch. 2' if 'Ch. 2' in txt else '?'})")
     adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
     os.makedirs(f, exist_ok=True)
     open(f"{f}/move_results.txt", "w").write("\n".join(MOVE_LOG) + "\n")
