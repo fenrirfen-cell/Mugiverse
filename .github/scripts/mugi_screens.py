@@ -488,18 +488,29 @@ def library_titles():
     return seen
 
 
-def grid_titles():
-    """Titles in the grid only (book cells carry the title as visible text below the cover)."""
-    tap_text("Library", exact=True); time.sleep(3)
+TABS = ("Default", "Webtoon")
+
+
+def _collect(seen):
     scroll(-3000)
-    seen = set()
-    for _ in range(4):
+    for _ in range(3):
         for t, d, _, _ in nodes():
             for title, _, _ in BOOKS:
                 if t == title:
                     seen.add(title)
         scroll(600)
     scroll(-3000)
+
+
+def grid_titles():
+    """Titles in the library grid, across every category tab (Default, Webtoon)."""
+    tap_text("Library", exact=True); time.sleep(3)
+    seen = set()
+    _collect(seen)
+    for tab in TABS:
+        if tap_text(tab, exact=True):
+            time.sleep(1.5)
+            _collect(seen)
     return seen
 
 
@@ -542,10 +553,17 @@ def shelf_move(f, title, where, tag, pick="Webtoon"):
     tap_text("Library", exact=True); time.sleep(2)
     scroll(-3000)
     found = False
-    for _ in range(4):
-        if tap_text(title, exact=True):
-            found = True; break
-        scroll(600)
+    for tab in (None,) + TABS:
+        if tab and not tap_text(tab, exact=True):
+            continue
+        time.sleep(1.2)
+        scroll(-3000)
+        for _ in range(3):
+            if tap_text(title, exact=True):
+                found = True; break
+            scroll(600)
+        if found:
+            break
     if not found:
         shot(f, f"8{tag}_no_{title.split()[0].lower()}"); return False, False
     time.sleep(4)
