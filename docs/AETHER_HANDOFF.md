@@ -120,3 +120,23 @@ Remaining (in order):
 5. Fold cover/inner polish for Modern.
 6. Atlas feasibility report only.
 Rollback: branch `rollback/pre-aether-r495` in both repos.
+
+## Checkpoint 3 (2026-12-06) — Modern catalog organizer
+read-mode squash 767946e1. Files: mugi/MugiCatalogs.kt (new), mugi/MugiAether.kt (ToolsRow onCatalogs),
+MainTabsDestination.kt (sheet, slim bar, header backdrop), features/home/HomeScreen.kt (renderedKeys + jump),
+features/home/HomeCatalogSettingsRepository.kt (local `pinned`, `type`, `setPinned`), readmode/ModeBarLayout.kt
+(MugiHeaderScroll: quickReturn, collapse, pageScrolled, vertical-only), .github/scripts/mugi_screens.py
+(`catalog_checks`, workflow input `only=catalogs`).
+Reused: HomeCatalogSettingsRepository (per profile, synced; key manifestId:type:catalogId). Hide = existing
+`enabled`; reorder = existing moveByIndex; pin = local flag (kept through account sync, not pushed) + a reorder.
+No new network calls; See All, pagination, Spotlight, Continue Watching untouched.
+Tested (emulator, catalogs flow): phone, Fold inner, tablet PASS (slim bar, sheet, order mode, jump, quick return).
+Fold cover NOT TESTED (emulator stopped at launch). Profile switch / private isolation NOT TESTED (organizer only
+reads Home catalog settings, no titles). Benchmarks NOT TESTED.
+Gaps / next:
+- Catalogs only for Movies/TV (Nuvio Home add-on catalogs). Anime/Drama use Ani-Drama's own discovery; not wired.
+- Catalogs sits on the Calendar/Sources row (icon-only under 380dp); Movies/TV still has no "Home ▾"/Filters row.
+- Reorder = up/down buttons in edit mode (no drag handles); long-press on row heading not added.
+- Jump to an unloaded row shows a "still loading" note instead of a placeholder; no focus cue.
+- Quick-return header fades in mid-slide (alpha); check it on device.
+- Remaining earlier list: startup setting, Search/Discover, My List by category, Atlas feasibility.
