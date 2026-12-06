@@ -757,7 +757,7 @@ private fun AppStyleRow() {
                 androidx.compose.material3.FilterChip(
                     selected = style == s,
                     onClick = { com.nuvio.app.mugi.MugiAppStyle.set(s) },
-                    label = { Text(s.title) },
+                    label = { Text(if (s == com.nuvio.app.mugi.AppStyle.VOYAGE) "Voyage · under construction" else s.title) },
                     modifier = Modifier.heightIn(min = 48.dp),
                 )
             }
@@ -829,4 +829,10 @@ private fun AppStyleInlineRow() {
             }
         }
     }
+    // Modern is the primary design; Voyage's redesign is in progress (its look and settings are kept)
+    Text(
+        "Voyage redesign is under construction",
+        color = com.nuvio.app.mugi.MugiModern.Muted, fontSize = 12.sp,
+        modifier = Modifier.padding(start = 20.dp, top = 2.dp, bottom = 6.dp),
+    )
 }

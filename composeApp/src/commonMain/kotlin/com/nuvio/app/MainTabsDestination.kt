@@ -488,6 +488,13 @@ internal fun MainTabsDestination(
                                 else -> com.nuvio.app.mugi.MugiAether.Category.MOVIES
                             }
                             var aetherNotice by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+                            var aetherSources by remember { androidx.compose.runtime.mutableStateOf(false) }
+                            if (aetherSources) {
+                                com.nuvio.app.readmode.FenrirSourceSheet(
+                                    onDismiss = { aetherSources = false },
+                                    onPicked = { if (selectedTab != AppScreenTab.Home) onTabSelected(AppScreenTab.Home) },
+                                )
+                            }
                             androidx.compose.foundation.layout.Column(
                                 Modifier
                                     .align(Alignment.TopStart)
@@ -504,7 +511,8 @@ internal fun MainTabsDestination(
                                             aetherNotice = "A release calendar for movies and TV shows isn't available yet. Anime and Asian Drama have one."
                                         }
                                     },
-                                    onSources = { com.nuvio.app.readmode.FenrirSourcesHub.open() },
+                                    // the compact Sources sheet (the existing picker: For You, Nuvio Home, CloudStream, Aniyomi)
+                                    onSources = { aetherSources = true },
                                 )
                                 Box(Modifier.fillMaxWidth().height(50.dp), contentAlignment = Alignment.Center) {
                                     com.nuvio.app.mugi.MugiAether.CategorySelector(
