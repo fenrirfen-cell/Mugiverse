@@ -40,6 +40,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -184,7 +187,7 @@ private fun AniDramaScreenBody(
             com.nuvio.app.mugi.MugiAether.DiscoveryRow(
                 listOfNotNull(
                     com.nuvio.app.mugi.MugiAether.Choice(
-                        androidx.compose.material.icons.Icons.Outlined.Explore,
+                        Icons.Outlined.Explore,
                         if (region == AniDramaRegion.Anime) AnimeChip.entries.map { it.label } else DramaChip.entries.map { it.label },
                         if (region == AniDramaRegion.Anime) animeChipIndex else dramaChipIndex,
                     ) { index ->
@@ -192,11 +195,11 @@ private fun AniDramaScreenBody(
                         if (region == AniDramaRegion.Anime) animeChipIndex = index else dramaChipIndex = index
                     },
                     if (region.isDrama) com.nuvio.app.mugi.MugiAether.Choice(
-                        androidx.compose.material.icons.Icons.Outlined.Public,
+                        Icons.Outlined.Public,
                         dramaRegions.map { it.label },
                         dramaRegions.indexOf(region).coerceAtLeast(0),
                     ) { i -> pickRegion(dramaRegions[i].ordinal) } else com.nuvio.app.mugi.MugiAether.Choice(
-                        androidx.compose.material.icons.Icons.Outlined.Translate,
+                        Icons.Outlined.Translate,
                         AnimeAudioFilter.entries.map { it.label },
                         audioIndex,
                     ) { audioIndex = it },
