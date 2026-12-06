@@ -104,6 +104,17 @@ private fun AniDramaScreenBody(
     var animeChipIndex by rememberSaveable { mutableIntStateOf(0) }
     var dramaChipIndex by rememberSaveable { mutableIntStateOf(0) }
     var audioIndex by rememberSaveable { mutableIntStateOf(AnimeAudioFilter.Both.ordinal) }
+    // Aether: the Cinema bar's Calendar button opens this category's calendar
+    val regionNow by androidx.compose.runtime.rememberUpdatedState(regionIndex)
+    LaunchedEffect(Unit) {
+        var seen = com.nuvio.app.mugi.MugiAether.calendarRequest.value
+        com.nuvio.app.mugi.MugiAether.calendarRequest.collect { n ->
+            if (n != seen) {
+                seen = n
+                if (regionNow == 0) animeChipIndex = AnimeChip.Calendar.ordinal else dramaChipIndex = DramaChip.Calendar.ordinal
+            }
+        }
+    }
     var airingExpanded by rememberSaveable { mutableStateOf(false) }
 
     val region = AniDramaRegion.entries[regionIndex]
@@ -167,7 +178,31 @@ private fun AniDramaScreenBody(
         )
         Spacer(Modifier.height(if (mugiArt != null) 6.dp else 10.dp))
         // MugiVerse: the filters scroll with the page (first thing in the list, not pinned over it)
-        val mugiFilters: (@Composable () -> Unit)? = if (mugiArt != null) { { com.nuvio.app.mugi.MugiAniFilterRow(
+        val mugiFilters: (@Composable () -> Unit)? = if (mugiArt != null && com.nuvio.app.mugi.MugiAether.on) { {
+            // Aether: compact dropdowns (every discovery option, region / audio) instead of chip rows
+            val dramaRegions = AniDramaRegion.entries.filter { it.isDrama }
+            com.nuvio.app.mugi.MugiAether.DiscoveryRow(
+                listOfNotNull(
+                    com.nuvio.app.mugi.MugiAether.Choice(
+                        androidx.compose.material.icons.Icons.Outlined.Explore,
+                        if (region == AniDramaRegion.Anime) AnimeChip.entries.map { it.label } else DramaChip.entries.map { it.label },
+                        if (region == AniDramaRegion.Anime) animeChipIndex else dramaChipIndex,
+                    ) { index ->
+                        airingExpanded = false
+                        if (region == AniDramaRegion.Anime) animeChipIndex = index else dramaChipIndex = index
+                    },
+                    if (region.isDrama) com.nuvio.app.mugi.MugiAether.Choice(
+                        androidx.compose.material.icons.Icons.Outlined.Public,
+                        dramaRegions.map { it.label },
+                        dramaRegions.indexOf(region).coerceAtLeast(0),
+                    ) { i -> pickRegion(dramaRegions[i].ordinal) } else com.nuvio.app.mugi.MugiAether.Choice(
+                        androidx.compose.material.icons.Icons.Outlined.Translate,
+                        AnimeAudioFilter.entries.map { it.label },
+                        audioIndex,
+                    ) { audioIndex = it },
+                ),
+            )
+        } } else if (mugiArt != null) { { com.nuvio.app.mugi.MugiAniFilterRow(
             labels = if (region == AniDramaRegion.Anime) AnimeChip.entries.map { it.label } else DramaChip.entries.map { it.label },
             selected = if (region == AniDramaRegion.Anime) animeChipIndex else dramaChipIndex,
             onSelect = { index ->

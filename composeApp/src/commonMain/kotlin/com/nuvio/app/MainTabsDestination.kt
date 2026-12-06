@@ -477,7 +477,67 @@ internal fun MainTabsDestination(
                                 .mugiHeaderShift(mugi).modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
                                 .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 2.dp),
                         )
-                        if (showKind || showAniPicker) {
+                        if ((showKind || showAniPicker) && com.nuvio.app.mugi.MugiAether.on) {
+                            // Aether (Modern): Cinema | Library, Calendar | Sources, then Movies · TV Shows · Anime · Asian Drama
+                            val kindNow by com.nuvio.app.mugi.MugiWatch.kind.collectAsStateWithLifecycle()
+                            val regionNow by com.nuvio.app.mugi.MugiAniState.region.collectAsStateWithLifecycle()
+                            val category = when {
+                                showAniPicker && regionNow == 0 -> com.nuvio.app.mugi.MugiAether.Category.ANIME
+                                showAniPicker -> com.nuvio.app.mugi.MugiAether.Category.DRAMA
+                                kindNow == com.nuvio.app.mugi.WatchKind.TV_SHOWS -> com.nuvio.app.mugi.MugiAether.Category.TV
+                                else -> com.nuvio.app.mugi.MugiAether.Category.MOVIES
+                            }
+                            var aetherNotice by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+                            androidx.compose.foundation.layout.Column(
+                                Modifier
+                                    .align(Alignment.TopStart)
+                                    .mugiHeaderShift(mugi).modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
+                                    .fillMaxWidth()
+                                    .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 80.dp + com.nuvio.app.mugi.MugiHeaderSpace.extra.value),
+                            ) {
+                                com.nuvio.app.mugi.MugiAether.EnvironmentRow(onLibrary = { ReadModeBridge.openRead?.invoke() })
+                                com.nuvio.app.mugi.MugiAether.ToolsRow(
+                                    onCalendar = {
+                                        if (category == com.nuvio.app.mugi.MugiAether.Category.ANIME || category == com.nuvio.app.mugi.MugiAether.Category.DRAMA) {
+                                            com.nuvio.app.mugi.MugiAether.calendarRequest.value += 1
+                                        } else {
+                                            aetherNotice = "A release calendar for movies and TV shows isn't available yet. Anime and Asian Drama have one."
+                                        }
+                                    },
+                                    onSources = { com.nuvio.app.readmode.FenrirSourcesHub.open() },
+                                )
+                                Box(Modifier.fillMaxWidth().height(50.dp), contentAlignment = Alignment.Center) {
+                                    com.nuvio.app.mugi.MugiAether.CategorySelector(
+                                        selected = category,
+                                        onSelect = { c ->
+                                            when (c) {
+                                                com.nuvio.app.mugi.MugiAether.Category.MOVIES, com.nuvio.app.mugi.MugiAether.Category.TV -> {
+                                                    com.nuvio.app.mugi.MugiWatch.kind.value =
+                                                        if (c == com.nuvio.app.mugi.MugiAether.Category.TV) com.nuvio.app.mugi.WatchKind.TV_SHOWS else com.nuvio.app.mugi.WatchKind.MOVIES
+                                                    if (selectedTab != AppScreenTab.Home) onTabSelected(AppScreenTab.Home)
+                                                }
+                                                com.nuvio.app.mugi.MugiAether.Category.ANIME -> {
+                                                    com.nuvio.app.mugi.MugiAniState.region.value = 0
+                                                    if (selectedTab != AppScreenTab.AniDrama && aniDramaAvailable) onTabSelected(AppScreenTab.AniDrama)
+                                                }
+                                                com.nuvio.app.mugi.MugiAether.Category.DRAMA -> {
+                                                    com.nuvio.app.mugi.MugiAniState.region.value = com.nuvio.app.mugi.MugiAniState.lastDrama
+                                                    if (selectedTab != AppScreenTab.AniDrama && aniDramaAvailable) onTabSelected(AppScreenTab.AniDrama)
+                                                }
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                            aetherNotice?.let { msg ->
+                                androidx.compose.material3.AlertDialog(
+                                    onDismissRequest = { aetherNotice = null },
+                                    confirmButton = { androidx.compose.material3.TextButton(onClick = { aetherNotice = null }) { androidx.compose.material3.Text("OK") } },
+                                    title = { androidx.compose.material3.Text("Calendar") },
+                                    text = { androidx.compose.material3.Text(msg) },
+                                )
+                            }
+                        } else if (showKind || showAniPicker) {
                             // Movies | TV Shows (Watch) or the category picker (Ani-Drama), on its own row under the header
                             Box(
                                 Modifier

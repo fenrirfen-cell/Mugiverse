@@ -167,7 +167,9 @@ fun modeBarHeight(): Dp = WindowInsets.statusBars.asPaddingValues().calculateTop
     // MugiVerse: the taller walnut header
     (if (com.nuvio.app.mugi.mugiOn()) 20.dp + com.nuvio.app.mugi.MugiHeaderSpace.extra.value else 0.dp) +
     // MugiVerse: the Movies / TV Shows switch under the header on Watch's Home
-    (if (com.nuvio.app.mugi.MugiWatch.selectorShown.value) 50.dp else 0.dp)
+    (if (com.nuvio.app.mugi.MugiWatch.selectorShown.value) 50.dp else 0.dp) +
+    // Aether (Modern): Cinema | Library and Calendar | Sources above the categories
+    (if (com.nuvio.app.mugi.MugiWatch.selectorShown.value && com.nuvio.app.mugi.mugiOn() && com.nuvio.app.mugi.MugiAether.on) com.nuvio.app.mugi.MugiAether.extraHeight + 0.dp else 0.dp)
 
 @Composable
 fun modeBarHiddenFraction(): Float {
