@@ -51,6 +51,12 @@ object MugiAether {
     val Accent = Color(0xFF7DD3FC)
     private val OnAccent = Color(0xFF06222E)
 
+    /**
+     * The Cinema side last shown (Watch's Home = Movies/TV, or Ani-Drama), where Library returns to.
+     * Until Atlas ships, the compass tap and the island swipe move between Cinema and Library only.
+     */
+    var lastCinema: MugiMode = MugiMode.WATCH
+
     /** Ani-Drama opens its calendar when this changes (Calendar button). */
     val calendarRequest = MutableStateFlow(0)
 

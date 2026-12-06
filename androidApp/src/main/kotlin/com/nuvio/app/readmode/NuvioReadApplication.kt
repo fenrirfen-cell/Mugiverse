@@ -210,6 +210,7 @@ class NuvioReadApplication : App() {
             com.nuvio.app.MugiAutoLocalAccount.install(done) { flags.edit().putBoolean("auto_local_account_done", true).apply() }
         }
         EmbeddedHost.mugiModern = { com.nuvio.app.mugi.MugiAppStyle.modern }
+        EmbeddedHost.aetherCinemaIsAniDrama = { com.nuvio.app.mugi.MugiAether.lastCinema == com.nuvio.app.mugi.MugiMode.ANI_DRAMA }
         EmbeddedHost.setMugiModern = { modern -> com.nuvio.app.mugi.MugiAppStyle.set(if (modern) com.nuvio.app.mugi.AppStyle.MODERN else com.nuvio.app.mugi.AppStyle.VOYAGE) }
         // the swipe tip: shown at most twice on its own (Watch and Read share the count)
         EmbeddedHost.swipeHintSeen = { !com.nuvio.app.mugi.MugiMotion.swipeHintEligible() }

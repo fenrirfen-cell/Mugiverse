@@ -120,8 +120,8 @@ internal fun MainTabsDestination(
         fun mugiBackSoon(m: com.nuvio.app.mugi.MugiMode) = mugiLeftAt[m]?.let { it.elapsedNow().inWholeSeconds < 60 } == true
         androidx.compose.runtime.LaunchedEffect(selectedTab) {
             when (selectedTab) {
-                AppScreenTab.Home -> mugiMode = com.nuvio.app.mugi.MugiMode.WATCH
-                AppScreenTab.AniDrama -> mugiMode = com.nuvio.app.mugi.MugiMode.ANI_DRAMA
+                AppScreenTab.Home -> { mugiMode = com.nuvio.app.mugi.MugiMode.WATCH; com.nuvio.app.mugi.MugiAether.lastCinema = mugiMode }
+                AppScreenTab.AniDrama -> { mugiMode = com.nuvio.app.mugi.MugiMode.ANI_DRAMA; com.nuvio.app.mugi.MugiAether.lastCinema = mugiMode }
                 else -> Unit
             }
             // each mode remembers where you were, so rolling back lands there again
