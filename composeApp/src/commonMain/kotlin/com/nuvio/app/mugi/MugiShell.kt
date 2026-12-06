@@ -525,7 +525,17 @@ fun MugiModernHeader(mode: MugiMode, modifier: Modifier = Modifier, onSourcePick
     ) {
         val narrow = false
         Box(Modifier.weight(1f)) {
-            com.nuvio.app.readmode.FenrirWordmarkSourceButton(onPicked = onSourcePicked, label = { _ -> MugiModernBrand(mode, dropdown = true) })
+            if (MugiAether.on) {
+                // Aether: the logo alone (the world pill's source menu is now the Sources button)
+                Image(
+                    painterResource(Res.drawable.mugi_logo_modern),
+                    contentDescription = "MugiVerse",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.height(34.dp).aspectRatio(995f / 246f),
+                )
+            } else {
+                com.nuvio.app.readmode.FenrirWordmarkSourceButton(onPicked = onSourcePicked, label = { _ -> MugiModernBrand(mode, dropdown = true) })
+            }
         }
         MugiHeaderTile("Log", narrow, compact = compact, onClick = { com.nuvio.app.voyage.VoyageNav.open(com.nuvio.app.voyage.VoyageScreen.LOG) }) {
             Icon(Icons.Outlined.MenuBook, null, tint = MugiModern.Text, modifier = Modifier.size(24.dp))

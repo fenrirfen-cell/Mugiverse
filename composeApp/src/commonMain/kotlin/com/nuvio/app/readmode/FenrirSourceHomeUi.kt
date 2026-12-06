@@ -153,6 +153,22 @@ fun FenrirWordmarkSourceButton(
     }
 }
 
+/** Aether (Modern): the Sources button's compact sheet (For You, Nuvio Home, CloudStream, Aniyomi). */
+@Composable
+fun FenrirSourceSheet(onDismiss: () -> Unit, onPicked: () -> Unit) {
+    val selected by FenrirSourceHome.selected.collectAsStateWithLifecycle()
+    FenrirSourcePickerPanel(
+        selected = selected,
+        onPick = { id ->
+            onDismiss()
+            FenrirSourceHome.select(id)
+            onPicked()
+        },
+        onDismiss = onDismiss,
+        sheet = true,
+    )
+}
+
 /**
  * Colours of the "choose what Home shows" menu. Fenrir keeps its dark glass; MugiVerse uses the
  * Choose Your Source look in the current mode's colours (Watch teal + red, Ani-Drama purple).
@@ -207,6 +223,8 @@ private fun FenrirSourcePickerPanel(
     selected: String?,
     onPick: (String?) -> Unit,
     onDismiss: () -> Unit,
+    // Aether (Modern): the same picker as a compact sheet from the bottom, titled "Sources"
+    sheet: Boolean = false,
 ) {
     val cs = FenrirPlugins.cloudStream
     val ay = FenrirPlugins.aniyomi
@@ -255,11 +273,18 @@ private fun FenrirSourcePickerPanel(
             // MugiVerse: centred, never taller than about 65% of the screen; only the source list scrolls
             val windowH = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height
             val maxCardH = with(androidx.compose.ui.platform.LocalDensity.current) { windowH.toDp() } * 0.65f
-            val shape = RoundedCornerShape(if (pc.mugi) 22.dp else 26.dp)
+            val shape = if (sheet) RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp) else RoundedCornerShape(if (pc.mugi) 22.dp else 26.dp)
             Column(
                 Modifier
                     .then(
-                        if (pc.mugi) {
+                        if (sheet) {
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .widthIn(max = 640.dp)
+                                .heightIn(max = maxCardH * (0.75f / 0.65f))
+                                .graphicsLayer { translationY = (1f - appear.value) * size.height }
+                        } else if (pc.mugi) {
                             Modifier
                                 .align(Alignment.Center)
                                 .padding(top = top + 12.dp, bottom = bottomInset + 12.dp)
@@ -298,15 +323,24 @@ private fun FenrirSourcePickerPanel(
                         } else Modifier,
                     )
                     .then(
-                        if (pc.mugi) {
+                        if (sheet) {
+                            Modifier.border(1.dp, com.nuvio.app.mugi.MugiModern.Border, shape)
+                        } else if (pc.mugi) {
                             Modifier.border(1.6.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFF6DA92), Color(0xFFC79A45), Color(0xFF7E5822))), shape)
                         } else {
                             Modifier.border(1.dp, pc.border, shape)
                         },
                     )
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-                    .padding(if (pc.mugi) 12.dp else 8.dp),
+                    .padding(if (pc.mugi) 12.dp else 8.dp)
+                    .then(if (sheet) Modifier.padding(bottom = bottomInset) else Modifier),
             ) {
+                if (sheet) {
+                    // grab handle
+                    Box(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.width(40.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(com.nuvio.app.mugi.MugiModern.Border))
+                    }
+                }
                 if (pc.mugi) {
                     // compact title bar (about 54dp) with a thin gold line under it
                     Row(
@@ -325,10 +359,10 @@ private fun FenrirSourcePickerPanel(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            "Choose Your Source",
+                            if (sheet) "Sources" else "Choose Your Source",
                             color = pc.title,
                             fontSize = 20.sp,
-                            fontFamily = com.nuvio.app.mugi.MugiPlayfair,
+                            fontFamily = if (sheet) null else com.nuvio.app.mugi.MugiPlayfair,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             modifier = Modifier.weight(1f),

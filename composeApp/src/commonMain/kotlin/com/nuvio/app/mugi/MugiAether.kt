@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -102,15 +101,15 @@ object MugiAether {
         }
     }
 
-    /** Calendar (left) and Sources (right). */
+    /** Calendar (left) and Sources (right): compact matching buttons, no arrows (they open, not drop down). */
     @Composable
     fun ToolsRow(onCalendar: () -> Unit, onSources: () -> Unit, modifier: Modifier = Modifier) {
         Row(
             modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            ToolButton("Calendar", Icons.Outlined.CalendarMonth, onCalendar, Modifier.weight(1f))
-            ToolButton("Sources", Icons.Outlined.Layers, onSources, Modifier.weight(1f))
+            ToolButton("Calendar", Icons.Outlined.CalendarMonth, onCalendar, Modifier)
+            ToolButton("Sources", Icons.Outlined.Layers, onSources, Modifier)
         }
     }
 
@@ -124,13 +123,13 @@ object MugiAether {
                 .background(MugiModern.Surface)
                 .border(1.dp, MugiModern.Border, shape)
                 .clickable(role = Role.Button, onClickLabel = "Open $label", onClick = onClick)
-                .padding(horizontal = 14.dp),
+                .padding(horizontal = 14.dp)
+                .widthIn(min = 96.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(icon, contentDescription = null, tint = MugiModern.Text, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
-            Text(label, color = MugiModern.Text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MugiModern.Muted, modifier = Modifier.size(18.dp))
+            Text(label, color = MugiModern.Text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 
