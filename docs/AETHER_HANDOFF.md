@@ -140,3 +140,24 @@ Gaps / next:
 - Jump to an unloaded row shows a "still loading" note instead of a placeholder; no focus cue.
 - Quick-return header fades in mid-slide (alpha); check it on device.
 - Remaining earlier list: startup setting, Search/Discover, My List by category, Atlas feasibility.
+
+## Checkpoint 4 (2026-12-06) — Modern corrections
+read-mode squash cd129c06 (release after r505).
+- Accent: Modern uses ice blue #7DD3FC everywhere. `MugiMode.modernAccent` for WATCH/ANI_DRAMA/READ = #7DD3FC
+  (Voyage colours unchanged); `ColorScheme.mugi` onPrimary dark #06222E; default theme FENRIR -> `ThemeColors.ModernIce`
+  in Modern (other picked themes unchanged, but `ColorScheme.mugi` still sets primary to the mode accent, so a
+  picked theme does not override the Mugi screens — follow-up if the user wants theme choice to win).
+  Also: compass rim (MugiCompassDial), Spotlight Play pill (FenrirHeroCard), HomeRed/ForYouRed getters,
+  pull-to-refresh indicators. Semantic health colours untouched.
+- Sources sheet (Modern): `pickerColors()` returns a Modern palette on the compact (non-Voyage) layout; `Red`/`RedSoft`
+  in FenrirSourceHomeUi are getters -> accent in Modern; "+ Add extensions" uses `onPrimary` (dark ink).
+- Cinema Calendar: `features/anidrama/CinemaCalendar.kt` (Dialog, Anime | Asian Drama + K/C/J), reuses
+  `AniDramaCalendarView` (same loaders/caches/reminders/week-month/My shows). Opens from Calendar in any category;
+  category unchanged (emulator verified). Reading calendar untouched.
+- Movies/TV release calendar (future, no dates invented): candidates are TMDB /movie/upcoming, /tv/on_the_air and
+  season air_date (TMDB already used by DramaRepository/collections), `features/watchprogress/AirDateUtils.kt` for
+  followed shows, and Trakt calendars if a Trakt tracker is connected. Needs a loader returning
+  AniDramaScheduleEntry-like rows, then a "Movies / TV" segment in CinemaCalendar.
+Tested: phone emulator — Sources sheet Modern, Calendar (anime + K-drama), category kept, catalogs organizer.
+NOT TESTED: Fold cover (emulator stops at launch for that size), white-on-accent text audit on every screen.
+Remaining Voyage-colour audit: grep `Color(0xFFFF4D57)`, `0xFFDE3038`, `MugiPalette.Gold` under mugi/ readmode/ features/.
