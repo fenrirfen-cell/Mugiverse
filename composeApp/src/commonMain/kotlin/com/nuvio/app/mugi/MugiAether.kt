@@ -20,6 +20,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -162,6 +165,61 @@ object MugiAether {
                             modifier = Modifier.padding(horizontal = 4.dp),
                         )
                     }
+                }
+            }
+        }
+    }
+
+    /**
+     * Compact discovery controls (replace the long chip rows): a dropdown per choice, matching
+     * pills. Each entry is (current label, options, pick). Every existing option stays in its menu.
+     */
+    class Choice(val icon: androidx.compose.ui.graphics.vector.ImageVector?, val options: List<String>, val selected: Int, val onPick: (Int) -> Unit)
+
+    @Composable
+    fun DiscoveryRow(choices: List<Choice>, modifier: Modifier = Modifier) {
+        Row(
+            modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            choices.forEach { c -> Dropdown(c, Modifier.weight(1f)) }
+        }
+    }
+
+    @Composable
+    private fun Dropdown(c: Choice, modifier: Modifier) {
+        var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        val shape = RoundedCornerShape(12.dp)
+        val label = c.options.getOrNull(c.selected) ?: ""
+        Box(modifier) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .clip(shape)
+                    .background(MugiModern.Surface)
+                    .border(1.dp, MugiModern.Border, shape)
+                    .clickable(role = Role.DropdownList, onClickLabel = "Change $label") { open = true }
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (c.icon != null) {
+                    Icon(c.icon, contentDescription = null, tint = MugiModern.Text, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(label, color = MugiModern.Text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Icon(androidx.compose.material.icons.Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = MugiModern.Muted, modifier = Modifier.size(20.dp))
+            }
+            androidx.compose.material3.DropdownMenu(
+                expanded = open,
+                onDismissRequest = { open = false },
+                containerColor = MugiModern.SurfaceHigh,
+            ) {
+                c.options.forEachIndexed { i, o ->
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(o, color = if (i == c.selected) Accent else MugiModern.Text, fontWeight = if (i == c.selected) FontWeight.SemiBold else FontWeight.Normal) },
+                        onClick = { open = false; c.onPick(i) },
+                    )
                 }
             }
         }
