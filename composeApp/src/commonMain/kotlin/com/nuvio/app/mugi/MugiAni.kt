@@ -74,7 +74,7 @@ fun ColorScheme.mugi(mode: MugiMode): ColorScheme {
     val bg = MugiPalette.background(mode)
     if (MugiAppStyle.modern) return copy(
         primary = mode.accent,
-        onPrimary = if (mode == MugiMode.READ) Color.Black else Color.White,
+        onPrimary = Color(0xFF06222E), // dark ink on the light Modern accent
         background = MugiModern.Background,
         surface = MugiModern.Surface,
         surfaceVariant = MugiModern.SurfaceHigh,
