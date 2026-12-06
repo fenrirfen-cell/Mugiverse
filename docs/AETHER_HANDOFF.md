@@ -105,3 +105,18 @@ Fold outer/inner; Voyage; RTL; font scaling; reduced motion; Android Back behavi
 - Next recommended task: fix the screenshot script's `real_books` entry (re-launch app / go to
   Library via the Cinema bar), re-run `mugi-screens.yml` on build 47693217218 to cover Library moves
   on r501, then Remaining item 1 (startup setting).
+
+## Checkpoint 2 (2026-12-06)
+Done:
+- Header: Calendar/Sources without arrows; Calendar opens existing calendar; Sources opens `FenrirSourceSheet` (bottom sheet reusing `FenrirSourcePickerPanel(sheet=true)`, same checker/cached health, Manage Sources / Add Extensions kept).
+- Assistant tile next to Alerts in Modern header.
+- Voyage marked "under construction" in both settings screens (nothing removed). Do not spend work on Voyage.
+- Compile fix: tsundoku MugiReadSettings.kt label uses `Color(0xFF91A0AE)` (`C.Muted` does not exist).
+Remaining (in order):
+1. Emulator re-run on new build; fix `mugi_screens.py` real_books/move checks (script exits to launcher at 40_back_to_watch).
+2. Startup setting (Last used / Cinema / Library), persist `MugiAether.lastCinema` + category. Never auto-enter Secret; locked Library shows door first.
+3. Movies/TV "Home ▾" discovery selector + Filters; anime format/season filters.
+4. Search/Discover redesign (4 categories, genre cards, View All sheet); My List split by category.
+5. Fold cover/inner polish for Modern.
+6. Atlas feasibility report only.
+Rollback: branch `rollback/pre-aether-r495` in both repos.
