@@ -708,8 +708,8 @@ fun EternalLens(
             .pointerInput(Unit) { detectTapGestures(onTap = { tap() }) }
             .semantics {
                 role = Role.Button
-                contentDescription = "Mode compass, ${mode.title}. Tap to choose a mode"
-                onClick(label = "Choose mode") { tap(); true }
+                contentDescription = if (MugiAether.on) "Compass, Cinema. Tap to open Library" else "Mode compass, ${mode.title}. Tap to choose a mode"
+                onClick(label = if (MugiAether.on) "Switch to Library" else "Choose mode") { tap(); true }
                 customActions = listOf(
                     CustomAccessibilityAction("Next mode") { swipe(1); true },
                     CustomAccessibilityAction("Previous mode") { swipe(-1); true },

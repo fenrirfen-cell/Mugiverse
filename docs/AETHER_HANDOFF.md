@@ -1,0 +1,94 @@
+# MugiVerse Aether — handoff checkpoint
+
+Written by Claude (session 01HSnMtVrysQLkf7EkGeR9ae), 2026-12-06. Read this before editing. Do not
+repeat completed work or re-run completed expensive tests.
+
+## Repositories and branches
+
+| Repo | Branch | Purpose |
+|---|---|---|
+| fenrirfen-cell/Mugiverse (app) | `read-mode` | Main line; releases are built from here (fenrir-build.yml) |
+| | `rollback/pre-aether-r495` | Rollback point = r495 (tags can't be pushed from Claude's proxy) |
+| | `aether/nav` | Aether navigation (this checkpoint) — see "Status" for merge state |
+| fenrirfen-cell/tsundoku1.0.0 (Read engine, submodule `tsundoku`) | `nuvio-embed` | Main line for the Read side |
+| | `rollback/pre-aether-r495` | Rollback point |
+| | `aether/nav` | Library compass tap / swipe back to Cinema |
+
+Release flow: merge tsundoku PR into `nuvio-embed` (merge commit) → bump `tsundoku` submodule on an
+app branch → set `whats-new.md` (≤4 bullets) → squash-merge into `read-mode` → dispatch
+`fenrir-build.yml` on `read-mode` with `force=true`, `beta=true`. Test-only builds: dispatch on the
+branch with `publish=false`. Emulator screenshots: dispatch `mugi-screens.yml` with
+`inputs[run_id]=<build run id>`; results are force-pushed to the `mugi-screens` branch (artifact
+downloads are blocked by the proxy). Phone results: job log lines starting `move:`.
+
+## Releases
+
+- r495 — last pre-Aether beta (known good).
+- r499 — Aether phase 1 (Cinema bar, categories, Anime/Drama dropdowns).
+- Next: Aether navigation (see Status).
+
+## Done (Aether)
+
+1. **Phase 1a — Cinema bar (Modern)**: `composeApp/.../mugi/MugiAether.kt` (new),
+   `MainTabsDestination.kt` (bar placement), `readmode/ModeBarLayout.kt` (+100 dp content offset),
+   `features/anidrama/AniDramaScreen.kt` (Calendar request). Cinema | Library, Calendar | Sources,
+   Movies · TV Shows · Anime · Asian Drama. Movies/TV = Watch Home with `MugiWatch.kind`;
+   Anime/Drama = Ani-Drama tab with `MugiAniState.region`. Calendar: Ani-Drama calendar chip
+   (Movies/TV: "not available yet" dialog). Sources: `FenrirSourcesHub.open()`. Library:
+   `ReadModeBridge.openRead` (Read lock unchanged).
+2. **Phase 1b — compact discovery dropdowns** for Anime (discovery + Dub/Sub/Both) and Asian Drama
+   (discovery + K/C/J single-select). All existing options kept. `MugiAether.DiscoveryRow`.
+3. **Navigation**: compass tap and full-island swipe switch Cinema <-> Library (Modern only;
+   Voyage unchanged). `MugiAether.lastCinema` remembers Watch vs Ani-Drama; Read side reads it via
+   `EmbeddedHost.aetherCinemaIsAniDrama` (set in `androidApp/.../NuvioReadApplication.kt`).
+   App: `mugiNeighbour` + lens `onTap` in `MugiClearWater.kt`. Read: `aetherCinema()` +
+   `onTap` in `tsundoku/.../MugiReadClearWater.kt`. Compass hold in Read still reveals Secret.
+   Assistant moved into the Modern header (`MugiShell.kt`, `MugiModernHeader`), since the compass
+   popover (its old home) no longer opens in Aether.
+4. Screenshot script: `go_mode()` now switches through the Cinema bar.
+
+## Remaining (in order)
+
+1. **Startup setting**: Last used (default) / Cinema / Library. Restore last permitted environment
+   and its category; if Library is locked show its door first; never auto-enter Secret. Persist
+   `MugiAether.lastCinema` and the category (it is in-memory today).
+2. **Movies/TV discovery dropdown** (Trending, Popular, New, Top Rated, Upcoming) as an optional
+   TMDB supplement above the add-on catalogs (do not replace add-on rows). No Movies/TV type
+   dropdown (the category is the type).
+3. **Anime format filters** (provider-supported formats) and **season/year** in the compact row
+   (today Seasons is inside the Seasons discovery option); Drama Genres/Networks stay options.
+4. **Search and Discover** per 01_AETHER.md "Search and Discover" (four categories, genre cards,
+   View All sheet, per-category state). Not started.
+5. **My List** separated by category. Not started.
+6. **Voyage** version of the Cinema bar and navigation (currently Modern only).
+7. **Foldables**: the Fold-outer and Fold-inner emulator runs stop early in the screenshot script
+   (script issue, pre-existing); verify header height on the Fold outer screen.
+8. Then Atlas feasibility report (02_ATLAS.md) — no implementation before approval.
+
+## Known issues
+
+- Screenshot script: after the Smart Categories toggles in `move_checks`, the script loses track of
+  whether the Secret Library is revealed, so the last 6 `move:` lines FAIL. App behaviour verified
+  manually in the screenshots (books in the right collection). Script fix: re-read the reveal
+  state from the UI (crimson "Secret" header) before each step instead of toggling blindly.
+- Fold outer / Fold inner script runs stop after the first shots (pre-existing).
+- Movies/TV Calendar not available (no data source yet), shown honestly in a dialog.
+
+## Test status
+
+See the bottom of this file (updated at each checkpoint).
+
+### Test status (checkpoint 1, aether/nav build 47687789716, emulator run 53)
+
+PASS: compile + all automated tests (fenrir-build test-only); startup; profile chooser; add-on setup;
+Cinema bar and four categories (phone, tablet; run 51); Anime dropdowns render (Airing / Both);
+Assistant in header; Library opens from the Cinema bar; compass hold in Library reveals Secret
+(screenshot blank = FLAG_SECURE, as designed) and locks again; compass tap in Library returns to the
+last Cinema side (Ani-Drama). Library smart-sort moves / restart / Secret contents: PASS on the
+phase 1a build (run 51 log, `move:` lines).
+
+NOT RUN / PENDING: Library moves on this build (script left the app at `40_back_to_watch` — its
+Back presses reach the launcher now that Read is entered from Cinema; fix the script to re-launch
+the app before `real_books`); "lock all of Read" (timeout / background / while reading) — never
+covered by the script, verify manually or add a script step with `locksettings` PIN; playback;
+Fold outer/inner; Voyage; RTL; font scaling; reduced motion; Android Back behaviour review.
