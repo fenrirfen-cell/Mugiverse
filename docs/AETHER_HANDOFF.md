@@ -92,3 +92,16 @@ Back presses reach the launcher now that Read is entered from Cinema; fix the sc
 the app before `real_books`); "lock all of Read" (timeout / background / while reading) — never
 covered by the script, verify manually or add a script step with `locksettings` PIN; playback;
 Fold outer/inner; Voyage; RTL; font scaling; reduced motion; Android Back behaviour review.
+
+### Checkpoint 1 — final state (2026-12-06)
+
+- Released: **r501** https://github.com/fenrirfen-cell/Mugiverse/releases/tag/fenrir-1.1.0-beta.3-r501
+  (build run 47693217218). Contains Aether phase 1a/1b + navigation + Assistant in header.
+- App `read-mode` HEAD: `13c423b74f73` (before this doc-only commit). Read submodule (`nuvio-embed`): `9a4e6a5f6e03`.
+- Working trees clean; no uncommitted changes; no locks. Feature branches `aether/phase1`,
+  `aether/fix1`, `aether/nav` are merged (squash) and can be ignored.
+- No emulator run has been made on r501 itself: the last run (53) was on the identical code except
+  the screen-reader labels and the Read submodule merge commit.
+- Next recommended task: fix the screenshot script's `real_books` entry (re-launch app / go to
+  Library via the Cinema bar), re-run `mugi-screens.yml` on build 47693217218 to cover Library moves
+  on r501, then Remaining item 1 (startup setting).
