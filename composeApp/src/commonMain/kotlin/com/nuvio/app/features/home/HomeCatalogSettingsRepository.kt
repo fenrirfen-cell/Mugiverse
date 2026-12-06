@@ -30,6 +30,10 @@ data class HomeCatalogSettingsItem(
     val isCollection: Boolean = false,
     val collectionId: String? = null,
     val isPinnedToTop: Boolean = false,
+    /** Aether catalog organizer: a favorite kept near the top of the catalog rows. */
+    val pinned: Boolean = false,
+    /** The add-on catalog's own type (movie, series, ...); empty for collections. */
+    val type: String = "",
 ) {
     val displayTitle: String
         get() = customTitle.ifBlank { defaultTitle }
@@ -78,6 +82,7 @@ private data class StoredHomeCatalogPreference(
     val enabled: Boolean = true,
     val heroSourceEnabled: Boolean = true,
     val order: Int = 0,
+    val pinned: Boolean = false,
 )
 
 @Serializable
@@ -259,6 +264,32 @@ object HomeCatalogSettingsRepository {
         HomeCatalogSettingsSyncService.triggerPush()
     }
 
+    /**
+     * Aether organizer: pin puts the catalog right after the other pinned catalogs (an ordinary
+     * reorder, so Home, sync and settings all see the same order); unpin only clears the mark.
+     */
+    fun setPinned(key: String, pinned: Boolean) {
+        ensureLoaded()
+        val current = preferences[key] ?: defaultPreferenceForMissingKey(key) ?: return
+        if (current.pinned == pinned) return
+        preferences = preferences + (key to current.copy(pinned = pinned))
+        if (pinned) {
+            val ordered = allOrderedKeys()
+            val from = ordered.indexOf(key)
+            val lastPinned = ordered.indexOfLast { it != key && preferences[it]?.pinned == true && !it.startsWith("collection_") }
+            val firstCatalog = ordered.indexOfFirst { !it.startsWith("collection_") }.coerceAtLeast(0)
+            val target = if (lastPinned >= 0) lastPinned + (if (lastPinned < from) 1 else 0) else firstCatalog
+            if (from >= 0 && target != from) {
+                moveByIndex(from, target)
+                return
+            }
+        }
+        publish()
+        persist()
+        HomeRepository.applyCurrentSettings()
+        HomeCatalogSettingsSyncService.triggerPush()
+    }
+
     fun moveUp(key: String) {
         move(key = key, direction = -1)
     }
@@ -372,6 +403,7 @@ object HomeCatalogSettingsRepository {
                 },
                 heroSourceEnabled = heroSourceEnabled,
                 order = stored?.order ?: nextOrder++,
+                pinned = stored?.pinned ?: false,
             )
         }
         preferences = normalized.toMap()
@@ -391,6 +423,8 @@ object HomeCatalogSettingsRepository {
                     enabled = preference?.enabled ?: true,
                     heroSourceEnabled = preference?.heroSourceEnabled ?: true,
                     order = preference?.order ?: 0,
+                    pinned = preference?.pinned ?: false,
+                    type = definition.type,
                 )
             }
 
@@ -547,6 +581,7 @@ object HomeCatalogSettingsRepository {
                 com.nuvio.app.features.profiles.ProfileRepository.activeProfileId,
             )
             val existingHeroState = preferences.mapValues { it.value.heroSourceEnabled }
+            val existingPins = preferences.mapValues { it.value.pinned }
             val remotePreferences = accountItems.associate { item ->
                 val key = item.preferenceKey()
                 key to StoredHomeCatalogPreference(
@@ -555,6 +590,8 @@ object HomeCatalogSettingsRepository {
                     enabled = item.enabled,
                     heroSourceEnabled = existingHeroState[key] ?: true,
                     order = item.order,
+                    // pins are this device's; the account sync keeps them
+                    pinned = existingPins[key] ?: false,
                 )
             }
             val remoteKeys = remotePreferences.keys

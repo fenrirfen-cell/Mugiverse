@@ -101,15 +101,22 @@ object MugiAether {
         }
     }
 
-    /** Calendar (left) and Sources (right): compact matching buttons, no arrows (they open, not drop down). */
+    /**
+     * Calendar (left) and Sources (right): compact matching buttons, no arrows (they open, not drop
+     * down). Movies / TV Shows add the Catalogs shortcut between them (icon only on narrow screens).
+     */
     @Composable
-    fun ToolsRow(onCalendar: () -> Unit, onSources: () -> Unit, modifier: Modifier = Modifier) {
-        Row(
-            modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            ToolButton("Calendar", Icons.Outlined.CalendarMonth, onCalendar, Modifier)
-            ToolButton("Sources", Icons.Outlined.Layers, onSources, Modifier)
+    fun ToolsRow(onCalendar: () -> Unit, onSources: () -> Unit, modifier: Modifier = Modifier, onCatalogs: (() -> Unit)? = null) {
+        androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
+            val narrow = maxWidth < 380.dp
+            Row(
+                Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                ToolButton("Calendar", Icons.Outlined.CalendarMonth, onCalendar, Modifier)
+                if (onCatalogs != null) MugiCatalogs.CatalogsButton(onCatalogs, iconOnly = narrow)
+                ToolButton("Sources", Icons.Outlined.Layers, onSources, Modifier)
+            }
         }
     }
 

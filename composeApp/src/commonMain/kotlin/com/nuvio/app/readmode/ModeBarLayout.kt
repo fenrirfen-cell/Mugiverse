@@ -90,11 +90,43 @@ object MugiHeaderScroll {
     /** How far the page itself has scrolled (0 = at its very top). */
     private var pagePx = 0f
 
-    fun reset() { offsetPx = 0f; pagePx = 0f }
+    fun reset() { offsetPx = 0f; pagePx = 0f; upPending = 0f; pageScrolled = false }
+
+    /** True once the page has moved off its very top (the header then needs its own backdrop). */
+    var pageScrolled by mutableStateOf(false)
+        private set
+
+    /** Aether: upward scroll gathered before the header comes back mid-page (hysteresis). */
+    private var upPending = 0f
+
+    /** Fully collapsed (the Aether slim bar takes over); used before a catalog jump. */
+    fun collapse() {
+        if (maxPx <= 0f) return
+        offsetPx = -maxPx
+        // a jump lands mid-page without scroll events: count the page as scrolled until it's back at the top
+        pagePx = -1_000_000f
+        pageScrolled = true
+        upPending = 0f
+    }
+
+    /** Aether brings the full header back on an intentional upward scroll; other styles only at the top. */
+    var quickReturn: () -> Boolean = { false }
+    private const val QUICK_RETURN_PX = 140f
 
     val connection: NestedScrollConnection = object : NestedScrollConnection {
         override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
             val dy = available.y
+            // vertical only: a sideways poster swipe never moves the header
+            if (kotlin.math.abs(available.x) > kotlin.math.abs(dy)) return Offset.Zero
+            if (dy > 0f && maxPx > 0f && offsetPx < 0f && pageScrolled && quickReturn()) {
+                upPending += dy
+                if (upPending > QUICK_RETURN_PX) {
+                    // slides back in with the page (nothing consumed, so the content doesn't jump)
+                    offsetPx = (offsetPx + dy).coerceAtMost(0f)
+                }
+                return Offset.Zero
+            }
+            if (dy < 0f) upPending = 0f
             if (dy >= 0f || maxPx <= 0f) return Offset.Zero
             val next = (offsetPx + dy).coerceAtLeast(-maxPx)
             val used = next - offsetPx
@@ -107,6 +139,7 @@ object MugiHeaderScroll {
             // (even when pull-to-refresh or a flick used up the rest of the gesture)
             pagePx = (pagePx + consumed.y).coerceAtMost(0f)
             if (available.y > 0f) pagePx = 0f
+            pageScrolled = pagePx < -1f
             if (consumed.y > 0f && pagePx > -1f && offsetPx < 0f) {
                 offsetPx = 0f
                 return Offset.Zero

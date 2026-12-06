@@ -13,6 +13,10 @@ on:
         description: "Or: a MugiVerse build run id to take the APK from"
         type: string
         default: ""
+      only:
+        description: "Optional: run one short flow only (catalogs)"
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -65,7 +69,7 @@ jobs:
           disable-animations: false
           script: |
             for i in 1 2 3; do timeout 240 adb install -r -g app.apk && break; echo "install retry $i"; sleep 10; done
-            MUGI_SIZE=${{ matrix.size }} timeout 2900 python3 -u .github/scripts/mugi_screens.py || echo "screens script ended early"
+            MUGI_ONLY="${{ inputs.only }}" MUGI_SIZE=${{ matrix.size }} timeout 2900 python3 -u .github/scripts/mugi_screens.py || echo "screens script ended early"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
