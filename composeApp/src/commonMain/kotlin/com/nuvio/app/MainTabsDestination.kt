@@ -465,6 +465,18 @@ internal fun MainTabsDestination(
                         val showKind = selectedTab == AppScreenTab.Home && mugiSource == null
                         val showAniPicker = selectedTab == AppScreenTab.AniDrama
                         androidx.compose.runtime.SideEffect { com.nuvio.app.mugi.MugiWatch.selectorShown.value = showKind || showAniPicker }
+                        androidx.compose.runtime.SideEffect { com.nuvio.app.readmode.MugiHeaderScroll.quickReturn = { com.nuvio.app.mugi.MugiAether.on } }
+                        if (com.nuvio.app.mugi.MugiAether.on && com.nuvio.app.readmode.MugiHeaderScroll.pageScrolled) {
+                            // Aether: when the header comes back mid-page it sits on its own backdrop, not over posters
+                            Box(
+                                Modifier
+                                    .align(Alignment.TopStart)
+                                    .mugiHeaderShift(mugi)
+                                    .fillMaxWidth()
+                                    .height(modeBarHeight())
+                                    .background(com.nuvio.app.mugi.MugiModern.Background),
+                            )
+                        }
                         com.nuvio.app.mugi.MugiTopBar(
                             // the world on screen (Search, My List and Settings keep Ani-Drama's pill too)
                             mode = if (selectedTab == AppScreenTab.AniDrama || mugiMode == com.nuvio.app.mugi.MugiMode.ANI_DRAMA) com.nuvio.app.mugi.MugiMode.ANI_DRAMA else com.nuvio.app.mugi.MugiMode.WATCH,
@@ -513,6 +525,8 @@ internal fun MainTabsDestination(
                                     },
                                     // the compact Sources sheet (the existing picker: For You, Nuvio Home, CloudStream, Aniyomi)
                                     onSources = { aetherSources = true },
+                                    // Movies / TV Shows: the catalog organizer (Nuvio Home's add-on catalogs)
+                                    onCatalogs = if (showKind) ({ com.nuvio.app.mugi.MugiCatalogs.sheetOpen.value = true }) else null,
                                 )
                                 Box(Modifier.fillMaxWidth().height(50.dp), contentAlignment = Alignment.Center) {
                                     com.nuvio.app.mugi.MugiAether.CategorySelector(
@@ -534,6 +548,26 @@ internal fun MainTabsDestination(
                                                 }
                                             }
                                         },
+                                    )
+                                }
+                            }
+                            if (showKind) {
+                                val catalogsOpen by com.nuvio.app.mugi.MugiCatalogs.sheetOpen.collectAsStateWithLifecycle()
+                                if (catalogsOpen) {
+                                    com.nuvio.app.mugi.MugiCatalogs.Sheet(kind = kindNow, onDismiss = { com.nuvio.app.mugi.MugiCatalogs.sheetOpen.value = false })
+                                }
+                                // the slim bar once the header has scrolled away (category + Catalogs)
+                                val maxPx = com.nuvio.app.readmode.MugiHeaderScroll.maxPx
+                                val collapsed = maxPx > 0f && com.nuvio.app.readmode.MugiHeaderScroll.offsetPx <= -0.85f * maxPx
+                                androidx.compose.animation.AnimatedVisibility(
+                                    visible = collapsed,
+                                    enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)),
+                                    exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)),
+                                    modifier = Modifier.align(Alignment.TopStart),
+                                ) {
+                                    com.nuvio.app.mugi.MugiCatalogs.SlimBar(
+                                        label = category.label,
+                                        onCatalogs = { com.nuvio.app.mugi.MugiCatalogs.sheetOpen.value = true },
                                     )
                                 }
                             }

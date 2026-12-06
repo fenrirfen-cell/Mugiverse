@@ -946,6 +946,44 @@ fun HomeScreen(
     val keyedEnabledHomeItems = remember(enabledHomeItems) {
         enabledHomeItems.withDuplicateSafeLazyKeys(HomeCatalogSettingsItem::key)
     }
+    // Aether catalog organizer: which rows are on screen (same rules as the list below), and
+    // jumps to a row by its stable key. Nothing is reloaded; it only scrolls.
+    val mugiRenderedRows = remember(keyedEnabledHomeItems, sectionsMap, collectionsMap, mugiHome, mugiKind) {
+        keyedEnabledHomeItems.filter { k ->
+            val s = k.value
+            if (s.isCollection) collectionsMap[s.key] != null
+            else (sectionsMap[s.key]?.let { if (mugiHome) com.nuvio.app.mugi.MugiWatch.filterSection(it, mugiKind) else it })?.items?.isNotEmpty() == true
+        }
+    }
+    androidx.compose.runtime.SideEffect {
+        val keys = mugiRenderedRows.mapTo(HashSet()) { it.value.key }
+        if (com.nuvio.app.mugi.MugiCatalogs.renderedKeys.value != keys) com.nuvio.app.mugi.MugiCatalogs.renderedKeys.value = keys
+    }
+    val mugiJump by com.nuvio.app.mugi.MugiCatalogs.jump.collectAsStateWithLifecycle()
+    val mugiJumpTopPx = with(androidx.compose.ui.platform.LocalDensity.current) {
+        (androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 60.dp).roundToPx()
+    }
+    LaunchedEffect(mugiJump) {
+        val j = mugiJump ?: return@LaunchedEffect
+        com.nuvio.app.mugi.MugiCatalogs.jump.value = null
+        val order = mugiRenderedRows.map { it.lazyKey }
+        val target = mugiRenderedRows.firstOrNull { it.value.key == j.key }?.lazyKey ?: return@LaunchedEffect
+        val ordinal = order.indexOf(target)
+        com.nuvio.app.readmode.MugiHeaderScroll.collapse()
+        repeat(40) {
+            val info = homeListState.layoutInfo.visibleItemsInfo
+            val hit = info.firstOrNull { it.key == target }
+            if (hit != null) {
+                homeListState.animateScrollToItem(hit.index, -mugiJumpTopPx)
+                return@LaunchedEffect
+            }
+            val anchorRow = info.firstNotNullOfOrNull { v -> order.indexOf(v.key).takeIf { it >= 0 }?.let { v.index to it } }
+            val total = homeListState.layoutInfo.totalItemsCount
+            val next = if (anchorRow != null) anchorRow.first + (ordinal - anchorRow.second) else (info.lastOrNull()?.index ?: 0) + 1
+            homeListState.scrollToItem(next.coerceIn(0, (total - 1).coerceAtLeast(0)))
+            androidx.compose.runtime.withFrameNanos { }
+        }
+    }
     val resolvedBadgeInputs = remember(activeProfileId, effectiveWatchProgressSource) {
         mutableStateOf<Triple<WatchedUiState, List<WatchProgressEntry>, String>?>(null)
     }
