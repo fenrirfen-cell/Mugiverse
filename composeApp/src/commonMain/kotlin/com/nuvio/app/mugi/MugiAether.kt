@@ -1,0 +1,169 @@
+package com.nuvio.app.mugi
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.MutableStateFlow
+
+/**
+ * Aether: Watch and Ani-Drama shown as one Cinema environment (Movies, TV Shows, Anime, Asian
+ * Drama) next to Library (Read). Only the presentation changes: Movies / TV Shows are still
+ * Watch's Home (its Movies | TV Shows kind), Anime / Asian Drama are still the Ani-Drama tab with
+ * its own sources, history, trackers and discovery. Library opens Read through its own entry,
+ * so Read's lock and the Secret Library's separate reveal apply exactly as before.
+ */
+object MugiAether {
+    /** Ice blue, the approved Aether accent (Modern). */
+    val Accent = Color(0xFF7DD3FC)
+    private val OnAccent = Color(0xFF06222E)
+
+    /** Ani-Drama opens its calendar when this changes (Calendar button). */
+    val calendarRequest = MutableStateFlow(0)
+
+    /** The Cinema bar is the Modern header; Voyage keeps its own until its phase. */
+    val on: Boolean get() = MugiAppStyle.modern
+
+    /** Height the Cinema bar adds above the category row (Cinema | Library + Calendar | Sources). */
+    val extraHeight = 100.dp
+
+    enum class Category(val label: String) { MOVIES("Movies"), TV("TV Shows"), ANIME("Anime"), DRAMA("Asian Drama") }
+
+    /** Cinema | Library: Library goes into Read (which asks for its lock when it's on). */
+    @Composable
+    fun EnvironmentRow(onLibrary: () -> Unit, modifier: Modifier = Modifier) {
+        Row(modifier.fillMaxWidth().height(44.dp).padding(horizontal = 16.dp)) {
+            listOf("Cinema" to true, "Library" to false).forEach { (label, selected) ->
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable(enabled = !selected, role = Role.Tab, onClickLabel = "Open $label") { onLibrary() }
+                        .semantics { this.selected = selected },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Bottom,
+                ) {
+                    Text(
+                        label,
+                        color = if (selected) MugiModern.Text else MugiModern.Muted,
+                        fontSize = 16.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth(0.86f)
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(if (selected) Accent else Color.Transparent),
+                    )
+                }
+            }
+        }
+    }
+
+    /** Calendar (left) and Sources (right). */
+    @Composable
+    fun ToolsRow(onCalendar: () -> Unit, onSources: () -> Unit, modifier: Modifier = Modifier) {
+        Row(
+            modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ToolButton("Calendar", Icons.Outlined.CalendarMonth, onCalendar, Modifier.weight(1f))
+            ToolButton("Sources", Icons.Outlined.Layers, onSources, Modifier.weight(1f))
+        }
+    }
+
+    @Composable
+    private fun ToolButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit, modifier: Modifier) {
+        val shape = RoundedCornerShape(12.dp)
+        Row(
+            modifier
+                .fillMaxHeight()
+                .clip(shape)
+                .background(MugiModern.Surface)
+                .border(1.dp, MugiModern.Border, shape)
+                .clickable(role = Role.Button, onClickLabel = "Open $label", onClick = onClick)
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, contentDescription = null, tint = MugiModern.Text, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(label, color = MugiModern.Text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MugiModern.Muted, modifier = Modifier.size(18.dp))
+        }
+    }
+
+    /** Movies · TV Shows · Anime · Asian Drama: one compact segmented row. */
+    @Composable
+    fun CategorySelector(selected: Category, onSelect: (Category) -> Unit, modifier: Modifier = Modifier) {
+        val shape = RoundedCornerShape(50)
+        Box(modifier.fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+            Row(
+                Modifier
+                    .widthIn(max = 600.dp)
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .clip(shape)
+                    .background(MugiModern.Surface)
+                    .border(1.dp, MugiModern.Border, shape)
+                    .padding(3.dp),
+            ) {
+                Category.entries.forEach { c ->
+                    val on = c == selected
+                    Box(
+                        Modifier
+                            .weight(if (c == Category.DRAMA) 1.25f else 1f)
+                            .fillMaxHeight()
+                            .clip(shape)
+                            .background(if (on) Accent else Color.Transparent)
+                            .clickable(role = Role.Tab, onClickLabel = c.label) { onSelect(c) }
+                            .semantics { this.selected = on },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            c.label,
+                            color = if (on) OnAccent else MugiModern.Text,
+                            fontSize = 13.sp,
+                            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

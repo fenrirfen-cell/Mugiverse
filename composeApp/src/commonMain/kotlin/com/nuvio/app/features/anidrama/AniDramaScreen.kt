@@ -104,6 +104,17 @@ private fun AniDramaScreenBody(
     var animeChipIndex by rememberSaveable { mutableIntStateOf(0) }
     var dramaChipIndex by rememberSaveable { mutableIntStateOf(0) }
     var audioIndex by rememberSaveable { mutableIntStateOf(AnimeAudioFilter.Both.ordinal) }
+    // Aether: the Cinema bar's Calendar button opens this category's calendar
+    val regionNow by androidx.compose.runtime.rememberUpdatedState(regionIndex)
+    LaunchedEffect(Unit) {
+        var seen = com.nuvio.app.mugi.MugiAether.calendarRequest.value
+        com.nuvio.app.mugi.MugiAether.calendarRequest.collect { n ->
+            if (n != seen) {
+                seen = n
+                if (regionNow == 0) animeChipIndex = AnimeChip.Calendar.ordinal else dramaChipIndex = DramaChip.Calendar.ordinal
+            }
+        }
+    }
     var airingExpanded by rememberSaveable { mutableStateOf(false) }
 
     val region = AniDramaRegion.entries[regionIndex]
