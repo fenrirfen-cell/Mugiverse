@@ -815,6 +815,15 @@ def catalog_checks(f):
         shot(f, "06f_quick_return")
         scroll(-3000); scroll(-3000); time.sleep(1.5)
         shot(f, "06g_back_at_top")
+        if tap_text("Sources", exact=True):
+            time.sleep(2); shot(f, "07a_sources_sheet")
+            adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+        if tap_text("Calendar", exact=True):
+            time.sleep(5); shot(f, "07b_cinema_calendar")
+            if tap_text("Asian Drama", exact=True):
+                time.sleep(5); shot(f, "07c_calendar_drama")
+            adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+            shot(f, "07d_after_calendar")
     except Exception as e:
         print("catalogs: FAILED", e, flush=True)
 

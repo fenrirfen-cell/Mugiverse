@@ -57,6 +57,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
+/** [mugiOn] outside composition (reads the current values; callers recompose through their own state). */
+fun mugiOnNow(): Boolean =
+    MugiStyle.enabled.value && com.nuvio.app.readmode.FenrirStyle.enabled.value && com.nuvio.app.readmode.ReadModeBridge.isAvailable
+
 /** True when the MugiVerse look is showing (Android app, Fenrir style on, MugiVerse on). */
 @Composable
 fun mugiOn(): Boolean {
@@ -70,7 +74,7 @@ fun ColorScheme.mugi(mode: MugiMode): ColorScheme {
     val bg = MugiPalette.background(mode)
     if (MugiAppStyle.modern) return copy(
         primary = mode.accent,
-        onPrimary = if (mode == MugiMode.READ) Color.Black else Color.White,
+        onPrimary = Color(0xFF06222E), // dark ink on the light Modern accent
         background = MugiModern.Background,
         surface = MugiModern.Surface,
         surfaceVariant = MugiModern.SurfaceHigh,

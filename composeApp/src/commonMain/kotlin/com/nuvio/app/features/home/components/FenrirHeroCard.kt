@@ -190,7 +190,10 @@ private fun HeroPage(item: MetaPreview, onOpen: (MetaPreview) -> Unit) {
                         .clip(RoundedCornerShape(if (mugi) 24.dp else 16.dp))
                         .then(
                             // MugiVerse: red pill with a light rim
-                            if (mugi) {
+                            if (mugi && com.nuvio.app.mugi.MugiAppStyle.modern) {
+                                // Modern: solid accent pill, dark ink
+                                Modifier.background(com.nuvio.app.mugi.MugiAether.Accent)
+                            } else if (mugi) {
                                 Modifier
                                     .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFDE3038), Color(0xFF8B1019))))
                                     .border(1.dp, Color(0xFFE8A0A0), RoundedCornerShape(24.dp))
@@ -203,7 +206,7 @@ private fun HeroPage(item: MetaPreview, onOpen: (MetaPreview) -> Unit) {
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val ink = if (mugi) Color.White else Color(0xFF0B0B0F)
+                    val ink = if (mugi && !com.nuvio.app.mugi.MugiAppStyle.modern) Color.White else Color(0xFF0B0B0F)
                     Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = ink, modifier = Modifier.size(22.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(

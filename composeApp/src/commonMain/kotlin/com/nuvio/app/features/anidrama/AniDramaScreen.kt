@@ -273,7 +273,7 @@ private fun AniDramaScreenBody(
                     state = pullState,
                     isRefreshing = refreshing,
                     containerColor = androidx.compose.ui.graphics.Color(0xFF1C1D26),
-                    color = androidx.compose.ui.graphics.Color(0xFFFF4D57),
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
             },

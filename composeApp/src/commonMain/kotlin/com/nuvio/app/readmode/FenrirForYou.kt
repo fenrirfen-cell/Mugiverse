@@ -195,7 +195,8 @@ object FenrirForYou {
     }
 }
 
-private val ForYouRed = Color(0xFFFF4D57)
+// Modern uses its accent (ice blue); Fenrir and Voyage keep coral red
+private val ForYouRed: Color get() = if (com.nuvio.app.mugi.MugiAppStyle.modern && com.nuvio.app.mugi.mugiOnNow()) com.nuvio.app.mugi.MugiAether.Accent else Color(0xFFFF4D57)
 
 /** The For you panel (Watch). [onOpen] opens a title's page. */
 @Composable

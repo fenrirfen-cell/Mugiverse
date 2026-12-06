@@ -34,8 +34,9 @@ object MugiLookChoice {
 /** Rim colours: red Watch, purple Ani-Drama, amber Read. */
 val MugiMode.compassRim: Color
     get() = when (this) {
-        MugiMode.WATCH -> Color(0xFFE0313E)
-        MugiMode.ANI_DRAMA -> Color(0xFF9B4BEA)
+        // Modern: one accent (ice blue) for the whole Cinema; Voyage keeps its mode colours
+        MugiMode.WATCH -> if (MugiAppStyle.modern) Color(0xFF7DD3FC) else Color(0xFFE0313E)
+        MugiMode.ANI_DRAMA -> if (MugiAppStyle.modern) Color(0xFF7DD3FC) else Color(0xFF9B4BEA)
         MugiMode.READ -> if (MugiAppStyle.modern) Color(0xFF7DD3FC) else Color(0xFFE7A93A)
     }
 

@@ -1128,7 +1128,7 @@ fun HomeScreen(
                         state = fenrirPullState,
                         isRefreshing = fenrirRefreshing,
                         containerColor = Color(0xFF1C1D26),
-                        color = Color(0xFFFF4D57),
+                        color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .padding(top = if (com.nuvio.app.mugi.mugiOn()) 8.dp else WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp),

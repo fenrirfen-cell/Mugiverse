@@ -200,7 +200,9 @@ fun NuvioTheme(
     customThemeColors: CustomThemeColors = CustomThemeColors.Default,
     content: @Composable () -> Unit,
 ) {
-    val palette = remember(appTheme, customThemeColors) {
+    // (the MugiVerse look is read here too, so switching Modern / Voyage recolours the default theme)
+    val mugiModernLook = com.nuvio.app.mugi.MugiAppStyle.modern && com.nuvio.app.mugi.mugiOn()
+    val palette = remember(appTheme, customThemeColors, mugiModernLook) {
         ThemeColors.getColorPalette(appTheme, customThemeColors)
     }
     val colorScheme = buildColorScheme(palette, amoled = amoled)

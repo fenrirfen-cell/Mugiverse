@@ -501,6 +501,16 @@ internal fun MainTabsDestination(
                             }
                             var aetherNotice by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
                             var aetherSources by remember { androidx.compose.runtime.mutableStateOf(false) }
+                            var aetherCalendar by remember { androidx.compose.runtime.mutableStateOf(false) }
+                            if (aetherCalendar) {
+                                com.nuvio.app.features.anidrama.CinemaCalendar(
+                                    startWithDrama = category == com.nuvio.app.mugi.MugiAether.Category.DRAMA,
+                                    startRegion = com.nuvio.app.mugi.MugiAniState.lastDrama,
+                                    onDismiss = { aetherCalendar = false },
+                                    onPosterClick = tabActions.onPosterClick,
+                                    onPosterLongClick = tabActions.onPosterLongClick,
+                                )
+                            }
                             if (aetherSources) {
                                 com.nuvio.app.readmode.FenrirSourceSheet(
                                     onDismiss = { aetherSources = false },
@@ -516,13 +526,8 @@ internal fun MainTabsDestination(
                             ) {
                                 com.nuvio.app.mugi.MugiAether.EnvironmentRow(onLibrary = { ReadModeBridge.openRead?.invoke() })
                                 com.nuvio.app.mugi.MugiAether.ToolsRow(
-                                    onCalendar = {
-                                        if (category == com.nuvio.app.mugi.MugiAether.Category.ANIME || category == com.nuvio.app.mugi.MugiAether.Category.DRAMA) {
-                                            com.nuvio.app.mugi.MugiAether.calendarRequest.value += 1
-                                        } else {
-                                            aetherNotice = "A release calendar for movies and TV shows isn't available yet. Anime and Asian Drama have one."
-                                        }
-                                    },
+                                    // the Cinema Calendar over any category (the category stays as it is)
+                                    onCalendar = { aetherCalendar = true },
                                     // the compact Sources sheet (the existing picker: For You, Nuvio Home, CloudStream, Aniyomi)
                                     onSources = { aetherSources = true },
                                     // Movies / TV Shows: the catalog organizer (Nuvio Home's add-on catalogs)
