@@ -223,7 +223,12 @@ object MugiModeRequest {
 
 /** The neighbouring mode in the cycle Watch · Ani-Drama · Read · (Watch again). */
 fun mugiNeighbour(from: MugiMode, dir: Int): MugiMode? =
-    MugiModeCycle[(MugiModeCycle.indexOf(from) + dir + MugiModeCycle.size) % MugiModeCycle.size]
+    // Aether (Modern): two environments, Cinema and Library, either direction
+    if (MugiAether.on) {
+        if (from == MugiMode.READ) MugiAether.lastCinema else MugiMode.READ
+    } else {
+        MugiModeCycle[(MugiModeCycle.indexOf(from) + dir + MugiModeCycle.size) % MugiModeCycle.size]
+    }
 
 @Composable
 fun ClearWaterBar(
@@ -512,7 +517,8 @@ fun ClearWaterBar(
                 toMode = r?.to?.takeIf { !r.closed },
                 progress = p,
                 needleAngle = needle.value,
-                onTap = { if (!busy) onPopoverChange(!popoverOpen) },
+                // Aether: until Atlas ships, a tap switches Cinema <-> Library (Library asks for its lock)
+                onTap = { if (!busy) { if (MugiAether.on) step(1) else onPopoverChange(!popoverOpen) } },
                 onSwipe = { dir -> step(dir) },
                 modifier = Modifier.align(Alignment.TopCenter).size(lensSize),
             )
