@@ -187,6 +187,20 @@ object ThemeColors {
         backgroundCard = Color(0xFF20212A),
     )
 
+    /** MugiVerse Modern: the default theme in ice blue (#7DD3FC) on dark neutral surfaces. */
+    val ModernIce = ThemeColorPalette(
+        secondary = Color(0xFF7DD3FC),
+        secondaryVariant = Color(0xFF38BDF8),
+        nativeAccentHex = "#7DD3FC",
+        onSecondary = Color(0xFF06222E),
+        onSecondaryVariant = Color(0xFF06222E),
+        focusRing = Color(0xFFA5E3FD),
+        focusBackground = Color(0xFF10283A),
+        background = Color(0xFF0D0F12),
+        backgroundElevated = Color(0xFF191D23),
+        backgroundCard = Color(0xFF20242C),
+    )
+
     fun getColorPalette(
         theme: AppTheme,
         customColors: CustomThemeColors = CustomThemeColors.Default,
@@ -204,6 +218,8 @@ object ThemeColors {
         AppTheme.AMBER -> Amber
         AppTheme.ROSE -> Rose
         AppTheme.WHITE -> White
-        AppTheme.FENRIR -> Fenrir
+        // the default theme follows the MugiVerse look: ice blue in Modern, coral red otherwise;
+        // any theme you pick yourself is used as it is
+        AppTheme.FENRIR -> if (com.nuvio.app.mugi.MugiAppStyle.modern && com.nuvio.app.mugi.mugiOnNow()) ModernIce else Fenrir
     }
 }

@@ -1,0 +1,154 @@
+package com.nuvio.app.features.anidrama
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.nuvio.app.features.home.MetaPreview
+import com.nuvio.app.mugi.MugiAether
+import com.nuvio.app.mugi.MugiModern
+
+/**
+ * Aether Cinema Calendar: the existing Anime / Asian Drama calendars (same loaders, caches,
+ * reminders, week/month view and "my shows"), opened over any Cinema category without changing it.
+ * Movies and TV have no release data yet, so they get no made-up dates. The Reading calendar is
+ * separate (Library) and is not reachable from here.
+ */
+@Composable
+fun CinemaCalendar(
+    startWithDrama: Boolean,
+    startRegion: Int,
+    onDismiss: () -> Unit,
+    onPosterClick: ((MetaPreview) -> Unit)?,
+    onPosterLongClick: ((MetaPreview) -> Unit)?,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        // 0 = Anime, 1..3 = K / C / J drama (AniDramaRegion order)
+        var region by rememberSaveable {
+            mutableIntStateOf(if (startWithDrama) startRegion.coerceIn(1, AniDramaRegion.entries.lastIndex) else 0)
+        }
+        var lastDrama by rememberSaveable { mutableIntStateOf(if (startRegion in 1..AniDramaRegion.entries.lastIndex) startRegion else 1) }
+        val open: (AniDramaItem) -> Unit = { item -> onDismiss(); onPosterClick?.invoke(item.toMetaPreview()) }
+        val long: (AniDramaItem) -> Unit = { item -> onPosterLongClick?.invoke(item.toMetaPreview()) }
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(MugiModern.Background)
+                .padding(
+                    top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
+                    bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                ),
+        ) {
+            Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = MugiModern.Text)
+                }
+                Text("Calendar", color = MugiModern.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Segmented(
+                labels = listOf("Anime", "Asian Drama"),
+                selected = if (region == 0) 0 else 1,
+                onSelect = { i -> region = if (i == 0) 0 else lastDrama },
+            )
+            if (region != 0) {
+                Segmented(
+                    labels = AniDramaRegion.entries.drop(1).map { it.label },
+                    selected = region - 1,
+                    onSelect = { i -> region = i + 1; lastDrama = region },
+                    small = true,
+                )
+            }
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                if (region == 0) {
+                    AniDramaCalendarView(
+                        key = "anime-calendar",
+                        loader = { start, days -> AnimeRepository.schedule(start, days) },
+                        filter = { true },
+                        showDubBadge = true,
+                        onItemClick = open,
+                        onItemLongClick = long,
+                    )
+                } else {
+                    val r = AniDramaRegion.entries[region]
+                    AniDramaCalendarView(
+                        key = "drama-calendar-$r",
+                        loader = { start, days -> DramaRepository.schedule(r, start, days) },
+                        filter = { true },
+                        showDubBadge = false,
+                        onItemClick = open,
+                        onItemLongClick = long,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Segmented(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, small: Boolean = false) {
+    val shape = RoundedCornerShape(50)
+    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.widthIn(max = 520.dp).fillMaxWidth().height(if (small) 36.dp else 42.dp).clip(shape)
+                .background(MugiModern.Surface).border(1.dp, MugiModern.Border, shape).padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            labels.forEachIndexed { i, l ->
+                val on = i == selected
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().clip(shape)
+                        .background(if (on) MugiAether.Accent else Color.Transparent)
+                        .clickable(role = Role.Tab, onClickLabel = l) { onSelect(i) }
+                        .semantics { this.selected = on },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        l, color = if (on) Color(0xFF06222E) else MugiModern.Text,
+                        fontSize = if (small) 13.sp else 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}

@@ -57,6 +57,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
+/** [mugiOn] outside composition (reads the current values; callers recompose through their own state). */
+fun mugiOnNow(): Boolean =
+    MugiStyle.enabled.value && com.nuvio.app.readmode.FenrirStyle.enabled.value && com.nuvio.app.readmode.ReadModeBridge.isAvailable
+
 /** True when the MugiVerse look is showing (Android app, Fenrir style on, MugiVerse on). */
 @Composable
 fun mugiOn(): Boolean {

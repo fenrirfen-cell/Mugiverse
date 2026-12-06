@@ -92,8 +92,10 @@ import com.nuvio.app.features.home.MetaPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
-private val Red = Color(0xFFFF4D57)
-private val RedSoft = Color(0xFF3A1F25)
+/** Modern (Aether): the picker uses the Modern accent instead of Fenrir red; Fenrir and Voyage are unchanged. */
+private fun modernPicker(): Boolean = com.nuvio.app.mugi.mugiOnNow() && com.nuvio.app.mugi.MugiAppStyle.modern
+private val Red: Color get() = if (modernPicker()) com.nuvio.app.mugi.MugiAether.Accent else Color(0xFFFF4D57)
+private val RedSoft: Color get() = if (modernPicker()) com.nuvio.app.mugi.MugiAether.Accent.copy(alpha = 0.12f) else Color(0xFF3A1F25)
 private val Panel = Color(0xFF141419)
 private val Tile = Color(0xFF1C1C23)
 private val Muted = Color(0xFF8E8E99)
@@ -186,17 +188,30 @@ private data class PickerColors(
     val primaryButton: Color,
     val buttonBorder: Color,
     val divider: Color,
+    /** Text on the primary button (dark on the light Modern accent). */
+    val onPrimary: Color = text,
 )
 
 private val FenrirPickerColors = PickerColors(
-    mugi = false, background = Color(0xF71C1C22), surface = Color(0xFF24242C), selected = Red.copy(alpha = 0.14f),
+    mugi = false, background = Color(0xF71C1C22), surface = Color(0xFF24242C), selected = Color(0xFFFF4D57).copy(alpha = 0.14f),
     border = Color.White.copy(alpha = 0.18f), title = Color.White, text = Color.White, secondary = Color(0xFF9A9AA6),
-    accent = Red, primaryButton = Red, buttonBorder = Color(0xFF34343F), divider = Color(0xFF3A3A46),
+    accent = Color(0xFFFF4D57), primaryButton = Color(0xFFFF4D57), buttonBorder = Color(0xFF34343F), divider = Color(0xFF3A3A46),
 )
 
 @Composable
 private fun pickerColors(): PickerColors {
     if (!com.nuvio.app.mugi.mugiOn()) return FenrirPickerColors
+    if (com.nuvio.app.mugi.MugiAppStyle.modern) {
+        // Modern: the compact layout, neutral dark surfaces, subtle dividers, accent check
+        val m = com.nuvio.app.mugi.MugiModern
+        val a = com.nuvio.app.mugi.MugiAether.Accent
+        return PickerColors(
+            mugi = false, background = m.Background, surface = m.Surface, selected = a.copy(alpha = 0.12f),
+            border = m.Border, title = m.Text, text = m.Text, secondary = m.Muted,
+            accent = a, primaryButton = a, buttonBorder = m.Border, divider = m.Border,
+            onPrimary = Color(0xFF06222E),
+        )
+    }
     val ani = com.nuvio.app.mugi.MugiAniMode.on.value
     val gold = Color(0xFFCBA45E)
     return if (ani) {
@@ -390,7 +405,7 @@ private fun FenrirSourcePickerPanel(
                                 .padding(horizontal = 6.dp, vertical = 4.dp)
                                 .clip(RoundedCornerShape(16.dp))
                                 .then(if (pc.mugi) Modifier.background(pc.surface) else Modifier)
-                                .border(1.dp, if (pc.mugi) pc.border else Red.copy(alpha = 0.85f), RoundedCornerShape(16.dp))
+                                .border(1.dp, if (pc.mugi || modernPicker()) pc.border else Red.copy(alpha = 0.85f), RoundedCornerShape(16.dp))
                                 .clickable {
                                     onDismiss()
                                     FenrirForYou.show()
@@ -402,7 +417,7 @@ private fun FenrirSourcePickerPanel(
                                 Modifier.size(34.dp).clip(CircleShape).background(if (pc.mugi) pc.background else Color(0xFF2D2D38)),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = if (pc.mugi) pc.title else Color(0xFFFF6B73), modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = if (pc.mugi) pc.title else if (modernPicker()) Red else Color(0xFFFF6B73), modifier = Modifier.size(18.dp))
                             }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
@@ -568,7 +583,7 @@ private fun FenrirSourcePickerPanel(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            "+ Add extensions", color = pc.text, fontSize = if (pc.mugi) 16.sp else 13.sp, fontWeight = FontWeight.SemiBold,
+                            "+ Add extensions", color = pc.onPrimary, fontSize = if (pc.mugi) 16.sp else 13.sp, fontWeight = FontWeight.SemiBold,
                             fontFamily = if (pc.mugi) com.nuvio.app.mugi.MugiPlayfair else null, maxLines = 1,
                         )
                     }

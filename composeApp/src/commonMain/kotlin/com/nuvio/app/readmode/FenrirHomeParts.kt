@@ -51,7 +51,9 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 
 private val Gold = Color(0xFFF5C518)
-private val HomeRed = Color(0xFFFF4D57)
+// Modern uses its accent (ice blue); Fenrir and Voyage keep coral red
+private val HomeOnRed: Color get() = if (com.nuvio.app.mugi.MugiAppStyle.modern && com.nuvio.app.mugi.mugiOnNow()) Color(0xFF06222E) else Color.White
+private val HomeRed: Color get() = if (com.nuvio.app.mugi.MugiAppStyle.modern && com.nuvio.app.mugi.mugiOnNow()) com.nuvio.app.mugi.MugiAether.Accent else Color(0xFFFF4D57)
 private val MutedText = Color(0xFF8C8C98)
 
 /** Fenrir Home: a row title, a small grey "where it's from" line, and a round › for See all. */
@@ -102,7 +104,7 @@ fun FenrirRatingChip(rating: String, modifier: Modifier = Modifier) {
 fun FenrirAudioChip(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
-        color = Color.White, fontSize = 9.5.sp, fontWeight = FontWeight.Bold,
+        color = if ("DUB" in text) HomeOnRed else Color.White, fontSize = 9.5.sp, fontWeight = FontWeight.Bold,
         modifier = modifier.clip(RoundedCornerShape(8.dp))
             .background(if ("DUB" in text) HomeRed else Color(0xD9202028))
             .padding(horizontal = 6.dp, vertical = 2.dp),
@@ -271,7 +273,7 @@ fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, mod
                 Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 14.dp)) {
                     if (!p.tag.isNullOrBlank()) {
                         Text(
-                            p.tag, color = Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp,
+                            p.tag, color = HomeOnRed, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp,
                             modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(HomeRed).padding(horizontal = 9.dp, vertical = 3.dp),
                         )
                         Spacer(Modifier.height(8.dp))
