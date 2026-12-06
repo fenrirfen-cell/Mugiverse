@@ -106,6 +106,21 @@ def swipe_bar(direction):
 
 
 def go_mode(title):
+    """Aether: Cinema categories / Library from the Cinema bar; else swipe, then the old compass menu."""
+    cat = {"Watch": "Movies", "Ani-Drama": "Anime", "Read": "Library"}.get(title)
+    if cat and tap_text(cat, exact=True):
+        time.sleep(6)
+        return
+    if cat and title != "Read":
+        # in Library: the compass tap goes back to Cinema, then pick the category
+        swipe_bar("left"); time.sleep(5)
+        if tap_text(cat, exact=True):
+            time.sleep(6)
+            return
+    _go_mode_old(title)
+
+
+def _go_mode_old(title):
     """Swipe the bar toward the next world; if that didn't land, tap the compass and pick it."""
     swipe_bar("left")
     want = title.upper()
