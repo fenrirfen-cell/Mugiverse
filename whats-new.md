@@ -2,5 +2,5 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build. Keep it to at most 4 short points (only the first 4 are shown).
 
-- Category switching: the shelf turns as one piece and the rail no longer jumps
-- Continue Reading slides with the shelf instead of fading or disappearing
+- Category switching: a fuller 3D shelf turn
+- The category rail stays put: Continue Reading keeps the same size between categories
