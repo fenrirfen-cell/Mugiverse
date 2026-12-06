@@ -789,6 +789,36 @@ def voyage_shots(f, prefix):
         back_to_home()
 
 
+def catalog_checks(f):
+    """Aether catalog organizer: slim bar, sheet, order mode, jump, quick-return header."""
+    try:
+        shot(f, "06a_slim_bar")
+        if not tap_text("Catalogs", exact=True):
+            print("catalogs: FAILED no Catalogs button", flush=True); return
+        time.sleep(2); shot(f, "06b_catalogs_sheet")
+        labels = [t for t, d, _, _ in nodes() if t]
+        print("catalogs: rows", labels[:30], flush=True)
+        if tap_text("Manage catalog order", exact=True):
+            time.sleep(1.5); shot(f, "06c_catalog_order")
+            tap_text("Done", exact=True); time.sleep(1)
+        if tap_text("Pinned", exact=False):
+            time.sleep(1); shot(f, "06d_pinned_tab")
+            tap_text("All", exact=False); time.sleep(1)
+        # jump to the last catalog in the list
+        rows = [(t, x, y) for t, d, x, y in nodes() if t and t not in ("Catalogs", "All", "Pinned", "Hidden", "Search catalogs…", "Manage catalog order")]
+        if rows:
+            t, x, y = rows[-1]
+            adb(f"shell input tap {x} {y}"); time.sleep(3)
+            shot(f, "06e_jumped")
+            print("catalogs: jumped to", t, flush=True)
+        scroll(-250); time.sleep(1); scroll(-250); time.sleep(1.5)
+        shot(f, "06f_quick_return")
+        scroll(-3000); scroll(-3000); time.sleep(1.5)
+        shot(f, "06g_back_at_top")
+    except Exception as e:
+        print("catalogs: FAILED", e, flush=True)
+
+
 def run(tag):
     f = f"{OUT}/{tag}"
     # let the emulator settle (the launcher is often busy right after boot)
@@ -827,6 +857,9 @@ def run(tag):
         shot(f, f"05_hero_{k:02d}")
     scroll(700); shot(f, "02_watch_home_scrolled")
     scroll(900); shot(f, "03_watch_home_more")
+    catalog_checks(f)
+    if os.environ.get("MUGI_ONLY") == "catalogs":
+        return
     scroll(-3000)
     scroll(-3000); scroll(-3000); time.sleep(1.5)
     tap_text("TV Shows", exact=True); shot(f, "04_watch_tv")
