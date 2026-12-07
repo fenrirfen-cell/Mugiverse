@@ -26,6 +26,10 @@ object FenrirSourceHealth {
     /** Keyed by the home source id ("Anichi", "ay:123…"). */
     val status: StateFlow<Map<String, Status>> = _status.asStateFlow()
 
+    /** When the last full check finished (epoch ms, this session); null = not checked yet. */
+    private val _lastChecked = MutableStateFlow<Long?>(null)
+    val lastChecked: StateFlow<Long?> = _lastChecked.asStateFlow()
+
     private val _running = MutableStateFlow(false)
     val running: StateFlow<Boolean> = _running.asStateFlow()
 
@@ -65,6 +69,7 @@ object FenrirSourceHealth {
                     TurnedOff(key, source.name, before)
                 }
                 _turnedOff.value = off
+                _lastChecked.value = kotlin.time.Clock.System.now().toEpochMilliseconds()
             } finally {
                 _running.value = false
             }

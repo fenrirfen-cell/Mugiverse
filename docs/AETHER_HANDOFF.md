@@ -161,3 +161,31 @@ read-mode squash cd129c06 (release after r505).
 Tested: phone emulator — Sources sheet Modern, Calendar (anime + K-drama), category kept, catalogs organizer.
 NOT TESTED: Fold cover (emulator stops at launch for that size), white-on-accent text audit on every screen.
 Remaining Voyage-colour audit: grep `Color(0xFFFF4D57)`, `0xFFDE3038`, `MugiPalette.Gold` under mugi/ readmode/ features/.
+
+## Checkpoint 5 (2026-12-06) — final Modern package + audits
+Released from read-mode 79b7a6fb: responsive Continue Watching (MugiResumeRail: card 300–360dp × fontScale,
+count from width; phone = 1 + peek), header Log · Assistant · Surprise · Alerts with the supplied Assistant vector
+(MugiAether.AssistantIcon), AniDramaColors PurpleDark/Gold follow the Modern accent, equal centred
+Calendar | Catalogs | Sources. CW sizing NOT TESTED on device (the emulator has no watch history).
+
+### Sources health (branch aether/sources-health)
+Existing: FenrirSourceHealth (Checking/Working/Slow/Broken, 4 at a time, 20 s timeout, home rows then search
+"the"), status kept in memory for the session, Check sources wired, per-row hide (visibility) and Show hidden.
+Added (UI only): lastChecked time, "Checked Xm ago", Modern status dot + label on the right ("Not checked" until
+a check ran), local "Find a plugin…" search when a group has > 6 sources.
+Open question for the user: the checker currently TURNS OFF broken sources everywhere (Home, Search, streams)
+with Undo. The new brief says health is separate from visibility; changing that needs the user's OK.
+Results are not persisted across app restarts (session cache only). Playback-only sources aren't checked or listed.
+
+### Movies / TV calendar audit (no code yet)
+- Followed TV shows: EpisodeReleaseNotificationsRepository already builds per-episode release dates from
+  add-on meta (`episode.released`) for library shows → real "My shows" TV calendar, no new API.
+- TMDB (needs the user's TMDB key in settings): already calls discover/movie|tv with primary_release_date /
+  first_air_date ranges (TmdbCollectionSourceResolver), movie/{id}/release_dates, tv/{id}/season/{n}
+  (episode air_date). Enough for "All" movie releases by date and TV premieres; regional dates via release_dates.
+- Trakt: only sync/history/playback/ratings/comments/search used; /calendars/my/shows|movies would be a new
+  endpoint on the existing login (optional, user's own list).
+- Simkl: sync/library only; no calendar endpoint in use.
+- Plan: a `CinemaCalendar` "Movies" and "TV Shows" segment feeding AniDramaCalendarView with
+  AniDramaScheduleEntry rows (TMDB loader + followed-show loader), same caching, reminders, My shows filter.
+  Fetch lazily when the segment opens (no startup cost). Reading calendar stays in Library.

@@ -394,6 +394,8 @@ private fun FenrirSourcePickerPanel(
                 // Groups fold up so the list stays short and the buttons always show.
                 var csOpen by remember { mutableStateOf(false) }
                 var ayOpen by remember { mutableStateOf(false) }
+                var csQuery by remember { mutableStateOf("") }
+                var ayQuery by remember { mutableStateOf("") }
                 var csShowHidden by remember { mutableStateOf(false) }
                 var ayShowHidden by remember { mutableStateOf(false) }
                 LazyColumn(Modifier.weight(1f, fill = false)) {
@@ -486,6 +488,17 @@ private fun FenrirSourcePickerPanel(
                             if (pc.mugi) {
                                 Icon(Icons.Rounded.Refresh, contentDescription = null, tint = pc.accent, modifier = Modifier.padding(top = 6.dp).size(18.dp))
                             }
+                            if (modernPicker() && !checking) {
+                                val last by FenrirSourceHealth.lastChecked.collectAsStateWithLifecycle()
+                                last?.let { t ->
+                                    val mins = ((kotlin.time.Clock.System.now().toEpochMilliseconds() - t) / 60_000).coerceAtLeast(0)
+                                    Text(
+                                        if (mins < 1) "Checked just now" else if (mins < 60) "Checked ${mins}m ago" else "Checked ${mins / 60}h ago",
+                                        color = pc.secondary, fontSize = 11.sp, maxLines = 1,
+                                        modifier = Modifier.padding(top = 6.dp),
+                                    )
+                                }
+                            }
                             Text(
                                 if (checking) "Checking…" else "Check sources",
                                 color = pc.accent,
@@ -517,6 +530,8 @@ private fun FenrirSourcePickerPanel(
                         selected = selected,
                         open = csOpen,
                         onToggle = { csOpen = !csOpen },
+                        query = csQuery,
+                        onQuery = { csQuery = it },
                         showHidden = csShowHidden,
                         onToggleHidden = { csShowHidden = !csShowHidden },
                         onPick = onPick,
@@ -529,6 +544,8 @@ private fun FenrirSourcePickerPanel(
                         selected = selected,
                         open = ayOpen,
                         onToggle = { ayOpen = !ayOpen },
+                        query = ayQuery,
+                        onQuery = { ayQuery = it },
                         showHidden = ayShowHidden,
                         onToggleHidden = { ayShowHidden = !ayShowHidden },
                         onPick = onPick,
@@ -606,8 +623,11 @@ private fun MenuRow(
     onClick: () -> Unit,
     trailing: (@Composable () -> Unit)? = null,
     health: FenrirSourceHealth.Status? = null,
+    /** Modern: the checker's result as dot + label on the right ("Not checked" until a check ran). */
+    statusRight: Boolean = false,
 ) {
     val pc = LocalPickerColors.current
+    val rightStatus = statusRight && modernPicker()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -623,7 +643,7 @@ private fun MenuRow(
             Box(Modifier.size(26.dp).clip(RoundedCornerShape(7.dp))) {
                 SourceIcon(iconUrl, letter, 26.dp)
             }
-            if (health != null) {
+            if (health != null && !rightStatus) {
                 Box(
                     Modifier
                         .align(Alignment.BottomEnd)
@@ -651,7 +671,7 @@ private fun MenuRow(
                 fontFamily = if (pc.mugi) com.nuvio.app.mugi.MugiPlayfair else null,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Text(
+            if (!rightStatus) Text(
                 when (health) {
                     FenrirSourceHealth.Status.Broken -> "Not working right now"
                     FenrirSourceHealth.Status.Slow -> "$subtitle · slow"
@@ -664,6 +684,23 @@ private fun MenuRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        if (rightStatus) {
+            val (dot, label) = when (health) {
+                FenrirSourceHealth.Status.Working -> Color(0xFF4CD787) to "Online"
+                FenrirSourceHealth.Status.Slow -> Color(0xFFFFB547) to "Slow"
+                FenrirSourceHealth.Status.Broken -> Color(0xFFFF4D57) to "Not working"
+                FenrirSourceHealth.Status.Checking -> Color(0xFF8E8E99) to "Checking…"
+                null -> Color(0xFF6E6E78) to "Not checked"
+            }
+            Row(
+                Modifier.padding(start = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
+                Spacer(Modifier.width(6.dp))
+                Text(label, color = if (health == FenrirSourceHealth.Status.Broken) Color(0xFFFF8A8A) else pc.secondary, fontSize = 12.sp, maxLines = 1)
+            }
         }
         if (selected) Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = pc.accent, modifier = Modifier.size(if (pc.mugi) 24.dp else 18.dp))
         trailing?.invoke()
@@ -685,6 +722,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sourceGroup(
     showHidden: Boolean,
     onToggleHidden: () -> Unit,
     onPick: (String?) -> Unit,
+    query: String = "",
+    onQuery: (String) -> Unit = {},
 ) {
     if (shown.isEmpty() && hidden.isEmpty()) return
     item(key = "$prefix-head") {
@@ -738,7 +777,32 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sourceGroup(
         }
     }
     if (!open) return
-    items(shown, key = { "$prefix-" + it.source.id }) { e ->
+    // a search field once a group has more than a handful of sources (local filter, no requests)
+    if (shown.size > 6) {
+        item(key = "$prefix-search") {
+            val pc = LocalPickerColors.current
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).height(38.dp)
+                    .clip(RoundedCornerShape(10.dp)).border(1.dp, pc.divider, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.Search, contentDescription = null, tint = pc.secondary, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.weight(1f)) {
+                    if (query.isEmpty()) Text("Find a plugin…", color = pc.secondary, fontSize = 13.sp)
+                    androidx.compose.foundation.text.BasicTextField(
+                        value = query, onValueChange = onQuery, singleLine = true,
+                        textStyle = androidx.compose.ui.text.TextStyle(color = pc.text, fontSize = 13.sp),
+                        cursorBrush = SolidColor(pc.accent),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+    }
+    val q = query.trim().lowercase()
+    val visible = if (q.isEmpty()) shown else shown.filter { it.source.name.lowercase().contains(q) }
+    items(visible, key = { "$prefix-" + it.source.id }) { e ->
         val health by FenrirSourceHealth.status.collectAsStateWithLifecycle()
         MenuRow(
             name = e.source.name,
@@ -748,6 +812,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sourceGroup(
             selected = selected == e.source.id,
             onClick = { onPick(e.source.id) },
             health = health[e.source.id],
+            statusRight = true,
             trailing = {
                 Icon(
                     Icons.Rounded.VisibilityOff,
