@@ -226,3 +226,14 @@ Anime overview not restructured (no duplicate shelves found there); Movies/TV us
 - Spotlight height reduction; single-item/empty rows spacing; CW verified only by code (no history on emulator).
 - Device checks: Fold cover (emulator stops at launch), landscape, font scaling.
 - Library header: check for the same scroll pattern.
+
+## Checkpoint 8 (2026-12-07) — r525
+- Atlas Story Paths (Phase 2a): release order per franchise, extras indented, Main story only switch, "Not placed" for
+  undated entries, incomplete-timeline flag, titles only (spoiler-safe). Finished franchises kept for Story Paths.
+- Anime full story line on demand: `AtlasRepository.expandAnime()` follows AniList SEQUEL/PREQUEL (max 15, cached 3 d,
+  2 concurrent) when a path is opened; side stories/spin-offs/alternates/recaps attached as extras.
+- Atlas names the watched titles it couldn't link (Kitsu-only anime ids; movies TMDB couldn't resolve).
+- Ani-Drama overview top padding 2dp in Modern (filters closer to the category selector).
+- Library (tsundoku) has no collapsing-header code -> the Cinema scroll root cause doesn't apply there.
+Next for Atlas: Phase 2b evidence engine (chronological/community tracks with Verified/High confidence/Community labels),
+custom order store, Kitsu->AniList id mapping (licence check first), then Phase 3 Following.
