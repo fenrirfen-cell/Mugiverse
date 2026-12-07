@@ -18,14 +18,15 @@ import kotlinx.serialization.json.Json
  * client and key the app already uses), fetched when the segment is opened and cached:
  * - Movies: TMDB discover by your country's theatrical/limited release date (most popular first),
  *   each date read from the movie's release_dates for your country (not the earliest worldwide date).
- * - TV Shows: shows in your Library plus popular shows airing in the window; every episode date
- *   comes from TMDB season details. Animation is left to the Anime calendar.
+ * - TV Shows: shows you watch (history) and your Library, plus well-known shows airing in the window
+ *   (your country first; talk/news/soap/reality left out); every episode date comes from TMDB
+ *   season details. Animation is left to the Anime calendar.
  * Nothing is estimated: entries without a full date are skipped.
  */
 internal object CinemaReleases {
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true; explicitNulls = false }
     private const val TMDB = "https://api.themoviedb.org/3/"
-    private val permits = Semaphore(4)
+    private val permits = Semaphore(8)
     const val MOVIE_KEY_PREFIX = "tmdbmovie:"
 
     private suspend fun get(endpoint: String, query: String, maxAgeMs: Long): String? {
@@ -90,21 +91,34 @@ internal object CinemaReleases {
 
     suspend fun shows(startIso: String, days: Int): List<AniDramaScheduleEntry> = coroutineScope {
         val end = AniDramaTime.addDays(startIso, days - 1)
-        // your Library's shows (resolved through the existing TMDB id lookup, cached)
-        val library = LibraryRepository.uiState.value.items.filter { it.type == "series" }.take(40)
-        val libIds = library.map { l -> async { permits.withPermit { runCatching { TmdbService.ensureTmdbId(l.id, "tv") }.getOrNull() } } }
+        val region = region()
+        // 1) shows you actually watch (history incl. Trakt/Simkl sync), most recent first, then your Library
+        val watchedIds = com.nuvio.app.features.watched.WatchedRepository.uiState.value.items
+            .filter { it.season != null && !it.id.startsWith("anilist:") && !it.id.startsWith("mal:") && !it.id.startsWith("kitsu:") }
+            .sortedByDescending { it.markedAtEpochMs }.map { it.id }.distinct().take(40)
+        val libraryIds = LibraryRepository.uiState.value.items.filter { it.type == "series" }.map { it.id }.take(40)
+        val mine = (watchedIds + libraryIds).distinct()
+            .map { id -> async { permits.withPermit { runCatching { TmdbService.ensureTmdbId(id, "tv") }.getOrNull() } } }
             .awaitAll().filterNotNull().mapNotNull { it.toIntOrNull() }
-        val popular = runCatching {
-            val text = get("discover/tv", "&sort_by=popularity.desc&without_genres=16&air_date.gte=$startIso&air_date.lte=$end&page=1", AniDramaDiskCache.DAY)
-            text?.let { json.decodeFromString<Page<Show>>(it).results.map { s -> s.id } }.orEmpty()
-        }.getOrDefault(emptyList())
-        (libIds + popular).distinct().take(50).map { id ->
-            async { permits.withPermit { runCatching { showEntries(id, startIso, end) }.getOrDefault(emptyList()) } }
+        // 2) well-known shows airing in the window: your country first, then big international ones.
+        //    Talk, news, soaps and reality are left out (daily episodes crowd the calendar); anime has its own tab.
+        val noise = "16,10763,10764,10766,10767"
+        suspend fun discover(extra: String, page: Int) = permits.withPermit {
+            runCatching {
+                get("discover/tv", "&sort_by=popularity.desc&without_genres=$noise&air_date.gte=$startIso&air_date.lte=$end$extra&page=$page", AniDramaDiskCache.DAY)
+                    ?.let { json.decodeFromString<Page<Show>>(it).results.map { s -> s.id } }.orEmpty()
+            }.getOrDefault(emptyList())
+        }
+        val local = (1..3).map { p -> async { discover("&with_origin_country=$region&vote_count.gte=20", p) } }
+        val global = (1..2).map { p -> async { discover("&vote_count.gte=200", p) } }
+        val popular = (local + global).awaitAll().flatten()
+        (mine + popular).distinct().take(90).map { id ->
+            async { runCatching { showEntries(id, startIso, end) }.getOrDefault(emptyList()) }
         }.awaitAll().flatten()
     }
 
     private suspend fun showEntries(id: Int, start: String, end: String): List<AniDramaScheduleEntry> {
-        val tv = json.decodeFromString<ShowDetails>(get("tv/$id", "", AniDramaDiskCache.DAY) ?: return emptyList())
+        val tv = json.decodeFromString<ShowDetails>(permits.withPermit { get("tv/$id", "", AniDramaDiskCache.DAY) } ?: return emptyList())
         if (tv.genres.any { it.id == 16 }) return emptyList()
         // seasons that can have episodes in the window: the last and next aired seasons
         val seasons = listOfNotNull(tv.lastEpisode?.seasonNumber, tv.nextEpisode?.seasonNumber).distinct()
@@ -113,7 +127,7 @@ internal object CinemaReleases {
             source = AniDramaSource.Tmdb(id), matchIds = setOf("tmdb:$id"),
         )
         return seasons.flatMap { n ->
-            val season = json.decodeFromString<Season>(get("tv/$id/season/$n", "", AniDramaDiskCache.DAY) ?: return@flatMap emptyList())
+            val season = json.decodeFromString<Season>(permits.withPermit { get("tv/$id/season/$n", "", AniDramaDiskCache.DAY) } ?: return@flatMap emptyList())
             season.episodes.mapNotNull { e ->
                 val date = e.airDate?.takeIf { it.length == 10 && it in start..end } ?: return@mapNotNull null
                 entry(

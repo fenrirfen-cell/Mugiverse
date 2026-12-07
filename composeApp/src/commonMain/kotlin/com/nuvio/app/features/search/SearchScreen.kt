@@ -384,6 +384,16 @@ fun SearchScreen(
                     )
                 }
             }
+                // Modern Cinema: genre cards (View All sheet) above the add-on Discover, which is unchanged
+                if (mugi && !ani && com.nuvio.app.mugi.MugiAppStyle.modern && !isSearchFocused) {
+                    item(key = "mugi_genre_cards") {
+                        com.nuvio.app.mugi.MugiGenreBrowse.Cards(
+                            kind = if (discoverUiState.selectedType.equals("series", true)) com.nuvio.app.mugi.WatchKind.TV_SHOWS else com.nuvio.app.mugi.WatchKind.MOVIES,
+                            horizontalPadding = homeSectionPadding,
+                            onOpen = { m -> onPosterClick?.invoke(m) },
+                        )
+                    }
+                }
                 discoverContent(
                     state = discoverUiState,
                     isSourceLoading = addonManifestsLoading,
