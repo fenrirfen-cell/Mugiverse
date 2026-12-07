@@ -268,6 +268,8 @@ private fun StoryPaths(state: AtlasRepository.State, open: (AtlasEntry) -> Unit,
     var mainOnly by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<String?>(null) }
+    // per franchise: 0 = release order, 1.. = a sourced track (story order, ...)
+    var trackPick by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     if (state.franchises.isEmpty()) {
         Unexplored(state, open, store)
         return
@@ -275,7 +277,7 @@ private fun StoryPaths(state: AtlasRepository.State, open: (AtlasEntry) -> Unit,
     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Release order, or your own order", color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                Text("Release, story or your own order", color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
                 Text(
                     if (mainOnly) "✓ Main story only" else "Main story only",
                     color = if (mainOnly) MugiAether.Accent else MugiModern.Text, fontSize = 13.sp,
@@ -319,13 +321,49 @@ private fun StoryPaths(state: AtlasRepository.State, open: (AtlasEntry) -> Unit,
                     val custom = store.orders[f.key]
                     val shown = f.entries.filter { !mainOnly || it.role == AtlasRole.MAIN }
                     // Custom: your order (entries it doesn't know yet go after it, by release date)
+                    val track = if (custom != null) null else f.tracks.getOrNull((trackPick[f.key] ?: 0) - 1)
                     val ordered = if (custom != null) {
                         val pos = custom.withIndex().associate { it.value to it.index }
                         shown.sortedWith(compareBy<AtlasEntry>({ pos[it.key] ?: Int.MAX_VALUE }, { it.date ?: "9999" }))
+                    } else if (track != null) {
+                        // the track places main entries; optional extras keep their release position after them
+                        val pos = track.keys.withIndex().associate { it.value to it.index }
+                        shown.filter { it.key in pos }.sortedBy { pos[it.key] } +
+                            shown.filter { it.key !in pos && it.key !in track.unplaced && it.date != null }.sortedBy { it.date }
                     } else shown.filter { it.date != null }.sortedBy { it.date }
-                    val unplaced = if (custom != null) emptyList() else shown.filter { it.date == null }
+                    val unplaced = if (custom != null) emptyList()
+                        else if (track != null) shown.filter { it.key in track.unplaced || (it.key !in track.keys && it.date == null) }
+                        else shown.filter { it.date == null }
+                    if (custom == null && f.tracks.isNotEmpty()) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            (listOf("Release order") + f.tracks.map { it.name }).forEachIndexed { i, label ->
+                                val on = (trackPick[f.key] ?: 0) == i
+                                Text(
+                                    label, fontSize = 12.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (on) Color(0xFF06222E) else MugiModern.Text,
+                                    modifier = Modifier.clip(RoundedCornerShape(50))
+                                        .background(if (on) MugiAether.Accent else Color.Transparent)
+                                        .border(1.dp, if (on) MugiAether.Accent else MugiModern.Border, RoundedCornerShape(50))
+                                        .clickable(role = Role.Tab) { trackPick = trackPick + (f.key to i) }
+                                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                                )
+                            }
+                        }
+                    }
+                    if (track != null) {
+                        // evidence: confidence label + sources, never a stronger claim than the data allows
+                        Text(
+                            buildString {
+                                append(track.confidence.label).append(" · ").append(track.sources.joinToString(", "))
+                                if (track.sources.size < 2) append(" (one source, not verified)")
+                                if (track.sameAsRelease) append(" · same as release order")
+                                if (track.branched) append(" · the story branches; the main line follows the earliest")
+                            },
+                            color = MugiModern.Muted, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+                        )
+                    }
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(if (custom != null) "Custom order" else "Release order", color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        Text(if (custom != null) "Custom order" else track?.name ?: "Release order", color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
                         Text(
                             if (editing == f.key) "Done" else "Edit order", color = MugiAether.Accent, fontSize = 12.sp,
                             modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button) {

@@ -428,7 +428,39 @@ object AtlasRepository {
             }.distinctBy { it.key }
             if (capped) gaps += "Stopped after $MAX_PATH story entries (more exist)"
             if (failed) gaps += "Some entries couldn't be loaded right now"
-            val updated = f.copy(entries = main + extras, gaps = gaps.distinct())
+            // Story order track: AniList SEQUEL/PREQUEL links among the story entries (one source →
+            // Community; never Verified/High without an independent second source)
+            val next = HashMap<Int, MutableSet<Int>>()
+            val hasPrev = HashSet<Int>()
+            visited.values.forEach { m ->
+                m.relations?.edges.orEmpty().forEach { e ->
+                    val n = e.node?.id ?: return@forEach
+                    if (n !in visited) return@forEach
+                    val (a, b) = when (e.relationType) { "SEQUEL" -> m.id to n; "PREQUEL" -> n to m.id; else -> return@forEach }
+                    next.getOrPut(a) { mutableSetOf() }.add(b); hasPrev += b
+                }
+            }
+            val dateOf = visited.mapValues { it.value.startDate?.iso() ?: "9999" }
+            val order = ArrayList<Int>(); val placed = HashSet<Int>(); var branched = false
+            fun walk(id: Int) {
+                if (!placed.add(id)) return
+                order += id
+                val kids = next[id].orEmpty().filter { it !in placed }.sortedBy { dateOf[it] }
+                if (kids.size > 1) branched = true
+                kids.forEach { walk(it) }
+            }
+            visited.keys.filter { it !in hasPrev }.sortedBy { dateOf[it] }.forEach { walk(it) }
+            val storyKeys = order.map { "anilist:$it" }
+            val releaseKeys = main.sortedWith(compareBy(nullsLast()) { it.date }).map { it.key }
+            val tracks = if (storyKeys.size >= 2) listOf(
+                AtlasTrack(
+                    name = "Story order", confidence = AtlasConfidence.COMMUNITY,
+                    sources = listOf("AniList sequel / prequel links"),
+                    keys = storyKeys, unplaced = visited.keys.filter { it !in placed }.map { "anilist:$it" },
+                    branched = branched, sameAsRelease = storyKeys == releaseKeys.filter { it in storyKeys },
+                ),
+            ) else emptyList()
+            val updated = f.copy(entries = main + extras, gaps = gaps.distinct(), tracks = tracks)
             _state.value = _state.value.copy(franchises = _state.value.franchises.map { if (it.key == franchiseKey) updated else it })
         } finally {
             _state.value = _state.value.copy(expanding = _state.value.expanding - franchiseKey)

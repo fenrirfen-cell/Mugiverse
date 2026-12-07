@@ -103,9 +103,26 @@ redesign, Movies/TV "Home ▾" + Filters row.
   EpisodeReleaseNotificationsRepository scheduler, compare streamingIds day to day, notify only on change).
 - Known: the details availability card appears after its (cached) lookup, so content below moves once on first open.
 
+## Dec 7 evening (branch `modern/finish`, NOT released — user: one release only after full testing)
+- Availability card: fixed-height body (placeholder tiles while loading) → no layout jump.
+- Browse: shows a note when services don't apply (In theaters / Coming soon) or a plugin-only genre can't combine
+  with services. Calendar: note "titles on your services right now; future streaming dates never guessed";
+  movie entries say "Digital release · on Netflix now".
+- Unified Search (Modern): Movies / TV Shows / Anime / Asian Drama selector inside Search (local state, doesn't change
+  Home's category); Anime/Drama use AniDramaSearch, results filtered to the picked category.
+- On-accent contrast: `mugiOnFill()` (dark ink on light fills) in MugiSearch segmented, MugiAni chips, MugiLoading
+  action, FenrirSourcesHub kind chips. tsundoku side NOT re-audited this pass.
+- Now-streaming alerts (`features/notifications/MugiServiceAlerts.kt`): Settings switch under Streaming services;
+  runs inside EpisodeReleaseNotificationsRepository refresh (needs release notifications ON + permission), ≤ every
+  12h, ≤40 My List titles; first look only records.
+- Atlas Phase 2b (part): `AtlasTrack` + `AtlasConfidence`; anime "Story order" track from AniList SEQUEL/PREQUEL
+  links (Community, one source, branches flagged, "same as release order" noted). Story Paths has Release / Story
+  chips + evidence line. TODO: TMDB episode groups for TV (Community, named group), second independent source for
+  High confidence, curated overrides file for Verified, "Sources disagree" UI.
+
 ## Remaining (priority order for the next account)
 1. Verify on device: header top-return on phone (slow short drags), Movies/TV calendar with data, Atlas with history.
-2. Atlas Phase 2b: chronological / community tracks with evidence + labels (FEASIBILITY v3 R1–R3, R5); start with
+2. Atlas Phase 2b remainder (TV episode groups, High/Verified sources, conflicts); anime story order done (FEASIBILITY v3 R1–R3, R5); start with
    TMDB episode groups (TV) and AniList chain (anime); Trakt lists behind a flag after terms check.
 3. Device-check r540 (calendar dates + TV coverage, Home ▾ grid, genre cards).
 4. Search / Discover redesign (4 categories, genre cards, View All sheet).
