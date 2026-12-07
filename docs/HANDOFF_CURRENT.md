@@ -35,7 +35,7 @@ Robolectric `MavenArtifactFetcher` assertion failures are a download flake → `
 | Continue Watching sizing | **Done in code** (300–360dp × font scale, 1+peek on phones) — **not verified on device with history** | `mugi/MugiVerseScreens.kt` |
 | Search / Discover redesign (4 categories, genre cards, View All) | **Not started** | `features/search/*` |
 | My List by category | **Already existed** (Cinema: All/Movies/Series; Anime/Drama: All/Anime/Drama, TMDB-classified) | `features/library/LibraryScreen.kt`, `MugiLibrary.kt` |
-| Movies/TV "Home ▾" + Filters row | **Not started** | |
+| Movies/TV "Home ▾" + Filters row | Done (PR #131, `mugi/MugiDiscover.kt`): list ▾ + genre ▾, TMDB grid on top, catalogs untouched. Not yet device-tested | |
 | White-on-accent text audit | Partly (theme onPrimary dark; App Style chips fixed) — full sweep pending | |
 | Library header | No collapsing code → root cause doesn't apply | tsundoku |
 
@@ -73,18 +73,18 @@ Next: merge `modern/cover-gap` into read-mode with the remaining work, then the 
 Still not started: chronological/community tracks + evidence labels, catch-up planner, Reading Atlas, Search/Discover
 redesign, Movies/TV "Home ▾" + Filters row.
 
-## Open branch: `atlas/time` (not merged yet)
-Atlas remaining main-story time + catch-up planner (`AtlasGraph.mainTimeLeft/nextUpcoming`, `atlasDuration`,
-`TimeLeftLine` in AtlasScreen; runtimes from cached TMDB movie details, TV `episode_run_time` × unwatched episodes,
-AniList `episodes × duration`; unknown lengths counted, never estimated). Test build was queued when this was written:
-check run on branch `atlas/time`; if green, merge with the next release.
+## Merged after r535 (PR #131, not released yet)
+- Atlas remaining main-story time + catch-up planner.
+- Calendar fix: movie dates now use the device country's theatrical/limited date (TMDB `movie/{id}/release_dates`,
+  types 2/3); user saw Dune 3 on Dec 15 and Avengers: Doomsday on Dec 16 vs real US Dec 18. Titles with no date in
+  your country are skipped (never the worldwide date).
+- Modern Movies/TV Home ▾ + genre row (above Spotlight).
 
 ## Remaining (priority order for the next account)
 1. Verify on device: header top-return on phone (slow short drags), Movies/TV calendar with data, Atlas with history.
 2. Atlas Phase 2b: chronological / community tracks with evidence + labels (FEASIBILITY v3 R1–R3, R5); start with
    TMDB episode groups (TV) and AniList chain (anime); Trakt lists behind a flag after terms check.
-3. Movies/TV "Home ▾" discovery selector + Filters row (match Anime/Drama DiscoveryRow; TMDB lists on top of add-on
-   catalogs, never replacing them).
+3. Device-check PR #131 (calendar dates, Home ▾ grid).
 4. Search / Discover redesign (4 categories, genre cards, View All sheet).
 5. Reading Atlas in tsundoku (inside unlocked regular Library only; never Secret).
 6. Comprehensive regression pass, then one release.
