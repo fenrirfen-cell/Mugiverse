@@ -153,7 +153,10 @@ private fun Unexplored(state: AtlasRepository.State, open: (AtlasEntry) -> Unit)
             item {
                 val note = buildList {
                     if (state.error != null) add("Showing saved results — Atlas couldn't refresh.")
-                    if (state.unlinked > 0) add("${state.unlinked} watched title(s) couldn't be linked to TMDB or AniList yet.")
+                    if (state.unlinked > 0) add(
+                        "Couldn't link to TMDB or AniList yet: " + state.unlinkedTitles.take(5).joinToString(", ") +
+                            (if (state.unlinkedTitles.size > 5) " and ${state.unlinkedTitles.size - 5} more" else ""),
+                    )
                     add("Sources: TMDB, AniList. Only relationships they state are shown.")
                 }.joinToString("\n")
                 Text(note, color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))

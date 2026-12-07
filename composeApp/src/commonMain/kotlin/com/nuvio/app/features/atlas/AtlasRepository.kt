@@ -38,6 +38,8 @@ object AtlasRepository {
         val builtAtEpochMs: Long? = null,
         /** Watched titles that couldn't be linked to TMDB / AniList (e.g. Kitsu-only ids). */
         val unlinked: Int = 0,
+        /** Their names, so you can see which ones (Kitsu-only anime, movies TMDB couldn't match). */
+        val unlinkedTitles: List<String> = emptyList(),
         /** Anime franchises whose full story line is being loaded right now. */
         val expanding: Set<String> = emptySet(),
     )
@@ -99,7 +101,8 @@ object AtlasRepository {
         val animeSeeds = byRecent.filter { isAnimeId(it.id) }.distinctBy { it.id.split(':').take(2).joinToString(":") }
             .take(MAX_ANIME)
         // Kitsu-only anime can't be linked to AniList without a licensed id mapping: counted, never guessed
-        var unlinked = animeSeeds.count { it.id.startsWith("kitsu:") }
+        val unlinkedNames = animeSeeds.filter { it.id.startsWith("kitsu:") }.map { it.name }.toMutableList()
+        var unlinked = unlinkedNames.size
 
         // movies: watched TMDB ids (also used to mark collection parts as watched)
         val movieTmdb = movieSeeds.map { seed ->
@@ -107,6 +110,7 @@ object AtlasRepository {
         }.awaitAll()
         val watchedMovieIds = movieTmdb.mapNotNull { it.second }.toSet()
         unlinked += movieTmdb.count { it.second == null }
+        unlinkedNames += movieTmdb.filter { it.second == null }.map { it.first.name }
 
         val movieFranchises = movieTmdb.mapNotNull { it.second }.distinct().map { id ->
             async { tmdbPermits.withPermit { runCatching { movieCollection(id, watchedMovieIds, today) }.getOrNull() } }
@@ -142,7 +146,7 @@ object AtlasRepository {
             .filter { it.entries.size > 1 }
             // most to explore in the main story first, then optional
             .sortedWith(compareByDescending<AtlasFranchise> { it.main.total - it.main.done }.thenByDescending { it.optional.total - it.optional.done })
-        State(loading = false, franchises = all, builtAtEpochMs = AniDramaTime.nowEpochMs(), unlinked = unlinked)
+        State(loading = false, franchises = all, builtAtEpochMs = AniDramaTime.nowEpochMs(), unlinked = unlinked, unlinkedTitles = unlinkedNames.distinct())
     }
 
     // ------------------------------------------------------------------ TMDB
