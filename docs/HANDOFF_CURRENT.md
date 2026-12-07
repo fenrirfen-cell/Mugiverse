@@ -27,20 +27,20 @@ Robolectric `MavenArtifactFetcher` assertion failures are a download flake → `
 | Catalog organizer + jump | **Done** (jump cancel bug fixed; lands under slim bar) — rows near list end can't go higher | `mugi/MugiCatalogs.kt`, `HomeScreen.kt` |
 | Drama release shelves dedupe | **Done** (Today / Earlier this week / Earlier this month / Recently premiered) | `AniDramaScreen.kt` |
 | Anime overview shelf dedupe | Not needed (no duplicate auto shelves found) | |
-| Movies / TV release calendar | **Not started** — audit in AETHER checkpoint 5 (followed shows' episode dates; TMDB discover dates). Add segments to `features/anidrama/CinemaCalendar.kt` | |
+| Movies / TV release calendar | **Done** (Movies: TMDB discover by release date; TV: Library + popular airing shows, episode dates from season details; no animation) — not verified with data on emulator | `features/anidrama/CinemaReleases.kt`, `CinemaCalendar.kt` |
 | Anime / Drama calendars | **Done** (Cinema Calendar, any category) | `CinemaCalendar.kt` |
 | Sources sheet + real health | **Done** (status right, last checked, plugin search, auto-off until working again) | `readmode/FenrirSourceHomeUi.kt`, `FenrirSourceHealth.kt`, `FenrirSourceFlags.kt` |
 | Header spacing / icon alignment | **Done** (Log·Assistant·Surprise·Alerts, responsive tile width) | `mugi/MugiShell.kt` |
 | Spotlight sizing | OK (cards sized by width; 1 / 2 / 3 across) — no change needed | `readmode/FenrirHomeParts.kt` |
 | Continue Watching sizing | **Done in code** (300–360dp × font scale, 1+peek on phones) — **not verified on device with history** | `mugi/MugiVerseScreens.kt` |
 | Search / Discover redesign (4 categories, genre cards, View All) | **Not started** | `features/search/*` |
-| My List by category | **Not started** | |
+| My List by category | **Already existed** (Cinema: All/Movies/Series; Anime/Drama: All/Anime/Drama, TMDB-classified) | `features/library/LibraryScreen.kt`, `MugiLibrary.kt` |
 | Movies/TV "Home ▾" + Filters row | **Not started** | |
 | White-on-accent text audit | Partly (theme onPrimary dark; App Style chips fixed) — full sweep pending | |
 | Library header | No collapsing code → root cause doesn't apply | tsundoku |
 
 ## Known bugs / risks
-- **Fold cover (first time it rendered, Dec 7):** Movies home shows an empty gap (~1 row) between the category selector
+- **FIXED (Dec 7, padding/placement read the header range at different times):** Fold cover Movies home showed an empty gap (~1 row) between the category selector
   and Spotlight. Asian Drama is fine. Suspect: compact header (MugiModernHeader `compact` < 360dp) is shorter than
   `modeBarHeight()` assumes, or an empty Continue Watching item on narrow width. Screens: branch `mugi-screens`,
   `fold_cover/01_watch_home.png`. Atlas + catalogs jumps pass on all four sizes.

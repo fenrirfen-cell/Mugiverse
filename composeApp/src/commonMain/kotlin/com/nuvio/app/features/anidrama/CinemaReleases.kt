@@ -40,6 +40,7 @@ internal object CinemaReleases {
             item = item, weekday = AniDramaTime.weekdayOfIso(dateIso) ?: 0, dateIso = dateIso, episode = episode,
             isPremiere = premiere, airEpochMs = AniDramaTime.localStartOfDayMs(dateIso) + 12 * 3_600_000L,
             network = null, timeLabel = null, episodeLabel = label,
+            sortKey = AniDramaTime.localStartOfDayMs(dateIso) + episode,
         )
 
     suspend fun movies(startIso: String, days: Int): List<AniDramaScheduleEntry> = coroutineScope {
