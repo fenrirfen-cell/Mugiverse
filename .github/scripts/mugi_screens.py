@@ -789,9 +789,26 @@ def voyage_shots(f, prefix):
         back_to_home()
 
 
+def top_return_check(f, tag):
+    """Scroll back to the top in small steps; log Spotlight's position each step (no jumps expected)."""
+    import re as _re
+    ys = []
+    for i in range(8):
+        scroll(-260); time.sleep(0.6)
+        y = None
+        for t, d, x, yy in nodes():
+            if t == "Spotlight":
+                y = yy
+        ys.append(y)
+    shot(f, f"10_top_return_{tag}")
+    print(f"toprun {tag}: spotlight y per step {ys}", flush=True)
+
+
 def catalog_checks(f):
     """Aether catalog organizer: slim bar, sheet, order mode, jump, quick-return header."""
     try:
+        top_return_check(f, "movies")
+        scroll(700); scroll(900)
         shot(f, "06a_slim_bar")
         if not tap_text("Catalogs", exact=True):
             print("catalogs: FAILED no Catalogs button", flush=True); return
@@ -847,6 +864,8 @@ def catalog_checks(f):
             scroll(500); shot(f, "09b_drama_scrolled")
             scroll(900); shot(f, "09c_drama_more")
             scroll(-200); shot(f, "09d_drama_up_a_bit")
+            scroll(900)
+            top_return_check(f, "drama")
             scroll(-3000); scroll(-3000); time.sleep(1.5); shot(f, "09e_drama_back_top")
             tap_text("Movies", exact=True); time.sleep(2)
     except Exception as e:
