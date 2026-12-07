@@ -84,6 +84,25 @@ redesign, Movies/TV "Home ▾" + Filters row.
 - Search: Modern Cinema "Browse by genre" cards + View All sheet (`mugi/MugiGenreBrowse.kt`). Still TODO for the
   full redesign: one Search across all four categories (Anime/Drama search lives in Ani-Drama mode today).
 
+## Merged after r540 (not released; user wants ONE release after the full test pass)
+- PR browse-genres: compact Browse menu (`MugiAether.CompactMenu`), Genres sheet (plugin genres from add-on manifests,
+  TMDB list only as fallback), arrows rotate 180°.
+- PR services (user's final design, Dec 7 picture "Cinema / Services / Calendar / Details"):
+  - Header order: Cinema|Library → categories → Calendar/Catalogs/Sources (`MainTabsDestination`).
+  - Unified bar `MugiDiscover.FilterBar`: Home (Browse menu) | Genres (sheet) | Services icon (ice blue when picked).
+  - `mugi/MugiServices.kt`: TMDB watch providers (JustWatch credit), country + picked services saved in
+    SharedPreferences "mugi_services" (installed in NuvioReadApplication); Sheet, Chips, AvailabilityCard; Settings row.
+  - Browse with services: TMDB discover `with_watch_providers` + `watch_region`; theatrical lists ignore services.
+  - Calendar (`CinemaReleases.Kind`): movies All / In theaters / Digital (TMDB release type 4); TV All / TV networks /
+    Streaming (from the show's TMDB networks). With services: only titles that stream on them NOW (never inferred dates).
+  - Details: "Official streaming availability" card under the hero (Modern), separate from playback sources.
+  - Reading notifications (tsundoku 97e05dc1b): Secret Library never in system notifications (no name/cover/count);
+    regular Library shows names/chapters/covers unless Mihon's "Hide notification content" is on. Quiet hours and
+    Upcoming reminders follow the same rule.
+- NOT done: optional availability alerts for tracked titles (needs a periodic check; design: reuse
+  EpisodeReleaseNotificationsRepository scheduler, compare streamingIds day to day, notify only on change).
+- Known: the details availability card appears after its (cached) lookup, so content below moves once on first open.
+
 ## Remaining (priority order for the next account)
 1. Verify on device: header top-return on phone (slow short drags), Movies/TV calendar with data, Atlas with history.
 2. Atlas Phase 2b: chronological / community tracks with evidence + labels (FEASIBILITY v3 R1–R3, R5); start with
