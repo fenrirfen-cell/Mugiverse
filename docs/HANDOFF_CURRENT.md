@@ -73,18 +73,22 @@ Next: merge `modern/cover-gap` into read-mode with the remaining work, then the 
 Still not started: chronological/community tracks + evidence labels, catch-up planner, Reading Atlas, Search/Discover
 redesign, Movies/TV "Home ▾" + Filters row.
 
-## Merged after r535 (PR #131, not released yet)
+## Released in r540 (PRs #131, #132)
 - Atlas remaining main-story time + catch-up planner.
 - Calendar fix: movie dates now use the device country's theatrical/limited date (TMDB `movie/{id}/release_dates`,
   types 2/3); user saw Dune 3 on Dec 15 and Avengers: Doomsday on Dec 16 vs real US Dec 18. Titles with no date in
   your country are skipped (never the worldwide date).
 - Modern Movies/TV Home ▾ + genre row (above Spotlight).
+- TV calendar: watched shows (history) + Library, then popular shows from device country (vote_count≥20, 3 pages)
+  and big international ones (vote_count≥200); genres 16/10763/10764/10766/10767 excluded.
+- Search: Modern Cinema "Browse by genre" cards + View All sheet (`mugi/MugiGenreBrowse.kt`). Still TODO for the
+  full redesign: one Search across all four categories (Anime/Drama search lives in Ani-Drama mode today).
 
 ## Remaining (priority order for the next account)
 1. Verify on device: header top-return on phone (slow short drags), Movies/TV calendar with data, Atlas with history.
 2. Atlas Phase 2b: chronological / community tracks with evidence + labels (FEASIBILITY v3 R1–R3, R5); start with
    TMDB episode groups (TV) and AniList chain (anime); Trakt lists behind a flag after terms check.
-3. Device-check PR #131 (calendar dates, Home ▾ grid).
+3. Device-check r540 (calendar dates + TV coverage, Home ▾ grid, genre cards).
 4. Search / Discover redesign (4 categories, genre cards, View All sheet).
 5. Reading Atlas in tsundoku (inside unlocked regular Library only; never Secret).
 6. Comprehensive regression pass, then one release.
