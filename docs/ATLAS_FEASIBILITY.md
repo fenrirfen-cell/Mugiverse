@@ -153,6 +153,7 @@ Fetching at runtime does not remove licence duties. Status of each source:
 | Wikidata | Structured data CC0 (public domain) — to be re-confirmed | Safe to cache; attribution optional but good |
 | anime-offline-database (ID mapping) | Current releases ODbL 1.0 + DbCL 1.0; older releases and derived AnimeAPI are AGPL-3.0 | ODbL: attribution + share-alike for any *derived database* we publish (e.g. a shipped mapping file). Prefer using it only to look up IDs at runtime with attribution; do not ship AGPL data |
 | Fribb/anime-lists | Licence **to verify** | Check before use |
+| arm.haglund.dev (ID matching API) | Already used by Ani-Drama (AnimeRepository.mapIds); terms not reviewed in this audit | Atlas reuses the same calls/cache for Kitsu -> AniList only; review terms with the other sources |
 | Our curated override file | Our own content | Cite sources per entry; don't copy copyrighted lists verbatim (store IDs + citation only) |
 
 Rule for the implementer: add a `docs/atlas/LICENSES.md` row before any new source is enabled; feature-flag each source.

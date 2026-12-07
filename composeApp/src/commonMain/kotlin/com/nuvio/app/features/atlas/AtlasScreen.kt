@@ -102,6 +102,12 @@ fun AtlasScreen(onDismiss: () -> Unit, onOpen: ((MetaPreview) -> Unit)?) {
                     Icon(Icons.Rounded.Refresh, contentDescription = "Refresh Atlas", tint = MugiModern.Muted)
                 }
             }
+            if (state.loading && state.franchises.isNotEmpty()) {
+                androidx.compose.material3.LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth().height(2.dp), color = MugiAether.Accent, trackColor = Color.Transparent,
+                )
+                Text("Refreshing…", color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
+            }
             Tabs(tab) { tab = it }
             when (tab) {
                 0 -> Unexplored(state, open)
@@ -157,6 +163,10 @@ private fun Unexplored(state: AtlasRepository.State, open: (AtlasEntry) -> Unit)
                         "Couldn't link to TMDB or AniList yet: " + state.unlinkedTitles.take(5).joinToString(", ") +
                             (if (state.unlinkedTitles.size > 5) " and ${state.unlinkedTitles.size - 5} more" else ""),
                     )
+                    state.builtAtEpochMs?.let { t ->
+                        val mins = ((com.nuvio.app.features.anidrama.AniDramaTime.nowEpochMs() - t) / 60_000).coerceAtLeast(0)
+                        add(if (mins < 1) "Updated just now" else "Updated $mins min ago")
+                    }
                     add("Sources: TMDB, AniList. Only relationships they state are shown.")
                 }.joinToString("\n")
                 Text(note, color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
