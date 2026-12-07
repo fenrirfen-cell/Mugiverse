@@ -301,12 +301,16 @@ object AtlasRepository {
                 aniListId = n.id, malId = n.idMal,
             )
         }
-        if (related.isEmpty()) return null
+        // Crossroads: what AniList says this anime adapts (manga / novels); facts only
+        val basedOn = media.relations?.edges.orEmpty().filter { it.relationType == "SOURCE" }
+            .mapNotNull { e -> e.node?.takeIf { it.type == "MANGA" && it.isAdult != true }?.let { n -> "${n.format?.pretty() ?: "Manga"} · ${n.title?.best() ?: return@mapNotNull null}" } }
+            .distinct().take(3)
+        if (related.isEmpty() && basedOn.isEmpty()) return null
         // Phase 1 looks one step around what you watched; deeper links come with Story Paths
         gaps += DIRECT_ONLY
         return AtlasFranchise(
             key = "anilist:${media.id}", title = seed.title, kind = "Anime", poster = seed.poster,
-            entries = listOf(seed) + related, gaps = gaps.distinct(), fromCache = false,
+            entries = listOf(seed) + related, gaps = gaps.distinct(), fromCache = false, basedOn = basedOn,
         )
     }
 
@@ -477,6 +481,6 @@ object AtlasRepository {
 
     private fun String.pretty(): String = when (this) {
         "TV" -> "TV"; "TV_SHORT" -> "TV short"; "MOVIE" -> "Movie"; "SPECIAL" -> "Special"
-        "OVA" -> "OVA"; "ONA" -> "ONA"; "MUSIC" -> "Music"; else -> lowercase().replaceFirstChar { it.uppercase() }
+        "OVA" -> "OVA"; "ONA" -> "ONA"; "MUSIC" -> "Music"; "NOVEL" -> "Light novel"; "ONE_SHOT" -> "One-shot"; "MANGA" -> "Manga"; else -> lowercase().replaceFirstChar { it.uppercase() }
     }
 }

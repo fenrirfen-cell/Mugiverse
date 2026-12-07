@@ -818,7 +818,8 @@ private fun OverviewColumn(
 
     val overviewListState = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(overviewListState) {
-        androidx.compose.runtime.snapshotFlow { overviewListState.firstVisibleItemIndex == 0 && overviewListState.firstVisibleItemScrollOffset == 0 }
+        // 'can't scroll further up' (a zero-height first item made index checks miss the top)
+        androidx.compose.runtime.snapshotFlow { !overviewListState.canScrollBackward }
             .let { flow ->
                 try { flow.collect { atTop -> com.nuvio.app.readmode.MugiHeaderScroll.listAtTop = atTop; if (atTop) com.nuvio.app.readmode.MugiHeaderScroll.settleAtTop() } }
                 finally { com.nuvio.app.readmode.MugiHeaderScroll.listAtTop = false }

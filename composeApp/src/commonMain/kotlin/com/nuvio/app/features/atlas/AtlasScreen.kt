@@ -357,6 +357,13 @@ private fun StoryPaths(state: AtlasRepository.State, open: (AtlasEntry) -> Unit,
                         Text("Not placed (no reliable date)", color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 2.dp))
                         unplaced.forEach { e -> PathRow(e, null, open) }
                     }
+                    if (f.basedOn.isNotEmpty()) {
+                        // Crossroads (Cinema side): public "based on" facts only — nothing from your Library
+                        Text(
+                            "Crossroads · Based on " + f.basedOn.joinToString("; ") + " (AniList)",
+                            color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp),
+                        )
+                    }
                     if (f.gaps.isNotEmpty()) {
                         Text(f.gaps.joinToString("\n") { "• $it" }, color = Color(0xFFFFB547), fontSize = 12.sp, modifier = Modifier.padding(12.dp))
                     }
