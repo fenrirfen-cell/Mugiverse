@@ -18,6 +18,7 @@ enum class AtlasRelation(val label: String) {
     SPIN_OFF("Spin-off"),
     ALTERNATIVE("Alternate version"),
     RECAP("Recap / compilation"),
+    STORY("Story entry"),
 }
 
 /** Main story, optional extras, or explicitly skippable (recaps). */

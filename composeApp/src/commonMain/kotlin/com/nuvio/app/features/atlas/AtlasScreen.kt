@@ -105,10 +105,10 @@ fun AtlasScreen(onDismiss: () -> Unit, onOpen: ((MetaPreview) -> Unit)?) {
             Tabs(tab) { tab = it }
             when (tab) {
                 0 -> Unexplored(state, open)
+                1 -> StoryPaths(state, open)
                 else -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.TopCenter) {
                     Text(
-                        if (tab == 1) "Story Paths (release, chronological and your own order) is coming in the next Atlas update."
-                        else "Following franchises and new-release discovery is coming in a later Atlas update.",
+                        "Following franchises and new-release discovery is coming in a later Atlas update.",
                         color = MugiModern.Muted, fontSize = 14.sp,
                     )
                 }
@@ -145,7 +145,7 @@ private fun Unexplored(state: AtlasRepository.State, open: (AtlasEntry) -> Unit)
         state.loading && state.franchises.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(color = MugiAether.Accent)
         }
-        state.franchises.isEmpty() -> Text(
+        state.franchises.none { it.unexplored.isNotEmpty() } -> Text(
             state.error ?: "Nothing left to explore yet. Watch a movie or show and Atlas finds its sequels, missing seasons, specials and more.",
             color = MugiModern.Muted, fontSize = 14.sp, modifier = Modifier.padding(24.dp),
         )
@@ -153,12 +153,15 @@ private fun Unexplored(state: AtlasRepository.State, open: (AtlasEntry) -> Unit)
             item {
                 val note = buildList {
                     if (state.error != null) add("Showing saved results — Atlas couldn't refresh.")
-                    if (state.unlinked > 0) add("${state.unlinked} watched title(s) couldn't be linked to TMDB or AniList yet.")
+                    if (state.unlinked > 0) add(
+                        "Couldn't link to TMDB or AniList yet: " + state.unlinkedTitles.take(5).joinToString(", ") +
+                            (if (state.unlinkedTitles.size > 5) " and ${state.unlinkedTitles.size - 5} more" else ""),
+                    )
                     add("Sources: TMDB, AniList. Only relationships they state are shown.")
                 }.joinToString("\n")
                 Text(note, color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             }
-            items(state.franchises, key = { it.key }) { f -> FranchiseCard(f, open) }
+            items(state.franchises.filter { it.unexplored.isNotEmpty() }, key = { it.key }) { f -> FranchiseCard(f, open) }
         }
     }
 }
@@ -217,5 +220,109 @@ private fun EntryCard(e: AtlasEntry, onClick: () -> Unit) {
             listOfNotNull(e.relation.label, e.date?.let { if (e.status == AtlasStatus.UPCOMING) it else it.take(4) } ?: "Date unknown", e.detail).joinToString(" · "),
             color = MugiModern.Muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+
+/**
+ * Story Paths (Phase 2a): release order only — the one order every source states plainly. Main story
+ * and extras are marked, undated entries are listed apart ("Not placed"), and nothing beyond the
+ * titles is shown (spoiler-safe). Chronological / community orders come once the evidence engine
+ * can label them (see docs/ATLAS_FEASIBILITY.md v3).
+ */
+@Composable
+private fun StoryPaths(state: AtlasRepository.State, open: (AtlasEntry) -> Unit) {
+    var mainOnly by remember { mutableStateOf(false) }
+    var expanded by remember { mutableStateOf<String?>(null) }
+    if (state.franchises.isEmpty()) {
+        Unexplored(state, open)
+        return
+    }
+    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+        item {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Release order", color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                Text(
+                    if (mainOnly) "✓ Main story only" else "Main story only",
+                    color = if (mainOnly) MugiAether.Accent else MugiModern.Text, fontSize = 13.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, MugiModern.Border, RoundedCornerShape(50))
+                        .clickable(role = Role.Switch, onClickLabel = "Main story only") { mainOnly = !mainOnly }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        }
+        items(state.franchises, key = { "path-" + it.key }) { f ->
+            val isOpen = expanded == f.key
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp).clip(RoundedCornerShape(14.dp))
+                    .background(MugiModern.Surface).border(1.dp, MugiModern.Border, RoundedCornerShape(14.dp)),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().clickable(onClickLabel = if (isOpen) "Close path" else "Open path") { expanded = if (isOpen) null else f.key }
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(f.title, color = MugiModern.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            buildList {
+                                add(f.kind)
+                                if (f.main.total > 0) add("Main story ${f.main.done}/${f.main.total}")
+                                if (f.optional.total > 0) add("Extras ${f.optional.done}/${f.optional.total}")
+                                if (f.gaps.isNotEmpty()) add("Incomplete timeline")
+                            }.joinToString(" · "),
+                            color = if (f.gaps.isNotEmpty()) Color(0xFFFFB547) else MugiModern.Muted, fontSize = 12.sp, maxLines = 1,
+                        )
+                    }
+                    Text(if (isOpen) "Hide" else "Path", color = MugiAether.Accent, fontSize = 13.sp)
+                }
+                if (isOpen) {
+                    LaunchedEffect(f.key) { AtlasRepository.expandAnime(f.key) }
+                    if (f.key in state.expanding) {
+                        Text("Loading the full story line…", color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, bottom = 6.dp))
+                    }
+                    val shown = f.entries.filter { !mainOnly || it.role == AtlasRole.MAIN }
+                    val placed = shown.filter { it.date != null }.sortedBy { it.date }
+                    val unplaced = shown.filter { it.date == null }
+                    placed.forEachIndexed { i, e -> PathRow(e, i + 1, open) }
+                    if (unplaced.isNotEmpty()) {
+                        Text("Not placed (no reliable date)", color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 2.dp))
+                        unplaced.forEach { e -> PathRow(e, null, open) }
+                    }
+                    if (f.gaps.isNotEmpty()) {
+                        Text(f.gaps.joinToString("\n") { "• $it" }, color = Color(0xFFFFB547), fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PathRow(e: AtlasEntry, n: Int?, open: (AtlasEntry) -> Unit) {
+    val indent = if (e.role == AtlasRole.MAIN) 12.dp else 32.dp
+    val mark = when (e.status) {
+        AtlasStatus.WATCHED -> "✓"
+        AtlasStatus.STARTED -> "◐"
+        AtlasStatus.UPCOMING -> "◷"
+        else -> "○"
+    }
+    Row(
+        Modifier.fillMaxWidth().clickable(onClickLabel = "Open ${e.title}") { open(e) }.padding(start = indent, end = 12.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(mark, color = if (e.status == AtlasStatus.WATCHED) MugiAether.Accent else MugiModern.Muted, fontSize = 14.sp, modifier = Modifier.width(22.dp))
+        Column(Modifier.weight(1f)) {
+            Text((n?.let { "$it. " } ?: "") + e.title, color = MugiModern.Text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                listOfNotNull(
+                    when (e.role) { AtlasRole.MAIN -> e.relation.label; AtlasRole.OPTIONAL -> "Extra · ${e.relation.label}"; AtlasRole.SKIPPABLE -> "Skippable recap" },
+                    e.date ?: "Date unknown",
+                    e.detail,
+                ).joinToString(" · "),
+                color = MugiModern.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }

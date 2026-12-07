@@ -38,7 +38,16 @@ object AtlasRepository {
         val builtAtEpochMs: Long? = null,
         /** Watched titles that couldn't be linked to TMDB / AniList (e.g. Kitsu-only ids). */
         val unlinked: Int = 0,
+        /** Their names, so you can see which ones (Kitsu-only anime, movies TMDB couldn't match). */
+        val unlinkedTitles: List<String> = emptyList(),
+        /** Anime franchises whose full story line is being loaded right now. */
+        val expanding: Set<String> = emptySet(),
     )
+
+    private var watchedAniListIds: Set<Int> = emptySet()
+    private var watchedMalIds: Set<Int> = emptySet()
+    private const val MAX_PATH = 15
+    private const val DIRECT_ONLY = "Only direct links shown (open the path to load the full story line)"
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
@@ -92,7 +101,8 @@ object AtlasRepository {
         val animeSeeds = byRecent.filter { isAnimeId(it.id) }.distinctBy { it.id.split(':').take(2).joinToString(":") }
             .take(MAX_ANIME)
         // Kitsu-only anime can't be linked to AniList without a licensed id mapping: counted, never guessed
-        var unlinked = animeSeeds.count { it.id.startsWith("kitsu:") }
+        val unlinkedNames = animeSeeds.filter { it.id.startsWith("kitsu:") }.map { it.name }.toMutableList()
+        var unlinked = unlinkedNames.size
 
         // movies: watched TMDB ids (also used to mark collection parts as watched)
         val movieTmdb = movieSeeds.map { seed ->
@@ -100,6 +110,7 @@ object AtlasRepository {
         }.awaitAll()
         val watchedMovieIds = movieTmdb.mapNotNull { it.second }.toSet()
         unlinked += movieTmdb.count { it.second == null }
+        unlinkedNames += movieTmdb.filter { it.second == null }.map { it.first.name }
 
         val movieFranchises = movieTmdb.mapNotNull { it.second }.distinct().map { id ->
             async { tmdbPermits.withPermit { runCatching { movieCollection(id, watchedMovieIds, today) }.getOrNull() } }
@@ -120,6 +131,8 @@ object AtlasRepository {
 
         val watchedAniList = animeSeeds.mapNotNull { it.id.removePrefix("anilist:").takeIf { _ -> it.id.startsWith("anilist:") }?.substringBefore(':')?.toIntOrNull() }.toSet()
         val watchedMal = animeSeeds.mapNotNull { it.id.removePrefix("mal:").takeIf { _ -> it.id.startsWith("mal:") }?.substringBefore(':')?.toIntOrNull() }.toSet()
+        watchedAniListIds = watchedAniList
+        watchedMalIds = watchedMal
         val animeFranchises = animeSeeds.filter { !it.id.startsWith("kitsu:") }.map { seed ->
             async {
                 aniListPermits.withPermit {
@@ -128,11 +141,12 @@ object AtlasRepository {
             }
         }.awaitAll().filterNotNull().distinctBy { it.key }
 
+        // every franchise with more than one entry (Story Paths shows finished ones too; Unexplored filters)
         val all = (movieFranchises + showFranchises + animeFranchises)
-            .filter { it.unexplored.isNotEmpty() }
+            .filter { it.entries.size > 1 }
             // most to explore in the main story first, then optional
             .sortedWith(compareByDescending<AtlasFranchise> { it.main.total - it.main.done }.thenByDescending { it.optional.total - it.optional.done })
-        State(loading = false, franchises = all, builtAtEpochMs = AniDramaTime.nowEpochMs(), unlinked = unlinked)
+        State(loading = false, franchises = all, builtAtEpochMs = AniDramaTime.nowEpochMs(), unlinked = unlinked, unlinkedTitles = unlinkedNames.distinct())
     }
 
     // ------------------------------------------------------------------ TMDB
@@ -228,12 +242,7 @@ object AtlasRepository {
     """
 
     private suspend fun animeRelations(seedId: String, watchedAniList: Set<Int>, watchedMal: Set<Int>, today: String): AtlasFranchise? {
-        val parts = seedId.split(':')
-        val num = parts.getOrNull(1)?.toIntOrNull() ?: return null
-        val vars = if (parts[0] == "anilist") """{"id":$num}""" else """{"idMal":$num}"""
-        val body = json.encodeToString(AniListRequest.serializer(), AniListRequest(RELATIONS_QUERY.trimIndent(), json.parseToJsonElement(vars)))
-        val text = AniDramaDiskCache.text("atlas|anilist|$seedId", 3 * AniDramaDiskCache.DAY, survivesRefresh = true) { httpPostJson(ANILIST, body) }
-        val media = json.decodeFromString<AniListResponse>(text).data?.media ?: return null
+        val media = media(seedId) ?: return null
         val gaps = mutableListOf<String>()
         fun watched(id: Int, mal: Int?) = id in watchedAniList || (mal != null && mal in watchedMal)
         val seed = AtlasEntry(
@@ -275,11 +284,98 @@ object AtlasRepository {
         }
         if (related.isEmpty()) return null
         // Phase 1 looks one step around what you watched; deeper links come with Story Paths
-        gaps += "Only direct links shown (more may exist further along)"
+        gaps += DIRECT_ONLY
         return AtlasFranchise(
             key = "anilist:${media.id}", title = seed.title, kind = "Anime", poster = seed.poster,
             entries = listOf(seed) + related, gaps = gaps.distinct(), fromCache = false,
         )
+    }
+
+    /** One AniList entry with its relations ("anilist:N" or "mal:N"), through the shared cache. */
+    private suspend fun media(seedId: String): AniMedia? {
+        val parts = seedId.split(':')
+        val num = parts.getOrNull(1)?.toIntOrNull() ?: return null
+        val vars = if (parts[0] == "anilist") """{"id":$num}""" else """{"idMal":$num}"""
+        val body = json.encodeToString(AniListRequest.serializer(), AniListRequest(RELATIONS_QUERY.trimIndent(), json.parseToJsonElement(vars)))
+        val text = AniDramaDiskCache.text("atlas|anilist|${parts[0]}:$num", 3 * AniDramaDiskCache.DAY, survivesRefresh = true) { httpPostJson(ANILIST, body) }
+        return json.decodeFromString<AniListResponse>(text).data?.media
+    }
+
+    /**
+     * Loads an anime franchise's whole story line on demand (when its path is opened): follows
+     * AniList SEQUEL / PREQUEL links (at most $MAX_PATH entries, cached), then attaches side stories,
+     * spin-offs, alternate versions and recaps of those entries as extras. Links are AniList's own;
+     * nothing is inferred. The order shown stays release order.
+     */
+    suspend fun expandAnime(franchiseKey: String) {
+        val f = _state.value.franchises.firstOrNull { it.key == franchiseKey && it.kind == "Anime" } ?: return
+        if (DIRECT_ONLY !in f.gaps || franchiseKey in _state.value.expanding) return
+        val start = franchiseKey.removePrefix("anilist:").toIntOrNull() ?: return
+        _state.value = _state.value.copy(expanding = _state.value.expanding + franchiseKey)
+        try {
+            val today = AniDramaTime.todayIso()
+            val visited = LinkedHashMap<Int, AniMedia>()
+            val queue = ArrayDeque(listOf(start))
+            var capped = false
+            var failed = false
+            while (queue.isNotEmpty()) {
+                if (visited.size >= MAX_PATH) { capped = true; break }
+                val id = queue.removeFirst()
+                if (id in visited) continue
+                val m = aniListPermits.withPermit { runCatching { media("anilist:$id") }.getOrNull() }
+                if (m == null) { failed = true; continue }
+                visited[id] = m
+                m.relations?.edges.orEmpty()
+                    .filter { it.relationType == "SEQUEL" || it.relationType == "PREQUEL" }
+                    .mapNotNull { it.node }
+                    .filter { it.type == "ANIME" && it.isAdult != true && it.id !in visited }
+                    .forEach { queue.addLast(it.id) }
+            }
+            fun watched(id: Int, mal: Int?) = id in watchedAniListIds || (mal != null && mal in watchedMalIds)
+            fun status(m: AniMedia, date: String?) = when {
+                watched(m.id, m.idMal) -> AtlasStatus.WATCHED
+                m.status == "NOT_YET_RELEASED" -> AtlasStatus.UPCOMING
+                date == null -> AtlasStatus.UNKNOWN
+                date > today -> AtlasStatus.UPCOMING
+                else -> AtlasStatus.NOT_STARTED
+            }
+            val gaps = mutableListOf<String>()
+            val main = visited.values.map { m ->
+                val date = m.startDate?.iso()
+                if (date == null && !watched(m.id, m.idMal)) gaps += "No start date for ${m.title?.best() ?: "an entry"}"
+                AtlasEntry(
+                    key = "anilist:${m.id}", title = m.title?.best() ?: "Untitled", poster = m.coverImage?.large, date = date,
+                    relation = AtlasRelation.STORY, role = AtlasRole.MAIN, status = status(m, date), source = AtlasSource.ANILIST,
+                    detail = listOfNotNull(m.format?.pretty(), m.episodes?.let { "$it ep" }).joinToString(" · ").ifBlank { null },
+                    openId = "anilist:${m.id}", openType = if (m.format == "MOVIE") "movie" else "series", aniListId = m.id, malId = m.idMal,
+                )
+            }
+            val mainIds = visited.keys
+            val extras = visited.values.flatMap { m -> m.relations?.edges.orEmpty() }.mapNotNull { e ->
+                val n = e.node ?: return@mapNotNull null
+                if (n.type != "ANIME" || n.isAdult == true || n.id in mainIds) return@mapNotNull null
+                val (relation, role) = when (e.relationType) {
+                    "SIDE_STORY" -> AtlasRelation.SIDE_STORY to AtlasRole.OPTIONAL
+                    "SPIN_OFF" -> AtlasRelation.SPIN_OFF to AtlasRole.OPTIONAL
+                    "ALTERNATIVE" -> AtlasRelation.ALTERNATIVE to AtlasRole.OPTIONAL
+                    "SUMMARY", "COMPILATION" -> AtlasRelation.RECAP to AtlasRole.SKIPPABLE
+                    else -> return@mapNotNull null
+                }
+                val date = n.startDate?.iso()
+                AtlasEntry(
+                    key = "anilist:${n.id}", title = n.title?.best() ?: "Untitled", poster = n.coverImage?.large, date = date,
+                    relation = relation, role = role, status = status(n, date), source = AtlasSource.ANILIST,
+                    detail = listOfNotNull(n.format?.pretty(), n.episodes?.let { "$it ep" }).joinToString(" · ").ifBlank { null },
+                    openId = "anilist:${n.id}", openType = if (n.format == "MOVIE") "movie" else "series", aniListId = n.id, malId = n.idMal,
+                )
+            }.distinctBy { it.key }
+            if (capped) gaps += "Stopped after $MAX_PATH story entries (more exist)"
+            if (failed) gaps += "Some entries couldn't be loaded right now"
+            val updated = f.copy(entries = main + extras, gaps = gaps.distinct())
+            _state.value = _state.value.copy(franchises = _state.value.franchises.map { if (it.key == franchiseKey) updated else it })
+        } finally {
+            _state.value = _state.value.copy(expanding = _state.value.expanding - franchiseKey)
+        }
     }
 
     // ------------------------------------------------------------------ DTOs
