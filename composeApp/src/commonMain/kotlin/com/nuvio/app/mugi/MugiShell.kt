@@ -537,17 +537,17 @@ fun MugiModernHeader(mode: MugiMode, modifier: Modifier = Modifier, onSourcePick
                 com.nuvio.app.readmode.FenrirWordmarkSourceButton(onPicked = onSourcePicked, label = { _ -> MugiModernBrand(mode, dropdown = true) })
             }
         }
+        // Final Modern order: Log · Assistant · Surprise · Alerts (same 24dp boxes, white)
         MugiHeaderTile("Log", narrow, compact = compact, onClick = { com.nuvio.app.voyage.VoyageNav.open(com.nuvio.app.voyage.VoyageScreen.LOG) }) {
             Icon(Icons.Outlined.MenuBook, null, tint = MugiModern.Text, modifier = Modifier.size(24.dp))
         }
-        MugiHeaderTile("Surprise", narrow, compact = compact, onClick = { com.nuvio.app.voyage.VoyageNav.open(com.nuvio.app.voyage.VoyageScreen.SURPRISE) }) {
-            Icon(Icons.Outlined.CardGiftcard, null, tint = MugiModern.Text, modifier = Modifier.size(24.dp))
-        }
-        // Aether: the Assistant sits beside Alerts (the compass no longer opens a menu)
         if (MugiAether.on && com.nuvio.app.readmode.ReadModeBridge.isAvailable) {
             MugiHeaderTile("Assistant", narrow, compact = compact, onClick = { com.nuvio.app.assistant.AssistantController.show() }) {
-                ModernModeIcon("ASSISTANT", Modifier.size(26.dp))
+                Icon(MugiAether.AssistantIcon, null, tint = MugiModern.Text, modifier = Modifier.size(24.dp))
             }
+        }
+        MugiHeaderTile("Surprise", narrow, compact = compact, onClick = { com.nuvio.app.voyage.VoyageNav.open(com.nuvio.app.voyage.VoyageScreen.SURPRISE) }) {
+            Icon(Icons.Outlined.CardGiftcard, null, tint = MugiModern.Text, modifier = Modifier.size(24.dp))
         }
         MugiBell(narrow, compact)
         more?.invoke()

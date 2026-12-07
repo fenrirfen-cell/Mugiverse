@@ -46,6 +46,29 @@ import kotlinx.coroutines.flow.MutableStateFlow
  * so Read's lock and the Secret Library's separate reveal apply exactly as before.
  */
 object MugiAether {
+    /**
+     * The final Modern Assistant icon (supplied asset ic_mugi_assistant.xml): an outlined chat
+     * bubble with a short tail and a small solid sparkle. Drawn white; tinted like the other icons.
+     */
+    val AssistantIcon: androidx.compose.ui.graphics.vector.ImageVector by lazy {
+        androidx.compose.ui.graphics.vector.ImageVector.Builder(
+            name = "MugiAssistant", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f,
+        ).addPath(
+            pathData = androidx.compose.ui.graphics.vector.addPathNodes(
+                "M7,3.5 H17 A4.5,4.5 0,0 1,21.5 8 V14 A4.5,4.5 0,0 1,17 18.5 H11 L6.5,21 V18.4 A4.5,4.5 0,0 1,2.5 14 V8 A4.5,4.5 0,0 1,7 3.5 Z",
+            ),
+            fill = null,
+            stroke = androidx.compose.ui.graphics.SolidColor(Color(0xFFF5F5F7)),
+            strokeLineWidth = 1.9f,
+            strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round,
+        ).addPath(
+            pathData = androidx.compose.ui.graphics.vector.addPathNodes(
+                "M12,6.8 Q12.8,10.2 16.2,11 Q12.8,11.8 12,15.2 Q11.2,11.8 7.8,11 Q11.2,10.2 12,6.8 Z",
+            ),
+            fill = androidx.compose.ui.graphics.SolidColor(Color(0xFFF5F5F7)),
+        ).build()
+    }
+
     /** Ice blue, the approved Aether accent (Modern). */
     val Accent = Color(0xFF7DD3FC)
     private val OnAccent = Color(0xFF06222E)
@@ -109,13 +132,17 @@ object MugiAether {
     fun ToolsRow(onCalendar: () -> Unit, onSources: () -> Unit, modifier: Modifier = Modifier, onCatalogs: (() -> Unit)? = null) {
         androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
             val narrow = maxWidth < 380.dp
+            // one row of compact, equal buttons, centred (bounded on unfolded / tablet screens)
             Row(
-                Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                Modifier.align(Alignment.Center).widthIn(max = 600.dp).fillMaxWidth().height(56.dp).padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ToolButton("Calendar", Icons.Outlined.CalendarMonth, onCalendar, Modifier)
-                if (onCatalogs != null) MugiCatalogs.CatalogsButton(onCatalogs, iconOnly = narrow)
-                ToolButton("Sources", Icons.Outlined.Layers, onSources, Modifier)
+                ToolButton("Calendar", Icons.Outlined.CalendarMonth, onCalendar, Modifier.weight(1f))
+                if (onCatalogs != null) {
+                    if (narrow) MugiCatalogs.CatalogsButton(onCatalogs, iconOnly = true)
+                    else MugiCatalogs.CatalogsButton(onCatalogs, modifier = Modifier.weight(1f))
+                }
+                ToolButton("Sources", Icons.Outlined.Layers, onSources, Modifier.weight(1f))
             }
         }
     }
@@ -130,9 +157,9 @@ object MugiAether {
                 .background(MugiModern.Surface)
                 .border(1.dp, MugiModern.Border, shape)
                 .clickable(role = Role.Button, onClickLabel = "Open $label", onClick = onClick)
-                .padding(horizontal = 14.dp)
-                .widthIn(min = 96.dp),
+                .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
         ) {
             Icon(icon, contentDescription = null, tint = MugiModern.Text, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
