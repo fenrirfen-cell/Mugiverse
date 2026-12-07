@@ -101,6 +101,7 @@ fun CinemaCalendar(
                 }
                 Text("Calendar", color = MugiModern.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             }
+            var releaseKind by rememberSaveable { mutableIntStateOf(0) }
             Segmented(
                 labels = listOf("Movies", "TV Shows", "Anime", "Asian Drama"),
                 selected = if (western >= 0) western else if (region == 0) 2 else 3,
@@ -121,7 +122,6 @@ fun CinemaCalendar(
                 )
             }
             // Movies / TV: release type + streaming services (same picker as Cinema's filter bar)
-            var releaseKind by rememberSaveable { mutableIntStateOf(0) }
             val services by com.nuvio.app.mugi.MugiServices.selected.collectAsState()
             val kinds = if (western == 0) listOf(CinemaReleases.Kind.ALL, CinemaReleases.Kind.THEATRICAL, CinemaReleases.Kind.DIGITAL)
                 else listOf(CinemaReleases.Kind.ALL, CinemaReleases.Kind.TV, CinemaReleases.Kind.STREAMING)
