@@ -307,6 +307,14 @@ class NuvioReadApplication : App() {
         if (!com.nuvio.app.core.storage.MugiLocalProfileGate.isLocalOnly) com.nuvio.app.readmode.FenrirPluginBackup.startAutoSave()
         // Which CloudStream source Home shows (picked from the FENRIR WATCH drop-down); none = Nuvio home.
         // Where each plugin source is used (Home menu, pinned, search, streams).
+        // Atlas: follows and custom orders, per profile, on this device only
+        run {
+            val atlas = getSharedPreferences("mugi_atlas", MODE_PRIVATE)
+            com.nuvio.app.features.atlas.AtlasStore.install(
+                read = { k -> atlas.getString(k, null) },
+                write = { k, v -> atlas.edit().putString(k, v).apply() },
+            )
+        }
         // "Open on start" (read by ReadModeController's launch redirect from the same preferences)
         run {
             val rm = getSharedPreferences("nuvio_read_mode", MODE_PRIVATE)

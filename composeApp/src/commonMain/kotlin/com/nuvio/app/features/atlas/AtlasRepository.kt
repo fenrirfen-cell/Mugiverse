@@ -205,6 +205,13 @@ object AtlasRepository {
         )
     }
 
+    /** TMDB's own facts only: animation genre -> Anime; East/Southeast Asian origin -> Asian Drama. */
+    private fun tvKind(tv: TmdbTv): String = when {
+        tv.genres.any { it.id == 16 } -> "Anime"
+        tv.originCountry.any { it in setOf("KR", "CN", "TW", "HK", "TH", "JP", "PH", "VN", "SG", "MY", "ID") } -> "Asian Drama"
+        else -> "TV"
+    }
+
     private suspend fun showSeasons(tmdbId: String, watchedEpisodes: Map<Int, Int>, today: String): AtlasFranchise? {
         val tv = json.decodeFromString<TmdbTv>(tmdbText("tv/$tmdbId", 2 * AniDramaDiskCache.DAY) ?: return null)
         val gaps = mutableListOf<String>()
@@ -233,7 +240,7 @@ object AtlasRepository {
             )
         }
         return AtlasFranchise(
-            key = "tmdb:tv:$tmdbId", title = tv.name ?: "Show", kind = "TV",
+            key = "tmdb:tv:$tmdbId", title = tv.name ?: "Show", kind = tvKind(tv),
             poster = img(tv.posterPath), entries = entries, gaps = gaps, fromCache = false,
         )
     }
@@ -424,8 +431,11 @@ object AtlasRepository {
         @SerialName("release_date") val releaseDate: String? = null,
         @SerialName("poster_path") val posterPath: String? = null,
     )
+    @Serializable private data class TmdbGenre(val id: Int = 0)
     @Serializable private data class TmdbTv(
         val name: String? = null,
+        val genres: List<TmdbGenre> = emptyList(),
+        @SerialName("origin_country") val originCountry: List<String> = emptyList(),
         @SerialName("poster_path") val posterPath: String? = null,
         val seasons: List<TmdbSeason> = emptyList(),
     )
