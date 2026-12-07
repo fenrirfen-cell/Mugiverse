@@ -17,6 +17,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.LocalFireDepartment
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.Theaters
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -46,10 +57,11 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /**
- * Movies / TV Shows "Home ▾" + genre filter (Modern only), matching the Anime / Asian Drama
- * discovery row. "Home" shows nothing extra: the add-on catalogs below are never replaced,
- * reordered or filtered. Picking a TMDB list (or a genre) shows that list as an extra grid on top.
- * Fetched only when picked, cached 6 hours. Animation (anime) is left out of TV, like Top 10.
+ * Movies / TV Shows Browse ▾ + Genres (Modern only). "Home" shows nothing extra: the add-on catalogs
+ * below are never replaced, reordered or filtered. Genres come from your add-ons' manifests (TMDB's
+ * list only if none offer any). A TMDB list (or a genre) shows as an extra grid on top: lists are
+ * filtered by the matching TMDB genre; Home + genre uses the add-on's own catalog for that genre.
+ * Fetched only when picked (TMDB cached 6 hours). Anime is left out of TV, like Top 10.
  */
 object MugiDiscover {
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true; explicitNulls = false }
@@ -84,9 +96,49 @@ object MugiDiscover {
         "Sci-Fi & Fantasy" to 10765, "War & Politics" to 10768, "Western" to 37,
     )
 
-    /** (feed index, genre index) per kind; kept for the session. */
-    private val movieSel = MutableStateFlow(0 to 0)
-    private val tvSel = MutableStateFlow(0 to 0)
+    /** (feed index, picked genre name or null) per kind; kept for the session. */
+    private val movieSel = MutableStateFlow<Pair<Int, String?>>(0 to null)
+    private val tvSel = MutableStateFlow<Pair<Int, String?>>(0 to null)
+
+    /** Where a plugin genre comes from: the first enabled add-on catalog of that type offering it. */
+    private class GenreSource(val manifestUrl: String, val type: String, val catalogId: String)
+
+    /**
+     * Genres offered by your enabled add-ons for this type (read from manifests already loaded; no
+     * request). Order is the add-ons' own. Year-only options (e.g. a "by year" catalog) are left out.
+     */
+    private fun pluginGenres(kind: WatchKind): LinkedHashMap<String, GenreSource> {
+        val type = if (kind == WatchKind.MOVIES) "movie" else "series"
+        val out = LinkedHashMap<String, GenreSource>()
+        com.nuvio.app.features.addons.AddonRepository.uiState.value.addons
+            .filter { it.enabled }
+            .forEach { addon ->
+                val manifest = addon.manifest ?: return@forEach
+                manifest.catalogs.filter { it.type == type }.forEach { cat ->
+                    if (cat.extra.any { it.name == "search" && it.isRequired }) return@forEach
+                    if (cat.extra.any { it.isRequired && it.name != "genre" && it.name != "skip" }) return@forEach
+                    cat.extra.firstOrNull { it.name == "genre" }?.options.orEmpty()
+                        .filter { g -> g.isNotBlank() && !g.all { it.isDigit() } }
+                        .forEach { g -> if (g !in out) out[g] = GenreSource(manifest.transportUrl, cat.type, cat.id) }
+                }
+            }
+        return out
+    }
+
+    /** TMDB genre id for a plugin genre name (to filter the TMDB lists), if there is one. */
+    private fun tmdbId(kind: WatchKind, name: String): Int? {
+        val n = name.lowercase().replace("-", " ").replace("&", "and").trim()
+        val alias = mapOf("sci fi" to "science fiction", "science fiction" to "sci fi", "sci fi and fantasy" to "sci fi and fantasy")
+        val list = if (kind == WatchKind.MOVIES) movieGenres else tvGenres
+        fun norm(x: String) = x.lowercase().replace("-", " ").replace("&", "and").trim()
+        return list.drop(1).firstOrNull { norm(it.first) == n || norm(it.first) == alias[n] }?.second
+            ?: if (kind == WatchKind.TV_SHOWS) when (n) {
+                "action", "adventure" -> 10759
+                "sci fi", "science fiction", "fantasy" -> 10765
+                "war", "politics" -> 10768
+                else -> null
+            } else if (n == "science fiction") 878 else null
+    }
 
     private fun region(): String =
         runCatching { androidx.compose.ui.text.intl.Locale.current.region }.getOrNull()
@@ -101,20 +153,16 @@ object MugiDiscover {
         return json.decodeFromString<Page>(text).results
     }
 
-    private suspend fun load(kind: WatchKind, feedIndex: Int, genreIndex: Int): List<MetaPreview> = runCatching {
+    private suspend fun tmdbList(kind: WatchKind, feed: Feed, genreId: Int?): List<MetaPreview> {
         val movies = kind == WatchKind.MOVIES
-        val feed = (if (movies) movieFeeds else tvFeeds).getOrNull(feedIndex) ?: return emptyList()
-        val genre = (if (movies) movieGenres else tvGenres).getOrNull(genreIndex)?.second ?: 0
         val results = if (feed.endpoint == null) {
-            if (genre == 0) return emptyList()
-            // Home + a genre: TMDB's most popular in that genre
             val media = if (movies) "movie" else "tv"
-            (1..2).flatMap { p -> page("discover/$media", "&sort_by=popularity.desc&include_adult=false&with_genres=$genre&page=$p") }
+            (1..2).flatMap { p -> page("discover/$media", "&sort_by=popularity.desc&include_adult=false&with_genres=$genreId&page=$p") }
         } else {
             val pages = (1..2).flatMap { p -> page(feed.endpoint, "${feed.query}&page=$p") }
-            if (genre == 0) pages else pages.filter { genre in it.genreIds }
+            if (genreId == null) pages else pages.filter { genreId in it.genreIds }
         }
-        results
+        return results
             .filter { r -> movies || 16 !in r.genreIds }
             .distinctBy { it.id }
             .mapNotNull { r ->
@@ -124,6 +172,23 @@ object MugiDiscover {
                     poster = r.posterPath?.let { "https://image.tmdb.org/t/p/w342$it" } ?: return@mapNotNull null,
                 )
             }
+    }
+
+    private suspend fun load(kind: WatchKind, feedIndex: Int, genre: String?): List<MetaPreview> = runCatching {
+        val feed = (if (kind == WatchKind.MOVIES) movieFeeds else tvFeeds).getOrNull(feedIndex) ?: return emptyList()
+        val genreId = genre?.let { tmdbId(kind, it) }
+        if (feed.endpoint == null || (genre != null && genreId == null)) {
+            if (genre == null) return emptyList()
+            // Home + genre (or a genre TMDB doesn't have): the add-on's own catalog for that genre
+            val src = pluginGenres(kind)[genre]
+            if (src != null) {
+                return com.nuvio.app.features.catalog.fetchCatalogPage(
+                    manifestUrl = src.manifestUrl, type = src.type, catalogId = src.catalogId, genre = genre,
+                ).items.filter { it.poster != null }
+            }
+            if (genreId == null) return emptyList()
+        }
+        tmdbList(kind, feed, genreId)
     }.getOrDefault(emptyList())
 
     /** Genres for Search's genre cards (without "All genres"). */
@@ -131,9 +196,14 @@ object MugiDiscover {
 
     /** Most popular titles in a genre (TMDB discover, 2 pages, cached 6 hours). */
     suspend fun genreTitles(kind: WatchKind, genreId: Int): List<MetaPreview> {
-        val index = (if (kind == WatchKind.MOVIES) movieGenres else tvGenres).indexOfFirst { it.second == genreId }
-        return if (index <= 0) emptyList() else load(kind, 0, index)
+        if (genreId == 0) return emptyList()
+        return runCatching { tmdbList(kind, (if (kind == WatchKind.MOVIES) movieFeeds else tvFeeds)[0], genreId) }.getOrDefault(emptyList())
     }
+
+    private val feedIcons = listOf(
+        Icons.Outlined.Home, Icons.Outlined.LocalFireDepartment, Icons.Outlined.BarChart,
+        Icons.Outlined.Theaters, Icons.Outlined.CalendarMonth, Icons.Outlined.StarOutline,
+    )
 
     @Composable
     fun Section(kind: WatchKind, horizontalPadding: Dp, onOpen: (MetaPreview) -> Unit) {
@@ -141,24 +211,36 @@ object MugiDiscover {
         val selFlow = if (movies) movieSel else tvSel
         val sel by selFlow.collectAsState()
         val feeds = if (movies) movieFeeds else tvFeeds
-        val genres = if (movies) movieGenres else tvGenres
+        val addons by com.nuvio.app.features.addons.AddonRepository.uiState.collectAsState()
+        // plugin genres; TMDB's list only if no add-on offers genres for this type
+        val genres = remember(kind, addons) {
+            pluginGenres(kind).keys.toList().ifEmpty { (if (movies) movieGenres else tvGenres).drop(1).map { it.first } }
+        }
+        var sheet by remember { mutableStateOf(false) }
         MugiAether.DiscoveryRow(
             listOf(
-                MugiAether.Choice(Icons.Outlined.Explore, feeds.map { it.label }, sel.first) { selFlow.value = it to sel.second },
-                MugiAether.Choice(Icons.Outlined.Category, genres.map { it.first }, sel.second) { selFlow.value = sel.first to it },
+                MugiAether.Choice(
+                    Icons.Outlined.Explore, feeds.map { it.label }, sel.first, optionIcons = feedIcons,
+                ) { selFlow.value = it to sel.second },
+                MugiAether.Choice(
+                    Icons.Outlined.Category, genres, genres.indexOf(sel.second),
+                    label = sel.second ?: "All genres", isOpen = sheet, onOpen = { sheet = true },
+                ) { },
             ),
+            horizontalPadding = horizontalPadding,
         )
-        if (sel.first == 0 && sel.second == 0) return
+        if (sheet) GenreSheet(genres, sel.second, onDismiss = { sheet = false }) { g -> selFlow.value = sel.first to g }
+        if (sel.first == 0 && sel.second == null) return
         val items by produceState<List<MetaPreview>?>(null, kind, sel) { value = load(kind, sel.first, sel.second) }
         var expanded by remember(kind, sel) { mutableStateOf(false) }
         val title = buildString {
             append(if (sel.first == 0) "Popular" else feeds[sel.first].label)
-            if (sel.second != 0) append(" · ").append(genres[sel.second].first)
+            if (sel.second != null) append(" · ").append(sel.second)
         }
-        Column(Modifier.fillMaxWidth().padding(horizontal = horizontalPadding, vertical = 6.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = horizontalPadding, vertical = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, color = MugiModern.Text, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
-                Text("TMDB", color = MugiModern.Muted, fontSize = 11.sp)
+                Text(title, color = MugiModern.Text, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                if (sel.first != 0 || sel.second?.let { tmdbId(kind, it) } != null) Text("TMDB", color = MugiModern.Muted, fontSize = 11.sp)
             }
             Spacer(Modifier.height(8.dp))
             val list = items
@@ -168,15 +250,14 @@ object MugiDiscover {
                 }
                 list.isEmpty() -> Text(
                     "Nothing found. Your catalogs below are unchanged.",
-                    color = MugiModern.Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 12.dp),
+                    color = MugiModern.Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp),
                 )
                 else -> BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    // posters stay ~110dp wide however wide the screen is
                     val gap = 10.dp
                     val columns = ((maxWidth + gap) / (110.dp + gap)).toInt().coerceIn(3, 9)
                     val rows = list.chunked(columns)
                     val shown = if (expanded) rows else rows.take(2)
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         shown.forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                                 row.forEach { m -> Poster(m, Modifier.weight(1f)) { onOpen(m) } }
@@ -187,9 +268,73 @@ object MugiDiscover {
                             if (expanded) "Show less" else "Show all ${list.size}",
                             color = Color(0xFF7DD3FC), fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
                             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { expanded = !expanded }
-                                .padding(horizontal = 4.dp, vertical = 6.dp),
+                                .padding(horizontal = 4.dp, vertical = 4.dp),
                         )
                     }
+                }
+            }
+        }
+    }
+
+    /** Genres bottom sheet: chip grid (All genres first), Done applies. Width-capped on tablets. */
+    @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+    @Composable
+    private fun GenreSheet(genres: List<String>, current: String?, onDismiss: () -> Unit, onApply: (String?) -> Unit) {
+        var pick by remember { mutableStateOf(current) }
+        androidx.compose.material3.ModalBottomSheet(
+            onDismissRequest = onDismiss,
+            sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MugiModern.Background,
+            contentColor = MugiModern.Text,
+        ) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Genres", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MugiModern.Text, modifier = Modifier.weight(1f))
+                        androidx.compose.material3.IconButton(onClick = onDismiss) {
+                            androidx.compose.material3.Icon(Icons.Outlined.Close, contentDescription = "Close", tint = MugiModern.Text)
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Column(
+                        Modifier.heightIn(max = 420.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                    ) {
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            val gap = 8.dp
+                            val columns = ((maxWidth + gap) / (104.dp + gap)).toInt().coerceIn(3, 5)
+                            Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                                (listOf<String?>(null) + genres).chunked(columns).forEach { row ->
+                                    Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                                        row.forEach { g ->
+                                            val sel = g == pick
+                                            val shape = RoundedCornerShape(50)
+                                            Box(
+                                                Modifier.weight(1f).height(40.dp).clip(shape)
+                                                    .background(if (sel) MugiAether.Accent else Color.Transparent)
+                                                    .border(1.dp, if (sel) MugiAether.Accent else MugiModern.Border, shape)
+                                                    .clickable { pick = g }
+                                                    .padding(horizontal = 8.dp),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Text(
+                                                    g ?: "All genres", fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                                    fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium,
+                                                    color = if (sel) Color(0xFF06222E) else MugiModern.Text,
+                                                )
+                                            }
+                                        }
+                                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Box(
+                        Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(50)).background(MugiAether.Accent)
+                            .clickable { onApply(pick); onDismiss() },
+                        contentAlignment = Alignment.Center,
+                    ) { Text("Done", color = Color(0xFF06222E), fontWeight = FontWeight.Bold, fontSize = 16.sp) }
                 }
             }
         }

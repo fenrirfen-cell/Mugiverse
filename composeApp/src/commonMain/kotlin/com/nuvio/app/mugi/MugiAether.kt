@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.material3.Icon
@@ -28,6 +29,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -210,15 +214,25 @@ object MugiAether {
     }
 
     /**
-     * Compact discovery controls (replace the long chip rows): a dropdown per choice, matching
-     * pills. Each entry is (current label, options, pick). Every existing option stays in its menu.
+     * Compact discovery controls: a pill per choice. A pill either opens the compact Browse menu
+     * (icon + label + check, anchored under the pill, same width) or, with [Choice.onOpen], hands
+     * off to its own surface (e.g. the Genres sheet). The arrow turns 180° while open.
      */
-    class Choice(val icon: androidx.compose.ui.graphics.vector.ImageVector?, val options: List<String>, val selected: Int, val onPick: (Int) -> Unit)
+    class Choice(
+        val icon: androidx.compose.ui.graphics.vector.ImageVector?,
+        val options: List<String>,
+        val selected: Int,
+        val optionIcons: List<androidx.compose.ui.graphics.vector.ImageVector?>? = null,
+        val label: String? = null,
+        val isOpen: Boolean = false,
+        val onOpen: (() -> Unit)? = null,
+        val onPick: (Int) -> Unit,
+    )
 
     @Composable
-    fun DiscoveryRow(choices: List<Choice>, modifier: Modifier = Modifier) {
+    fun DiscoveryRow(choices: List<Choice>, modifier: Modifier = Modifier, horizontalPadding: androidx.compose.ui.unit.Dp = 16.dp) {
         Row(
-            modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+            modifier.fillMaxWidth().padding(horizontal = horizontalPadding, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             choices.forEach { c -> Dropdown(c, Modifier.weight(1f)) }
@@ -226,19 +240,39 @@ object MugiAether {
     }
 
     @Composable
+    fun Arrow(open: Boolean) {
+        val turn by androidx.compose.animation.core.animateFloatAsState(
+            if (open) 180f else 0f,
+            androidx.compose.animation.core.tween(220, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+            label = "arrow",
+        )
+        Icon(
+            androidx.compose.material.icons.Icons.Rounded.KeyboardArrowDown, contentDescription = null,
+            tint = if (open) Accent else MugiModern.Muted,
+            modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = turn },
+        )
+    }
+
+    @Composable
     private fun Dropdown(c: Choice, modifier: Modifier) {
-        var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        var menu by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        val open = menu || c.isOpen
+        var width by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0) }
+        val density = androidx.compose.ui.platform.LocalDensity.current
         val shape = RoundedCornerShape(12.dp)
-        val label = c.options.getOrNull(c.selected) ?: ""
+        val label = c.label ?: c.options.getOrNull(c.selected) ?: ""
         Box(modifier) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .height(44.dp)
+                    .height(40.dp)
+                    .onSizeChanged { width = it.width }
                     .clip(shape)
                     .background(MugiModern.Surface)
-                    .border(1.dp, MugiModern.Border, shape)
-                    .clickable(role = Role.DropdownList, onClickLabel = "Change $label") { open = true }
+                    .border(1.dp, if (open) Accent else MugiModern.Border, shape)
+                    .clickable(role = Role.DropdownList, onClickLabel = "Change $label") {
+                        if (c.onOpen != null) c.onOpen.invoke() else menu = true
+                    }
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -246,19 +280,44 @@ object MugiAether {
                     Icon(c.icon, contentDescription = null, tint = MugiModern.Text, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                 }
-                Text(label, color = MugiModern.Text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Icon(androidx.compose.material.icons.Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = MugiModern.Muted, modifier = Modifier.size(20.dp))
+                Text(label, color = MugiModern.Text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Arrow(open)
             }
-            androidx.compose.material3.DropdownMenu(
-                expanded = open,
-                onDismissRequest = { open = false },
+            if (c.onOpen == null) androidx.compose.material3.DropdownMenu(
+                expanded = menu,
+                onDismissRequest = { menu = false },
                 containerColor = MugiModern.SurfaceHigh,
+                shape = RoundedCornerShape(14.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, MugiModern.Border),
+                offset = androidx.compose.ui.unit.DpOffset(0.dp, 6.dp),
+                modifier = Modifier
+                    .width(with(density) { width.toDp() }.coerceAtLeast(180.dp))
+                    .heightIn(max = 340.dp),
             ) {
                 c.options.forEachIndexed { i, o ->
-                    androidx.compose.material3.DropdownMenuItem(
-                        text = { Text(o, color = if (i == c.selected) Accent else MugiModern.Text, fontWeight = if (i == c.selected) FontWeight.SemiBold else FontWeight.Normal) },
-                        onClick = { open = false; c.onPick(i) },
-                    )
+                    val sel = i == c.selected
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (sel) Accent.copy(alpha = 0.14f) else Color.Transparent)
+                            .clickable(role = Role.Button) { menu = false; c.onPick(i) }
+                            .height(38.dp)
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        c.optionIcons?.getOrNull(i)?.let {
+                            Icon(it, contentDescription = null, tint = if (sel) Accent else MugiModern.Text, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(12.dp))
+                        }
+                        Text(
+                            o, color = if (sel) Accent else MugiModern.Text, fontSize = 14.sp,
+                            fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                        )
+                        if (sel) Icon(androidx.compose.material.icons.Icons.Rounded.Check, contentDescription = "Selected", tint = Accent, modifier = Modifier.size(18.dp))
+                    }
                 }
             }
         }
