@@ -840,6 +840,15 @@ def catalog_checks(f):
                 adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
                 shot(f, "08b_after_atlas")
                 break
+        # header collapse in another category (shared container): Asian Drama
+        scroll(-3000); time.sleep(1)
+        if tap_text("Asian Drama", exact=True):
+            time.sleep(6); shot(f, "09a_drama_top")
+            scroll(500); shot(f, "09b_drama_scrolled")
+            scroll(900); shot(f, "09c_drama_more")
+            scroll(-200); shot(f, "09d_drama_up_a_bit")
+            scroll(-3000); scroll(-3000); time.sleep(1.5); shot(f, "09e_drama_back_top")
+            tap_text("Movies", exact=True); time.sleep(2)
     except Exception as e:
         print("catalogs: FAILED", e, flush=True)
 

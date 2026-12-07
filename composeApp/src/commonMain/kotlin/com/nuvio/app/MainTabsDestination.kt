@@ -4,6 +4,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.material.icons.rounded.Recommend
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
@@ -406,8 +407,22 @@ internal fun MainTabsDestination(
                             )
                             .then(
                                 if (mugi) {
-                                    val headerShift = with(androidx.compose.ui.platform.LocalDensity.current) { com.nuvio.app.readmode.MugiHeaderScroll.offsetPx.toDp() }
-                                    Modifier.padding(top = if (showModeBar) (com.nuvio.app.readmode.modeBarHeight() + headerShift).coerceAtLeast(0.dp) else 0.dp)
+                                    // The page area keeps one fixed size; only its position follows the header.
+                                    // (Padding by "header height + offset" re-measured the whole page every frame
+                                    // while scrolling: the jumping/flicker seen in every Cinema category.)
+                                    val density = androidx.compose.ui.platform.LocalDensity.current
+                                    val rangeDp = with(density) { com.nuvio.app.readmode.MugiHeaderScroll.maxPx.toDp() }
+                                    val fullTop = if (showModeBar) com.nuvio.app.readmode.modeBarHeight() else 0.dp
+                                    Modifier
+                                        .padding(top = if (showModeBar) (fullTop - rangeDp).coerceAtLeast(0.dp) else 0.dp)
+                                        .layout { measurable, constraints ->
+                                            val placeable = measurable.measure(constraints)
+                                            layout(placeable.width, placeable.height) {
+                                                val range = if (showModeBar) com.nuvio.app.readmode.MugiHeaderScroll.maxPx else 0f
+                                                val y = (range + com.nuvio.app.readmode.MugiHeaderScroll.offsetPx).coerceIn(0f, range)
+                                                placeable.place(0, y.toInt())
+                                            }
+                                        }
                                 } else Modifier,
                             )
                             // MugiVerse: the header (and the Movies / TV or Anime switch) stays on top; the
@@ -444,8 +459,10 @@ internal fun MainTabsDestination(
                     androidx.compose.runtime.LaunchedEffect(selectedTab) { ModeBarScroll.reset(); com.nuvio.app.readmode.MugiHeaderScroll.reset() }
                     // how far the header can scroll away: its full height (status bar included)
                     // (the status bar strip stays, so the clock never sits on top of posters)
+                    // Aether categories stop at the slim bar (56dp) so it never covers the page
+                    val aetherSlimReserve = if (mugi && com.nuvio.app.mugi.MugiAether.on && com.nuvio.app.mugi.MugiWatch.selectorShown.value) 56.dp else 0.dp
                     com.nuvio.app.readmode.MugiHeaderScroll.maxPx = with(androidx.compose.ui.platform.LocalDensity.current) {
-                        (modeBarHeight() - WindowInsets.statusBars.asPaddingValues().calculateTopPadding()).toPx().coerceAtLeast(0f)
+                        (modeBarHeight() - WindowInsets.statusBars.asPaddingValues().calculateTopPadding() - aetherSlimReserve).toPx().coerceAtLeast(0f)
                     }
                     // Soft fade behind the switch; Home content scrolls underneath it.
                     ModeBarBackground()
@@ -467,17 +484,6 @@ internal fun MainTabsDestination(
                         androidx.compose.runtime.SideEffect { com.nuvio.app.mugi.MugiWatch.selectorShown.value = showKind || showAniPicker }
                         // the full header comes back only at the very top (user's choice); the slim bar covers the rest
                         androidx.compose.runtime.SideEffect { com.nuvio.app.readmode.MugiHeaderScroll.quickReturn = { false } }
-                        if (com.nuvio.app.mugi.MugiAether.on && com.nuvio.app.readmode.MugiHeaderScroll.pageScrolled) {
-                            // Aether: when the header comes back mid-page it sits on its own backdrop, not over posters
-                            Box(
-                                Modifier
-                                    .align(Alignment.TopStart)
-                                    .mugiHeaderShift(mugi)
-                                    .fillMaxWidth()
-                                    .height(modeBarHeight())
-                                    .background(com.nuvio.app.mugi.MugiModern.Background),
-                            )
-                        }
                         com.nuvio.app.mugi.MugiTopBar(
                             // the world on screen (Search, My List and Settings keep Ani-Drama's pill too)
                             mode = if (selectedTab == AppScreenTab.AniDrama || mugiMode == com.nuvio.app.mugi.MugiMode.ANI_DRAMA) com.nuvio.app.mugi.MugiMode.ANI_DRAMA else com.nuvio.app.mugi.MugiMode.WATCH,
@@ -564,9 +570,12 @@ internal fun MainTabsDestination(
                                 if (catalogsOpen) {
                                     com.nuvio.app.mugi.MugiCatalogs.Sheet(kind = kindNow, onDismiss = { com.nuvio.app.mugi.MugiCatalogs.sheetOpen.value = false })
                                 }
-                                // the slim bar once the header has scrolled away (category + Catalogs)
+                            }
+                            run {
+                                // the slim bar once the header has scrolled away: category, plus Catalogs where
+                                // the category has add-on catalogs (Movies / TV Shows)
                                 val maxPx = com.nuvio.app.readmode.MugiHeaderScroll.maxPx
-                                val collapsed = maxPx > 0f && com.nuvio.app.readmode.MugiHeaderScroll.offsetPx <= -0.85f * maxPx
+                                val collapsed = maxPx > 0f && com.nuvio.app.readmode.MugiHeaderScroll.offsetPx <= -0.96f * maxPx
                                 androidx.compose.animation.AnimatedVisibility(
                                     visible = collapsed,
                                     enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)),
@@ -575,7 +584,7 @@ internal fun MainTabsDestination(
                                 ) {
                                     com.nuvio.app.mugi.MugiCatalogs.SlimBar(
                                         label = category.label,
-                                        onCatalogs = { com.nuvio.app.mugi.MugiCatalogs.sheetOpen.value = true },
+                                        onCatalogs = if (showKind) ({ com.nuvio.app.mugi.MugiCatalogs.sheetOpen.value = true }) else null,
                                     )
                                 }
                             }

@@ -960,6 +960,11 @@ fun HomeScreen(
         val keys = mugiRenderedRows.mapTo(HashSet()) { it.value.key }
         if (com.nuvio.app.mugi.MugiCatalogs.renderedKeys.value != keys) com.nuvio.app.mugi.MugiCatalogs.renderedKeys.value = keys
     }
+    // the header comes back exactly when the list is at its very top (its real position)
+    LaunchedEffect(homeListState) {
+        androidx.compose.runtime.snapshotFlow { homeListState.firstVisibleItemIndex == 0 && homeListState.firstVisibleItemScrollOffset == 0 }
+            .collect { atTop -> if (atTop) com.nuvio.app.readmode.MugiHeaderScroll.settleAtTop() }
+    }
     val mugiJump by com.nuvio.app.mugi.MugiCatalogs.jump.collectAsStateWithLifecycle()
     val mugiJumpTopPx = with(androidx.compose.ui.platform.LocalDensity.current) {
         (androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 60.dp).roundToPx()
