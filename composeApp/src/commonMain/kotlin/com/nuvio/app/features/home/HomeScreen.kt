@@ -960,10 +960,16 @@ fun HomeScreen(
         val keys = mugiRenderedRows.mapTo(HashSet()) { it.value.key }
         if (com.nuvio.app.mugi.MugiCatalogs.renderedKeys.value != keys) com.nuvio.app.mugi.MugiCatalogs.renderedKeys.value = keys
     }
+    val mugiTrendingTop by androidx.compose.runtime.produceState(emptyList<MetaPreview>(), mugiHome, mugiKind) {
+        value = if (mugiHome && com.nuvio.app.mugi.MugiAppStyle.modern) com.nuvio.app.mugi.MugiTop10.trending(mugiKind) else emptyList()
+    }
     // the header comes back exactly when the list is at its very top (its real position)
     LaunchedEffect(homeListState) {
         androidx.compose.runtime.snapshotFlow { homeListState.firstVisibleItemIndex == 0 && homeListState.firstVisibleItemScrollOffset == 0 }
-            .collect { atTop -> if (atTop) com.nuvio.app.readmode.MugiHeaderScroll.settleAtTop() }
+            .let { flow ->
+                try { flow.collect { atTop -> com.nuvio.app.readmode.MugiHeaderScroll.listAtTop = atTop; if (atTop) com.nuvio.app.readmode.MugiHeaderScroll.settleAtTop() } }
+                finally { com.nuvio.app.readmode.MugiHeaderScroll.listAtTop = false }
+            }
     }
     val mugiJump by com.nuvio.app.mugi.MugiCatalogs.jump.collectAsStateWithLifecycle()
     val mugiJumpTopPx = with(androidx.compose.ui.platform.LocalDensity.current) {
@@ -1396,7 +1402,22 @@ fun HomeScreen(
                     )
                     // Fenrir: "Top 10" from your first home list, with big numbers beside the posters
                     if (fenrirStyleOn) {
-                        val topSection = homeUiState.sections
+                        // Modern Cinema: TMDB's weekly trending ranking (cached) instead of repeating the
+                        // first add-on catalog; that catalog is still used if TMDB isn't available
+                        val trendingTop = if (mugiHome && com.nuvio.app.mugi.MugiAppStyle.modern) mugiTrendingTop else emptyList()
+                        if (trendingTop.size >= 5) {
+                            item(key = "fenrir_top10", contentType = "fenrir_top10") {
+                                com.nuvio.app.readmode.FenrirTop10Row(
+                                    title = if (mugiKind == com.nuvio.app.mugi.WatchKind.MOVIES) "Top 10 Movies" else "Top 10 TV Shows",
+                                    subtitle = "Trending this week · TMDB",
+                                    entries = trendingTop.map { m ->
+                                        com.nuvio.app.readmode.FenrirTopEntry("${m.type}:${m.id}", m.name, m.poster) { onPosterClick?.invoke(m) }
+                                    },
+                                    horizontalPadding = homeSectionPadding,
+                                )
+                            }
+                        }
+                        val topSection = if (trendingTop.size >= 5) null else homeUiState.sections
                             .asSequence()
                             .mapNotNull { if (mugiHome) com.nuvio.app.mugi.MugiWatch.filterSection(it, mugiKind) else it }
                             .firstOrNull { it.items.size >= 5 }

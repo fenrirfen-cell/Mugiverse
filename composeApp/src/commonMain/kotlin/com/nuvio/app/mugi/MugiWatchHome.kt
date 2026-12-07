@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -212,19 +213,28 @@ private val rankArt = listOf(
 @Composable
 fun MugiRankPoster(rank: Int, poster: String?, title: String, onClick: () -> Unit) {
     if (MugiAppStyle.modern) {
-        // Modern: a plain rounded poster with a bold number in the corner
+        // Modern: a large accent numeral standing beside the poster (premium, still one row height)
         Box(
-            Modifier.width(104.dp).height(146.dp).clip(RoundedCornerShape(10.dp)).background(MugiModern.Surface)
+            Modifier.width(if (rank == 10) 150.dp else 136.dp).height(146.dp)
                 .clickable(onClick = onClick).semantics { contentDescription = "Rank $rank, $title" },
         ) {
-            if (!poster.isNullOrBlank()) {
-                AsyncImage(model = poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
-            }
             Text(
-                "$rank", color = (if (com.nuvio.app.mugi.MugiAppStyle.modern) Color(0xFF06222E) else Color.White), fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(6.dp))
-                    .background(MugiMode.WATCH.accent).padding(horizontal = 7.dp, vertical = 1.dp),
+                "$rank",
+                color = MugiMode.WATCH.accent,
+                fontSize = 76.sp, fontWeight = FontWeight.Black, letterSpacing = (-4).sp,
+                style = androidx.compose.ui.text.TextStyle(
+                    shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.6f), androidx.compose.ui.geometry.Offset(2f, 3f), 8f),
+                ),
+                modifier = Modifier.align(Alignment.BottomStart).offset(x = (-2).dp, y = 14.dp),
             )
+            Box(
+                Modifier.align(Alignment.CenterEnd).width(100.dp).height(146.dp).clip(RoundedCornerShape(10.dp))
+                    .background(MugiModern.Surface).border(1.dp, MugiModern.Border, RoundedCornerShape(10.dp)),
+            ) {
+                if (!poster.isNullOrBlank()) {
+                    AsyncImage(model = poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+                }
+            }
         }
         return
     }
