@@ -189,3 +189,14 @@ Results are not persisted across app restarts (session cache only). Playback-onl
 - Plan: a `CinemaCalendar` "Movies" and "TV Shows" segment feeding AniDramaCalendarView with
   AniDramaScheduleEntry rows (TMDB loader + followed-show loader), same caching, reminders, My shows filter.
   Fetch lazily when the segment opens (no startup cost). Reading calendar stays in Library.
+
+## Checkpoint 6 (2026-12-06) — r515
+- Catalog jump root cause: HomeScreen's LaunchedEffect(mugiJump) set jump=null, which restarted the effect and
+  cancelled the scroll mid-way. Now keyed on nonce + MugiCatalogs.claim(); lands via scrollToItem + scrollBy(-bar).
+  Emulator: each catalog lands on its own row; rows near the list end can't go higher than the end allows.
+  NOT TESTED: personalized / duplicate-name catalogs (the test profile only has Cinemeta's 2 movie catalogs).
+- Header: extraHeight 112dp, 8dp gap Cinema|Library -> buttons, header tiles 58–76dp wide by screen width.
+- Catalogs sheet: removed duplicate nav-bar inset (M3 sheet already pads it).
+- Source checker: status only (no auto turn-off) per user.
+- Still open: Fold cover screenshots (emulator stops at launch for that size), CW sizing on a device with history,
+  Movies/TV calendar implementation (see audit in checkpoint 5), white-on-accent text audit.
