@@ -26,6 +26,10 @@ object FenrirSourceHealth {
     /** Keyed by the home source id ("Anichi", "ay:123…"). */
     val status: StateFlow<Map<String, Status>> = _status.asStateFlow()
 
+    /** When the last full check finished (epoch ms, this session); null = not checked yet. */
+    private val _lastChecked = MutableStateFlow<Long?>(null)
+    val lastChecked: StateFlow<Long?> = _lastChecked.asStateFlow()
+
     private val _running = MutableStateFlow(false)
     val running: StateFlow<Boolean> = _running.asStateFlow()
 
@@ -57,14 +61,10 @@ object FenrirSourceHealth {
                 targets.map { (host, source) ->
                     async { permits.withPermit { check(host, source) } }
                 }.awaitAll()
-                // Not working: turn it off everywhere (Home, Search, streams); Undo brings it back.
-                val off = targets.filter { _status.value[it.second.id] == Status.Broken }.map { (host, source) ->
-                    val key = FenrirSourceFlags.key(host.id, source.name)
-                    val before = FenrirSourceFlags.get(key)
-                    FenrirSourceFlags.set(key, FenrirSourceFlags.Flags(home = false, pinned = false, search = false, streams = false))
-                    TurnedOff(key, source.name, before)
-                }
-                _turnedOff.value = off
+                // Status only: a source that fails the check is no longer turned off automatically
+                // (user's choice, Dec 2026, until the check is more reliable). Visibility stays yours.
+                _turnedOff.value = emptyList()
+                _lastChecked.value = kotlin.time.Clock.System.now().toEpochMilliseconds()
             } finally {
                 _running.value = false
             }
