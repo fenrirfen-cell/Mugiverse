@@ -824,7 +824,8 @@ private fun OverviewColumn(
     LazyColumn(
         state = overviewListState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 12.dp, bottom = nuvioSafeBottomPadding(24.dp)),
+        // Modern: the filters sit right under the category selector
+        contentPadding = PaddingValues(top = if (com.nuvio.app.mugi.MugiAppStyle.modern) 2.dp else 12.dp, bottom = nuvioSafeBottomPadding(24.dp)),
         // Modern: tighter rows (no big gaps around Spotlight; an empty Continue Watching adds little)
         verticalArrangement = Arrangement.spacedBy(if (com.nuvio.app.mugi.MugiAppStyle.modern) 8.dp else 18.dp),
     ) {

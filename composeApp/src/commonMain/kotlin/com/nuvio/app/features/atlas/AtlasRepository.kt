@@ -128,8 +128,9 @@ object AtlasRepository {
             }
         }.awaitAll().filterNotNull().distinctBy { it.key }
 
+        // every franchise with more than one entry (Story Paths shows finished ones too; Unexplored filters)
         val all = (movieFranchises + showFranchises + animeFranchises)
-            .filter { it.unexplored.isNotEmpty() }
+            .filter { it.entries.size > 1 }
             // most to explore in the main story first, then optional
             .sortedWith(compareByDescending<AtlasFranchise> { it.main.total - it.main.done }.thenByDescending { it.optional.total - it.optional.done })
         State(loading = false, franchises = all, builtAtEpochMs = AniDramaTime.nowEpochMs(), unlinked = unlinked)
