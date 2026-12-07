@@ -322,6 +322,10 @@ class NuvioReadApplication : App() {
                 read = { k -> svc.getString(k, null) },
                 write = { k, v -> svc.edit().putString(k, v).apply() },
             )
+            com.nuvio.app.features.notifications.MugiServiceAlerts.install(
+                read = { k -> svc.getString(k, null) },
+                write = { k, v -> svc.edit().putString(k, v).apply() },
+            )
         }
         // "Open on start" (read by ReadModeController's launch redirect from the same preferences)
         run {

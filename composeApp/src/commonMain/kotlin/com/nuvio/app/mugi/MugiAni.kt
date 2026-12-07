@@ -306,10 +306,10 @@ fun AniDramaFilterChip(label: String, selected: Boolean, onClick: () -> Unit, ic
             horizontalArrangement = Arrangement.Center,
         ) {
             icon?.let {
-                Icon(it, contentDescription = null, tint = if (selected) Color.White else MugiModern.Muted, modifier = Modifier.size(16.dp))
+                Icon(it, contentDescription = null, tint = if (selected) mugiOnFill(accent) else MugiModern.Muted, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(5.dp))
             }
-            Text(label, color = if (selected) Color.White else MugiModern.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(label, color = if (selected) mugiOnFill(accent) else MugiModern.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             trailing?.let { Icon(it, contentDescription = null, tint = MugiModern.Muted, modifier = Modifier.size(18.dp)) }
         }
         return

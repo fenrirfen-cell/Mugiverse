@@ -121,7 +121,7 @@ internal object CinemaReleases {
                     val match = on.intersect(services)
                     if (match.isEmpty()) return@forEach
                     val service = match.mapNotNull { names[it]?.name }.firstOrNull()
-                    out += entry(item(m, date), date, 0, "Streaming" + (service?.let { " · $it" } ?: ""), premiere = true)
+                    out += entry(item(m, date), date, 0, "Digital release" + (service?.let { " · on $it now" } ?: ""), premiere = true)
                 } else {
                     out += entry(item(m, date), date, 0, "Digital release", premiere = false)
                 }

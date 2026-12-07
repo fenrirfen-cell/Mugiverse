@@ -120,7 +120,7 @@ fun MugiEmptyState(
                     Modifier.padding(top = 6.dp).heightIn(min = 44.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
                         .background(acc).clickable(onClick = onAction).padding(horizontal = 20.dp),
                     contentAlignment = Alignment.Center,
-                ) { Text(actionLabel, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
+                ) { Text(actionLabel, color = mugiOnFill(acc), fontWeight = FontWeight.Bold, fontSize = 15.sp) }
             }
         }
         return

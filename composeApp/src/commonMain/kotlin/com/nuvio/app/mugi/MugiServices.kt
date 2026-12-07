@@ -365,27 +365,34 @@ object MugiServices {
             }.getOrNull()?.toIntOrNull()
             value = if (id == null) emptyList() else availability(type, id, region)
         }
-        val list = offers ?: return // nothing drawn while loading: no layout jump below
+        val list = offers
         val shape = RoundedCornerShape(16.dp)
+        // fixed-height body (loading, empty or tiles): the page below never moves when it finishes
         Column(
             modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(shape)
                 .background(MugiModern.Surface).border(1.dp, MugiModern.Border, shape).padding(14.dp),
         ) {
             Text("Official streaming availability", color = MugiModern.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(10.dp))
-            if (list.isEmpty()) {
-                Text("Not listed on a streaming service in $region.", color = MugiModern.Muted, fontSize = 13.sp)
-            } else Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                list.forEach { o ->
-                    val s = RoundedCornerShape(12.dp)
-                    Column(
-                        Modifier.width(108.dp).clip(s).background(MugiModern.Background).border(1.dp, MugiModern.Border, s).padding(10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        ProviderLogo(o.provider, 36.dp)
-                        Spacer(Modifier.height(6.dp))
-                        Text(o.provider.name, color = MugiModern.Text, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(o.kind, color = MugiModern.Muted, fontSize = 11.sp, maxLines = 1)
+            Box(Modifier.fillMaxWidth().height(96.dp), contentAlignment = Alignment.CenterStart) {
+                when {
+                    list == null -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        repeat(3) { Box(Modifier.width(108.dp).height(96.dp).clip(RoundedCornerShape(12.dp)).background(MugiModern.Background)) }
+                    }
+                    list.isEmpty() -> Text("Not listed on a streaming service in $region.", color = MugiModern.Muted, fontSize = 13.sp)
+                    else -> Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        list.forEach { o ->
+                            val s = RoundedCornerShape(12.dp)
+                            Column(
+                                Modifier.width(108.dp).height(96.dp).clip(s).background(MugiModern.Background).border(1.dp, MugiModern.Border, s).padding(10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                ProviderLogo(o.provider, 36.dp)
+                                Spacer(Modifier.height(6.dp))
+                                Text(o.provider.name, color = MugiModern.Text, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(o.kind, color = MugiModern.Muted, fontSize = 11.sp, maxLines = 1)
+                            }
+                        }
                     }
                 }
             }

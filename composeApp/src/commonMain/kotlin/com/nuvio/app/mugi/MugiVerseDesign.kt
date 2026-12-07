@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -457,3 +458,6 @@ fun ThreeTidesIntro(logo:Painter,onFinished:()->Unit,modifier:Modifier=Modifier,
         }
     }
 }
+
+/** Readable text on a filled colour: dark ink on light fills (ice blue, gold), white on dark ones. */
+fun mugiOnFill(fill: Color): Color = if (fill.luminance() > 0.45f) Color(0xFF06222E) else Color.White

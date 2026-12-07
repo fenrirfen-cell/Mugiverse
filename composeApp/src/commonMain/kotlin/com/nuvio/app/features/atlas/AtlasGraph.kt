@@ -48,6 +48,26 @@ data class AtlasEntry(
     val minutesLeft: Int? = null,
 )
 
+/** How sure an order track is (FEASIBILITY v3 R1). Two matching sources are not "verified" by themselves. */
+enum class AtlasConfidence(val label: String) {
+    VERIFIED("Verified"), HIGH("High confidence"), COMMUNITY("Community"), CUSTOM("Custom")
+}
+
+/**
+ * An order track (R2): a named, sourced sequence. Relationship edges are only evidence for it.
+ * [keys] = main-path order; [unplaced] = entries no source places; [branched] = a source shows
+ * more than one continuation somewhere (the main path follows the earliest; the rest are listed).
+ */
+data class AtlasTrack(
+    val name: String,
+    val confidence: AtlasConfidence,
+    val sources: List<String>,
+    val keys: List<String>,
+    val unplaced: List<String> = emptyList(),
+    val branched: Boolean = false,
+    val sameAsRelease: Boolean = false,
+)
+
 data class AtlasProgress(val done: Int, val total: Int) {
     val complete: Boolean get() = total > 0 && done >= total
 }
@@ -67,6 +87,8 @@ data class AtlasFranchise(
      * (e.g. "Manga · <title>"). Never anything from your Library or reading history.
      */
     val basedOn: List<String> = emptyList(),
+    /** Sourced order tracks besides release order (empty = only release order is known). */
+    val tracks: List<AtlasTrack> = emptyList(),
 ) {
     private fun released(e: AtlasEntry) = e.status != AtlasStatus.UPCOMING && e.status != AtlasStatus.UNKNOWN
 
