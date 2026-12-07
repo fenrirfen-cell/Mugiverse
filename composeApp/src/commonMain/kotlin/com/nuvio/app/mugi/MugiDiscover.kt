@@ -126,6 +126,15 @@ object MugiDiscover {
             }
     }.getOrDefault(emptyList())
 
+    /** Genres for Search's genre cards (without "All genres"). */
+    fun genres(kind: WatchKind): List<Pair<String, Int>> = (if (kind == WatchKind.MOVIES) movieGenres else tvGenres).drop(1)
+
+    /** Most popular titles in a genre (TMDB discover, 2 pages, cached 6 hours). */
+    suspend fun genreTitles(kind: WatchKind, genreId: Int): List<MetaPreview> {
+        val index = (if (kind == WatchKind.MOVIES) movieGenres else tvGenres).indexOfFirst { it.second == genreId }
+        return if (index <= 0) emptyList() else load(kind, 0, index)
+    }
+
     @Composable
     fun Section(kind: WatchKind, horizontalPadding: Dp, onOpen: (MetaPreview) -> Unit) {
         val movies = kind == WatchKind.MOVIES
