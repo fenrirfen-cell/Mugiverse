@@ -199,9 +199,17 @@ object AtlasRepository {
                 openId = "tmdb:${p.id}", openType = "movie",
             )
         }
+        // runtimes for parts you still have to watch (cached movie details; a few requests per collection)
+        val withRuntime = entries.map { e ->
+            if (e.status != AtlasStatus.NOT_STARTED) e else {
+                val id = e.key.removePrefix("tmdb:movie:")
+                val rt = runCatching { tmdbText("movie/$id", 14 * AniDramaDiskCache.DAY)?.let { json.decodeFromString<TmdbMovie>(it).runtime } }.getOrNull()
+                e.copy(minutesLeft = rt?.takeIf { it > 0 })
+            }
+        }
         return AtlasFranchise(
             key = "tmdb:collection:$collectionId", title = col.name ?: "Collection", kind = "Movies",
-            poster = img(col.posterPath), entries = entries, gaps = gaps, fromCache = false,
+            poster = img(col.posterPath), entries = withRuntime, gaps = gaps, fromCache = false,
         )
     }
 
@@ -237,6 +245,10 @@ object AtlasRepository {
                 source = AtlasSource.TMDB,
                 detail = if (s.episodeCount > 0) "${s.episodeCount} episodes" + (if (seen in 1 until s.episodeCount) " · $seen watched" else "") else null,
                 openId = "tmdb:$tmdbId", openType = "series",
+                // TMDB's typical episode length × episodes not yet watched (unknown when TMDB has no length)
+                minutesLeft = tv.episodeRunTime.filter { it > 0 }.takeIf { it.isNotEmpty() }?.let { rt ->
+                    (rt.sum() / rt.size) * (s.episodeCount - seen).coerceAtLeast(0)
+                },
             )
         }
         return AtlasFranchise(
@@ -250,10 +262,10 @@ object AtlasRepository {
     private const val RELATIONS_QUERY = """
         query (${'$'}id: Int, ${'$'}idMal: Int) {
           Media(id: ${'$'}id, idMal: ${'$'}idMal, type: ANIME) {
-            id idMal format status episodes title { english romaji } coverImage { large }
+            id idMal format status episodes duration title { english romaji } coverImage { large }
             startDate { year month day }
             relations { edges { relationType node {
-              id idMal type format status episodes isAdult
+              id idMal type format status episodes duration isAdult
               title { english romaji } coverImage { large } startDate { year month day }
             } } }
           }
@@ -299,6 +311,7 @@ object AtlasRepository {
                 detail = listOfNotNull(n.format?.pretty(), n.episodes?.let { "$it ep" }).joinToString(" · ").ifBlank { null },
                 openId = "anilist:${n.id}", openType = if (n.format == "MOVIE") "movie" else "series",
                 aniListId = n.id, malId = n.idMal,
+                minutesLeft = if (n.episodes != null && n.duration != null) n.episodes * n.duration else null,
             )
         }
         // Crossroads: what AniList says this anime adapts (manga / novels); facts only
@@ -390,6 +403,7 @@ object AtlasRepository {
                     relation = AtlasRelation.STORY, role = AtlasRole.MAIN, status = status(m, date), source = AtlasSource.ANILIST,
                     detail = listOfNotNull(m.format?.pretty(), m.episodes?.let { "$it ep" }).joinToString(" · ").ifBlank { null },
                     openId = "anilist:${m.id}", openType = if (m.format == "MOVIE") "movie" else "series", aniListId = m.id, malId = m.idMal,
+                    minutesLeft = if (m.episodes != null && m.duration != null) m.episodes * m.duration else null,
                 )
             }
             val mainIds = visited.keys
@@ -409,6 +423,7 @@ object AtlasRepository {
                     relation = relation, role = role, status = status(n, date), source = AtlasSource.ANILIST,
                     detail = listOfNotNull(n.format?.pretty(), n.episodes?.let { "$it ep" }).joinToString(" · ").ifBlank { null },
                     openId = "anilist:${n.id}", openType = if (n.format == "MOVIE") "movie" else "series", aniListId = n.id, malId = n.idMal,
+                    minutesLeft = if (n.episodes != null && n.duration != null) n.episodes * n.duration else null,
                 )
             }.distinctBy { it.key }
             if (capped) gaps += "Stopped after $MAX_PATH story entries (more exist)"
@@ -422,7 +437,10 @@ object AtlasRepository {
 
     // ------------------------------------------------------------------ DTOs
 
-    @Serializable private data class TmdbMovie(@SerialName("belongs_to_collection") val collection: TmdbRef? = null)
+    @Serializable private data class TmdbMovie(
+        @SerialName("belongs_to_collection") val collection: TmdbRef? = null,
+        val runtime: Int? = null,
+    )
     @Serializable private data class TmdbRef(val id: Int? = null)
     @Serializable private data class TmdbCollection(
         val name: String? = null,
@@ -440,6 +458,7 @@ object AtlasRepository {
         val name: String? = null,
         val genres: List<TmdbGenre> = emptyList(),
         @SerialName("origin_country") val originCountry: List<String> = emptyList(),
+        @SerialName("episode_run_time") val episodeRunTime: List<Int> = emptyList(),
         @SerialName("poster_path") val posterPath: String? = null,
         val seasons: List<TmdbSeason> = emptyList(),
     )
@@ -461,6 +480,8 @@ object AtlasRepository {
         val format: String? = null,
         val status: String? = null,
         val episodes: Int? = null,
+        /** minutes per episode */
+        val duration: Int? = null,
         val isAdult: Boolean? = null,
         val title: AniTitle? = null,
         val coverImage: AniCover? = null,

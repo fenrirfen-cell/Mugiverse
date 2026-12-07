@@ -44,6 +44,8 @@ data class AtlasEntry(
     val openType: String,
     val aniListId: Int? = null,
     val malId: Int? = null,
+    /** Minutes left to watch this entry (null = length unknown; never estimated). */
+    val minutesLeft: Int? = null,
 )
 
 data class AtlasProgress(val done: Int, val total: Int) {
@@ -76,8 +78,28 @@ data class AtlasFranchise(
     val optional: AtlasProgress get() = entries.filter { it.role == AtlasRole.OPTIONAL && released(it) }
         .let { l -> AtlasProgress(l.count { it.status == AtlasStatus.WATCHED }, l.size) }
 
+    /** Released main-story entries you haven't finished. */
+    private val mainLeft: List<AtlasEntry> get() = entries.filter {
+        it.role == AtlasRole.MAIN && (it.status == AtlasStatus.NOT_STARTED || it.status == AtlasStatus.STARTED)
+    }
+
+    /** Remaining watch time for the released main story (known lengths only) and how many have no length. */
+    val mainTimeLeft: Pair<Int, Int> get() = mainLeft.let { l -> l.sumOf { it.minutesLeft ?: 0 } to l.count { it.minutesLeft == null } }
+
+    /** The next dated upcoming entry (for the catch-up planner). */
+    val nextUpcoming: AtlasEntry? get() = entries.filter { it.status == AtlasStatus.UPCOMING && it.date != null }.minByOrNull { it.date!! }
+
     /** What's left to explore: released entries not watched, then upcoming ones. */
     val unexplored: List<AtlasEntry> get() = entries.filter {
         it.status == AtlasStatus.NOT_STARTED || it.status == AtlasStatus.STARTED || it.status == AtlasStatus.UPCOMING
     }
+}
+
+
+/** "7 h 40 m" style; null when nothing is known. */
+fun atlasDuration(minutes: Int): String = when {
+    minutes <= 0 -> "0 m"
+    minutes < 60 -> "$minutes m"
+    minutes % 60 == 0 -> "${minutes / 60} h"
+    else -> "${minutes / 60} h ${minutes % 60} m"
 }

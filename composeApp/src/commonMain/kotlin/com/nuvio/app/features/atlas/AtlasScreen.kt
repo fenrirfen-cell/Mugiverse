@@ -213,6 +213,7 @@ private fun FranchiseCard(f: AtlasFranchise, open: (AtlasEntry) -> Unit, followe
                     if (f.optional.total > 0) add("Extras ${f.optional.done}/${f.optional.total}")
                 }
                 Text(parts.joinToString(" · "), color = MugiModern.Muted, fontSize = 12.sp, maxLines = 1)
+                TimeLeftLine(f)
             }
             FollowButton(f.key, followed)
         }
@@ -472,6 +473,7 @@ private fun Following(state: AtlasRepository.State, open: (AtlasEntry) -> Unit, 
                     }
                     FollowButton(f.key, true)
                 }
+                Box(Modifier.padding(horizontal = 12.dp)) { TimeLeftLine(f) }
                 if (upcoming.isNotEmpty()) {
                     Text("Coming", color = MugiAether.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 12.dp, top = 8.dp))
                     upcoming.forEach { PathRow(it, null, open) }
@@ -502,4 +504,27 @@ private fun Following(state: AtlasRepository.State, open: (AtlasEntry) -> Unit, 
             }
         }
     }
+}
+
+
+/**
+ * Remaining main-story time (known lengths only) and, when something is coming with a date, the
+ * catch-up planner. Hidden when nothing is known; lengths are never estimated.
+ */
+@Composable
+private fun TimeLeftLine(f: AtlasFranchise) {
+    val (minutes, unknown) = f.mainTimeLeft
+    val next = f.nextUpcoming
+    val left = when {
+        minutes > 0 && unknown > 0 -> "${atlasDuration(minutes)} left (+$unknown without a length)"
+        minutes > 0 -> "${atlasDuration(minutes)} left"
+        else -> null
+    }
+    val text = when {
+        next != null && left != null -> "Catch up before ${next.title} (${next.date}): $left"
+        next != null && f.main.complete -> "Caught up · ${next.title} on ${next.date}"
+        left != null -> "Main story: $left"
+        else -> null
+    } ?: return
+    Text(text, color = MugiAether.Accent, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
 }

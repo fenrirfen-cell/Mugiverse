@@ -1180,6 +1180,12 @@ fun HomeScreen(
                     com.nuvio.app.readmode.ModeBarSpacer()
                 }
             }
+            // Modern Movies / TV: "Home ▾" + genre row (TMDB extras on top; add-on catalogs untouched)
+            if (mugiHome && com.nuvio.app.mugi.MugiAppStyle.modern) {
+                item(key = "mugi_discover", contentType = "mugi_discover") {
+                    com.nuvio.app.mugi.MugiDiscover.Section(mugiKind, homeSectionPadding) { m -> onPosterClick?.invoke(m) }
+                }
+            }
             if (showHeroSlot) {
                 item(key = "home_hero", contentType = "hero") {
                     val homeHeroState = rememberHomeHeroState(heroShown)
