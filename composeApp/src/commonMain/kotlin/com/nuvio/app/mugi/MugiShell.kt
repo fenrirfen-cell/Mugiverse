@@ -192,7 +192,352 @@ fun MugiTopBar(
             Column(horizontalAlignment = Alignment.End) {
                 if (compact && onSettings != null) MugiGear(voyage = true, onClick = onSettings)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 5.dp)) {
-                    // Final Modern order: Log · Assistant · Surprise · Alerts (same 24dp boxes, white)
+                    MugiHeaderTile("Log", narrow, compact = compact, onClick = { com.nuvio.app.voyage.VoyageNav.open(com.nuvio.app.voyage.VoyageScreen.LOG) }) {
+                        Image(painterResource(Res.drawable.mugi_log_ship), null, Modifier.size(width = 38.dp, height = 30.dp), contentScale = ContentScale.Fit)
+                    }
+                    MugiHeaderTile("Surprise", narrow, compact = compact, onClick = { com.nuvio.app.voyage.VoyageNav.open(com.nuvio.app.voyage.VoyageScreen.SURPRISE) }) {
+                        Image(painterResource(Res.drawable.mugi_chest_icon), null, Modifier.size(width = 38.dp, height = 30.dp), contentScale = ContentScale.Fit)
+                    }
+                    MugiBell(narrow, compact)
+                    if (!compact && onSettings != null) {
+                        MugiHeaderTile("Settings", narrow, onClick = onSettings) {
+                            Icon(Icons.Outlined.Settings, null, tint = Color(0xFFE9BE5A), modifier = Modifier.size(28.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+    }
+}
+
+/**
+ * The header's two-row (compact) layout: below 600dp of window width, or when the one-row header
+ * wouldn't comfortably fit at this font size.
+ */
+@Composable
+fun mugiHeaderCompact(width: androidx.compose.ui.unit.Dp, oneRowNeeds: androidx.compose.ui.unit.Dp): Boolean {
+    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+    return !(width >= 600.dp && width >= oneRowNeeds * fontScale)
+}
+
+/** How much taller the two-row header is, so the content below it moves down to match. */
+object MugiHeaderSpace {
+    val extra = androidx.compose.runtime.mutableStateOf(0.dp)
+
+    @Composable
+    fun report(value: androidx.compose.ui.unit.Dp) {
+        androidx.compose.runtime.SideEffect { if (extra.value != value) extra.value = value }
+    }
+}
+
+/** Compact header: the Settings gear on its own, top right (Modern: clean; Voyage: antique brass). */
+@Composable
+fun MugiGear(voyage: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClickLabel = "Settings", onClick = onClick)
+            .semantics { contentDescription = "Settings" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Outlined.Settings, null, tint = if (voyage) Color(0xFFE9BE5A) else MugiModern.Text, modifier = Modifier.size(if (voyage) 26.dp else 24.dp))
+    }
+}
+
+/** A brass-edged header button: icon with a small label (icon only on narrow screens). */
+@Composable
+fun MugiHeaderTile(
+    label: String,
+    narrow: Boolean,
+    onClick: () -> Unit,
+    badge: Boolean = false,
+    compact: Boolean = false,
+    icon: @Composable () -> Unit,
+) {
+    val shape = RoundedCornerShape(11.dp)
+    if (MugiAppStyle.modern) {
+        // Modern: a plain icon over a small label, no frame
+        Box(
+            Modifier
+                .size(width = if (compact) 52.dp else if (narrow) 48.dp else 58.dp, height = if (compact) 48.dp else 56.dp)
+                .clip(shape)
+                .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (compact) Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) { icon() } else icon()
+                if (!narrow) Text(label, color = MugiModern.Text, fontSize = if (compact) 10.sp else 12.sp, maxLines = 1, lineHeight = if (compact) 12.sp else 14.sp)
+            }
+            if (badge) Box(Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 8.dp).size(8.dp).clip(CircleShape).background(MugiMode.WATCH.accent))
+        }
+        return
+    }
+    Box(
+        Modifier
+            .size(width = if (compact) 54.dp else if (narrow) 48.dp else 60.dp, height = if (compact) 48.dp else if (narrow) 56.dp else 64.dp)
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(Color(0xFF3A2414), Color(0xFF1C110A))))
+            .border(1.dp, Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF7A5520))), shape)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (compact) Box(Modifier.size(width = 30.dp, height = 22.dp), contentAlignment = Alignment.Center) { icon() } else icon()
+            if (!narrow) {
+                Text(label, color = MugiPalette.Ivory, fontFamily = MugiPlayfair, fontWeight = FontWeight.Bold, fontSize = if (compact) 10.sp else 12.sp, maxLines = 1, lineHeight = if (compact) 11.sp else 13.sp)
+            }
+        }
+        if (badge) Box(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp).size(8.dp).clip(CircleShape).background(Color(0xFFE44349)))
+    }
+}
+
+/** What the Search tab in the bottom bar does: search the picked source if there is one, else Search. */
+fun mugiSearch(onSearchTab: () -> Unit, inWatch: Boolean, onWatchHome: () -> Unit) {
+    if (inWatch && com.nuvio.app.readmode.FenrirSourceHome.selected.value != null) {
+        onWatchHome()
+        com.nuvio.app.readmode.FenrirSourceHomeUi.searching.value = true
+    } else {
+        onSearchTab()
+    }
+}
+
+@Composable
+fun MugiLogoWithRibbon(mode: MugiMode, logo: Painter, dropdown: Boolean = false) {
+    Box(Modifier.width(176.dp).height(70.dp)) {
+        Image(logo, "MugiVerse", Modifier.width(172.dp).height(46.dp), contentScale = ContentScale.Fit)
+        // the mode on a glossy pill under the logo (Watch crimson, Ani-Drama purple)
+        val shape = RoundedCornerShape(50)
+        Text(
+            mode.title.uppercase() + if (dropdown) " ▾" else "",
+            color = Color.White,
+            fontFamily = MugiPlayfair,
+            fontWeight = FontWeight.Bold,
+            // sized so the longest mode ("ANI-DRAMA ▾") always fits under the logo
+            fontSize = 13.sp,
+            letterSpacing = 0.3.sp,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .offset(x = 14.dp, y = (-2).dp)
+                .clip(shape)
+                .background(Brush.verticalGradient(listOf(mode.accent.copy(red = (mode.accent.red * 1.15f).coerceAtMost(1f)), mode.accent, mode.accent.copy(red = mode.accent.red * 0.6f, green = mode.accent.green * 0.6f, blue = mode.accent.blue * 0.6f))))
+                .border(0.8.dp, Color(0x66FFE2A8), shape)
+                .padding(horizontal = 12.dp, vertical = 2.dp),
+        )
+    }
+}
+
+/** Bell: a red dot when a new app version is ready; tap for Update (moved from the old mode pill). */
+@Composable
+private fun MugiBell(narrow: Boolean = false, compact: Boolean = false) {
+    var open by remember { mutableStateOf(false) }
+    val updater = com.nuvio.app.readmode.FenrirPullRefresh.updaterState?.collectAsStateWithLifecycle()?.value
+    val update = updater?.update?.takeIf { updater.showDialog }
+    Box {
+        MugiHeaderTile("Alerts", narrow, compact = compact, onClick = { open = true }, badge = update != null) {
+            if (MugiAppStyle.modern) Icon(Icons.Outlined.Notifications, contentDescription = null, tint = MugiModern.Text, modifier = Modifier.size(24.dp))
+            else Icon(Icons.Rounded.Notifications, contentDescription = null, tint = Color(0xFFF2C14E), modifier = Modifier.size(30.dp))
+        }
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            modifier = Modifier.width(240.dp).padding(horizontal = 6.dp),
+            shape = RoundedCornerShape(18.dp),
+            containerColor = if (MugiAppStyle.modern) MugiModern.Surface else Color(0xFF0E1822),
+            border = BorderStroke(1.dp, if (MugiAppStyle.modern) MugiModern.Border else MugiPalette.Gold),
+        ) {
+            if (update != null && updater != null) {
+                val ready = updater.downloadedApkPath != null
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(enabled = !updater.isDownloading) {
+                            if (ready) {
+                                open = false
+                                com.nuvio.app.readmode.FenrirPullRefresh.installUpdate?.invoke()
+                            } else {
+                                com.nuvio.app.readmode.FenrirPullRefresh.downloadUpdate?.invoke()
+                            }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.Download, null, tint = MugiMode.WATCH.accent, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            when {
+                                updater.errorMessage != null -> "Update failed · tap to retry"
+                                updater.isDownloading -> "Downloading ${((updater.downloadProgress ?: 0f) * 100).toInt().coerceIn(0, 100)}%"
+                                ready -> "Install update"
+                                else -> "Update to ${update.tag.substringAfterLast("-")}"
+                            },
+                            color = MugiPalette.Ivory, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                        )
+                        Text(if (ready) "Ready to install" else "New version ready", color = MugiPalette.Muted, fontSize = 11.sp, maxLines = 1)
+                    }
+                    if (!updater.isDownloading) {
+                        Text(
+                            "✕", color = MugiPalette.Muted, fontSize = 13.sp,
+                            modifier = Modifier.clip(CircleShape).clickable { open = false; com.nuvio.app.readmode.FenrirPullRefresh.dismissUpdate?.invoke() }.padding(6.dp),
+                        )
+                    }
+                }
+            } else {
+                Text(
+                    "You're all caught up",
+                    color = MugiPalette.Muted,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                )
+            }
+        }
+    }
+}
+
+/** An extra button in the compass menu (e.g. Assistant), shown above the three modes. */
+class MugiMenuAction(
+    val label: String,
+    val icon: ImageVector,
+    val onClick: () -> Unit,
+)
+
+class MugiNavItem(
+    val label: String,
+    val selected: Boolean,
+    val onClick: () -> Unit,
+    val icon: ImageVector? = null,
+    val painter: Painter? = null,
+)
+
+/**
+ * The bottom bar: the existing tabs split around the compass (2 left, the rest right). The
+ * compass only opens the mode menu; while it's open the other tabs don't react.
+ */
+@Composable
+fun MugiBottomBar(
+    mode: MugiMode,
+    art: MugiArt,
+    items: List<MugiNavItem>,
+    menuOpen: Boolean,
+    onCompass: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val left = items.take(2)
+    val right = items.drop(2)
+    Box(
+        modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Box(Modifier.widthIn(max = 520.dp).fillMaxWidth().height(86.dp), contentAlignment = Alignment.BottomCenter) {
+            // Watch #06141E, Ani-Drama #110C19, Read #19120E
+            val navColor = when (mode) {
+                MugiMode.WATCH -> Color(0xF206141E)
+                MugiMode.ANI_DRAMA -> Color(0xF2110C19)
+                MugiMode.READ -> Color(0xF219120E)
+            }
+            MugiNavSurface(Modifier.height(74.dp), color = navColor) {
+                left.forEach { MugiTab(it, mode, enabled = !menuOpen) }
+                Spacer(Modifier.width(74.dp))
+                right.forEach { MugiTab(it, mode, enabled = !menuOpen) }
+            }
+            MugiCompassButton(art, menuOpen, onCompass, Modifier.align(Alignment.TopCenter).size(74.dp))
+        }
+    }
+}
+
+@Composable
+private fun RowScope.MugiTab(item: MugiNavItem, mode: MugiMode, enabled: Boolean) {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val tint = if (item.selected) mode.accent else MugiPalette.Ivory.copy(alpha = 0.85f)
+    Column(
+        Modifier
+            .weight(1f)
+            .height(56.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(enabled = enabled, role = Role.Tab, onClickLabel = item.label, onClick = { MugiMotion.tap(haptic); item.onClick() }),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        when {
+            item.icon != null -> Icon(item.icon, null, tint = tint, modifier = Modifier.size(24.dp))
+            item.painter != null -> Icon(item.painter, null, tint = tint, modifier = Modifier.size(24.dp))
+        }
+        Text(item.label, color = tint, fontSize = 11.5.sp, fontFamily = MugiPlayfair, maxLines = 1)
+    }
+}
+
+/**
+ * The compass menu over the whole screen (dim, three medallions with lines, parchment labels).
+ * [onPick] runs once for a different mode; Back, the compass or a tap outside closes it.
+ */
+@Composable
+fun MugiModeMenu(
+    mode: MugiMode,
+    art: MugiArt,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    onPick: (MugiMode) -> Unit,
+    available: (MugiMode) -> Boolean = { true },
+    extras: List<MugiMenuAction> = emptyList(),
+) {
+    MugiModeShell(
+        mode = mode,
+        expanded = expanded,
+        onExpandedChange = onExpandedChange,
+        onModeChange = { if (available(it)) onPick(it) },
+        art = art,
+        extras = extras,
+        modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars),
+        navigation = { _, _ -> },
+        content = {},
+    )
+}
+
+
+/**
+ * Modern header: brand mark + wordmark with the world pill (opens the same source menu), then
+ * Log · Surprise · Alerts as simple icons with labels. One compact row, never moves with scrolling.
+ */
+@Composable
+fun MugiModernHeader(mode: MugiMode, modifier: Modifier = Modifier, onSourcePicked: () -> Unit = {}, more: (@Composable () -> Unit)? = null, onSettings: (() -> Unit)? = null) {
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        modifier
+            .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.displayCutout.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal))
+            .fillMaxWidth(),
+    ) {
+        // Approved compact header: logo + mode pill stacked left, Log · Surprise · Alerts right.
+        // No avatar, gear or divider (Settings and Switch profile live under Profile).
+        val compact = maxWidth < 360.dp
+        MugiHeaderSpace.report(0.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(76.dp)
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val narrow = false
+        Box(Modifier.weight(1f)) {
+            if (MugiAether.on) {
+                // Aether: the logo alone (the world pill's source menu is now the Sources button)
+                Image(
+                    painterResource(Res.drawable.mugi_logo_modern),
+                    contentDescription = "MugiVerse",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.height(34.dp).aspectRatio(995f / 246f),
+                )
+            } else {
+                com.nuvio.app.readmode.FenrirWordmarkSourceButton(onPicked = onSourcePicked, label = { _ -> MugiModernBrand(mode, dropdown = true) })
+            }
+        }
+        // Final Modern order: Log · Assistant · Surprise · Alerts (same 24dp boxes, white)
         MugiHeaderTile("Log", narrow, compact = compact, onClick = { com.nuvio.app.voyage.VoyageNav.open(com.nuvio.app.voyage.VoyageScreen.LOG) }) {
             Icon(Icons.Outlined.MenuBook, null, tint = MugiModern.Text, modifier = Modifier.size(24.dp))
         }
