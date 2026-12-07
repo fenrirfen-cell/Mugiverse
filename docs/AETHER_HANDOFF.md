@@ -200,3 +200,29 @@ Results are not persisted across app restarts (session cache only). Playback-onl
 - Source checker: status only (no auto turn-off) per user.
 - Still open: Fold cover screenshots (emulator stops at launch for that size), CW sizing on a device with history,
   Movies/TV calendar implementation (see audit in checkpoint 5), white-on-accent text audit.
+
+## Checkpoint 7 (2026-12-07) — Atlas Phase 1 + Cinema scroll fix
+Releases: r519 = Atlas Phase 1; next release (read-mode 4df6c009) = scroll fix + drama shelves.
+### Atlas Phase 1 (done)
+`features/atlas/` AtlasGraph.kt (model, main/optional/skippable, completion over released only), AtlasRepository.kt
+(on demand; seeds = local watched state incl. Trakt/Simkl sync, no new tracker calls; TMDB movie->collection, tv seasons
+incl. specials; AniList direct relations by anilist:/mal: ids; Kitsu ids counted as "couldn't link"; AniDramaDiskCache with
+saved-copy fallback offline; bounded concurrency), AtlasScreen.kt (Unexplored; Story Paths/Following placeholders),
+`atlasAniListPreview` in AniDramaMeta.kt, compass tap -> AtlasNav.open (MugiClearWater), host in MainTabsDestination.
+Unit test: commonTest/features/atlas/AtlasGraphTest. Emulator: Atlas opens (empty state: emulator has no history).
+NOT TESTED with real history. Next: Phase 2 Story Paths (see docs/atlas/ATLAS_HANDOFF.md).
+### Cinema scroll/header glitch (root cause fixed)
+Was: page padded by (header height + offset) -> whole page re-measured every scroll frame while nested scroll consumed the
+gesture (all categories). Now: fixed-size page, `.layout{}` placement follows `MugiHeaderScroll.offsetPx`; collapse stops at
+the slim bar (56dp reserve); slim bar on all four categories (Catalogs only Movies/TV); header returns from the list's real
+top (`MugiHeaderScroll.settleAtTop()` called by Home and the Ani-Drama overview from their LazyListState); no instant snap.
+Library (tsundoku) header uses its own code — NOT inspected for the same issue yet.
+### Asian Drama overview
+Released today / Earlier this week / Earlier this month / Recently premiered; each show once (first shelf wins); empty hidden.
+Anime overview not restructured (no duplicate shelves found there); Movies/TV use provider catalogs (untouched).
+### Remaining from the "Modern 10/10" brief
+- Premium polish: tighten space between category selector and filters, dropdown sizing, poster dimension/corner/spacing
+  standardisation, title/episode/date/network alignment.
+- Spotlight height reduction; single-item/empty rows spacing; CW verified only by code (no history on emulator).
+- Device checks: Fold cover (emulator stops at launch), landscape, font scaling.
+- Library header: check for the same scroll pattern.
