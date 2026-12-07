@@ -90,7 +90,7 @@ object MugiAether {
     val on: Boolean get() = MugiAppStyle.modern
 
     /** Height the Cinema bar adds above the category row (Cinema | Library + Calendar | Sources). */
-    val extraHeight = 112.dp  // 44 Cinema|Library + 8 gap + 56 buttons + 4
+    val extraHeight = 102.dp  // 44 Cinema|Library + 8 gap + 56 buttons, the page starts right under the buttons row
 
     enum class Category(val label: String) { MOVIES("Movies"), TV("TV Shows"), ANIME("Anime"), DRAMA("Asian Drama") }
 
