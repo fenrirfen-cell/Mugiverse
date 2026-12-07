@@ -132,13 +132,17 @@ object MugiAether {
     fun ToolsRow(onCalendar: () -> Unit, onSources: () -> Unit, modifier: Modifier = Modifier, onCatalogs: (() -> Unit)? = null) {
         androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
             val narrow = maxWidth < 380.dp
+            // one row of compact, equal buttons, centred (bounded on unfolded / tablet screens)
             Row(
-                Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                Modifier.align(Alignment.Center).widthIn(max = 600.dp).fillMaxWidth().height(56.dp).padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ToolButton("Calendar", Icons.Outlined.CalendarMonth, onCalendar, Modifier)
-                if (onCatalogs != null) MugiCatalogs.CatalogsButton(onCatalogs, iconOnly = narrow)
-                ToolButton("Sources", Icons.Outlined.Layers, onSources, Modifier)
+                ToolButton("Calendar", Icons.Outlined.CalendarMonth, onCalendar, Modifier.weight(1f))
+                if (onCatalogs != null) {
+                    if (narrow) MugiCatalogs.CatalogsButton(onCatalogs, iconOnly = true)
+                    else MugiCatalogs.CatalogsButton(onCatalogs, modifier = Modifier.weight(1f))
+                }
+                ToolButton("Sources", Icons.Outlined.Layers, onSources, Modifier.weight(1f))
             }
         }
     }
@@ -153,9 +157,9 @@ object MugiAether {
                 .background(MugiModern.Surface)
                 .border(1.dp, MugiModern.Border, shape)
                 .clickable(role = Role.Button, onClickLabel = "Open $label", onClick = onClick)
-                .padding(horizontal = 14.dp)
-                .widthIn(min = 96.dp),
+                .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
         ) {
             Icon(icon, contentDescription = null, tint = MugiModern.Text, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))

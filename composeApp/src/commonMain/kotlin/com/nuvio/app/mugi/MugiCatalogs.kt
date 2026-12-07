@@ -137,6 +137,7 @@ object MugiCatalogs {
                 .semantics { if (iconOnly) this.contentDescription = "Catalogs" }
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
         ) {
             Icon(Icons.AutoMirrored.Outlined.List, contentDescription = null, tint = MugiModern.Text, modifier = Modifier.size(20.dp))
             if (!iconOnly) {
