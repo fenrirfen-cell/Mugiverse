@@ -831,6 +831,15 @@ def catalog_checks(f):
                 time.sleep(5); shot(f, "07c_calendar_drama")
             adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
             shot(f, "07d_after_calendar")
+        # Atlas: the compass tap in Cinema opens it
+        for t, d, x, y in nodes():
+            if "compass" in d.lower():
+                adb(f"shell input tap {x} {y}"); time.sleep(4)
+                shot(f, "08_atlas")
+                print("atlas: opened", any(t2 == "Atlas" for t2, d2, x2, y2 in nodes()), flush=True)
+                adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+                shot(f, "08b_after_atlas")
+                break
     except Exception as e:
         print("catalogs: FAILED", e, flush=True)
 

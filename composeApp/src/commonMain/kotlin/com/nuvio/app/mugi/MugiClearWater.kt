@@ -518,7 +518,7 @@ fun ClearWaterBar(
                 progress = p,
                 needleAngle = needle.value,
                 // Aether: until Atlas ships, a tap switches Cinema <-> Library (Library asks for its lock)
-                onTap = { if (!busy) { if (MugiAether.on) step(1) else onPopoverChange(!popoverOpen) } },
+                onTap = { if (!busy) { if (MugiAether.on) com.nuvio.app.features.atlas.AtlasNav.open.value = true else onPopoverChange(!popoverOpen) } },
                 onSwipe = { dir -> step(dir) },
                 modifier = Modifier.align(Alignment.TopCenter).size(lensSize),
             )
@@ -708,8 +708,8 @@ fun EternalLens(
             .pointerInput(Unit) { detectTapGestures(onTap = { tap() }) }
             .semantics {
                 role = Role.Button
-                contentDescription = if (MugiAether.on) "Compass, Cinema. Tap to open Library" else "Mode compass, ${mode.title}. Tap to choose a mode"
-                onClick(label = if (MugiAether.on) "Switch to Library" else "Choose mode") { tap(); true }
+                contentDescription = if (MugiAether.on) "Compass, Cinema. Tap to open Atlas, swipe for Library" else "Mode compass, ${mode.title}. Tap to choose a mode"
+                onClick(label = if (MugiAether.on) "Open Atlas" else "Choose mode") { tap(); true }
                 customActions = listOf(
                     CustomAccessibilityAction("Next mode") { swipe(1); true },
                     CustomAccessibilityAction("Previous mode") { swipe(-1); true },

@@ -51,3 +51,26 @@ Fold cover screenshots; Continue Watching sizing on a device with history; Movie
 
 ## Reference pictures
 `docs/atlas/references/` — 01_Aether_Cinema_Library, 02_Atlas_Story_Paths (layout guidance only; written rules win), 03_Unified_Modern (final Modern look). Illustrative content; never hardcode titles/orders from them.
+
+## Trakt in Atlas (audit, Dec 6)
+Reuse the existing integration (`features/trakt/*`: TraktAuthRepository headers with `TraktConfig.CLIENT_ID`, OAuth token, caches, sync). No second connection.
+Already used by the app: `sync/watched/shows`, `sync/history/{movies,episodes}`, `sync/playback/*`, `sync/last_activities`, `shows/:id/progress/watched`, `shows/:id/seasons`, `search/tmdb/:id`, `movies|shows/:id/related` (TraktRelatedRepository), public lists (`search/list`, `lists/:id`, `lists/:id/items/:type`, trending/popular lists), watchlist, user lists, scrobble, comments.
+Rate limits (documented): unauthed GET 1000 calls / 5 min per app; authed limits per user; POST/PUT/DELETE 1/s; 429 + Retry-After.
+Terms text (commercial/caching) not retrieved in this audit; Atlas uses the same API under the app's existing registration and limits.
+
+| Atlas use | Endpoint | Status |
+|---|---|---|
+| Watched movies/episodes, completion | Already synced into WatchedRepository/WatchProgress via the tracking providers | **Phase 1: reuse local state only — zero new Trakt calls** (no duplicate sync, no duplicate watch entries) |
+| Remaining watch time | Runtimes from TMDB (cached); Trakt `shows/:id/progress/watched` already used for next-episode | Phase 3 |
+| Community watch orders | `movies/:id/lists/personal/popular`, `lists/:id/items` (same family as existing public-list import) | Phase 2, flag `atlas.trakt.lists`, evidence = Community |
+| Personalized Unexplored | `movies|shows/:id/related` (existing repo + cache) — shown as *recommendations*, separate from verified relationships | Phase 1b (optional row, clearly labelled) |
+| Upcoming releases / Following | `calendars/my/shows`, `calendars/my/movies` (authed) or `calendars/all/*` | Phase 3, flag `atlas.trakt.calendar` |
+Rules: one shared limiter with the existing Trakt calls; never write to Trakt from Atlas; dedupe by trakt/tmdb/imdb ids; respect `sync/last_activities` before refetching.
+
+## Plan review (Claude, before coding)
+- Phase 1 seeds from local watched state (already includes Trakt/Simkl) — avoids new sync traffic.
+- Graph cache uses AniDramaDiskCache semantics: fresh copy if young, else fetch; **on network failure returns the saved copy** → offline Atlas with "Saved results" note.
+- Main vs optional completion: main = collection parts / regular seasons / AniList SEQUEL-PREQUEL; optional = specials (TMDB season 0), OVA/ONA/SPECIAL, SIDE_STORY, SPIN_OFF; skippable = SUMMARY/COMPILATION (explicit only).
+- "Incomplete timeline" flag when: a source failed with no cache, entries lack release dates, an item couldn't be linked (e.g. Kitsu-only anime ids), or AniList traversal was capped.
+- Spoilers: Unexplored lists titles/posters/dates only — no synopses or episode titles.
+- Risk noted: anime watched via Kitsu ids can't be linked to AniList without a licensed mapping → shown as "couldn't link" (no guessing). Mapping dataset licence still to verify.
