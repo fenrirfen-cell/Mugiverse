@@ -104,7 +104,7 @@ object MugiCatalogs {
 
     /** Slim toolbar shown once the Cinema header has scrolled away: category + Catalogs. */
     @Composable
-    fun SlimBar(label: String, onCatalogs: () -> Unit, modifier: Modifier = Modifier) {
+    fun SlimBar(label: String, onCatalogs: (() -> Unit)?, modifier: Modifier = Modifier) {
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         Box(
             modifier
@@ -127,7 +127,7 @@ object MugiCatalogs {
                     label, color = MugiModern.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                 )
-                CatalogsButton(onCatalogs, bordered = false)
+                if (onCatalogs != null) CatalogsButton(onCatalogs, bordered = false)
             }
         }
     }

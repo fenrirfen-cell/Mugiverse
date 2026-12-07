@@ -140,10 +140,8 @@ object MugiHeaderScroll {
             pagePx = (pagePx + consumed.y).coerceAtMost(0f)
             if (available.y > 0f) pagePx = 0f
             pageScrolled = pagePx < -1f
-            if (consumed.y > 0f && pagePx > -1f && offsetPx < 0f) {
-                offsetPx = 0f
-                return Offset.Zero
-            }
+            // (no instant snap back at the top: the header follows the leftover pull / fling below,
+            // so the page never jumps by the header's height)
             val dy = available.y
             if (dy <= 0f) return Offset.Zero
             // the list is at its very top: the rest of the pull brings the header back
