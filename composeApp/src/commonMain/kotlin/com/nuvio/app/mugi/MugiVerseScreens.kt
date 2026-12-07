@@ -41,8 +41,16 @@ fun MugiResumeRail(art:MugiArt,mode:MugiMode,entries:List<ResumeUi>,
                    title:String="Continue Watching", onSeeAll:(() -> Unit)? = null) {
     if(entries.isEmpty()) return
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        // one card fills the phone's width; wide screens show two side by side
-        val cardWidth = if (maxWidth < 600.dp) maxWidth - 24.dp else minOf(420.dp, maxWidth * .47f)
+        // Cards keep their size (16:9 thumbnail + text); wider screens show more of them instead of
+        // stretching. Phone / Fold cover: one full card and a peek of the next.
+        val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 1.3f)
+        val minCard = 300.dp * fontScale
+        val avail = maxWidth - 24.dp
+        val cardWidth = if (MugiAppStyle.modern) {
+            val fit = ((avail + 12.dp) / (minCard + 12.dp)).toInt()
+            if (fit <= 1) minOf(avail - 36.dp, 380.dp * fontScale).coerceAtLeast(minOf(avail, 260.dp))
+            else minOf(360.dp * fontScale, (avail - 12.dp * (fit - 1)) / fit)
+        } else if (maxWidth < 600.dp) maxWidth - 24.dp else minOf(420.dp, maxWidth * .47f)
         Column {
             Row(Modifier.fillMaxWidth().padding(start = if (MugiAppStyle.modern) 16.dp else 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 MugiParchmentTab(title)
