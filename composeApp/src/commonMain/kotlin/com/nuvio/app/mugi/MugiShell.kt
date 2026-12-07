@@ -570,7 +570,7 @@ fun MugiModernBrand(mode: MugiMode, dropdown: Boolean = false) {
             contentScale = ContentScale.Fit,
             modifier = Modifier.height(34.dp).aspectRatio(995f / 246f),
         )
-        val ink = if (mode == MugiMode.READ) Color.Black else Color.White
+        val ink = if (mode == MugiMode.READ || MugiAppStyle.modern) Color(0xFF06222E) else Color.White
         Row(
             Modifier
                 .padding(start = 2.dp)

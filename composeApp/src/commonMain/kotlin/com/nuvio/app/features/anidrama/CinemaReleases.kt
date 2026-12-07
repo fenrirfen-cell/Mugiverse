@@ -1,0 +1,129 @@
+package com.nuvio.app.features.anidrama
+
+import com.nuvio.app.features.addons.httpGetText
+import com.nuvio.app.features.library.LibraryRepository
+import com.nuvio.app.features.tmdb.TmdbService
+import com.nuvio.app.features.tmdb.TmdbSettingsRepository
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/**
+ * Movies / TV Shows release calendar for the Cinema Calendar. Real dates from TMDB only (the
+ * client and key the app already uses), fetched when the segment is opened and cached:
+ * - Movies: TMDB discover by primary release date in the visible window (most popular first).
+ * - TV Shows: shows in your Library plus popular shows airing in the window; every episode date
+ *   comes from TMDB season details. Animation is left to the Anime calendar.
+ * Nothing is estimated: entries without a full date are skipped.
+ */
+internal object CinemaReleases {
+    private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true; explicitNulls = false }
+    private const val TMDB = "https://api.themoviedb.org/3/"
+    private val permits = Semaphore(4)
+    const val MOVIE_KEY_PREFIX = "tmdbmovie:"
+
+    private suspend fun get(endpoint: String, query: String, maxAgeMs: Long): String? {
+        val key = TmdbSettingsRepository.effectiveApiKey().takeIf { it.isNotBlank() } ?: return null
+        val url = "$TMDB$endpoint?api_key=$key&language=en-US$query"
+        return AniDramaDiskCache.text("cal|tmdb|$endpoint|$query", maxAgeMs, survivesRefresh = true) { httpGetText(url) }
+    }
+
+    private fun img(p: String?) = p?.takeIf { it.isNotBlank() }?.let { "https://image.tmdb.org/t/p/w342$it" }
+
+    private fun entry(item: AniDramaItem, dateIso: String, episode: Int, label: String, premiere: Boolean) =
+        AniDramaScheduleEntry(
+            item = item, weekday = AniDramaTime.weekdayOfIso(dateIso) ?: 0, dateIso = dateIso, episode = episode,
+            isPremiere = premiere, airEpochMs = AniDramaTime.localStartOfDayMs(dateIso) + 12 * 3_600_000L,
+            network = null, timeLabel = null, episodeLabel = label,
+            sortKey = AniDramaTime.localStartOfDayMs(dateIso) + episode,
+        )
+
+    suspend fun movies(startIso: String, days: Int): List<AniDramaScheduleEntry> = coroutineScope {
+        val end = AniDramaTime.addDays(startIso, days - 1)
+        (1..2).map { page ->
+            async {
+                permits.withPermit {
+                    runCatching {
+                        val text = get("discover/movie", "&sort_by=popularity.desc&include_adult=false&primary_release_date.gte=$startIso&primary_release_date.lte=$end&page=$page", AniDramaDiskCache.DAY)
+                            ?: return@runCatching emptyList()
+                        json.decodeFromString<Page<Movie>>(text).results
+                    }.getOrDefault(emptyList())
+                }
+            }
+        }.awaitAll().flatten().distinctBy { it.id }.mapNotNull { m ->
+            val date = m.releaseDate?.takeIf { it.length == 10 && it in startIso..end } ?: return@mapNotNull null
+            val item = AniDramaItem(
+                key = "$MOVIE_KEY_PREFIX${m.id}", title = m.title ?: return@mapNotNull null, poster = img(m.posterPath),
+                backdrop = img(m.backdropPath), source = AniDramaSource.Tmdb(m.id), caption = "Release",
+                year = date.take(4), matchIds = setOf("tmdb:${m.id}"),
+            )
+            entry(item, date, 0, "Movie release", premiere = true)
+        }
+    }
+
+    suspend fun shows(startIso: String, days: Int): List<AniDramaScheduleEntry> = coroutineScope {
+        val end = AniDramaTime.addDays(startIso, days - 1)
+        // your Library's shows (resolved through the existing TMDB id lookup, cached)
+        val library = LibraryRepository.uiState.value.items.filter { it.type == "series" }.take(40)
+        val libIds = library.map { l -> async { permits.withPermit { runCatching { TmdbService.ensureTmdbId(l.id, "tv") }.getOrNull() } } }
+            .awaitAll().filterNotNull().mapNotNull { it.toIntOrNull() }
+        val popular = runCatching {
+            val text = get("discover/tv", "&sort_by=popularity.desc&without_genres=16&air_date.gte=$startIso&air_date.lte=$end&page=1", AniDramaDiskCache.DAY)
+            text?.let { json.decodeFromString<Page<Show>>(it).results.map { s -> s.id } }.orEmpty()
+        }.getOrDefault(emptyList())
+        (libIds + popular).distinct().take(50).map { id ->
+            async { permits.withPermit { runCatching { showEntries(id, startIso, end) }.getOrDefault(emptyList()) } }
+        }.awaitAll().flatten()
+    }
+
+    private suspend fun showEntries(id: Int, start: String, end: String): List<AniDramaScheduleEntry> {
+        val tv = json.decodeFromString<ShowDetails>(get("tv/$id", "", AniDramaDiskCache.DAY) ?: return emptyList())
+        if (tv.genres.any { it.id == 16 }) return emptyList()
+        // seasons that can have episodes in the window: the last and next aired seasons
+        val seasons = listOfNotNull(tv.lastEpisode?.seasonNumber, tv.nextEpisode?.seasonNumber).distinct()
+        val item = AniDramaItem(
+            key = "tmdb:$id", title = tv.name ?: return emptyList(), poster = img(tv.posterPath), backdrop = img(tv.backdropPath),
+            source = AniDramaSource.Tmdb(id), matchIds = setOf("tmdb:$id"),
+        )
+        return seasons.flatMap { n ->
+            val season = json.decodeFromString<Season>(get("tv/$id/season/$n", "", AniDramaDiskCache.DAY) ?: return@flatMap emptyList())
+            season.episodes.mapNotNull { e ->
+                val date = e.airDate?.takeIf { it.length == 10 && it in start..end } ?: return@mapNotNull null
+                entry(
+                    item.copy(caption = "S${n} E${e.episodeNumber}"),
+                    date, e.episodeNumber, "S${n} E${e.episodeNumber}", premiere = e.episodeNumber == 1,
+                )
+            }
+        }
+    }
+
+    @Serializable private data class Page<T>(val results: List<T> = emptyList())
+    @Serializable private data class Movie(
+        val id: Int,
+        val title: String? = null,
+        @SerialName("release_date") val releaseDate: String? = null,
+        @SerialName("poster_path") val posterPath: String? = null,
+        @SerialName("backdrop_path") val backdropPath: String? = null,
+    )
+    @Serializable private data class Show(val id: Int)
+    @Serializable private data class Genre(val id: Int = 0)
+    @Serializable private data class EpisodeRef(@SerialName("season_number") val seasonNumber: Int? = null)
+    @Serializable private data class ShowDetails(
+        val name: String? = null,
+        val genres: List<Genre> = emptyList(),
+        @SerialName("poster_path") val posterPath: String? = null,
+        @SerialName("backdrop_path") val backdropPath: String? = null,
+        @SerialName("last_episode_to_air") val lastEpisode: EpisodeRef? = null,
+        @SerialName("next_episode_to_air") val nextEpisode: EpisodeRef? = null,
+    )
+    @Serializable private data class Season(val episodes: List<Episode> = emptyList())
+    @Serializable private data class Episode(
+        @SerialName("episode_number") val episodeNumber: Int = 0,
+        @SerialName("air_date") val airDate: String? = null,
+    )
+}

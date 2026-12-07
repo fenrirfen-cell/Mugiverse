@@ -60,6 +60,11 @@ data class AtlasFranchise(
     val gaps: List<String>,
     /** True when the data came from the saved copy because the service couldn't be reached. */
     val fromCache: Boolean,
+    /**
+     * Crossroads (public facts only): the works this franchise is based on, as AniList states them
+     * (e.g. "Manga · <title>"). Never anything from your Library or reading history.
+     */
+    val basedOn: List<String> = emptyList(),
 ) {
     private fun released(e: AtlasEntry) = e.status != AtlasStatus.UPCOMING && e.status != AtlasStatus.UNKNOWN
 

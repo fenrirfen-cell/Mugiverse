@@ -44,6 +44,7 @@ import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -818,12 +819,18 @@ private fun OverviewColumn(
 
     val overviewListState = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(overviewListState) {
-        androidx.compose.runtime.snapshotFlow { overviewListState.firstVisibleItemIndex == 0 && overviewListState.firstVisibleItemScrollOffset == 0 }
-            .collect { atTop -> if (atTop) com.nuvio.app.readmode.MugiHeaderScroll.settleAtTop() }
+        // 'can't scroll further up' (a zero-height first item made index checks miss the top)
+        androidx.compose.runtime.snapshotFlow { !overviewListState.canScrollBackward }
+            .let { flow ->
+                try { flow.collect { atTop -> com.nuvio.app.readmode.MugiHeaderScroll.listAtTop = atTop; if (atTop) com.nuvio.app.readmode.MugiHeaderScroll.settleAtTop() } }
+                finally { com.nuvio.app.readmode.MugiHeaderScroll.listAtTop = false }
+            }
     }
     LazyColumn(
         state = overviewListState,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().then(
+            if (com.nuvio.app.mugi.mugiOn()) Modifier.nestedScroll(com.nuvio.app.readmode.MugiHeaderScroll.innerConnection) else Modifier,
+        ),
         // Modern: the filters sit right under the category selector
         contentPadding = PaddingValues(top = if (com.nuvio.app.mugi.MugiAppStyle.modern) 2.dp else 12.dp, bottom = nuvioSafeBottomPadding(24.dp)),
         // Modern: tighter rows (no big gaps around Spotlight; an empty Continue Watching adds little)

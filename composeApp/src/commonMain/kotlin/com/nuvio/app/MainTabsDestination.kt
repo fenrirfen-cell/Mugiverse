@@ -410,15 +410,20 @@ internal fun MainTabsDestination(
                                     // The page area keeps one fixed size; only its position follows the header.
                                     // (Padding by "header height + offset" re-measured the whole page every frame
                                     // while scrolling: the jumping/flicker seen in every Cinema category.)
+                                    // the header's scroll range, computed here with the same formula as
+                                    // MugiHeaderScroll.maxPx so padding and placement always agree (reading
+                                    // the shared value before it was set put the page one range too low)
                                     val density = androidx.compose.ui.platform.LocalDensity.current
-                                    val rangeDp = with(density) { com.nuvio.app.readmode.MugiHeaderScroll.maxPx.toDp() }
                                     val fullTop = if (showModeBar) com.nuvio.app.readmode.modeBarHeight() else 0.dp
+                                    val slimReserve = if (com.nuvio.app.mugi.MugiAether.on && com.nuvio.app.mugi.MugiWatch.selectorShown.value) 56.dp else 0.dp
+                                    val rangeDp = if (showModeBar) (fullTop - WindowInsets.statusBars.asPaddingValues().calculateTopPadding() - slimReserve).coerceAtLeast(0.dp) else 0.dp
+                                    val rangePx = with(density) { rangeDp.toPx() }
                                     Modifier
                                         .padding(top = if (showModeBar) (fullTop - rangeDp).coerceAtLeast(0.dp) else 0.dp)
                                         .layout { measurable, constraints ->
                                             val placeable = measurable.measure(constraints)
                                             layout(placeable.width, placeable.height) {
-                                                val range = if (showModeBar) com.nuvio.app.readmode.MugiHeaderScroll.maxPx else 0f
+                                                val range = rangePx
                                                 val y = (range + com.nuvio.app.readmode.MugiHeaderScroll.offsetPx).coerceIn(0f, range)
                                                 placeable.place(0, y.toInt())
                                             }
@@ -513,6 +518,11 @@ internal fun MainTabsDestination(
                                 com.nuvio.app.features.anidrama.CinemaCalendar(
                                     startWithDrama = category == com.nuvio.app.mugi.MugiAether.Category.DRAMA,
                                     startRegion = com.nuvio.app.mugi.MugiAniState.lastDrama,
+                                    startKind = when (category) {
+                                        com.nuvio.app.mugi.MugiAether.Category.MOVIES -> 0
+                                        com.nuvio.app.mugi.MugiAether.Category.TV -> 1
+                                        else -> null
+                                    },
                                     onDismiss = { aetherCalendar = false },
                                     onPosterClick = tabActions.onPosterClick,
                                     onPosterLongClick = tabActions.onPosterLongClick,

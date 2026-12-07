@@ -104,11 +104,32 @@ object MugiHeaderScroll {
      * drift like summed scroll deltas): the header slides back in.
      */
     suspend fun settleAtTop() {
+        listAtTop = true
         pagePx = 0f
         pageScrolled = false
         upPending = 0f
-        if (offsetPx < 0f) {
-            androidx.compose.animation.core.animate(offsetPx, 0f, animationSpec = androidx.compose.animation.core.tween(220)) { v, _ -> offsetPx = v }
+        // no automatic animation here: an animated return pushed the whole page down by the header's
+        // height in a few frames (the jump in the recording). The header now opens with the
+        // finger / fling itself (onPreScroll below), so the page moves at the speed you scroll.
+    }
+
+    /** Set by the page from its real list position. */
+    var listAtTop = true
+
+    /**
+     * Put on the page's own list, inside pull-to-refresh: upward scroll the list can't use (it's at
+     * the top) opens the header first, 1:1, so pull-to-refresh only gets the pull once the header is
+     * fully open. Works without knowing the list's position.
+     */
+    val innerConnection = object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+        override fun onPostScroll(consumed: Offset, available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
+            val dy = available.y
+            if (dy <= 0f || offsetPx >= 0f || maxPx <= 0f) return Offset.Zero
+            val next = (offsetPx + dy).coerceAtMost(0f)
+            val used = next - offsetPx
+            offsetPx = next
+            pagePx = 0f
+            return Offset(0f, used)
         }
     }
 
@@ -131,6 +152,15 @@ object MugiHeaderScroll {
             val dy = available.y
             // vertical only: a sideways poster swipe never moves the header
             if (kotlin.math.abs(available.x) > kotlin.math.abs(dy)) return Offset.Zero
+            // At the very top, scrolling further up opens the header first, 1:1 with the finger or
+            // fling (before pull-to-refresh sees it), so nothing jumps and a hard swipe to the top
+            // doesn't reload Home by accident.
+            if (dy > 0f && listAtTop && offsetPx < 0f && maxPx > 0f) {
+                val next = (offsetPx + dy).coerceAtMost(0f)
+                val used = next - offsetPx
+                offsetPx = next
+                return Offset(0f, used)
+            }
             if (dy > 0f && maxPx > 0f && offsetPx < 0f && pageScrolled && quickReturn()) {
                 upPending += dy
                 if (upPending > QUICK_RETURN_PX) {
@@ -165,8 +195,13 @@ object MugiHeaderScroll {
         }
 
         override suspend fun onPostFling(consumed: androidx.compose.ui.unit.Velocity, available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
-            // a flick up that reached the very top (velocity left over): bring the header back
-            if (available.y > 0f && offsetPx < 0f) {
+            // at the top with the header part-way open: finish the short remaining distance to the
+            // nearer side (only what's left moves, so nothing jumps)
+            if (listAtTop && offsetPx < 0f && offsetPx > -maxPx) {
+                val target = if (available.y > 0f || offsetPx > -maxPx * 0.5f) 0f else -maxPx
+                androidx.compose.animation.core.animate(offsetPx, target, animationSpec = androidx.compose.animation.core.tween(160)) { v, _ -> offsetPx = v }
+            } else if (!listAtTop && available.y > 0f && offsetPx < 0f) {
+                // pages that don't report their position: a flick that hit the top brings it back
                 androidx.compose.animation.core.animate(offsetPx, 0f, animationSpec = androidx.compose.animation.core.tween(220)) { v, _ -> offsetPx = v }
             }
             return androidx.compose.ui.unit.Velocity.Zero

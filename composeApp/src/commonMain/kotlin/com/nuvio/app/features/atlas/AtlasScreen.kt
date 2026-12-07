@@ -87,6 +87,21 @@ fun AtlasScreen(onDismiss: () -> Unit, onOpen: ((MetaPreview) -> Unit)?) {
             AtlasStore.ensureProfile(com.nuvio.app.features.profiles.ProfileRepository.activeProfileId)
             AtlasRepository.load()
         }
+        // release alerts: dated upcoming entries of followed franchises, handed to the existing
+        // release-notification scheduler (same setting / permission); nothing without a full date
+        LaunchedEffect(state.franchises, store.follows) {
+            if (state.franchises.isEmpty()) return@LaunchedEffect
+            val today = com.nuvio.app.features.anidrama.AniDramaTime.todayIso()
+            val alerts = state.franchises.filter { it.key in store.follows }.flatMap { f ->
+                f.entries.filter { it.status == AtlasStatus.UPCOMING && it.date != null && it.date > today }.map { e ->
+                    AtlasStore.Alert(
+                        id = "atlas:${e.key}", title = f.title, body = "${e.title} is out today",
+                        dateIso = e.date!!, type = e.openType, metaId = e.openId,
+                    )
+                }
+            }.take(30)
+            if (AtlasStore.setAlerts(alerts)) com.nuvio.app.features.notifications.EpisodeReleaseNotificationsRepository.refreshAsync()
+        }
         // categories stay separate in the view; the graph underneath is shared
         val kinds = mapOf("Movies" to "Movies", "TV Shows" to "TV", "Anime" to "Anime", "Asian Drama" to "Asian Drama")
         val shownState = state.copy(franchises = state.franchises.filter { category == "All" || it.kind == kinds[category] })
@@ -341,6 +356,13 @@ private fun StoryPaths(state: AtlasRepository.State, open: (AtlasEntry) -> Unit,
                     if (unplaced.isNotEmpty()) {
                         Text("Not placed (no reliable date)", color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 2.dp))
                         unplaced.forEach { e -> PathRow(e, null, open) }
+                    }
+                    if (f.basedOn.isNotEmpty()) {
+                        // Crossroads (Cinema side): public "based on" facts only — nothing from your Library
+                        Text(
+                            "Crossroads · Based on " + f.basedOn.joinToString("; ") + " (AniList)",
+                            color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp),
+                        )
                     }
                     if (f.gaps.isNotEmpty()) {
                         Text(f.gaps.joinToString("\n") { "• $it" }, color = Color(0xFFFFB547), fontSize = 12.sp, modifier = Modifier.padding(12.dp))

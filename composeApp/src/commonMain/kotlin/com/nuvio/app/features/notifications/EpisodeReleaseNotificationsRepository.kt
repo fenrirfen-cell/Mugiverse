@@ -377,7 +377,17 @@ object EpisodeReleaseNotificationsRepository {
                 errorMessage = null,
             )
 
-            if (trackedShowsByKey.isEmpty()) {
+            // Atlas: dated upcoming entries of franchises you follow (same setting and permission)
+            val atlasRequests = runCatching {
+                com.nuvio.app.features.atlas.AtlasStore.alertsFor(com.nuvio.app.features.profiles.ProfileRepository.activeProfileId).map { a ->
+                    EpisodeReleaseNotificationRequest(
+                        requestId = a.id, notificationTitle = a.title, notificationBody = a.body,
+                        releaseDateIso = a.dateIso, deepLinkUrl = buildMetaDeepLinkUrl(type = a.type, id = a.metaId),
+                    )
+                }
+            }.getOrDefault(emptyList())
+
+            if (trackedShowsByKey.isEmpty() && atlasRequests.isEmpty()) {
                 runCatching { EpisodeReleaseNotificationPlatform.clearScheduledEpisodeReleaseNotifications() }
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
@@ -400,7 +410,7 @@ object EpisodeReleaseNotificationsRepository {
                         buildRequestsForShow(trackedShow)
                     }
                 }
-            }.awaitAll().flatten()
+            }.awaitAll().flatten() + atlasRequests
 
             runCatching {
                 EpisodeReleaseNotificationPlatform.scheduleEpisodeReleaseNotifications(requests)

@@ -198,7 +198,7 @@ fun AniDramaKindSelector(selectedIndex: Int, onSelected: (Int) -> Unit, modifier
                             },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(label, color = if (selected) Color.White else MugiModern.Text, fontWeight = FontWeight.Bold, fontSize = 19.sp, maxLines = 1)
+                        Text(label, color = if (selected) (if (com.nuvio.app.mugi.MugiAppStyle.modern) Color(0xFF06222E) else Color.White) else MugiModern.Text, fontWeight = FontWeight.Bold, fontSize = 19.sp, maxLines = 1)
                     }
                 }
             }

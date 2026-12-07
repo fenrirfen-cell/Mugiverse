@@ -19,7 +19,24 @@ object AtlasStore {
         val orders: Map<String, List<String>> = emptyMap(),
         /** franchises you said no to as suggestions */
         val dismissed: Set<String> = emptySet(),
+        /** dated upcoming entries of followed franchises, for release alerts (kept across restarts) */
+        val alerts: List<Alert> = emptyList(),
     )
+
+    @Serializable
+    data class Alert(val id: String, val title: String, val body: String, val dateIso: String, val type: String, val metaId: String)
+
+    fun setAlerts(alerts: List<Alert>): Boolean {
+        if (alerts == _data.value.alerts) return false
+        save(_data.value.copy(alerts = alerts))
+        return true
+    }
+
+    /** For the release-notification scheduler: this profile's Atlas alerts. */
+    fun alertsFor(profileId: Int): List<Alert> {
+        ensureProfile(profileId)
+        return _data.value.alerts
+    }
 
     private val json = Json { ignoreUnknownKeys = true }
     private var read: ((String) -> String?)? = null

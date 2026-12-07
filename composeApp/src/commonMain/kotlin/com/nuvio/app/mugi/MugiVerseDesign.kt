@@ -339,7 +339,7 @@ fun WatchKindSelector(value: WatchKind,onChange:(WatchKind)->Unit,modifier:Modif
                 Box(Modifier.weight(1f).fillMaxHeight().clip(shape)
                     .then(if(selected) Modifier.background(if (modern) Brush.verticalGradient(listOf(MugiMode.WATCH.accent, MugiMode.WATCH.accent)) else Brush.verticalGradient(listOf(Color(0xFFDE3038),Color(0xFF8B1019)))) else Modifier)
                     .clickable(role=Role.Tab,onClickLabel=kind.label){onChange(kind)},contentAlignment=Alignment.Center) {
-                    Text(kind.label,color=if(selected) Color.White else if (modern) MugiModern.Text else Color(0xFFF4E5C7),
+                    Text(kind.label,color=if(selected) (if (com.nuvio.app.mugi.MugiAppStyle.modern) Color(0xFF06222E) else Color.White) else if (modern) MugiModern.Text else Color(0xFFF4E5C7),
                         fontFamily=if (modern) null else MugiPlayfair,fontWeight=FontWeight.Bold,
                         fontSize=if(compact) 12.sp else 19.sp,maxLines=1)
                 }
