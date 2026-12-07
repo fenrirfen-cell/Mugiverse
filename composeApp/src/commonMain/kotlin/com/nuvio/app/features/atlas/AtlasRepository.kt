@@ -68,7 +68,10 @@ object AtlasRepository {
     suspend fun load(force: Boolean = false) {
         val watched = WatchedRepository.uiState.value
         val signature = watched.items.hashCode()
-        if (!force && signature == lastSignature && _state.value.franchises.isNotEmpty()) return
+        // reuse only fresh results (≤ 10 min, same history); answers are cached, so rebuilding is cheap
+        val fresh = _state.value.builtAtEpochMs?.let { AniDramaTime.nowEpochMs() - it < 10 * 60_000L } == true
+        if (!force && fresh && signature == lastSignature && _state.value.franchises.isNotEmpty()) return
+        if (_state.value.loading) return
         // a different history (e.g. another profile): never show the old results while rebuilding
         _state.value = if (signature != lastSignature) State(loading = true) else _state.value.copy(loading = true, error = null)
         try {
@@ -100,8 +103,16 @@ object AtlasRepository {
         val showSeeds = showItems.map { it.id }.distinct().take(MAX_SHOWS)
         val animeSeeds = byRecent.filter { isAnimeId(it.id) }.distinctBy { it.id.split(':').take(2).joinToString(":") }
             .take(MAX_ANIME)
-        // Kitsu-only anime can't be linked to AniList without a licensed id mapping: counted, never guessed
-        val unlinkedNames = animeSeeds.filter { it.id.startsWith("kitsu:") }.map { it.name }.toMutableList()
+        // Kitsu-only anime: linked through the ID service Ani-Drama already uses (arm.haglund.dev, same
+        // cache). Titles it can't match stay "couldn't link" — never guessed by name.
+        val kitsuMap = runCatching { kitsuToAniList(animeSeeds.filter { it.id.startsWith("kitsu:") }.mapNotNull { it.id.split(':').getOrNull(1)?.toIntOrNull() }) }
+            .getOrDefault(emptyMap())
+        val linkedKitsu = animeSeeds.filter { it.id.startsWith("kitsu:") }.mapNotNull { seed ->
+            val k = seed.id.split(':').getOrNull(1)?.toIntOrNull() ?: return@mapNotNull null
+            kitsuMap[k]?.let { seed.copy(id = "anilist:$it") }
+        }
+        val unlinkedNames = animeSeeds.filter { it.id.startsWith("kitsu:") && it.id.split(':').getOrNull(1)?.toIntOrNull()?.let { k -> k in kitsuMap } != true }
+            .map { it.name }.toMutableList()
         var unlinked = unlinkedNames.size
 
         // movies: watched TMDB ids (also used to mark collection parts as watched)
@@ -129,11 +140,12 @@ object AtlasRepository {
             }
         }.awaitAll().filterNotNull()
 
-        val watchedAniList = animeSeeds.mapNotNull { it.id.removePrefix("anilist:").takeIf { _ -> it.id.startsWith("anilist:") }?.substringBefore(':')?.toIntOrNull() }.toSet()
-        val watchedMal = animeSeeds.mapNotNull { it.id.removePrefix("mal:").takeIf { _ -> it.id.startsWith("mal:") }?.substringBefore(':')?.toIntOrNull() }.toSet()
+        val seedsLinked = animeSeeds.filter { !it.id.startsWith("kitsu:") } + linkedKitsu
+        val watchedAniList = seedsLinked.mapNotNull { it.id.removePrefix("anilist:").takeIf { _ -> it.id.startsWith("anilist:") }?.substringBefore(':')?.toIntOrNull() }.toSet()
+        val watchedMal = seedsLinked.mapNotNull { it.id.removePrefix("mal:").takeIf { _ -> it.id.startsWith("mal:") }?.substringBefore(':')?.toIntOrNull() }.toSet()
         watchedAniListIds = watchedAniList
         watchedMalIds = watchedMal
-        val animeFranchises = animeSeeds.filter { !it.id.startsWith("kitsu:") }.map { seed ->
+        val animeFranchises = seedsLinked.map { seed ->
             async {
                 aniListPermits.withPermit {
                     runCatching { animeRelations(seed.id, watchedAniList, watchedMal, today) }.getOrNull()
@@ -289,6 +301,25 @@ object AtlasRepository {
             key = "anilist:${media.id}", title = seed.title, kind = "Anime", poster = seed.poster,
             entries = listOf(seed) + related, gaps = gaps.distinct(), fromCache = false,
         )
+    }
+
+    private const val ID_MAP_URL = "https://arm.haglund.dev/api/v2/ids?include=anilist,kitsu"
+
+    /** Kitsu id -> AniList id via the ID service Ani-Drama already uses (cached 7 days). */
+    private suspend fun kitsuToAniList(kitsuIds: List<Int>): Map<Int, Int> {
+        if (kitsuIds.isEmpty()) return emptyMap()
+        val out = HashMap<Int, Int>()
+        kitsuIds.distinct().sorted().chunked(100).forEach { chunk ->
+            val body = chunk.joinToString(",", "[", "]") { "{\"kitsu\":$it}" }
+            val text = AniDramaDiskCache.text("$ID_MAP_URL|$body", 7 * AniDramaDiskCache.DAY, survivesRefresh = true) { httpPostJson(ID_MAP_URL, body) }
+            val arr = json.parseToJsonElement(text) as? kotlinx.serialization.json.JsonArray ?: return@forEach
+            arr.forEachIndexed { i, el ->
+                val ani = ((el as? kotlinx.serialization.json.JsonObject)?.get("anilist") as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()
+                val k = chunk.getOrNull(i)
+                if (ani != null && k != null) out[k] = ani
+            }
+        }
+        return out
     }
 
     /** One AniList entry with its relations ("anilist:N" or "mal:N"), through the shared cache. */
