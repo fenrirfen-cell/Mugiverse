@@ -16,7 +16,8 @@ import kotlinx.serialization.json.Json
 /**
  * Movies / TV Shows release calendar for the Cinema Calendar. Real dates from TMDB only (the
  * client and key the app already uses), fetched when the segment is opened and cached:
- * - Movies: TMDB discover by primary release date in the visible window (most popular first).
+ * - Movies: TMDB discover by your country's theatrical/limited release date (most popular first),
+ *   each date read from the movie's release_dates for your country (not the earliest worldwide date).
  * - TV Shows: shows in your Library plus popular shows airing in the window; every episode date
  *   comes from TMDB season details. Animation is left to the Anime calendar.
  * Nothing is estimated: entries without a full date are skipped.
@@ -43,20 +44,41 @@ internal object CinemaReleases {
             sortKey = AniDramaTime.localStartOfDayMs(dateIso) + episode,
         )
 
+    /** Device country (e.g. "US"); TMDB release dates are per country, so the calendar uses yours. */
+    private fun region(): String =
+        runCatching { androidx.compose.ui.text.intl.Locale.current.region }.getOrNull()
+            ?.uppercase()?.takeIf { it.length == 2 && it.all { c -> c in 'A'..'Z' } } ?: "US"
+
+    /** Your country's theatrical (or limited) release date for a movie, from TMDB release_dates. */
+    private suspend fun regionalDate(id: Int, region: String): String? = permits.withPermit {
+        runCatching {
+            val text = get("movie/$id/release_dates", "", 3 * AniDramaDiskCache.DAY) ?: return@runCatching null
+            val dates = json.decodeFromString<ReleaseDates>(text).results
+                .firstOrNull { it.country == region }?.dates.orEmpty()
+                .filter { it.type == 3 || it.type == 2 }
+                .mapNotNull { it.date?.take(10)?.takeIf { d -> d.length == 10 } }
+            dates.minOrNull()
+        }.getOrNull()
+    }
+
     suspend fun movies(startIso: String, days: Int): List<AniDramaScheduleEntry> = coroutineScope {
         val end = AniDramaTime.addDays(startIso, days - 1)
-        (1..2).map { page ->
+        val region = region()
+        // Regional filter: theatrical (3) or limited (2) releases in your country inside the window.
+        val found = (1..2).map { page ->
             async {
                 permits.withPermit {
                     runCatching {
-                        val text = get("discover/movie", "&sort_by=popularity.desc&include_adult=false&primary_release_date.gte=$startIso&primary_release_date.lte=$end&page=$page", AniDramaDiskCache.DAY)
+                        val text = get("discover/movie", "&sort_by=popularity.desc&include_adult=false&region=$region&with_release_type=2%7C3&release_date.gte=$startIso&release_date.lte=$end&page=$page", AniDramaDiskCache.DAY)
                             ?: return@runCatching emptyList()
                         json.decodeFromString<Page<Movie>>(text).results
                     }.getOrDefault(emptyList())
                 }
             }
-        }.awaitAll().flatten().distinctBy { it.id }.mapNotNull { m ->
-            val date = m.releaseDate?.takeIf { it.length == 10 && it in startIso..end } ?: return@mapNotNull null
+        }.awaitAll().flatten().distinctBy { it.id }
+        found.map { m -> async { m to regionalDate(m.id, region) } }.awaitAll().mapNotNull { (m, regional) ->
+            // Never show the earliest worldwide date as "your" release; skip if your country has none.
+            val date = regional?.takeIf { it in startIso..end } ?: return@mapNotNull null
             val item = AniDramaItem(
                 key = "$MOVIE_KEY_PREFIX${m.id}", title = m.title ?: return@mapNotNull null, poster = img(m.posterPath),
                 backdrop = img(m.backdropPath), source = AniDramaSource.Tmdb(m.id), caption = "Release",
@@ -110,6 +132,12 @@ internal object CinemaReleases {
         @SerialName("poster_path") val posterPath: String? = null,
         @SerialName("backdrop_path") val backdropPath: String? = null,
     )
+    @Serializable private data class ReleaseDates(val results: List<CountryDates> = emptyList())
+    @Serializable private data class CountryDates(
+        @SerialName("iso_3166_1") val country: String = "",
+        @SerialName("release_dates") val dates: List<DatedRelease> = emptyList(),
+    )
+    @Serializable private data class DatedRelease(val type: Int = 0, @SerialName("release_date") val date: String? = null)
     @Serializable private data class Show(val id: Int)
     @Serializable private data class Genre(val id: Int = 0)
     @Serializable private data class EpisodeRef(@SerialName("season_number") val seasonNumber: Int? = null)
