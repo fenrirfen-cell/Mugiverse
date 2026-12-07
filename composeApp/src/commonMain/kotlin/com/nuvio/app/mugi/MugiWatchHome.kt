@@ -221,7 +221,7 @@ fun MugiRankPoster(rank: Int, poster: String?, title: String, onClick: () -> Uni
                 AsyncImage(model = poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
             }
             Text(
-                "$rank", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                "$rank", color = (if (com.nuvio.app.mugi.MugiAppStyle.modern) Color(0xFF06222E) else Color.White), fontSize = 15.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(6.dp))
                     .background(MugiMode.WATCH.accent).padding(horizontal = 7.dp, vertical = 1.dp),
             )
