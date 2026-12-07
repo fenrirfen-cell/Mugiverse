@@ -173,8 +173,8 @@ Existing: FenrirSourceHealth (Checking/Working/Slow/Broken, 4 at a time, 20 s ti
 "the"), status kept in memory for the session, Check sources wired, per-row hide (visibility) and Show hidden.
 Added (UI only): lastChecked time, "Checked Xm ago", Modern status dot + label on the right ("Not checked" until
 a check ran), local "Find a plugin…" search when a group has > 6 sources.
-Open question for the user: the checker currently TURNS OFF broken sources everywhere (Home, Search, streams)
-with Undo. The new brief says health is separate from visibility; changing that needs the user's OK.
+User decision (Dec 6): auto turn-off is OFF until the checker is fixed — checkAll() now only records status
+(turnedOff stays empty). Re-enable only if the user asks.
 Results are not persisted across app restarts (session cache only). Playback-only sources aren't checked or listed.
 
 ### Movies / TV calendar audit (no code yet)
