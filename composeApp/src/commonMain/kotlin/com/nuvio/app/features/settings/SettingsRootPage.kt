@@ -819,7 +819,7 @@ private fun AppStyleInlineRow() {
                 val on = style == s
                 Text(
                     (if (on) "✓ " else "") + s.title,
-                    color = if (on) androidx.compose.ui.graphics.Color.White else com.nuvio.app.mugi.MugiModern.Text,
+                    color = if (on) androidx.compose.ui.graphics.Color(0xFF06222E) else com.nuvio.app.mugi.MugiModern.Text,
                     fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(50))
                         .background(if (on) com.nuvio.app.mugi.MugiMode.WATCH.accent else androidx.compose.ui.graphics.Color.Transparent)
@@ -835,4 +835,40 @@ private fun AppStyleInlineRow() {
         color = com.nuvio.app.mugi.MugiModern.Muted, fontSize = 12.sp,
         modifier = Modifier.padding(start = 20.dp, top = 2.dp, bottom = 6.dp),
     )
+    StartupInlineRow()
+}
+
+/** Open on start: Last used | Cinema | Library (Library opens through its own lock). */
+@Composable
+private fun StartupInlineRow() {
+    val start = com.nuvio.app.mugi.MugiStartup.value
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Brush, contentDescription = null, tint = androidx.compose.ui.graphics.Color.Transparent, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(18.dp))
+            Text("Open on start", color = com.nuvio.app.mugi.MugiModern.Text, fontSize = 16.sp, maxLines = 1)
+        }
+        Row(
+            Modifier.padding(start = 40.dp, top = 8.dp).clip(RoundedCornerShape(50))
+                .border(1.dp, com.nuvio.app.mugi.MugiModern.Border, RoundedCornerShape(50)),
+        ) {
+            com.nuvio.app.mugi.MugiStartup.Start.entries.forEach { s ->
+                val on = start == s
+                Text(
+                    (if (on) "✓ " else "") + s.title,
+                    color = if (on) androidx.compose.ui.graphics.Color(0xFF06222E) else com.nuvio.app.mugi.MugiModern.Text,
+                    fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(50))
+                        .background(if (on) com.nuvio.app.mugi.MugiAether.Accent else androidx.compose.ui.graphics.Color.Transparent)
+                        .clickable(onClickLabel = "Open on start: ${s.title}") { com.nuvio.app.mugi.MugiStartup.set(s) }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                )
+            }
+        }
+        Text(
+            "Library opens behind its lock. The Secret Library never opens on its own.",
+            color = com.nuvio.app.mugi.MugiModern.Muted, fontSize = 12.sp,
+            modifier = Modifier.padding(start = 40.dp, top = 6.dp),
+        )
+    }
 }

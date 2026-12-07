@@ -448,6 +448,16 @@ private fun FenrirSourcePickerPanel(
                         }
                     } else {
                     item {
+                        // sources turned off earlier get a quiet recheck (at most every 6 hours)
+                        androidx.compose.runtime.LaunchedEffect(Unit) { FenrirSourceHealth.recheckTurnedOff() }
+                        val back by FenrirSourceHealth.turnedBackOn.collectAsStateWithLifecycle()
+                        if (back.isNotEmpty()) {
+                            Text(
+                                if (back.size == 1) "${back.first()} works again and is back on" else "${back.size} sources work again and are back on",
+                                color = Color(0xFF4CD787), fontSize = 12.sp, maxLines = 2,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                            )
+                        }
                         val off by FenrirSourceHealth.turnedOff.collectAsStateWithLifecycle()
                         if (off.isNotEmpty()) {
                             Row(
@@ -460,7 +470,7 @@ private fun FenrirSourcePickerPanel(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    "${off.size} not working, turned off (see 👁 hidden)",
+                                    "${off.size} not working, turned off until they work again (see 👁 hidden)",
                                     color = Color.White,
                                     fontSize = 12.sp,
                                     modifier = Modifier.weight(1f),

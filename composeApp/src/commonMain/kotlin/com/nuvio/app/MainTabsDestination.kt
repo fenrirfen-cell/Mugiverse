@@ -465,7 +465,8 @@ internal fun MainTabsDestination(
                         val showKind = selectedTab == AppScreenTab.Home && mugiSource == null
                         val showAniPicker = selectedTab == AppScreenTab.AniDrama
                         androidx.compose.runtime.SideEffect { com.nuvio.app.mugi.MugiWatch.selectorShown.value = showKind || showAniPicker }
-                        androidx.compose.runtime.SideEffect { com.nuvio.app.readmode.MugiHeaderScroll.quickReturn = { com.nuvio.app.mugi.MugiAether.on } }
+                        // the full header comes back only at the very top (user's choice); the slim bar covers the rest
+                        androidx.compose.runtime.SideEffect { com.nuvio.app.readmode.MugiHeaderScroll.quickReturn = { false } }
                         if (com.nuvio.app.mugi.MugiAether.on && com.nuvio.app.readmode.MugiHeaderScroll.pageScrolled) {
                             // Aether: when the header comes back mid-page it sits on its own backdrop, not over posters
                             Box(

@@ -307,6 +307,13 @@ class NuvioReadApplication : App() {
         if (!com.nuvio.app.core.storage.MugiLocalProfileGate.isLocalOnly) com.nuvio.app.readmode.FenrirPluginBackup.startAutoSave()
         // Which CloudStream source Home shows (picked from the FENRIR WATCH drop-down); none = Nuvio home.
         // Where each plugin source is used (Home menu, pinned, search, streams).
+        // "Open on start" (read by ReadModeController's launch redirect from the same preferences)
+        run {
+            val rm = getSharedPreferences("nuvio_read_mode", MODE_PRIVATE)
+            com.nuvio.app.mugi.MugiStartup.install(rm.getString("startup", "last")) { v ->
+                rm.edit().putString("startup", v).apply()
+            }
+        }
         com.nuvio.app.readmode.FenrirSourceFlags.install(aniDramaPrefs.getString(KEY_SOURCE_FLAGS, null)) { text ->
             aniDramaPrefs.edit().putString(KEY_SOURCE_FLAGS, text).apply()
         }
