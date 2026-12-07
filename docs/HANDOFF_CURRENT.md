@@ -40,7 +40,10 @@ Robolectric `MavenArtifactFetcher` assertion failures are a download flake → `
 | Library header | No collapsing code → root cause doesn't apply | tsundoku |
 
 ## Known bugs / risks
-- Fold cover emulator size stops at launch → cover screen never verified.
+- **Fold cover (first time it rendered, Dec 7):** Movies home shows an empty gap (~1 row) between the category selector
+  and Spotlight. Asian Drama is fine. Suspect: compact header (MugiModernHeader `compact` < 360dp) is shorter than
+  `modeBarHeight()` assumes, or an empty Continue Watching item on narrow width. Screens: branch `mugi-screens`,
+  `fold_cover/01_watch_home.png`. Atlas + catalogs jumps pass on all four sizes.
 - Atlas never seen with real history on emulator (no history there); verify on device: SpongeBob example worked for the user.
 - `arm.haglund.dev` terms not reviewed (already used by Ani-Drama before Atlas).
 - Quick-return mid-page is deliberately OFF (user choice): full header only at the very top.
