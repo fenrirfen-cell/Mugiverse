@@ -48,13 +48,15 @@ import com.nuvio.app.mugi.MugiModern
 /**
  * Aether Cinema Calendar: the existing Anime / Asian Drama calendars (same loaders, caches,
  * reminders, week/month view and "my shows"), opened over any Cinema category without changing it.
- * Movies and TV have no release data yet, so they get no made-up dates. The Reading calendar is
+ * Movies and TV Shows use TMDB release / episode dates (CinemaReleases). The Reading calendar is
  * separate (Library) and is not reachable from here.
  */
 @Composable
 fun CinemaCalendar(
     startWithDrama: Boolean,
     startRegion: Int,
+    /** 0 Movies, 1 TV Shows, 2 Anime, 3 Asian Drama (null = Anime or Drama from startWithDrama). */
+    startKind: Int? = null,
     onDismiss: () -> Unit,
     onPosterClick: ((MetaPreview) -> Unit)?,
     onPosterLongClick: ((MetaPreview) -> Unit)?,
@@ -68,7 +70,15 @@ fun CinemaCalendar(
             mutableIntStateOf(if (startWithDrama) startRegion.coerceIn(1, AniDramaRegion.entries.lastIndex) else 0)
         }
         var lastDrama by rememberSaveable { mutableIntStateOf(if (startRegion in 1..AniDramaRegion.entries.lastIndex) startRegion else 1) }
-        val open: (AniDramaItem) -> Unit = { item -> onDismiss(); onPosterClick?.invoke(item.toMetaPreview()) }
+        // Movies / TV Shows (TMDB release dates) sit beside Anime / Asian Drama
+        var western by rememberSaveable { mutableIntStateOf(when (startKind) { 0 -> 0; 1 -> 1; else -> -1 }) }
+        val open: (AniDramaItem) -> Unit = { item ->
+            onDismiss()
+            val preview = if (item.key.startsWith(CinemaReleases.MOVIE_KEY_PREFIX)) {
+                com.nuvio.app.features.home.MetaPreview(id = "tmdb:" + item.key.removePrefix(CinemaReleases.MOVIE_KEY_PREFIX), type = "movie", name = item.title, poster = item.poster)
+            } else item.toMetaPreview()
+            onPosterClick?.invoke(preview)
+        }
         val long: (AniDramaItem) -> Unit = { item -> onPosterLongClick?.invoke(item.toMetaPreview()) }
         Column(
             Modifier
@@ -86,11 +96,17 @@ fun CinemaCalendar(
                 Text("Calendar", color = MugiModern.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             }
             Segmented(
-                labels = listOf("Anime", "Asian Drama"),
-                selected = if (region == 0) 0 else 1,
-                onSelect = { i -> region = if (i == 0) 0 else lastDrama },
+                labels = listOf("Movies", "TV Shows", "Anime", "Asian Drama"),
+                selected = if (western >= 0) western else if (region == 0) 2 else 3,
+                onSelect = { i ->
+                    when (i) {
+                        0, 1 -> western = i
+                        2 -> { western = -1; region = 0 }
+                        else -> { western = -1; region = lastDrama }
+                    }
+                },
             )
-            if (region != 0) {
+            if (western < 0 && region != 0) {
                 Segmented(
                     labels = AniDramaRegion.entries.drop(1).map { it.label },
                     selected = region - 1,
@@ -99,7 +115,19 @@ fun CinemaCalendar(
                 )
             }
             Box(Modifier.fillMaxWidth().weight(1f)) {
-                if (region == 0) {
+                if (western == 0) {
+                    AniDramaCalendarView(
+                        key = "movies-calendar",
+                        loader = { start, days -> CinemaReleases.movies(start, days) },
+                        filter = { true }, showDubBadge = false, onItemClick = open, onItemLongClick = long,
+                    )
+                } else if (western == 1) {
+                    AniDramaCalendarView(
+                        key = "tv-calendar",
+                        loader = { start, days -> CinemaReleases.shows(start, days) },
+                        filter = { true }, showDubBadge = false, onItemClick = open, onItemLongClick = long,
+                    )
+                } else if (region == 0) {
                     AniDramaCalendarView(
                         key = "anime-calendar",
                         loader = { start, days -> AnimeRepository.schedule(start, days) },
