@@ -92,7 +92,15 @@ object MugiCatalogs {
         items.filter { !it.isCollection && MugiWatch.matches(it.type, kind) }
 
     private var nonce = 0L
+    private var handled = 0L
     fun requestJump(key: String) { jump.value = Jump(key, ++nonce) }
+
+    /** True once per request (Home coming back later must not repeat an old jump). */
+    fun claim(j: Jump): Boolean {
+        if (j.nonce <= handled) return false
+        handled = j.nonce
+        return true
+    }
 
     /** Slim toolbar shown once the Cinema header has scrolled away: category + Catalogs. */
     @Composable
@@ -305,7 +313,8 @@ object MugiCatalogs {
                         }
                     }
                 }
-                Spacer(Modifier.height(16.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()))
+                // (the sheet already keeps clear of the navigation bar; no second inset here)
+                Spacer(Modifier.height(16.dp))
             }
         }
     }

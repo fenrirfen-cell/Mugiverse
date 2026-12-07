@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import com.nuvio.app.readmode.fenrirSourceHomeHeader
@@ -963,26 +964,38 @@ fun HomeScreen(
     val mugiJumpTopPx = with(androidx.compose.ui.platform.LocalDensity.current) {
         (androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 60.dp).roundToPx()
     }
-    LaunchedEffect(mugiJump) {
+    // Keyed on the request's nonce and never cleared here: clearing it restarted this effect and
+    // cancelled the scroll half-way (the old "lands on the same section" bug).
+    LaunchedEffect(mugiJump?.nonce) {
         val j = mugiJump ?: return@LaunchedEffect
-        com.nuvio.app.mugi.MugiCatalogs.jump.value = null
+        if (!com.nuvio.app.mugi.MugiCatalogs.claim(j)) return@LaunchedEffect
+        // resolve by the stable catalog key (add-on id : type : catalog id) among rows on screen now
         val order = mugiRenderedRows.map { it.lazyKey }
         val target = mugiRenderedRows.firstOrNull { it.value.key == j.key }?.lazyKey ?: return@LaunchedEffect
         val ordinal = order.indexOf(target)
         com.nuvio.app.readmode.MugiHeaderScroll.collapse()
-        repeat(40) {
+        var landed = false
+        for (step in 0 until 60) {
             val info = homeListState.layoutInfo.visibleItemsInfo
             val hit = info.firstOrNull { it.key == target }
             if (hit != null) {
-                homeListState.animateScrollToItem(hit.index, -mugiJumpTopPx)
-                return@LaunchedEffect
+                // heading right under the slim toolbar: put the row at the top, then step back by the bar
+                homeListState.scrollToItem(hit.index)
+                homeListState.scrollBy(-mugiJumpTopPx.toFloat())
+                landed = true
+                break
             }
             val anchorRow = info.firstNotNullOfOrNull { v -> order.indexOf(v.key).takeIf { it >= 0 }?.let { v.index to it } }
             val total = homeListState.layoutInfo.totalItemsCount
-            val next = if (anchorRow != null) anchorRow.first + (ordinal - anchorRow.second) else (info.lastOrNull()?.index ?: 0) + 1
+            val next = when {
+                anchorRow != null -> anchorRow.first + (ordinal - anchorRow.second)
+                // above all catalog rows (Spotlight, Continue Watching, Top 10): walk down
+                else -> (info.lastOrNull()?.index ?: 0) + 1
+            }
             homeListState.scrollToItem(next.coerceIn(0, (total - 1).coerceAtLeast(0)))
             androidx.compose.runtime.withFrameNanos { }
         }
+        if (!landed) println("MugiCatalogs: jump to ${j.key} did not land")
     }
     val resolvedBadgeInputs = remember(activeProfileId, effectiveWatchProgressSource) {
         mutableStateOf<Triple<WatchedUiState, List<WatchProgressEntry>, String>?>(null)
