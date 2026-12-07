@@ -28,6 +28,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -66,23 +72,31 @@ import kotlinx.serialization.json.Json
 object MugiDiscover {
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true; explicitNulls = false }
 
-    private class Feed(val label: String, val endpoint: String?, val query: String = "")
+    private class Feed(
+        val label: String,
+        val endpoint: String?,
+        val query: String = "",
+        /** discover sort used when services are picked (trending/top lists have no provider filter) */
+        val servicesSort: String = "&sort_by=popularity.desc",
+        /** theatrical lists: a streaming-service filter doesn't apply */
+        val servicesApply: Boolean = true,
+    )
 
     private val movieFeeds = listOf(
         Feed("Home", null),
         Feed("Trending", "trending/movie/week"),
         Feed("Popular", "movie/popular"),
-        Feed("In theaters", "movie/now_playing", "&region=@R"),
-        Feed("Coming soon", "movie/upcoming", "&region=@R"),
-        Feed("Top rated", "movie/top_rated"),
+        Feed("In theaters", "movie/now_playing", "&region=@R", servicesApply = false),
+        Feed("Coming soon", "movie/upcoming", "&region=@R", servicesApply = false),
+        Feed("Top rated", "movie/top_rated", servicesSort = "&sort_by=vote_average.desc&vote_count.gte=300"),
     )
     private val tvFeeds = listOf(
         Feed("Home", null),
         Feed("Trending", "trending/tv/week"),
         Feed("Popular", "tv/popular"),
-        Feed("Airing today", "tv/airing_today"),
-        Feed("On the air", "tv/on_the_air"),
-        Feed("Top rated", "tv/top_rated"),
+        Feed("Airing today", "tv/airing_today", servicesSort = "&sort_by=popularity.desc&air_date.gte=@T&air_date.lte=@T"),
+        Feed("On the air", "tv/on_the_air", servicesSort = "&sort_by=popularity.desc&air_date.gte=@T&air_date.lte=@W"),
+        Feed("Top rated", "tv/top_rated", servicesSort = "&sort_by=vote_average.desc&vote_count.gte=300"),
     )
     private val movieGenres = listOf(
         "All genres" to 0, "Action" to 28, "Adventure" to 12, "Animation" to 16, "Comedy" to 35, "Crime" to 80,
@@ -146,7 +160,9 @@ object MugiDiscover {
 
     private suspend fun page(endpoint: String, query: String): List<Result> {
         val key = TmdbSettingsRepository.effectiveApiKey().takeIf { it.isNotBlank() } ?: return emptyList()
-        val q = query.replace("@R", region())
+        val today = com.nuvio.app.features.anidrama.AniDramaTime.todayIso()
+        val q = query.replace("@R", region()).replace("@T", today)
+            .replace("@W", com.nuvio.app.features.anidrama.AniDramaTime.addDays(today, 6))
         val text = AniDramaDiskCache.text("discover|$endpoint|$q", 6 * AniDramaDiskCache.HOUR, survivesRefresh = true) {
             httpGetText("https://api.themoviedb.org/3/$endpoint?api_key=$key&language=en-US$q")
         }
@@ -155,8 +171,13 @@ object MugiDiscover {
 
     private suspend fun tmdbList(kind: WatchKind, feed: Feed, genreId: Int?): List<MetaPreview> {
         val movies = kind == WatchKind.MOVIES
-        val results = if (feed.endpoint == null) {
-            val media = if (movies) "movie" else "tv"
+        val media = if (movies) "movie" else "tv"
+        val services = if (feed.servicesApply) MugiServices.discoverParams() else ""
+        val results = if (services.isNotEmpty()) {
+            // picked services: TMDB discover filtered by what streams on them in your country
+            val g = genreId?.let { "&with_genres=$it" }.orEmpty()
+            (1..2).flatMap { p -> page("discover/$media", "${feed.servicesSort}&include_adult=false$g$services&page=$p") }
+        } else if (feed.endpoint == null) {
             (1..2).flatMap { p -> page("discover/$media", "&sort_by=popularity.desc&include_adult=false&with_genres=$genreId&page=$p") }
         } else {
             val pages = (1..2).flatMap { p -> page(feed.endpoint, "${feed.query}&page=$p") }
@@ -177,6 +198,7 @@ object MugiDiscover {
     private suspend fun load(kind: WatchKind, feedIndex: Int, genre: String?): List<MetaPreview> = runCatching {
         val feed = (if (kind == WatchKind.MOVIES) movieFeeds else tvFeeds).getOrNull(feedIndex) ?: return emptyList()
         val genreId = genre?.let { tmdbId(kind, it) }
+        if (feed.servicesApply && MugiServices.selected.value.isNotEmpty()) return tmdbList(kind, feed, genreId)
         if (feed.endpoint == null || (genre != null && genreId == null)) {
             if (genre == null) return emptyList()
             // Home + genre (or a genre TMDB doesn't have): the add-on's own catalog for that genre
@@ -217,30 +239,36 @@ object MugiDiscover {
             pluginGenres(kind).keys.toList().ifEmpty { (if (movies) movieGenres else tvGenres).drop(1).map { it.first } }
         }
         var sheet by remember { mutableStateOf(false) }
-        MugiAether.DiscoveryRow(
-            listOf(
-                MugiAether.Choice(
-                    Icons.Outlined.Explore, feeds.map { it.label }, sel.first, optionIcons = feedIcons,
-                ) { selFlow.value = it to sel.second },
-                MugiAether.Choice(
-                    Icons.Outlined.Category, genres, genres.indexOf(sel.second),
-                    label = sel.second ?: "All genres", isOpen = sheet, onOpen = { sheet = true },
-                ) { },
-            ),
+        var servicesOpen by remember { mutableStateOf(false) }
+        val picked by MugiServices.selected.collectAsState()
+        FilterBar(
             horizontalPadding = horizontalPadding,
+            browseLabel = feeds[sel.first].label,
+            browseIndex = sel.first,
+            browseOptions = feeds.map { it.label },
+            genreLabel = sel.second ?: "All genres",
+            genreActive = sel.second != null || sheet,
+            servicesActive = picked.isNotEmpty() || servicesOpen,
+            onBrowse = { selFlow.value = it to sel.second },
+            onGenres = { sheet = true },
+            onServices = { servicesOpen = true },
         )
+        MugiServices.Chips(horizontalPadding)
+        if (servicesOpen) MugiServices.Sheet(onDismiss = { servicesOpen = false })
         if (sheet) GenreSheet(genres, sel.second, onDismiss = { sheet = false }) { g -> selFlow.value = sel.first to g }
-        if (sel.first == 0 && sel.second == null) return
-        val items by produceState<List<MetaPreview>?>(null, kind, sel) { value = load(kind, sel.first, sel.second) }
+        if (sel.first == 0 && sel.second == null && picked.isEmpty()) return
+        val items by produceState<List<MetaPreview>?>(null, kind, sel, picked) { value = load(kind, sel.first, sel.second) }
         var expanded by remember(kind, sel) { mutableStateOf(false) }
         val title = buildString {
             append(if (sel.first == 0) "Popular" else feeds[sel.first].label)
             if (sel.second != null) append(" · ").append(sel.second)
+            if (picked.isNotEmpty() && feeds[sel.first].servicesApply) append(" · on your services")
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = horizontalPadding, vertical = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, color = MugiModern.Text, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
-                if (sel.first != 0 || sel.second?.let { tmdbId(kind, it) } != null) Text("TMDB", color = MugiModern.Muted, fontSize = 11.sp)
+                if (picked.isNotEmpty() && feeds[sel.first].servicesApply) Text("JustWatch · TMDB", color = MugiModern.Muted, fontSize = 11.sp)
+                else if (sel.first != 0 || sel.second?.let { tmdbId(kind, it) } != null) Text("TMDB", color = MugiModern.Muted, fontSize = 11.sp)
             }
             Spacer(Modifier.height(8.dp))
             val list = items
@@ -274,6 +302,84 @@ object MugiDiscover {
                 }
             }
         }
+    }
+
+    /**
+     * One continuous bar: Home (Browse menu) | Genres (sheet) | Services (sheet). Thin dividers, no
+     * per-button borders or arrows; an active part gets a soft ice-blue tint, the Services icon turns
+     * ice blue while a service is picked. Fixed height, so opening a panel never moves the page.
+     */
+    @Composable
+    private fun FilterBar(
+        horizontalPadding: Dp,
+        browseLabel: String,
+        browseIndex: Int,
+        browseOptions: List<String>,
+        genreLabel: String,
+        genreActive: Boolean,
+        servicesActive: Boolean,
+        onBrowse: (Int) -> Unit,
+        onGenres: () -> Unit,
+        onServices: () -> Unit,
+    ) {
+        var menu by remember { mutableStateOf(false) }
+        var homeWidth by remember { mutableStateOf(0) }
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val shape = RoundedCornerShape(14.dp)
+        Box(Modifier.fillMaxWidth().padding(horizontal = horizontalPadding, vertical = 4.dp), contentAlignment = Alignment.Center) {
+            Row(
+                Modifier.widthIn(max = 640.dp).fillMaxWidth().height(44.dp).clip(shape)
+                    .background(MugiModern.Surface).border(1.dp, MugiModern.Border, shape),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f).fillMaxHeight().onSizeChanged { homeWidth = it.width }) {
+                    BarPart(
+                        if (browseIndex == 0) Icons.Outlined.Home else feedIcons.getOrElse(browseIndex) { Icons.Outlined.Home },
+                        browseLabel, active = browseIndex != 0 || menu, label = "Browse",
+                    ) { menu = true }
+                    MugiAether.CompactMenu(menu, { menu = false }, browseOptions, feedIcons, browseIndex, with(density) { homeWidth.toDp() }) { i ->
+                        menu = false; onBrowse(i)
+                    }
+                }
+                Divider()
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    BarPart(Icons.Outlined.Category, genreLabel, active = genreActive, label = "Genres", onClick = onGenres)
+                }
+                Divider()
+                Box(
+                    Modifier.width(52.dp).fillMaxHeight()
+                        .background(if (servicesActive) MugiAether.Accent.copy(alpha = 0.12f) else Color.Transparent)
+                        .clickable(role = Role.Button, onClickLabel = "Streaming services", onClick = onServices),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    androidx.compose.material3.Icon(
+                        Icons.Outlined.Tune, contentDescription = "Streaming services",
+                        tint = if (servicesActive) MugiAether.Accent else MugiModern.Text, modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun BarPart(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, active: Boolean, label: String, onClick: () -> Unit) {
+        Row(
+            Modifier.fillMaxSize()
+                .background(if (active) MugiAether.Accent.copy(alpha = 0.12f) else Color.Transparent)
+                .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            androidx.compose.material3.Icon(icon, contentDescription = null, tint = if (active) MugiAether.Accent else MugiModern.Text, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(text, color = MugiModern.Text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+
+    @Composable
+    private fun Divider() {
+        Box(Modifier.width(1.dp).height(22.dp).background(MugiModern.Border))
     }
 
     /** Genres bottom sheet: chip grid (All genres first), Done applies. Width-capped on tablets. */

@@ -502,7 +502,7 @@ internal fun MainTabsDestination(
                                 .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 2.dp),
                         )
                         if ((showKind || showAniPicker) && com.nuvio.app.mugi.MugiAether.on) {
-                            // Aether (Modern): Cinema | Library, Calendar | Sources, then Movies · TV Shows · Anime · Asian Drama
+                            // Aether (Modern): Cinema | Library, Movies · TV Shows · Anime · Asian Drama, then Calendar | Catalogs | Sources
                             val kindNow by com.nuvio.app.mugi.MugiWatch.kind.collectAsStateWithLifecycle()
                             val regionNow by com.nuvio.app.mugi.MugiAniState.region.collectAsStateWithLifecycle()
                             val category = when {
@@ -542,16 +542,8 @@ internal fun MainTabsDestination(
                                     .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 84.dp + com.nuvio.app.mugi.MugiHeaderSpace.extra.value),
                             ) {
                                 com.nuvio.app.mugi.MugiAether.EnvironmentRow(onLibrary = { ReadModeBridge.openRead?.invoke() })
-                                // breathing room between Cinema | Library and the three buttons
+                                // breathing room between Cinema | Library and the categories
                                 androidx.compose.foundation.layout.Spacer(Modifier.height(8.dp))
-                                com.nuvio.app.mugi.MugiAether.ToolsRow(
-                                    // the Cinema Calendar over any category (the category stays as it is)
-                                    onCalendar = { aetherCalendar = true },
-                                    // the compact Sources sheet (the existing picker: For You, Nuvio Home, CloudStream, Aniyomi)
-                                    onSources = { aetherSources = true },
-                                    // Movies / TV Shows: the catalog organizer (Nuvio Home's add-on catalogs)
-                                    onCatalogs = if (showKind) ({ com.nuvio.app.mugi.MugiCatalogs.sheetOpen.value = true }) else null,
-                                )
                                 Box(Modifier.fillMaxWidth().height(50.dp), contentAlignment = Alignment.Center) {
                                     com.nuvio.app.mugi.MugiAether.CategorySelector(
                                         selected = category,
@@ -574,6 +566,14 @@ internal fun MainTabsDestination(
                                         },
                                     )
                                 }
+                                com.nuvio.app.mugi.MugiAether.ToolsRow(
+                                    // the Cinema Calendar over any category (the category stays as it is)
+                                    onCalendar = { aetherCalendar = true },
+                                    // the compact Sources sheet (the existing picker: For You, Nuvio Home, CloudStream, Aniyomi)
+                                    onSources = { aetherSources = true },
+                                    // Movies / TV Shows: the catalog organizer (Nuvio Home's add-on catalogs)
+                                    onCatalogs = if (showKind) ({ com.nuvio.app.mugi.MugiCatalogs.sheetOpen.value = true }) else null,
+                                )
                             }
                             if (showKind) {
                                 val catalogsOpen by com.nuvio.app.mugi.MugiCatalogs.sheetOpen.collectAsStateWithLifecycle()

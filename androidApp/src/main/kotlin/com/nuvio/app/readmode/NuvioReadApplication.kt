@@ -315,6 +315,14 @@ class NuvioReadApplication : App() {
                 write = { k, v -> atlas.edit().putString(k, v).apply() },
             )
         }
+        // Streaming services filter: country + picked services (this device)
+        run {
+            val svc = getSharedPreferences("mugi_services", MODE_PRIVATE)
+            com.nuvio.app.mugi.MugiServices.install(
+                read = { k -> svc.getString(k, null) },
+                write = { k, v -> svc.edit().putString(k, v).apply() },
+            )
+        }
         // "Open on start" (read by ReadModeController's launch redirect from the same preferences)
         run {
             val rm = getSharedPreferences("nuvio_read_mode", MODE_PRIVATE)

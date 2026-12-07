@@ -58,6 +58,8 @@ import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
@@ -836,6 +838,7 @@ private fun AppStyleInlineRow() {
         modifier = Modifier.padding(start = 20.dp, top = 2.dp, bottom = 6.dp),
     )
     StartupInlineRow()
+    StreamingServicesRow()
 }
 
 /** Open on start: Last used | Cinema | Library (Library opens through its own lock). */
@@ -871,4 +874,30 @@ private fun StartupInlineRow() {
             modifier = Modifier.padding(start = 40.dp, top = 6.dp),
         )
     }
+}
+
+/** Settings: your country and streaming services (the same sheet as Cinema's filter bar). */
+@Composable
+private fun StreamingServicesRow() {
+    var open by remember { mutableStateOf(false) }
+    val picked by com.nuvio.app.mugi.MugiServices.selected.collectAsState()
+    val known by com.nuvio.app.mugi.MugiServices.known.collectAsState()
+    Row(
+        Modifier.fillMaxWidth().clickable(onClickLabel = "Choose streaming services") { open = true }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.Brush, contentDescription = null, tint = androidx.compose.ui.graphics.Color.Transparent, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(18.dp))
+        androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+            Text("Streaming services", color = com.nuvio.app.mugi.MugiModern.Text, fontSize = 16.sp, maxLines = 1)
+            Text(
+                com.nuvio.app.mugi.MugiServices.region() + " · " +
+                    (if (picked.isEmpty()) "All services" else picked.mapNotNull { known[it]?.name }.joinToString(", ").ifBlank { "${picked.size} picked" }),
+                color = com.nuvio.app.mugi.MugiModern.Muted, fontSize = 12.sp, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+        }
+    }
+    if (open) com.nuvio.app.mugi.MugiServices.Sheet(onDismiss = { open = false })
 }
