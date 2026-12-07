@@ -44,6 +44,7 @@ import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -827,7 +828,9 @@ private fun OverviewColumn(
     }
     LazyColumn(
         state = overviewListState,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().then(
+            if (com.nuvio.app.mugi.mugiOn()) Modifier.nestedScroll(com.nuvio.app.readmode.MugiHeaderScroll.innerConnection) else Modifier,
+        ),
         // Modern: the filters sit right under the category selector
         contentPadding = PaddingValues(top = if (com.nuvio.app.mugi.MugiAppStyle.modern) 2.dp else 12.dp, bottom = nuvioSafeBottomPadding(24.dp)),
         // Modern: tighter rows (no big gaps around Spotlight; an empty Continue Watching adds little)

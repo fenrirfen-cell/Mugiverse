@@ -116,6 +116,23 @@ object MugiHeaderScroll {
     /** Set by the page from its real list position. */
     var listAtTop = true
 
+    /**
+     * Put on the page's own list, inside pull-to-refresh: upward scroll the list can't use (it's at
+     * the top) opens the header first, 1:1, so pull-to-refresh only gets the pull once the header is
+     * fully open. Works without knowing the list's position.
+     */
+    val innerConnection = object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+        override fun onPostScroll(consumed: Offset, available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
+            val dy = available.y
+            if (dy <= 0f || offsetPx >= 0f || maxPx <= 0f) return Offset.Zero
+            val next = (offsetPx + dy).coerceAtMost(0f)
+            val used = next - offsetPx
+            offsetPx = next
+            pagePx = 0f
+            return Offset(0f, used)
+        }
+    }
+
     /** Fully collapsed (the Aether slim bar takes over); used before a catalog jump. */
     fun collapse() {
         if (maxPx <= 0f) return

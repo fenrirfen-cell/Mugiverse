@@ -1165,7 +1165,8 @@ fun HomeScreen(
         val mugiWatchHome = com.nuvio.app.mugi.mugiWatchOn()
         // (MugiVerse: the ocean map is drawn once behind the whole screen, header and island area included)
         NuvioScreen(
-            modifier = Modifier.fillMaxSize().then(heroStretchModifier),
+            modifier = Modifier.fillMaxSize().then(heroStretchModifier)
+                .then(if (com.nuvio.app.mugi.mugiOn()) Modifier.nestedScroll(com.nuvio.app.readmode.MugiHeaderScroll.innerConnection) else Modifier),
             background = if (mugiWatchHome) Color.Transparent else null,
             horizontalPadding = 0.dp,
             // With a CloudStream source picked, the mode-bar spacer already leaves room for the top
