@@ -58,7 +58,7 @@ plugins playback, trackers sync (Trakt/Simkl/MDBList/AniList/MAL), downloads, ca
 `docs/atlas/references/` (Aether Cinema/Library, Atlas Story Paths, Unified Modern). Earlier packages (catalog organizer,
 Modern final) were reviewed and implemented; their key rules are captured above.
 
-## Dec 7 afternoon (branch `modern/cover-gap`, NOT merged/released — user wants one release after the full pass)
+## Dec 7 afternoon — RELEASED as r535 (user asked to release)
 - Header top-return (from the user's recording): the jump was a 220 ms auto-animation moving the page by the header
   height, plus pull-to-refresh taking the leftover pull. Now the header opens 1:1 with finger/fling: outer pre-scroll when
   `listAtTop` (`!canScrollBackward`) + `MugiHeaderScroll.innerConnection` on the Home / Ani-Drama lists inside
@@ -72,3 +72,19 @@ Modern final) were reviewed and implemented; their key rules are captured above.
 Next: merge `modern/cover-gap` into read-mode with the remaining work, then the comprehensive pass and ONE release.
 Still not started: chronological/community tracks + evidence labels, catch-up planner, Reading Atlas, Search/Discover
 redesign, Movies/TV "Home ▾" + Filters row.
+
+## Open branch: `atlas/time` (not merged yet)
+Atlas remaining main-story time + catch-up planner (`AtlasGraph.mainTimeLeft/nextUpcoming`, `atlasDuration`,
+`TimeLeftLine` in AtlasScreen; runtimes from cached TMDB movie details, TV `episode_run_time` × unwatched episodes,
+AniList `episodes × duration`; unknown lengths counted, never estimated). Test build was queued when this was written:
+check run on branch `atlas/time`; if green, merge with the next release.
+
+## Remaining (priority order for the next account)
+1. Verify on device: header top-return on phone (slow short drags), Movies/TV calendar with data, Atlas with history.
+2. Atlas Phase 2b: chronological / community tracks with evidence + labels (FEASIBILITY v3 R1–R3, R5); start with
+   TMDB episode groups (TV) and AniList chain (anime); Trakt lists behind a flag after terms check.
+3. Movies/TV "Home ▾" discovery selector + Filters row (match Anime/Drama DiscoveryRow; TMDB lists on top of add-on
+   catalogs, never replacing them).
+4. Search / Discover redesign (4 categories, genre cards, View All sheet).
+5. Reading Atlas in tsundoku (inside unlocked regular Library only; never Secret).
+6. Comprehensive regression pass, then one release.
