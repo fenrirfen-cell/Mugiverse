@@ -274,6 +274,10 @@ private fun StoryPaths(state: AtlasRepository.State, open: (AtlasEntry) -> Unit)
                     Text(if (isOpen) "Hide" else "Path", color = MugiAether.Accent, fontSize = 13.sp)
                 }
                 if (isOpen) {
+                    LaunchedEffect(f.key) { AtlasRepository.expandAnime(f.key) }
+                    if (f.key in state.expanding) {
+                        Text("Loading the full story line…", color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, bottom = 6.dp))
+                    }
                     val shown = f.entries.filter { !mainOnly || it.role == AtlasRole.MAIN }
                     val placed = shown.filter { it.date != null }.sortedBy { it.date }
                     val unplaced = shown.filter { it.date == null }
