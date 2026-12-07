@@ -254,21 +254,23 @@ fun MugiHeaderTile(
     onClick: () -> Unit,
     badge: Boolean = false,
     compact: Boolean = false,
+    width: androidx.compose.ui.unit.Dp? = null,
     icon: @Composable () -> Unit,
 ) {
     val shape = RoundedCornerShape(11.dp)
     if (MugiAppStyle.modern) {
-        // Modern: a plain icon over a small label, no frame
+        // Modern: a plain icon over a small label, no frame (width shared by the header so labels breathe)
         Box(
             Modifier
-                .size(width = if (compact) 52.dp else if (narrow) 48.dp else 58.dp, height = if (compact) 48.dp else 56.dp)
+                .size(width = width ?: if (compact) 52.dp else if (narrow) 48.dp else 58.dp, height = if (compact) 48.dp else 56.dp)
                 .clip(shape)
                 .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
                 .semantics { contentDescription = label },
             contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                if (compact) Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) { icon() } else icon()
+                Box(Modifier.size(if (compact) 20.dp else 24.dp), contentAlignment = Alignment.Center) { icon() }
+                if (!narrow) Spacer(Modifier.height(3.dp))
                 if (!narrow) Text(label, color = MugiModern.Text, fontSize = if (compact) 10.sp else 12.sp, maxLines = 1, lineHeight = if (compact) 12.sp else 14.sp)
             }
             if (badge) Box(Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 8.dp).size(8.dp).clip(CircleShape).background(MugiMode.WATCH.accent))
@@ -334,12 +336,12 @@ fun MugiLogoWithRibbon(mode: MugiMode, logo: Painter, dropdown: Boolean = false)
 
 /** Bell: a red dot when a new app version is ready; tap for Update (moved from the old mode pill). */
 @Composable
-private fun MugiBell(narrow: Boolean = false, compact: Boolean = false) {
+private fun MugiBell(narrow: Boolean = false, compact: Boolean = false, width: androidx.compose.ui.unit.Dp? = null) {
     var open by remember { mutableStateOf(false) }
     val updater = com.nuvio.app.readmode.FenrirPullRefresh.updaterState?.collectAsStateWithLifecycle()?.value
     val update = updater?.update?.takeIf { updater.showDialog }
     Box {
-        MugiHeaderTile("Alerts", narrow, compact = compact, onClick = { open = true }, badge = update != null) {
+        MugiHeaderTile("Alerts", narrow, compact = compact, width = width, onClick = { open = true }, badge = update != null) {
             if (MugiAppStyle.modern) Icon(Icons.Outlined.Notifications, contentDescription = null, tint = MugiModern.Text, modifier = Modifier.size(24.dp))
             else Icon(Icons.Rounded.Notifications, contentDescription = null, tint = Color(0xFFF2C14E), modifier = Modifier.size(30.dp))
         }
@@ -515,6 +517,8 @@ fun MugiModernHeader(mode: MugiMode, modifier: Modifier = Modifier, onSourcePick
         // Approved compact header: logo + mode pill stacked left, Log · Surprise · Alerts right.
         // No avatar, gear or divider (Settings and Switch profile live under Profile).
         val compact = maxWidth < 360.dp
+        // logo ≈ 140dp; the four tiles share the rest (never narrower than before, up to 76dp)
+        val tileW = if (compact) null else ((maxWidth - 24.dp - 150.dp) / 4).coerceIn(58.dp, 76.dp)
         MugiHeaderSpace.report(0.dp)
     Row(
         Modifier
@@ -538,18 +542,18 @@ fun MugiModernHeader(mode: MugiMode, modifier: Modifier = Modifier, onSourcePick
             }
         }
         // Final Modern order: Log · Assistant · Surprise · Alerts (same 24dp boxes, white)
-        MugiHeaderTile("Log", narrow, compact = compact, onClick = { com.nuvio.app.voyage.VoyageNav.open(com.nuvio.app.voyage.VoyageScreen.LOG) }) {
+        MugiHeaderTile("Log", narrow, compact = compact, width = tileW, onClick = { com.nuvio.app.voyage.VoyageNav.open(com.nuvio.app.voyage.VoyageScreen.LOG) }) {
             Icon(Icons.Outlined.MenuBook, null, tint = MugiModern.Text, modifier = Modifier.size(24.dp))
         }
         if (MugiAether.on && com.nuvio.app.readmode.ReadModeBridge.isAvailable) {
-            MugiHeaderTile("Assistant", narrow, compact = compact, onClick = { com.nuvio.app.assistant.AssistantController.show() }) {
+            MugiHeaderTile("Assistant", narrow, compact = compact, width = tileW, onClick = { com.nuvio.app.assistant.AssistantController.show() }) {
                 Icon(MugiAether.AssistantIcon, null, tint = MugiModern.Text, modifier = Modifier.size(24.dp))
             }
         }
-        MugiHeaderTile("Surprise", narrow, compact = compact, onClick = { com.nuvio.app.voyage.VoyageNav.open(com.nuvio.app.voyage.VoyageScreen.SURPRISE) }) {
+        MugiHeaderTile("Surprise", narrow, compact = compact, width = tileW, onClick = { com.nuvio.app.voyage.VoyageNav.open(com.nuvio.app.voyage.VoyageScreen.SURPRISE) }) {
             Icon(Icons.Outlined.CardGiftcard, null, tint = MugiModern.Text, modifier = Modifier.size(24.dp))
         }
-        MugiBell(narrow, compact)
+        MugiBell(narrow, compact, width = tileW)
         more?.invoke()
     }
     }

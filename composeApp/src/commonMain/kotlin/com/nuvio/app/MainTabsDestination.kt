@@ -522,9 +522,11 @@ internal fun MainTabsDestination(
                                     .align(Alignment.TopStart)
                                     .mugiHeaderShift(mugi).modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
                                     .fillMaxWidth()
-                                    .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 80.dp + com.nuvio.app.mugi.MugiHeaderSpace.extra.value),
+                                    .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 84.dp + com.nuvio.app.mugi.MugiHeaderSpace.extra.value),
                             ) {
                                 com.nuvio.app.mugi.MugiAether.EnvironmentRow(onLibrary = { ReadModeBridge.openRead?.invoke() })
+                                // breathing room between Cinema | Library and the three buttons
+                                androidx.compose.foundation.layout.Spacer(Modifier.height(8.dp))
                                 com.nuvio.app.mugi.MugiAether.ToolsRow(
                                     // the Cinema Calendar over any category (the category stays as it is)
                                     onCalendar = { aetherCalendar = true },
