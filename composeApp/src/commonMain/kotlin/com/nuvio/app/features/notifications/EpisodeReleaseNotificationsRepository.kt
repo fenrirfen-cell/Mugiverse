@@ -377,6 +377,9 @@ object EpisodeReleaseNotificationsRepository {
                 errorMessage = null,
             )
 
+            // "Now streaming" alerts for saved titles (optional, own setting; same permission)
+            runCatching { MugiServiceAlerts.check(EpisodeReleaseDatePlatform.nowEpochMs(), CurrentDateProvider.todayIsoDate()) }
+
             // Atlas: dated upcoming entries of franchises you follow (same setting and permission)
             val atlasRequests = runCatching {
                 com.nuvio.app.features.atlas.AtlasStore.alertsFor(com.nuvio.app.features.profiles.ProfileRepository.activeProfileId).map { a ->

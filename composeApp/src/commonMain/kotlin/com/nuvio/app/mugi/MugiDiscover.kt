@@ -270,6 +270,15 @@ object MugiDiscover {
                 if (picked.isNotEmpty() && feeds[sel.first].servicesApply) Text("JustWatch · TMDB", color = MugiModern.Muted, fontSize = 11.sp)
                 else if (sel.first != 0 || sel.second?.let { tmdbId(kind, it) } != null) Text("TMDB", color = MugiModern.Muted, fontSize = 11.sp)
             }
+            // say plainly when a picked filter isn't applied (never quietly)
+            val note = when {
+                picked.isNotEmpty() && !feeds[sel.first].servicesApply ->
+                    "Streaming services don't apply to ${feeds[sel.first].label.lowercase()}: these are cinema releases."
+                picked.isNotEmpty() && sel.second != null && tmdbId(kind, sel.second!!) == null ->
+                    "\"${sel.second}\" can't be combined with streaming services, so it isn't applied here."
+                else -> null
+            }
+            if (note != null) Text(note, color = MugiAether.Accent, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
             Spacer(Modifier.height(8.dp))
             val list = items
             when {

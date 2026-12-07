@@ -279,7 +279,7 @@ fun MugiSegmentedSelector(
                     .selectable(selected = selected, role = Role.Tab, onClick = { MugiMotion.tap(haptic); onSelected(i) }),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(label, color = if (modern && selected) Color.White else if (modern) MugiModern.Text else MugiScreenColors.Ivory, fontFamily = if (modern) null else MugiPlayfair, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1)
+                Text(label, color = if (modern && selected) mugiOnFill(selectedColor) else if (modern) MugiModern.Text else MugiScreenColors.Ivory, fontFamily = if (modern) null else MugiPlayfair, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1)
             }
         }
     }

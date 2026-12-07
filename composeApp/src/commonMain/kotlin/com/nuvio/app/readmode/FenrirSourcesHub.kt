@@ -317,7 +317,7 @@ private fun AddSourceScreen() {
                         val on = k == kind
                         Text(
                             k.label,
-                            color = if (on) Color.White else Color(0xFFA7A7B2),
+                            color = if (on) com.nuvio.app.mugi.mugiOnFill(MaterialTheme.colorScheme.primary) else Color(0xFFA7A7B2),
                             style = MaterialTheme.typography.labelLarge,
                             modifier = Modifier
                                 .clip(CircleShape)

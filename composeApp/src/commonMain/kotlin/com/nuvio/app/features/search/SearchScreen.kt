@@ -143,10 +143,28 @@ fun SearchScreen(
     var lastRequestedQuery by rememberSaveable { mutableStateOf<String?>(null) }
     var observedOfflineState by remember { mutableStateOf(false) }
     // MugiVerse Ani-Drama: search and Discover come from anime / K-, C-, J-drama sources only
-    val aniSearch = com.nuvio.app.mugi.mugiOn() && com.nuvio.app.mugi.MugiAniMode.on.value
+    // Modern: one Search over all four Cinema categories (Movies, TV Shows, Anime, Asian Drama);
+    // it opens on the category you're in and switching here doesn't change Home's category
+    val modernSearch = com.nuvio.app.mugi.mugiOn() && com.nuvio.app.mugi.MugiAppStyle.modern
+    var searchCat by rememberSaveable {
+        mutableStateOf(
+            when {
+                com.nuvio.app.mugi.MugiAniMode.on.value -> if (com.nuvio.app.mugi.MugiAniState.region.value == 0) 2 else 3
+                discoverUiState.selectedType.equals("series", true) -> 1
+                else -> 0
+            },
+        )
+    }
+    val aniSearch = if (modernSearch) searchCat >= 2 else com.nuvio.app.mugi.mugiOn() && com.nuvio.app.mugi.MugiAniMode.on.value
     var aniResults by remember { mutableStateOf<List<com.nuvio.app.features.home.HomeCatalogSection>?>(null) }
     var aniResultsQuery by remember { mutableStateOf<String?>(null) }
     var aniRegion by rememberSaveable { mutableStateOf(0) }
+    if (modernSearch) {
+        // Anime → the anime region; Asian Drama → the last drama region you used
+        val want = if (searchCat == 2) 0 else if (searchCat == 3) com.nuvio.app.mugi.MugiAniState.lastDrama.coerceIn(1, 3) else aniRegion
+        if (searchCat == 2 && aniRegion != 0) aniRegion = 0
+        if (searchCat == 3 && aniRegion == 0) aniRegion = want
+    }
     var aniDiscover by remember { mutableStateOf<List<com.nuvio.app.features.home.MetaPreview>?>(null) }
     LaunchedEffect(aniSearch, aniRegion) {
         if (!aniSearch) return@LaunchedEffect
@@ -261,7 +279,7 @@ fun SearchScreen(
 
     // MugiVerse: navy and red (violet in Ani-Drama), gold title, red search field, parchment Discover
     val mugi = com.nuvio.app.mugi.mugiOn()
-    val ani = mugi && com.nuvio.app.mugi.MugiAniMode.on.value
+    val ani = if (modernSearch) aniSearch else mugi && com.nuvio.app.mugi.MugiAniMode.on.value
     BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
     ) {
@@ -362,6 +380,21 @@ fun SearchScreen(
             }
         }
 
+        if (modernSearch) {
+            item(key = "mugi_search_category") {
+                com.nuvio.app.mugi.MugiSegmentedSelector(
+                    options = listOf("Movies", "TV Shows", "Anime", "Asian Drama"),
+                    selectedIndex = searchCat,
+                    selectedColor = com.nuvio.app.mugi.MugiAether.Accent,
+                    surface = com.nuvio.app.mugi.MugiModern.Surface,
+                    onSelected = { i ->
+                        searchCat = i
+                        if (i < 2) SearchRepository.selectDiscoverType(if (i == 1) "series" else "movie")
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+        }
         if (query.isBlank()) {
             if (mugi && com.nuvio.app.mugi.MugiAppStyle.modern && !isSearchFocused && recentSearches.isNotEmpty()) {
                 // Modern: recent searches as removable chips, always shown above Discover
@@ -426,7 +459,11 @@ fun SearchScreen(
                 )
             } else if (ani) {
                 // Ani-Drama results: anime and K-, C-, J-dramas only, never regular movies or shows
-                val results = aniResults
+                val results = aniResults?.let { all ->
+                    if (!modernSearch) all
+                    else if (searchCat == 2) all.filter { it.key.endsWith("-Anime") }
+                    else all.filterNot { it.key.endsWith("-Anime") }
+                }
                 when {
                     results == null || aniResultsQuery != query.trim() -> items(2) { HomeSkeletonRow(horizontalPadding = homeSectionPadding) }
                     results.isEmpty() -> item(key = "ani_empty") {
@@ -449,7 +486,7 @@ fun SearchScreen(
                 // MugiVerse Watch: Movies and TV Shows are searched separately; the choice is the same
                 // one Discover remembers, so Search opens on the category you used last
                 val watchType = if (discoverUiState.selectedType.equals("series", true)) "series" else "movie"
-                if (mugi) {
+                if (mugi && !modernSearch) {
                     item(key = "mugi_search_type") {
                         com.nuvio.app.mugi.MugiSegmentedSelector(
                             options = listOf("Movies", "TV Shows"),

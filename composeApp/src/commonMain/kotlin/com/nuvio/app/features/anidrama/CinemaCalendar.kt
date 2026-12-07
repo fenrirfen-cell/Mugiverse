@@ -164,6 +164,10 @@ fun CinemaCalendar(
                     }
                 }
                 com.nuvio.app.mugi.MugiServices.Chips(16.dp)
+                if (services.isNotEmpty()) Text(
+                    "Showing titles on your services right now. Future streaming dates aren't announced here, so they're never guessed.",
+                    color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                )
                 if (servicesOpen) com.nuvio.app.mugi.MugiServices.Sheet(onDismiss = { servicesOpen = false })
             }
             val filterKey = "${kindNow.name}-${services.sorted().joinToString(",")}"
