@@ -99,6 +99,19 @@ object MugiHeaderScroll {
     /** Aether: upward scroll gathered before the header comes back mid-page (hysteresis). */
     private var upPending = 0f
 
+    /**
+     * A page reports that its list is really at its very top (from its own list state, so it can't
+     * drift like summed scroll deltas): the header slides back in.
+     */
+    suspend fun settleAtTop() {
+        pagePx = 0f
+        pageScrolled = false
+        upPending = 0f
+        if (offsetPx < 0f) {
+            androidx.compose.animation.core.animate(offsetPx, 0f, animationSpec = androidx.compose.animation.core.tween(220)) { v, _ -> offsetPx = v }
+        }
+    }
+
     /** Fully collapsed (the Aether slim bar takes over); used before a catalog jump. */
     fun collapse() {
         if (maxPx <= 0f) return

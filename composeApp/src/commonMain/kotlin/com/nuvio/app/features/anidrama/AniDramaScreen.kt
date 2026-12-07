@@ -816,7 +816,13 @@ private fun OverviewColumn(
     val addonSections = remember(homeState.sections, region) { AniDramaRows.sectionsFor(region, homeState.sections) }
     val topHeader = LocalAniTopHeader.current
 
+    val overviewListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(overviewListState) {
+        androidx.compose.runtime.snapshotFlow { overviewListState.firstVisibleItemIndex == 0 && overviewListState.firstVisibleItemScrollOffset == 0 }
+            .collect { atTop -> if (atTop) com.nuvio.app.readmode.MugiHeaderScroll.settleAtTop() }
+    }
     LazyColumn(
+        state = overviewListState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = 12.dp, bottom = nuvioSafeBottomPadding(24.dp)),
         // Modern: tighter rows (no big gaps around Spotlight; an empty Continue Watching adds little)
