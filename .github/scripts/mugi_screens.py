@@ -804,13 +804,20 @@ def catalog_checks(f):
         if tap_text("Pinned", exact=False):
             time.sleep(1); shot(f, "06d_pinned_tab")
             tap_text("All", exact=False); time.sleep(1)
-        # jump to the last catalog in the list
-        rows = [(t, x, y) for t, d, x, y in nodes() if t and t not in ("Catalogs", "All", "Pinned", "Hidden", "Search catalogs…", "Manage catalog order")]
-        if rows:
-            t, x, y = rows[-1]
-            adb(f"shell input tap {x} {y}"); time.sleep(3)
-            shot(f, "06e_jumped")
-            print("catalogs: jumped to", t, flush=True)
+        # jump to each catalog in turn; log where its heading lands (should sit just under the slim bar)
+        skip = ("Catalogs", "All", "Pinned", "Hidden", "Search catalogs…", "Manage catalog order", "Done")
+        names = [t for t, d, x, y in nodes() if t and t not in skip and not t.startswith("Pinned") and not t.startswith("Hidden")]
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+        for k, name in enumerate(names[:4]):
+            if not tap_text("Catalogs", exact=True):
+                print("catalogs: FAILED reopen", flush=True); break
+            time.sleep(1.5)
+            if not tap_text(name, exact=True):
+                print("catalogs: FAILED tap", name, flush=True); continue
+            time.sleep(2.5)
+            ys = [y for t, d, x, y in nodes() if t == name]
+            print(f"catalogs: jump {name} -> heading y={ys}", flush=True)
+            shot(f, f"06e_jump_{k}")
         scroll(-250); time.sleep(1); scroll(-250); time.sleep(1.5)
         shot(f, "06f_quick_return")
         scroll(-3000); scroll(-3000); time.sleep(1.5)
