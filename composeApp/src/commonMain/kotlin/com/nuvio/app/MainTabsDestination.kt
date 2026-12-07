@@ -816,6 +816,14 @@ internal fun MainTabsDestination(
                     }
                 }
 
+                // Atlas (opened by the compass in Cinema, Modern)
+                val atlasOpen by com.nuvio.app.features.atlas.AtlasNav.open.collectAsStateWithLifecycle()
+                if (atlasOpen) {
+                    com.nuvio.app.features.atlas.AtlasScreen(
+                        onDismiss = { com.nuvio.app.features.atlas.AtlasNav.open.value = false },
+                        onOpen = tabActions.onPosterClick,
+                    )
+                }
                 // Fenrir assistant panel (drawn above everything else).
                 com.nuvio.app.assistant.AssistantSheetHost()
                 // Settings → Sources and the Home menu's "Manage sources" / "+".

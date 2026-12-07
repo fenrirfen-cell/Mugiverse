@@ -51,3 +51,13 @@ private fun AniDramaSource.AniList.preferredId(): Pair<String, String> {
     kitsuId?.let { return "anime" to "kitsu:$it" }
     return "anime" to aniListId
 }
+
+/** Atlas: open an AniList entry the same way Ani-Drama does (its own addon id matching). */
+fun atlasAniListPreview(aniListId: Int, malId: Int?, isMovie: Boolean, title: String, poster: String?): com.nuvio.app.features.home.MetaPreview =
+    AniDramaItem(
+        key = "anilist:$aniListId",
+        title = title,
+        poster = poster,
+        backdrop = null,
+        source = AniDramaSource.AniList(aniListId = aniListId, malId = malId, isMovie = isMovie),
+    ).toMetaPreview()
