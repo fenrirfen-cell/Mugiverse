@@ -93,7 +93,15 @@ internal class ReadModeController(
         val isIconLaunch = intent.action == Intent.ACTION_MAIN &&
             intent.hasCategory(Intent.CATEGORY_LAUNCHER)
         if (!isIconLaunch || intent.getBooleanExtra(EXTRA_OPEN_WATCH, false)) return false
-        if (!activity.isTaskRoot || lastMode != MODE_READ) return false
+        if (!activity.isTaskRoot) return false
+        // "Open on start": last used (default), Cinema, or Library. Library opens Read, which shows its
+        // own lock first when it's on; the Secret Library is never opened here.
+        val openRead = when (prefs.getString(KEY_STARTUP, "last")) {
+            "cinema" -> false
+            "library" -> true
+            else -> lastMode == MODE_READ
+        }
+        if (!openRead) return false
 
         activity.startActivity(
             Intent(activity, ReadActivity::class.java),
@@ -157,6 +165,7 @@ internal class ReadModeController(
     private companion object {
         const val PREFS_NAME = "nuvio_read_mode"
         const val KEY_LAST_MODE = "last_mode"
+        const val KEY_STARTUP = "startup"
         const val MODE_WATCH = "watch"
         const val MODE_READ = "read"
         const val EXTRA_OPEN_WATCH = "com.nuvio.app.readmode.OPEN_WATCH"

@@ -29,6 +29,29 @@ object FenrirSourceFlags {
 
     private var persist: ((String) -> Unit)? = null
 
+    /**
+     * Sources the checker turned off, with the settings they had before. A later check that finds
+     * one working turns it back on with those settings. Any change you make yourself clears the mark.
+     */
+    private val _autoOff = MutableStateFlow<Map<String, Flags>>(emptyMap())
+    val autoOff: StateFlow<Map<String, Flags>> = _autoOff.asStateFlow()
+
+    /** Checker: turn [key] off everywhere, remembering how it was. */
+    fun autoTurnOff(key: String) {
+        if (key in _autoOff.value) return
+        val before = get(key)
+        _autoOff.value = _autoOff.value + (key to before)
+        set(key, Flags(home = false, pinned = false, search = false, streams = false), keepAuto = true)
+    }
+
+    /** Checker: a source it turned off works again; restore it. Returns false if it wasn't auto-off. */
+    fun autoTurnBackOn(key: String): Boolean {
+        val before = _autoOff.value[key] ?: return false
+        _autoOff.value = _autoOff.value - key
+        set(key, before, keepAuto = true)
+        return true
+    }
+
     fun key(hostId: String, sourceName: String) = "$hostId:$sourceName"
 
     /** CloudStream sources were all in the menu before, so they stay on Home unless turned off. */
@@ -38,7 +61,9 @@ object FenrirSourceFlags {
     fun get(key: String): Flags = _flags.value[key] ?: defaults(key)
     fun get(hostId: String, sourceName: String): Flags = get(key(hostId, sourceName))
 
-    fun set(key: String, flags: Flags) {
+    fun set(key: String, flags: Flags, keepAuto: Boolean = false) {
+        // a change made by you (not the checker) ends automatic handling for this source
+        if (!keepAuto && key in _autoOff.value) _autoOff.value = _autoOff.value - key
         _flags.value = _flags.value + (key to flags)
         val order = _pinOrder.value
         _pinOrder.value = when {
@@ -80,22 +105,33 @@ object FenrirSourceFlags {
         if (saved.isNullOrBlank()) return
         val map = LinkedHashMap<String, Flags>()
         var order = emptyList<String>()
+        val auto = LinkedHashMap<String, Flags>()
         saved.lineSequence().forEach { line ->
             val parts = line.split('\t')
             if (parts.firstOrNull() == "#order") {
                 order = parts.drop(1).filter { it.isNotBlank() }
+            } else if (parts.firstOrNull() == "#auto" && parts.size >= 6) {
+                auto[parts[1]] = Flags(parts[2] == "1", parts[3] == "1", parts[4] == "1", parts[5] == "1")
             } else if (parts.size >= 5) {
                 map[parts[0]] = Flags(parts[1] == "1", parts[2] == "1", parts[3] == "1", parts[4] == "1")
             }
         }
         _flags.value = map
         _pinOrder.value = order
+        _autoOff.value = auto
     }
 
     private fun save() {
         val text = buildString {
             _flags.value.forEach { (k, f) ->
                 append(k).append('\t')
+                    .append(if (f.home) "1" else "0").append('\t')
+                    .append(if (f.pinned) "1" else "0").append('\t')
+                    .append(if (f.search) "1" else "0").append('\t')
+                    .append(if (f.streams) "1" else "0").append('\n')
+            }
+            _autoOff.value.forEach { (k, f) ->
+                append("#auto").append('\t').append(k).append('\t')
                     .append(if (f.home) "1" else "0").append('\t')
                     .append(if (f.pinned) "1" else "0").append('\t')
                     .append(if (f.search) "1" else "0").append('\t')

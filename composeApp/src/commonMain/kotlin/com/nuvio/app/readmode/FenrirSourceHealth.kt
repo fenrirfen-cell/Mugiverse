@@ -41,6 +41,10 @@ object FenrirSourceHealth {
     private val _turnedOff = MutableStateFlow<List<TurnedOff>>(emptyList())
     val turnedOff: StateFlow<List<TurnedOff>> = _turnedOff.asStateFlow()
 
+    /** Names of sources the last check turned back on because they work again. */
+    private val _turnedBackOn = MutableStateFlow<List<String>>(emptyList())
+    val turnedBackOn: StateFlow<List<String>> = _turnedBackOn.asStateFlow()
+
     fun undo() {
         _turnedOff.value.forEach { FenrirSourceFlags.set(it.key, it.before) }
         _turnedOff.value = emptyList()
@@ -48,6 +52,38 @@ object FenrirSourceHealth {
 
     fun dismiss() {
         _turnedOff.value = emptyList()
+        _turnedBackOn.value = emptyList()
+    }
+
+    private var lastRecheck: kotlin.time.TimeMark? = null
+
+    /**
+     * Quietly rechecks only the sources the checker turned off (at most every 6 hours, never at app
+     * start: called when the Sources sheet opens). Ones that work again are turned back on.
+     */
+    fun recheckTurnedOff() {
+        if (_running.value || FenrirSourceFlags.autoOff.value.isEmpty()) return
+        if (lastRecheck?.let { it.elapsedNow() < kotlin.time.Duration.parse("6h") } == true) return
+        lastRecheck = TimeSource.Monotonic.markNow()
+        _running.value = true
+        scope.launch {
+            try {
+                val off = FenrirSourceFlags.autoOff.value.keys
+                val targets = FenrirPlugins.all.flatMap { host -> host.homeSources().map { host to it } }
+                    .filter { (host, source) -> FenrirSourceFlags.key(host.id, source.name) in off }
+                _status.update { old -> old + targets.associate { it.second.id to Status.Checking } }
+                val permits = Semaphore(4)
+                targets.map { (host, source) -> async { permits.withPermit { check(host, source) } } }.awaitAll()
+                _turnedBackOn.value = targets.filter {
+                    val st = _status.value[it.second.id]
+                    st == Status.Working || st == Status.Slow
+                }.mapNotNull { (host, source) ->
+                    if (FenrirSourceFlags.autoTurnBackOn(FenrirSourceFlags.key(host.id, source.name))) source.name else null
+                }
+            } finally {
+                _running.value = false
+            }
+        }
     }
 
     fun checkAll() {
@@ -61,9 +97,24 @@ object FenrirSourceHealth {
                 targets.map { (host, source) ->
                     async { permits.withPermit { check(host, source) } }
                 }.awaitAll()
-                // Status only: a source that fails the check is no longer turned off automatically
-                // (user's choice, Dec 2026, until the check is more reliable). Visibility stays yours.
-                _turnedOff.value = emptyList()
+                // Not working: turned off everywhere (Home, Search, streams) until a later check finds it
+                // working again, then it's turned back on with its old settings. Undo restores it now.
+                val off = targets.filter { _status.value[it.second.id] == Status.Broken }.mapNotNull { (host, source) ->
+                    val key = FenrirSourceFlags.key(host.id, source.name)
+                    if (key in FenrirSourceFlags.autoOff.value) return@mapNotNull null // already off
+                    val before = FenrirSourceFlags.get(key)
+                    FenrirSourceFlags.autoTurnOff(key)
+                    TurnedOff(key, source.name, before)
+                }
+                val back = targets.filter {
+                    val st = _status.value[it.second.id]
+                    st == Status.Working || st == Status.Slow
+                }.mapNotNull { (host, source) ->
+                    val key = FenrirSourceFlags.key(host.id, source.name)
+                    if (FenrirSourceFlags.autoTurnBackOn(key)) source.name else null
+                }
+                _turnedOff.value = off
+                _turnedBackOn.value = back
                 _lastChecked.value = kotlin.time.Clock.System.now().toEpochMilliseconds()
             } finally {
                 _running.value = false
