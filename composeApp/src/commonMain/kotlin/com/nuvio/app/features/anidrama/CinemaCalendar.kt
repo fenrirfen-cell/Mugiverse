@@ -44,6 +44,12 @@ import androidx.compose.ui.window.DialogProperties
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.mugi.MugiAether
 import com.nuvio.app.mugi.MugiModern
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.collectAsState
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.material.icons.outlined.Tune
 
 /**
  * Aether Cinema Calendar: the existing Anime / Asian Drama calendars (same loaders, caches,
@@ -100,7 +106,7 @@ fun CinemaCalendar(
                 selected = if (western >= 0) western else if (region == 0) 2 else 3,
                 onSelect = { i ->
                     when (i) {
-                        0, 1 -> western = i
+                        0, 1 -> { if (western != i) releaseKind = 0; western = i }
                         2 -> { western = -1; region = 0 }
                         else -> { western = -1; region = lastDrama }
                     }
@@ -114,17 +120,64 @@ fun CinemaCalendar(
                     small = true,
                 )
             }
+            // Movies / TV: release type + streaming services (same picker as Cinema's filter bar)
+            var releaseKind by rememberSaveable { mutableIntStateOf(0) }
+            val services by com.nuvio.app.mugi.MugiServices.selected.collectAsState()
+            val kinds = if (western == 0) listOf(CinemaReleases.Kind.ALL, CinemaReleases.Kind.THEATRICAL, CinemaReleases.Kind.DIGITAL)
+                else listOf(CinemaReleases.Kind.ALL, CinemaReleases.Kind.TV, CinemaReleases.Kind.STREAMING)
+            val kindNow = kinds.getOrElse(releaseKind) { CinemaReleases.Kind.ALL }
+            if (western >= 0) {
+                var menu by remember { mutableStateOf(false) }
+                var servicesOpen by remember { mutableStateOf(false) }
+                var width by remember { mutableStateOf(0) }
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+                    Row(Modifier.widthIn(max = 520.dp).fillMaxWidth().height(42.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val shape = RoundedCornerShape(12.dp)
+                        Box(Modifier.weight(1f).fillMaxHeight().onSizeChanged { width = it.width }) {
+                            Row(
+                                Modifier.fillMaxSize().clip(shape).background(MugiModern.Surface)
+                                    .border(1.dp, if (menu || releaseKind != 0) MugiAether.Accent else MugiModern.Border, shape)
+                                    .clickable(role = Role.DropdownList, onClickLabel = "Release type") { menu = true }
+                                    .padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(kindNow.label, color = MugiModern.Text, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1)
+                                MugiAether.Arrow(menu)
+                            }
+                            MugiAether.CompactMenu(menu, { menu = false }, kinds.map { it.label }, null, releaseKind, with(density) { width.toDp() }) { i ->
+                                menu = false; releaseKind = i
+                            }
+                        }
+                        Box(
+                            Modifier.size(42.dp).clip(shape)
+                                .background(if (services.isNotEmpty()) MugiAether.Accent.copy(alpha = 0.12f) else MugiModern.Surface)
+                                .border(1.dp, if (services.isNotEmpty()) MugiAether.Accent else MugiModern.Border, shape)
+                                .clickable(role = Role.Button, onClickLabel = "Streaming services") { servicesOpen = true },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                androidx.compose.material.icons.Icons.Outlined.Tune, contentDescription = "Streaming services",
+                                tint = if (services.isNotEmpty()) MugiAether.Accent else MugiModern.Text, modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
+                com.nuvio.app.mugi.MugiServices.Chips(16.dp)
+                if (servicesOpen) com.nuvio.app.mugi.MugiServices.Sheet(onDismiss = { servicesOpen = false })
+            }
+            val filterKey = "${kindNow.name}-${services.sorted().joinToString(",")}"
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 if (western == 0) {
                     AniDramaCalendarView(
-                        key = "movies-calendar",
-                        loader = { start, days -> CinemaReleases.movies(start, days) },
+                        key = "movies-calendar-$filterKey",
+                        loader = { start, days -> CinemaReleases.movies(start, days, kindNow) },
                         filter = { true }, showDubBadge = false, onItemClick = open, onItemLongClick = long,
                     )
                 } else if (western == 1) {
                     AniDramaCalendarView(
-                        key = "tv-calendar",
-                        loader = { start, days -> CinemaReleases.shows(start, days) },
+                        key = "tv-calendar-$filterKey",
+                        loader = { start, days -> CinemaReleases.shows(start, days, kindNow) },
                         filter = { true }, showDubBadge = false, onItemClick = open, onItemLongClick = long,
                     )
                 } else if (region == 0) {

@@ -283,41 +283,53 @@ object MugiAether {
                 Text(label, color = MugiModern.Text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Arrow(open)
             }
-            if (c.onOpen == null) androidx.compose.material3.DropdownMenu(
-                expanded = menu,
-                onDismissRequest = { menu = false },
-                containerColor = MugiModern.SurfaceHigh,
-                shape = RoundedCornerShape(14.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, MugiModern.Border),
-                offset = androidx.compose.ui.unit.DpOffset(0.dp, 6.dp),
-                modifier = Modifier
-                    .width(with(density) { width.toDp() }.coerceAtLeast(180.dp))
-                    .heightIn(max = 340.dp),
-            ) {
-                c.options.forEachIndexed { i, o ->
-                    val sel = i == c.selected
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 6.dp, vertical = 1.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (sel) Accent.copy(alpha = 0.14f) else Color.Transparent)
-                            .clickable(role = Role.Button) { menu = false; c.onPick(i) }
-                            .height(38.dp)
-                            .padding(horizontal = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        c.optionIcons?.getOrNull(i)?.let {
-                            Icon(it, contentDescription = null, tint = if (sel) Accent else MugiModern.Text, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(12.dp))
-                        }
-                        Text(
-                            o, color = if (sel) Accent else MugiModern.Text, fontSize = 14.sp,
-                            fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-                        )
-                        if (sel) Icon(androidx.compose.material.icons.Icons.Rounded.Check, contentDescription = "Selected", tint = Accent, modifier = Modifier.size(18.dp))
+            if (c.onOpen == null) CompactMenu(menu, { menu = false }, c.options, c.optionIcons, c.selected, with(density) { width.toDp() }) { i -> menu = false; c.onPick(i) }
+        }
+    }
+
+    /** The compact Browse menu: anchored under its trigger, same width, icon + label + check. */
+    @Composable
+    fun CompactMenu(
+        expanded: Boolean,
+        onDismiss: () -> Unit,
+        options: List<String>,
+        icons: List<androidx.compose.ui.graphics.vector.ImageVector?>?,
+        selected: Int,
+        width: androidx.compose.ui.unit.Dp,
+        onPick: (Int) -> Unit,
+    ) {
+        androidx.compose.material3.DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = onDismiss,
+            containerColor = MugiModern.SurfaceHigh,
+            shape = RoundedCornerShape(14.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, MugiModern.Border),
+            offset = androidx.compose.ui.unit.DpOffset(0.dp, 6.dp),
+            modifier = Modifier.width(width.coerceAtLeast(180.dp)).heightIn(max = 340.dp),
+        ) {
+            options.forEachIndexed { i, o ->
+                val sel = i == selected
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (sel) Accent.copy(alpha = 0.14f) else Color.Transparent)
+                        .clickable(role = Role.Button) { onPick(i) }
+                        .height(38.dp)
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    icons?.getOrNull(i)?.let {
+                        Icon(it, contentDescription = null, tint = if (sel) Accent else MugiModern.Text, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(12.dp))
                     }
+                    Text(
+                        o, color = if (sel) Accent else MugiModern.Text, fontSize = 14.sp,
+                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                    )
+                    if (sel) Icon(androidx.compose.material.icons.Icons.Rounded.Check, contentDescription = "Selected", tint = Accent, modifier = Modifier.size(18.dp))
                 }
             }
         }

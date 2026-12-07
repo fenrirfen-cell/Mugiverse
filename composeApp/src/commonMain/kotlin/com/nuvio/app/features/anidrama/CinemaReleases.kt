@@ -45,51 +45,92 @@ internal object CinemaReleases {
             sortKey = AniDramaTime.localStartOfDayMs(dateIso) + episode,
         )
 
-    /** Device country (e.g. "US"); TMDB release dates are per country, so the calendar uses yours. */
-    private fun region(): String =
-        runCatching { androidx.compose.ui.text.intl.Locale.current.region }.getOrNull()
-            ?.uppercase()?.takeIf { it.length == 2 && it.all { c -> c in 'A'..'Z' } } ?: "US"
+    /** Your country (Settings › Streaming services, else the phone's); release dates are per country. */
+    private fun region(): String = com.nuvio.app.mugi.MugiServices.region()
+
+    /** Which releases the Movies / TV calendar shows. */
+    enum class Kind(val label: String) { ALL("All releases"), THEATRICAL("In theaters"), DIGITAL("Digital / streaming"), TV("TV networks"), STREAMING("Streaming") }
+
+    /** Networks that are streaming services (from the show's own TMDB network list). */
+    private val streamingNetworks = setOf(
+        "netflix", "hulu", "disney+", "prime video", "amazon", "amazon prime video", "apple tv+", "apple tv", "max", "hbo max",
+        "peacock", "paramount+", "paramount plus", "crunchyroll", "youtube premium", "starz", "mgm+", "amc+", "shudder",
+        "britbox", "acorn tv", "tubi", "the roku channel", "pluto tv", "freevee", "crave", "stan", "binge", "now", "viaplay",
+    )
 
     /** Your country's theatrical (or limited) release date for a movie, from TMDB release_dates. */
-    private suspend fun regionalDate(id: Int, region: String): String? = permits.withPermit {
+    private suspend fun regionalDate(id: Int, region: String, types: Set<Int> = setOf(2, 3)): String? = permits.withPermit {
         runCatching {
             val text = get("movie/$id/release_dates", "", 3 * AniDramaDiskCache.DAY) ?: return@runCatching null
             val dates = json.decodeFromString<ReleaseDates>(text).results
                 .firstOrNull { it.country == region }?.dates.orEmpty()
-                .filter { it.type == 3 || it.type == 2 }
+                .filter { it.type in types }
                 .mapNotNull { it.date?.take(10)?.takeIf { d -> d.length == 10 } }
             dates.minOrNull()
         }.getOrNull()
     }
 
-    suspend fun movies(startIso: String, days: Int): List<AniDramaScheduleEntry> = coroutineScope {
+    suspend fun movies(startIso: String, days: Int, kind: Kind = Kind.ALL): List<AniDramaScheduleEntry> = coroutineScope {
         val end = AniDramaTime.addDays(startIso, days - 1)
         val region = region()
-        // Regional filter: theatrical (3) or limited (2) releases in your country inside the window.
-        val found = (1..2).map { page ->
+        val services = com.nuvio.app.mugi.MugiServices.selected.value
+        // Picked services: only digital releases of titles that already stream on them (never guessed)
+        val theatrical = services.isEmpty() && kind != Kind.DIGITAL && kind != Kind.STREAMING
+        val digital = kind == Kind.ALL || kind == Kind.DIGITAL || kind == Kind.STREAMING || services.isNotEmpty()
+        suspend fun discover(types: String) = (1..2).map { page ->
             async {
                 permits.withPermit {
                     runCatching {
-                        val text = get("discover/movie", "&sort_by=popularity.desc&include_adult=false&region=$region&with_release_type=2%7C3&release_date.gte=$startIso&release_date.lte=$end&page=$page", AniDramaDiskCache.DAY)
+                        val text = get("discover/movie", "&sort_by=popularity.desc&include_adult=false&region=$region&with_release_type=$types&release_date.gte=$startIso&release_date.lte=$end&page=$page", AniDramaDiskCache.DAY)
                             ?: return@runCatching emptyList()
                         json.decodeFromString<Page<Movie>>(text).results
                     }.getOrDefault(emptyList())
                 }
             }
         }.awaitAll().flatten().distinctBy { it.id }
-        found.map { m -> async { m to regionalDate(m.id, region) } }.awaitAll().mapNotNull { (m, regional) ->
-            // Never show the earliest worldwide date as "your" release; skip if your country has none.
-            val date = regional?.takeIf { it in startIso..end } ?: return@mapNotNull null
-            val item = AniDramaItem(
-                key = "$MOVIE_KEY_PREFIX${m.id}", title = m.title ?: return@mapNotNull null, poster = img(m.posterPath),
-                backdrop = img(m.backdropPath), source = AniDramaSource.Tmdb(m.id), caption = "Release",
-                year = date.take(4), matchIds = setOf("tmdb:${m.id}"),
-            )
-            entry(item, date, 0, "Movie release", premiere = true)
+        val out = ArrayList<AniDramaScheduleEntry>()
+        fun item(m: Movie, date: String) = AniDramaItem(
+            key = "$MOVIE_KEY_PREFIX${m.id}", title = m.title ?: "", poster = img(m.posterPath),
+            backdrop = img(m.backdropPath), source = AniDramaSource.Tmdb(m.id), caption = "Release",
+            year = date.take(4), matchIds = setOf("tmdb:${m.id}"),
+        )
+        if (theatrical) {
+            // theatrical (3) or limited (2) in your country; never the earliest worldwide date
+            val found = discover("2%7C3")
+            found.map { m -> async { m to regionalDate(m.id, region) } }.awaitAll().forEach { (m, d) ->
+                val date = d?.takeIf { it in startIso..end } ?: return@forEach
+                if (m.title != null) out += entry(item(m, date), date, 0, "In theaters", premiere = true)
+            }
         }
+        if (digital) {
+            // digital (4) release dates in your country, from TMDB
+            val found = discover("4")
+            val names = com.nuvio.app.mugi.MugiServices.known.value
+            found.map { m ->
+                async {
+                    val d = regionalDate(m.id, region, setOf(4))
+                    val on = if (services.isEmpty()) emptySet() else permits.withPermit {
+                        com.nuvio.app.mugi.MugiServices.streamingIds("movie", m.id)
+                    }
+                    Triple(m, d, on)
+                }
+            }.awaitAll().forEach { (m, d, on) ->
+                val date = d?.takeIf { it in startIso..end } ?: return@forEach
+                if (m.title == null) return@forEach
+                if (services.isNotEmpty()) {
+                    val match = on.intersect(services)
+                    if (match.isEmpty()) return@forEach
+                    val service = match.mapNotNull { names[it]?.name }.firstOrNull()
+                    out += entry(item(m, date), date, 0, "Streaming" + (service?.let { " · $it" } ?: ""), premiere = true)
+                } else {
+                    out += entry(item(m, date), date, 0, "Digital release", premiere = false)
+                }
+            }
+        }
+        out.distinctBy { it.item.key + it.dateIso }
     }
 
-    suspend fun shows(startIso: String, days: Int): List<AniDramaScheduleEntry> = coroutineScope {
+    suspend fun shows(startIso: String, days: Int, kind: Kind = Kind.ALL): List<AniDramaScheduleEntry> = coroutineScope {
         val end = AniDramaTime.addDays(startIso, days - 1)
         val region = region()
         // 1) shows you actually watch (history incl. Trakt/Simkl sync), most recent first, then your Library
@@ -112,14 +153,28 @@ internal object CinemaReleases {
         val local = (1..3).map { p -> async { discover("&with_origin_country=$region&vote_count.gte=20", p) } }
         val global = (1..2).map { p -> async { discover("&vote_count.gte=200", p) } }
         val popular = (local + global).awaitAll().flatten()
+        val services = com.nuvio.app.mugi.MugiServices.selected.value
         (mine + popular).distinct().take(90).map { id ->
-            async { runCatching { showEntries(id, startIso, end) }.getOrDefault(emptyList()) }
+            async { runCatching { showEntries(id, startIso, end, kind, services) }.getOrDefault(emptyList()) }
         }.awaitAll().flatten()
     }
 
-    private suspend fun showEntries(id: Int, start: String, end: String): List<AniDramaScheduleEntry> {
+    private suspend fun showEntries(id: Int, start: String, end: String, kind: Kind = Kind.ALL, services: Set<Int> = emptySet()): List<AniDramaScheduleEntry> {
         val tv = json.decodeFromString<ShowDetails>(permits.withPermit { get("tv/$id", "", AniDramaDiskCache.DAY) } ?: return emptyList())
         if (tv.genres.any { it.id == 16 }) return emptyList()
+        // TV network vs streaming service, from the show's own network list
+        val network = tv.networks.firstOrNull()?.name
+        val isStreaming = tv.networks.any { it.name.lowercase() in streamingNetworks }
+        if (kind == Kind.TV && isStreaming) return emptyList()
+        if (kind == Kind.STREAMING && !isStreaming) return emptyList()
+        // picked services: only shows streaming on them in your country right now (TMDB / JustWatch)
+        var serviceName: String? = null
+        if (services.isNotEmpty()) {
+            val on = permits.withPermit { com.nuvio.app.mugi.MugiServices.streamingIds("series", id) }.intersect(services)
+            if (on.isEmpty()) return emptyList()
+            serviceName = on.mapNotNull { com.nuvio.app.mugi.MugiServices.known.value[it]?.name }.firstOrNull()
+        }
+        val where = serviceName ?: network
         // seasons that can have episodes in the window: the last and next aired seasons
         val seasons = listOfNotNull(tv.lastEpisode?.seasonNumber, tv.nextEpisode?.seasonNumber).distinct()
         val item = AniDramaItem(
@@ -132,7 +187,7 @@ internal object CinemaReleases {
                 val date = e.airDate?.takeIf { it.length == 10 && it in start..end } ?: return@mapNotNull null
                 entry(
                     item.copy(caption = "S${n} E${e.episodeNumber}"),
-                    date, e.episodeNumber, "S${n} E${e.episodeNumber}", premiere = e.episodeNumber == 1,
+                    date, e.episodeNumber, "S${n} E${e.episodeNumber}" + (where?.let { " · $it" } ?: ""), premiere = e.episodeNumber == 1,
                 )
             }
         }
@@ -155,8 +210,10 @@ internal object CinemaReleases {
     @Serializable private data class Show(val id: Int)
     @Serializable private data class Genre(val id: Int = 0)
     @Serializable private data class EpisodeRef(@SerialName("season_number") val seasonNumber: Int? = null)
+    @Serializable private data class Network(val name: String = "")
     @Serializable private data class ShowDetails(
         val name: String? = null,
+        val networks: List<Network> = emptyList(),
         val genres: List<Genre> = emptyList(),
         @SerialName("poster_path") val posterPath: String? = null,
         @SerialName("backdrop_path") val backdropPath: String? = null,

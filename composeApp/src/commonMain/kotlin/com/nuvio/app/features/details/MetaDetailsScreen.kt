@@ -1223,6 +1223,7 @@ fun MetaDetailsScreen(
                                                                 onSaveLongClick = openLibraryListPicker,
                                                             )
                                                             FenrirFoundInRow(metaId = meta.id, onPlay = onPrimaryPlayClick)
+                                                            if (com.nuvio.app.mugi.mugiModern()) com.nuvio.app.mugi.MugiServices.AvailabilityCard(meta.id, meta.type)
                                                         }
                                                     }
                                                 } else {
@@ -2403,6 +2404,8 @@ private fun ConfiguredMetaSections(
                         onSaveLongClick = onSaveLongClick,
                     )
                     FenrirFoundInRow(metaId = meta.id, onPlay = onPrimaryPlayClick)
+                    // official availability (JustWatch via TMDB): separate from the add-ons' playback sources
+                    if (com.nuvio.app.mugi.mugiModern()) com.nuvio.app.mugi.MugiServices.AvailabilityCard(meta.id, meta.type)
                 }
             }
             MetaScreenSectionKey.OVERVIEW -> {
