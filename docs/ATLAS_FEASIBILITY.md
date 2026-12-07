@@ -95,3 +95,86 @@ Risks: Trakt list quality (mitigated by agreement rule), Wikidata gaps, AniList 
 2. Story Paths: release order everywhere; chronological for anime (AniList chain); consensus engine for movies/TV (episode groups + Trakt lists + Wikidata), override file.
 3. Following + suggested follows + catch-up planner.
 4. Reading Atlas (Crossroads, publication paths, tracker-based following).
+
+---
+
+# v3 — refinements agreed with the user (Dec 6, 2026)
+
+Approved direction: graph-first architecture + multi-source orders. The points below replace anything above that conflicts.
+
+## R1. Confidence labels (not "two sources = verified")
+Each candidate order carries an **evidence record**: source, source type, retrieved date, items covered, and a *lineage* tag (where that source's data likely comes from). Labels:
+
+| Label | Rule |
+|---|---|
+| **Verified** | Curated override entry in our repo (with citation + date) **or** an official/publisher order, *and* not contradicted by any high-quality source. Humans sign this off. |
+| **High confidence** | ≥2 sources that are **independent** (different lineage, e.g. AniList relation chain vs a Trakt list; *not* two mirrors of TMDB), each covering ≥90 % of the released entries, agreeing on every adjacent pair they share. |
+| **Community** | One decent source (e.g. a well-liked Trakt list, a named TMDB episode group) or sources that agree only partly. Source name and popularity shown. |
+| **Custom** | The user's own order (local, per profile). Always available. |
+| Release order | Fallback, always shown, sorted by full release date. |
+
+Independence check: sources derived from the same base data (e.g. sites that import TMDB or AniList) count as one. Keep a small `lineage` table per source; unknown lineage = not independent.
+Quality weights: curated > official > AniList relations (story) > TMDB episode group (named "chronological"/"story") > Trakt list (likes ≥ threshold, items mostly matching) > Wikidata sequence.
+
+## R2. Relationships ≠ chronology
+Two separate layers in the graph:
+- **Relationship edges** (what is connected): sequel, prequel, side story, spin-off, recap/summary, compilation, alternate/alternative version, adaptation/source, same collection, special/OVA. These never imply a position on a timeline by themselves.
+- **Order tracks** (how to watch): each track is a named, sourced sequence (Release, Chronological, Recommended, Custom). Only tracks place items in order.
+Example: AniList PREQUEL/SEQUEL edges are *evidence* for a chronological track, weighted, never automatically the track itself; side stories / recaps / alternate universes stay off the main line unless a track places them.
+
+## R3. Branches, alternate timelines, optional entries
+An order track is a **DAG with typed segments**, not a flat list:
+- `main` path; `branch` (e.g. alternate timeline, reboot continuity) with its own label; `optional` items attached between two main items (OVA, special, side story) or "anytime after X".
+- UI: main line with indented optional items and branch switcher chips (e.g. "Original timeline · Rebuild"), "Main story only" toggle hides optional items.
+- Completion counts the selected path only; upcoming items never count against completion.
+
+## R4. Approved extras (only where data is reliable)
+- **Catch-up planner**: needs runtimes (TMDB/AniList) + upcoming date; hidden if either is missing.
+- **Remaining watch time**: released items on the chosen path; items without runtime shown as "+ N with unknown length".
+- **Spoiler-safe mode**: hides synopsis/stills/episode titles beyond the user's progress; on by default for Story Paths of unfinished franchises (setting).
+- **Suggested follows**: one-tap suggestions for franchises with ≥1 finished entry; nothing followed automatically.
+- **Skippable recap badge**: only from explicit data (AniList relation SUMMARY/COMPILATION, TMDB episode group omissions with a named group). Never from title guessing.
+
+## R5. Conflicts, gaps, duplicates, multiple adaptations
+- **Conflicts**: when independent sources disagree on a pair, the track drops to *Community* at best and the UI shows "Sources disagree" with both orders selectable. No silent merge.
+- **Missing metadata**: items without dates are placed only if a source places them; otherwise listed under "Not placed (no reliable data)". No interpolation of dates.
+- **Duplicate titles**: identity is always by external IDs (TMDB/AniList/IMDb), never by title. Cross-ID matches need an explicit mapping row (dataset or API external_ids); title-only matches are shown as "possible match" and never merged.
+- **Multiple adaptations / remakes / editions**: separate nodes linked by `alternative`/`adaptation` edges; tracks are per continuity (e.g. 2003 vs Brotherhood anime are separate branches/franchise views). Reading: editions vs separate works via AniList ALTERNATIVE; never collapse.
+- **Never** create an edge or order position without a source record.
+
+## R6. Licensing & API terms (must be checked before importing/caching)
+Fetching at runtime does not remove licence duties. Status of each source:
+
+| Source | Terms found | Implications for us |
+|---|---|---|
+| TMDB API | Free for non-commercial use with attribution; logo + notice "This product uses the TMDB API but is not endorsed or certified by TMDB" in About/Credits; caching on our side allowed with attribution (TMDB staff reply), no unreasonable bandwidth | Keep the attribution already required; cache per title with expiry; commercial use needs TMDB approval |
+| AniList API | Free for non-commercial; commercial OK under $150/month revenue, above that needs a licence; rate limit 90/min (temporarily 30/min degraded); no data hoarding | Lazy, per-franchise fetches with ≤4 parallel and a client-side limiter (≤25/min); no bulk mirroring |
+| Trakt API | Needs a registered app (client id). Terms/caching rules **not confirmed in this audit** | Verify Trakt API terms before using public lists; until then Trakt lists are off |
+| Wikidata | Structured data CC0 (public domain) — to be re-confirmed | Safe to cache; attribution optional but good |
+| anime-offline-database (ID mapping) | Current releases ODbL 1.0 + DbCL 1.0; older releases and derived AnimeAPI are AGPL-3.0 | ODbL: attribution + share-alike for any *derived database* we publish (e.g. a shipped mapping file). Prefer using it only to look up IDs at runtime with attribution; do not ship AGPL data |
+| Fribb/anime-lists | Licence **to verify** | Check before use |
+| Our curated override file | Our own content | Cite sources per entry; don't copy copyrighted lists verbatim (store IDs + citation only) |
+
+Rule for the implementer: add a `docs/atlas/LICENSES.md` row before any new source is enabled; feature-flag each source.
+
+## R7. Performance
+- Atlas builds **on demand** when opened (or a franchise is opened), never at startup/Home/playback/reading.
+- Reuse existing caches: AniDramaDiskCache (`text(key, maxAgeMs)`), TMDB metadata caching, watched/progress repositories.
+- Graph cached per franchise (JSON on disk, 14-day expiry for released, 1-day for airing); bounded concurrency 4; AniList limiter; cancellation when leaving Atlas.
+- Following refresh: at most daily, only when app is in foreground and idle, max N franchises per refresh.
+
+## R8. Privacy separation
+- Three stores, never mixed: **Cinema graph + Cinema personal overlay** (active profile); **Library overlay** (regular Library only, computed inside Read after its lock); **Secret Library**: no Atlas, no data read, no indicators.
+- Crossroads (Cinema → reading): Cinema may show *public* adaptation facts ("based on a manga") only if Safe Browse allows; it never shows whether you own/read/follow it, counts or progress. The "open in Library" action goes through the Library lock and never reveals Secret items.
+- Library Crossroads may read Cinema watch history **read-only** for the active profile.
+- No reading data written to Cinema storage, sync, analytics, Assistant or recents.
+
+## R9. Remaining problems and proposed solutions
+| Problem | Proposal |
+|---|---|
+| Franchise boundaries (where does "a franchise" end?) | Root = TMDB collection / AniList connected component over story edges (sequel/prequel/side/spin-off), excluding `CHARACTER`/`OTHER` edges; user can split/merge locally |
+| Huge AniList components (e.g. long-running franchises) | Cap traversal depth/size; page in on demand; show "More related" instead of loading all |
+| Western TV spin-offs lacking data | Only Wikidata statements with source; else not shown |
+| Trakt list noise | Require name match + likes threshold + ≥90 % items mapped + agreement with release-order constraints (a sequel can't precede its prequel unless the list is explicitly chronological) |
+| TMDB key missing | Cinema Atlas runs AniList-only with a notice; movie features disabled |
+| Regional release dates | Use TMDB release_dates for the user's region when present; otherwise primary date, labelled |
