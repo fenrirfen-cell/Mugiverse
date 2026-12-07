@@ -17,9 +17,9 @@ Robolectric `MavenArtifactFetcher` assertion failures are a download flake → `
 | Story Paths – custom order | **Done** (Edit order / Reset, per profile, device-only) | `AtlasStore.kt` |
 | Story Paths – chronological / community + evidence labels (Verified / High confidence / Community) | **Not started** | design: FEASIBILITY v3 R1–R3, R5 |
 | Following + suggested follows | **Done (in-app)**: Coming (dated) / Out now / caught up; suggestions with Not now | `AtlasScreen.kt` Following |
-| Following – release alerts (notifications) | **Not started** — reuse `features/notifications/EpisodeReleaseNotificationsRepository` scheduler; daily on-demand refresh only | |
+| Following – release alerts | **Done**: dated upcoming entries of followed franchises saved per profile (`AtlasStore.alerts`) and scheduled by `EpisodeReleaseNotificationsRepository` (same setting/permission) | `AtlasStore.kt` |
 | Catch-up planner / remaining watch time | **Not started** (needs runtimes: TMDB `runtime`/`episode_run_time`, AniList `duration`) | |
-| Crossroads (Cinema↔reading facts) | **Not started** — AniList ADAPTATION/SOURCE; Cinema may show public "based on manga" only; never ownership/progress (R8) | |
+| Crossroads (Cinema side) | **Done**: AniList SOURCE manga/novel as a public fact in Story Paths; no Library data. Library-side = Reading Atlas (not started) | `AtlasRepository.kt` basedOn |
 | Reading Atlas (tsundoku) | **Not started** — inside unlocked regular Library only; never Secret | tsundoku `data/library/MugiMetadata.kt` (relations query) |
 | Trakt in Atlas | Phase 1 uses local synced history only (no new calls). Lists/calendars endpoints **not wired** (flags planned) | ATLAS_HANDOFF "Trakt in Atlas" |
 | Compass → Atlas | **Done** (tap in Cinema; swipe/tab = Library; Library hold = Secret unchanged) | `mugi/MugiClearWater.kt` |
@@ -57,3 +57,18 @@ plugins playback, trackers sync (Trakt/Simkl/MDBList/AniList/MAL), downloads, ca
 ## Reference pictures
 `docs/atlas/references/` (Aether Cinema/Library, Atlas Story Paths, Unified Modern). Earlier packages (catalog organizer,
 Modern final) were reviewed and implemented; their key rules are captured above.
+
+## Dec 7 afternoon (branch `modern/cover-gap`, NOT merged/released — user wants one release after the full pass)
+- Header top-return (from the user's recording): the jump was a 220 ms auto-animation moving the page by the header
+  height, plus pull-to-refresh taking the leftover pull. Now the header opens 1:1 with finger/fling: outer pre-scroll when
+  `listAtTop` (`!canScrollBackward`) + `MugiHeaderScroll.innerConnection` on the Home / Ani-Drama lists inside
+  pull-to-refresh; a half-open header only finishes the remaining distance. Emulator `top_return_check`: tablet/unfolded
+  smooth; phone returns with normal flings (06g/09e) but short slow drags at the very top didn't open it — verify on device.
+- Launch gap above Spotlight fixed (padding/placement computed together).
+- Top 10 (Modern Cinema): TMDB weekly trending (6 h cache, `mugi/MugiTop10.kt`), fallback to the first-catalog Top 10;
+  large accent numerals. Provider catalogs untouched (no reorder/dedupe).
+- Movies / TV calendar: `features/anidrama/CinemaReleases.kt` + segments in `CinemaCalendar.kt`.
+- Atlas: release alerts via the existing scheduler; Crossroads facts; dark ink on the accent in several switches.
+Next: merge `modern/cover-gap` into read-mode with the remaining work, then the comprehensive pass and ONE release.
+Still not started: chronological/community tracks + evidence labels, catch-up planner, Reading Atlas, Search/Discover
+redesign, Movies/TV "Home ▾" + Filters row.
