@@ -28,7 +28,7 @@ class AirDateMatchTest {
         assertTrue(AirDateMatch.match(al(12), tvNextDay, expectedEpisodes = 12).verified)
         val tvWeekLater = (1..12).map { TvEp(2, it, start + (it - 1) * 7 + 7) }
         val r = AirDateMatch.match(al(12), tvWeekLater)
-        assertEquals(1 to 1, r.mapping[1])
+        assertEquals(2 to 1, r.mapping[1])
         assertEquals(7, r.offsetDays)
     }
 
