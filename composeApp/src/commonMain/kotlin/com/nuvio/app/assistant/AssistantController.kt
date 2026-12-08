@@ -36,6 +36,9 @@ object AssistantController {
     val countdown: StateFlow<Countdown?> = _countdown.asStateFlow()
     private val _choices = MutableStateFlow<List<MetaPreview>>(emptyList())
     val choices: StateFlow<List<MetaPreview>> = _choices.asStateFlow()
+    /** A reading request waiting for "Open in Library" (the switch happens only on that tap). */
+    private val _libraryQuery = MutableStateFlow<String?>(null)
+    val libraryQuery: StateFlow<String?> = _libraryQuery.asStateFlow()
 
     private var job: Job? = null
     private var lastCommand: AssistantCommand? = null
@@ -67,6 +70,18 @@ object AssistantController {
         _choices.value = emptyList()
         _busy.value = false
         addMessage(fromUser = true, text = text)
+        _libraryQuery.value = null
+
+        val keywordRoute = if (AssistantLibraryBridge.askLibrary != null) AssistantLibraryBridge.route(text) else AssistantLibraryBridge.Route.CINEMA
+        // an exact title you already have in Cinema ("Read My Lips", "Chapter 27") beats reading keywords: both are offered
+        val route = if (keywordRoute == AssistantLibraryBridge.Route.LIBRARY && isKnownCinemaTitle(text)) AssistantLibraryBridge.Route.AMBIGUOUS else keywordRoute
+        if (route == AssistantLibraryBridge.Route.LIBRARY) {
+            addMessage(false, "That sounds like something to read. The Library's assistant can help with it.")
+            _libraryQuery.value = text
+            return
+        }
+        // could be a title ("Chapter 27") or a reading request: Cinema still looks it up, and "Open in Library" is offered too
+        if (route == AssistantLibraryBridge.Route.AMBIGUOUS) _libraryQuery.value = text
 
         val command = AssistantCommandParser.parse(text)
         if (command == null) {
@@ -98,6 +113,26 @@ object AssistantController {
         }
     }
 
+    /** Exact title match against what's already on the phone (My List, watched, in progress); no request is made. */
+    private fun isKnownCinemaTitle(text: String): Boolean {
+        val t = text.trim().lowercase()
+        if (t.isEmpty()) return false
+        return runCatching {
+            com.nuvio.app.features.library.LibraryRepository.uiState.value.sections.any { s -> s.items.any { it.name.trim().lowercase() == t } } ||
+                com.nuvio.app.features.watched.WatchedRepository.uiState.value.items.any { it.name.trim().lowercase() == t } ||
+                com.nuvio.app.features.watchprogress.WatchProgressRepository.uiState.value.entries.any { it.title.trim().lowercase() == t }
+        }.getOrDefault(false)
+    }
+
+    /** Switches to the Library and asks its Reading Assistant the same thing. */
+    fun openInLibrary() {
+        val query = _libraryQuery.value ?: return
+        val ask = AssistantLibraryBridge.askLibrary ?: return
+        _libraryQuery.value = null
+        _open.value = false
+        ask(query)
+    }
+
     fun cancelCountdown() {
         if (_countdown.value == null) return
         job?.cancel()
@@ -113,7 +148,10 @@ object AssistantController {
 
     private suspend fun handle(command: AssistantCommand, result: AssistantResolver.Result) {
         when (result) {
-            is AssistantResolver.Result.Failed -> addMessage(false, result.message)
+            is AssistantResolver.Result.Failed -> {
+                addMessage(false, result.message)
+                if (_libraryQuery.value != null) addMessage(false, "If you meant something to read, the Library's assistant can look for it.")
+            }
             is AssistantResolver.Result.Choices -> {
                 addMessage(false, result.message)
                 _choices.value = result.options

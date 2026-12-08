@@ -164,6 +164,7 @@ private fun ColumnScope.ChatPanel() {
     val busy by AssistantController.busy.collectAsState()
     val countdown by AssistantController.countdown.collectAsState()
     val choices by AssistantController.choices.collectAsState()
+    val libraryQuery by AssistantController.libraryQuery.collectAsState()
     val listState = rememberLazyListState()
     LaunchedEffect(messages.size, busy, countdown != null, choices.size) {
         val count = listState.layoutInfo.totalItemsCount
@@ -191,6 +192,9 @@ private fun ColumnScope.ChatPanel() {
             items(choices) { item -> ChoiceRow(item) }
         }
         countdown?.let { current -> item { CountdownCard(current) } }
+        if (libraryQuery != null) {
+            item { PillButton("Open in Library", filled = true) { AssistantController.openInLibrary() } }
+        }
     }
     Spacer(Modifier.height(10.dp))
     InputRow()

@@ -1409,6 +1409,12 @@ fun HomeScreen(
                         onItemLongPress = onContinueWatchingLongPress,
                         disintegrationRequest = continueWatchingDisintegrationRequest,
                     )
+                    // Atlas expansion: optional Rediscover shelf (local data only, deduplicated against Continue Watching)
+                    if (mugiHome) {
+                        item(key = "atlas_rediscover", contentType = "atlas_rediscover") {
+                            com.nuvio.app.features.atlas.expansion.RediscoveryShelf(movies = mugiKind == com.nuvio.app.mugi.WatchKind.MOVIES, onOpen = onPosterClick)
+                        }
+                    }
                     // Fenrir: "Top 10" from your first home list, with big numbers beside the posters
                     if (fenrirStyleOn) {
                         // Modern Cinema: TMDB's weekly trending ranking (cached) instead of repeating the

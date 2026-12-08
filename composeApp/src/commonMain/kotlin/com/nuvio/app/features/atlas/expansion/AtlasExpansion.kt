@@ -1,0 +1,257 @@
+package com.nuvio.app.features.atlas.expansion
+
+import com.nuvio.app.features.atlas.AtlasConfidence
+import com.nuvio.app.features.home.MetaPreview
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/*
+ * Atlas expansion (Universe Explorer, Story Bridge, Catch-Up Planner, Smart Rediscovery, Story Memory,
+ * Media DNA, Release Radar). Everything here builds on the existing Atlas graph, trackers, history and
+ * caches; nothing reads the Library (regular or Secret) from the Cinema side.
+ */
+
+/** What a screen of the expansion was opened for: a title (details page) or an Atlas franchise. */
+data class AtlasSeed(
+    /** A meta id the app already understands ("anilist:1", "kitsu:2", "tmdb:3", "tt…") or an Atlas key. */
+    val id: String,
+    /** "movie", "series", "anime" … (Atlas keys: the franchise kind). */
+    val type: String,
+    val name: String,
+    val poster: String? = null,
+    /** Set when opened from Atlas: the franchise key, so its built entries can be reused. */
+    val franchiseKey: String? = null,
+)
+
+/** Which expansion screen is open (one at a time, drawn above Atlas / details). */
+sealed interface AtlasXScreen {
+    data class Universe(val seed: AtlasSeed) : AtlasXScreen
+    data class Bridge(val seed: AtlasSeed) : AtlasXScreen
+    data class Memory(val seed: AtlasSeed) : AtlasXScreen
+    data class Planner(val franchiseKey: String) : AtlasXScreen
+    /** From a details page: the planner for whichever Atlas franchise holds this title. */
+    data class PlannerFor(val seed: AtlasSeed) : AtlasXScreen
+    data class Radar(val franchiseKey: String? = null) : AtlasXScreen
+}
+
+object AtlasXNav {
+    private val _screen = MutableStateFlow<AtlasXScreen?>(null)
+    val screen: StateFlow<AtlasXScreen?> = _screen.asStateFlow()
+
+    /** Set by the Read side ("Watch the adaptation"): opened as a details page on the Cinema side. */
+    val pendingOpen = MutableStateFlow<MetaPreview?>(null)
+
+    fun open(screen: AtlasXScreen) { _screen.value = screen }
+    fun close() { _screen.value = null }
+}
+
+/** Hooks the Android app fills in (the Cinema side never reads the Library itself). */
+object AtlasXHooks {
+    /** Opens the Library's own source search for a title (the Library's lock rules apply there). */
+    var findInLibrary: ((title: String) -> Unit)? = null
+
+    /** Optional on-device condensing (Android, ML Kit GenAI). Text in, bullets out, or a reason it couldn't. */
+    data class CondenseResult(val text: String?, val reason: String?)
+    var condense: (suspend (String) -> CondenseResult)? = null
+}
+
+/**
+ * Guard for on-device condensing: every name-like word (capitalised, 3+ letters) and every number in the result
+ * must appear in the source text; otherwise the result is thrown away (it would be adding facts).
+ */
+fun condensedIsGrounded(source: String, result: String): Boolean {
+    val src = source.lowercase()
+    val words = Regex("\\b[A-Z][\\p{L}'’-]{2,}").findAll(result).map { it.value.trim('\'', '’', '-').lowercase() }
+    val numbers = Regex("\\d+").findAll(result).map { it.value }
+    val common = setOf("the", "and", "but", "this", "that", "they", "their", "then", "when", "while", "after", "before", "with", "she", "his", "her", "its", "one", "two", "however", "meanwhile", "later", "finally", "also", "there", "these", "who", "what", "where", "episode", "season")
+    val srcNumbers = Regex("\\d+").findAll(source).map { it.value }.toSet()
+    return words.all { it in common || it in src } && numbers.all { it in srcNumbers }
+}
+
+/* ───────────── normalized relationship model (shared by Explorer, Bridge, Radar) ───────────── */
+
+enum class LinkType(val label: String, val story: Boolean) {
+    PREQUEL("Prequel", true),
+    SEQUEL("Sequel", true),
+    PARENT("Main story", true),
+    SIDE_STORY("Side story", false),
+    SPIN_OFF("Spin-off", false),
+    ALTERNATIVE("Alternate version", false),
+    ADAPTATION("Adaptation", false),
+    SOURCE("Source work", false),
+    RECAP("Recap", false),
+    COLLECTION("Next in collection", true),
+    SEASON("Season", true),
+    SPECIALS("Specials", false),
+}
+
+fun LinkType.inverse(): LinkType = when (this) {
+    LinkType.PREQUEL -> LinkType.SEQUEL
+    LinkType.SEQUEL -> LinkType.PREQUEL
+    LinkType.ADAPTATION -> LinkType.SOURCE
+    LinkType.SOURCE -> LinkType.ADAPTATION
+    LinkType.SIDE_STORY, LinkType.SPIN_OFF, LinkType.RECAP, LinkType.SEASON, LinkType.SPECIALS -> LinkType.PARENT
+    LinkType.PARENT -> LinkType.SIDE_STORY
+    LinkType.ALTERNATIVE -> LinkType.ALTERNATIVE
+    LinkType.COLLECTION -> LinkType.PREQUEL
+}
+
+/** How much of a date a source states. A year or a month is never turned into a day. */
+enum class DatePrecision { DAY, MONTH, YEAR, NONE }
+
+enum class MediaKind(val label: String, val reading: Boolean) {
+    MOVIE("Movie", false), TV("TV show", false), ANIME("Anime", false), DRAMA("Asian drama", false),
+    MANGA("Manga", true), MANHWA("Manhwa", true), MANHUA("Manhua", true), NOVEL("Light novel", true), ONE_SHOT("One-shot", true),
+}
+
+enum class NodeProgress(val label: String) {
+    WATCHED("Watched"), STARTED("Started"), NOT_STARTED("Not started"), UPCOMING("Upcoming"),
+    /** Reading progress is never shown on the Cinema side (Library stays separate). */
+    NOT_TRACKED_HERE("—"),
+}
+
+data class UNode(
+    /** "anilist:N", "tmdb:movie:N", "tmdb:tv:N:sS" (stable; never a title). */
+    val key: String,
+    val provider: String,
+    val providerId: String,
+    val kind: MediaKind,
+    val format: String?,
+    val title: String,
+    val cover: String?,
+    /** Full date when known. */
+    val date: String?,
+    /** As stated: "2027", "Mar 2027", "2027-03-14". */
+    val dateText: String?,
+    val precision: DatePrecision,
+    /** Released / releasing / upcoming / cancelled (source status, unchanged). */
+    val releaseStatus: String?,
+    val episodes: Int? = null,
+    val chapters: Int? = null,
+    val volumes: Int? = null,
+    val unitMinutes: Int? = null,
+    val progress: NodeProgress,
+    /** Watched episodes of this entry (Cinema history; 0 = none known). */
+    val watchedUnits: Int = 0,
+    val openId: String? = null,
+    val openType: String? = null,
+    val aniListId: Int? = null,
+    val malId: Int? = null,
+    /** AniList's "source" for an anime (ORIGINAL, MANGA, LIGHT_NOVEL …), when stated. */
+    val sourceMaterial: String? = null,
+)
+
+data class ULink(
+    val from: String,
+    val to: String,
+    val type: LinkType,
+    /** Who states it ("AniList relations", "TMDB collection"). */
+    val source: String,
+    /** One source: Community. Never stronger than the evidence. */
+    val confidence: AtlasConfidence = AtlasConfidence.COMMUNITY,
+    val retrievedAtMs: Long,
+)
+
+data class Universe(
+    val rootKey: String,
+    val title: String,
+    val nodes: Map<String, UNode>,
+    val links: List<ULink>,
+    /** Honest notes on what's missing (shown). */
+    val gaps: List<String>,
+    val fromCache: Boolean,
+) {
+    /**
+     * Everything linked to [key], seen from [key]: links it states as they are, links stated only by the
+     * other side turned around (a sequel's "prequel" is this entry's "sequel"). The first statement wins.
+     */
+    fun neighbours(key: String): List<Pair<ULink, UNode>> {
+        val out = links.filter { it.from == key }.mapNotNull { l -> nodes[l.to]?.let { l to it } }
+        val back = links.filter { it.to == key }.mapNotNull { l ->
+            nodes[l.from]?.let { l.copy(from = key, to = l.from, type = l.type.inverse()) to it }
+        }
+        return (out + back).filter { it.second.key != key }.distinctBy { it.second.key }
+    }
+
+    /** Every format in the universe, in a stable order ("Anime · Manga · Light novel"). */
+    val formats: List<MediaKind> get() = nodes.values.map { it.kind }.distinct().sortedBy { it.ordinal }
+}
+
+/* ───────────── small local store (per profile, this device only, never synced) ───────────── */
+
+object AtlasXStore {
+    @Serializable
+    data class BridgeNote(val text: String, val atMs: Long)
+
+    @Serializable
+    data class PlanSettings(
+        val minutesPerDay: Int = 45,
+        /** Monday = 0 … Sunday = 6 */
+        val days: Set<Int> = setOf(0, 1, 2, 3, 4, 5, 6),
+        /** ISO date, or null = no deadline. */
+        val deadline: String? = null,
+        /** 0 Main story, 1 Complete story */
+        val view: Int = 0,
+        val recaps: Boolean = false,
+        val allowLonger: Boolean = false,
+        val splitLong: Boolean = false,
+        /** Days you said you can't watch (ISO). */
+        val skipDates: Set<String> = emptySet(),
+        /** Reminders on plan days through the existing release notifications (opt-in). */
+        val reminders: Boolean = false,
+    )
+
+    @Serializable
+    data class Data(
+        /** "sourceKey>targetKey" -> your own note on where to continue (never marks progress). */
+        val bridgeNotes: Map<String, BridgeNote> = emptyMap(),
+        val plans: Map<String, PlanSettings> = emptyMap(),
+        /** Rediscovery item key -> hidden until (epoch ms; Long.MAX_VALUE = for good). */
+        val rediscoverHidden: Map<String, Long> = emptyMap(),
+        val rediscoverShelfOff: Boolean = false,
+        /** Release Radar entries you muted (no reminder, kept in the list as muted). */
+        val radarMuted: Set<String> = emptySet(),
+        /** Release Radar entries you dismissed (gone from the list; no reminder). */
+        val radarHidden: Set<String> = emptySet(),
+        val dnaHidden: Boolean = false,
+        /** Optional on-device AI condensing of revealed recaps (off by default). */
+        val aiCondense: Boolean = false,
+        /** Per-title MangaUpdates lookups in Story Bridge (off by default: each request names one series). */
+        val mangaUpdatesLookups: Boolean = false,
+    )
+
+    private val json = Json { ignoreUnknownKeys = true }
+    private var read: ((String) -> String?)? = null
+    private var write: ((String, String) -> Unit)? = null
+    private var profile: Int = Int.MIN_VALUE
+    private val _data = MutableStateFlow(Data())
+    val data: StateFlow<Data> get() { ensure(); return _data.asStateFlow() }
+
+    fun install(read: (String) -> String?, write: (String, String) -> Unit) {
+        this.read = read
+        this.write = write
+        profile = Int.MIN_VALUE
+    }
+
+    private fun activeProfile(): Int = runCatching { com.nuvio.app.features.profiles.ProfileRepository.activeProfileId }.getOrDefault(0)
+
+    /** Loads the active profile's data (cheap; follows profile switches). */
+    fun ensure() {
+        val p = activeProfile()
+        if (p == profile) return
+        profile = p
+        _data.value = read?.invoke("atlasx_$p")?.let { runCatching { json.decodeFromString(Data.serializer(), it) }.getOrNull() } ?: Data()
+    }
+
+    fun update(change: (Data) -> Data) {
+        ensure()
+        val d = change(_data.value)
+        _data.value = d
+        write?.invoke("atlasx_$profile", json.encodeToString(Data.serializer(), d))
+    }
+
+    fun plan(franchiseKey: String): PlanSettings { ensure(); return _data.value.plans[franchiseKey] ?: PlanSettings() }
+}

@@ -1,0 +1,57 @@
+package com.nuvio.app.readmode
+
+import android.app.Application
+import android.content.Context
+import android.content.Intent
+import com.nuvio.app.features.atlas.expansion.AtlasXHooks
+import com.nuvio.app.features.atlas.expansion.AtlasXNav
+import com.nuvio.app.features.atlas.expansion.AtlasXStore
+import eu.kanade.tachiyomi.EmbeddedHost
+
+/**
+ * Atlas expansion wiring: its small per-profile store (this device only) and the two hand-offs
+ * between Cinema and Library. Neither hand-off reads the other side's data: "Find in Library" opens
+ * the Library's own source search (its lock rules apply), and "Watch the adaptation" opens a Cinema
+ * details page for a public AniList id.
+ */
+internal object AtlasExpansionWiring {
+    fun install(app: Application, modes: ReadModeController) {
+        val prefs = app.getSharedPreferences("mugi_atlas_x", Context.MODE_PRIVATE)
+        AtlasXStore.install(
+            read = { k -> prefs.getString(k, null) },
+            write = { k, v -> prefs.edit().putString(k, v).apply() },
+        )
+        // Knowledge Base: the accepted index (rollback protection); global, never per profile, no personal data
+        val kb = app.getSharedPreferences("mugi_kb_cinema", Context.MODE_PRIVATE)
+        com.nuvio.app.features.atlas.expansion.KnowledgeBase.install(
+            read = { k -> kb.getString(k, null) },
+            write = { k, v -> kb.edit().putString(k, v).apply() },
+        )
+        // the Knowledge Base copy shipped in the app (tsundoku assets/mugi_kb/v1, merged into this APK): offline from day one
+        com.nuvio.app.features.atlas.expansion.KnowledgeBase.bundled = { name ->
+            runCatching { app.assets.open("mugi_kb/v1/$name").bufferedReader().use { it.readText() } }.getOrNull()
+        }
+        AtlasXHooks.findInLibrary = { title ->
+            modes.startFromCurrent(
+                modes.readActivityIntent(app)
+                    .setAction("eu.kanade.tachiyomi.SEARCH")
+                    .putExtra("query", title)
+                    .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+            )
+        }
+        // Cinema assistant → Library's Reading Assistant (only the typed/spoken request is passed; switch on tap)
+        com.nuvio.app.assistant.AssistantLibraryBridge.askLibrary = { query ->
+            modes.startFromCurrent(
+                modes.readActivityIntent(app)
+                    .setAction("eu.kanade.tachiyomi.ASSISTANT")
+                    .putExtra("query", query)
+                    .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+            )
+        }
+        runCatching { OnDeviceCondenser.install(app) }
+        EmbeddedHost.openWatchTitle = { activity, aniListId, malId, isMovie, title, cover ->
+            AtlasXNav.pendingOpen.value = com.nuvio.app.features.anidrama.atlasAniListPreview(aniListId, malId, isMovie, title, cover)
+            modes.openWatch(activity)
+        }
+    }
+}

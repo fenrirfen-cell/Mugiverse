@@ -849,6 +849,8 @@ internal fun MainTabsDestination(
                         onOpen = tabActions.onPosterClick,
                     )
                 }
+                // Atlas expansion: Universe Explorer, Story Bridge, Story Memory, Catch-Up Planner, Release Radar
+                com.nuvio.app.features.atlas.expansion.AtlasExpansionHost(onOpen = tabActions.onPosterClick)
                 // Fenrir assistant panel (drawn above everything else).
                 com.nuvio.app.assistant.AssistantSheetHost()
                 // Settings → Sources and the Home menu's "Manage sources" / "+".

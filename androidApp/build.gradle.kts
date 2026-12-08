@@ -256,6 +256,8 @@ dependencies {
     // Tsundoku brings some Coil 3 modules at an older version; keep every Coil module on Nuvio's.
     implementation(platform("io.coil-kt.coil3:coil-bom:${libs.versions.coil.get()}"))
     implementation(libs.androidx.appcompat)
+    // Atlas expansion: optional on-device recap condensing (Gemini Nano via ML Kit GenAI; off by default, nothing leaves the phone)
+    implementation("com.google.mlkit:genai-summarization:1.0.0-beta1")
     implementation(libs.compose.runtime)
     coreLibraryDesugaring(libs.desugar.jdk.libs)
     baselineProfile(project(":baselineprofile"))

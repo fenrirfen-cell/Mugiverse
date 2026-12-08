@@ -28,7 +28,8 @@ permissions:
   issues: write
 
 concurrency:
-  group: fenrir-build
+  # feature branches build in their own queue: they never hold up or cancel the main builds
+  group: ${{ startsWith(github.ref_name, 'feature/') && format('fenrir-build-{0}', github.ref_name) || 'fenrir-build' }}
   cancel-in-progress: false
 
 env:
@@ -53,6 +54,8 @@ jobs:
 
       - name: Merge official Nuvio updates
         id: merge
+        # feature branches never merge upstream or push to the shared Read-side branch (isolation)
+        if: ${{ !startsWith(github.ref_name, 'feature/') }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -82,6 +85,8 @@ jobs:
 
       - name: Merge official Tsundoku updates
         id: tsundoku
+        # feature branches never merge upstream or push to the shared Read-side branch (isolation)
+        if: ${{ !startsWith(github.ref_name, 'feature/') }}
         env:
           GH_TOKEN: ${{ github.token }}
           TSUNDOKU_PUSH_TOKEN: ${{ secrets.TSUNDOKU_PUSH_TOKEN }}

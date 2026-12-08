@@ -595,6 +595,8 @@ private fun CaptainsLogScreen(onBack: () -> Unit, bottom: androidx.compose.ui.un
                 }
             }
         }
+        // Atlas expansion: Media DNA (local taste profile; reading only when Captain's Log may show it)
+        item(key = "media-dna") { com.nuvio.app.features.atlas.expansion.MediaDnaSection(inputs, showReading) }
         if (com.nuvio.app.mugi.MugiAppStyle.modern) item(key = "bounties-modern") {
             ModernBountiesCard(board.count { it.unlocked }, board.size)
         } else item(key = "bounties") {

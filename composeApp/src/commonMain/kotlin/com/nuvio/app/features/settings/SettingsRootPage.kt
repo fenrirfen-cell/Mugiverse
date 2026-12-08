@@ -951,5 +951,7 @@ private fun StreamingServicesRow() {
             },
         )
     }
+    // Atlas expansion: Rediscover shelf and Media DNA switches
+    com.nuvio.app.features.atlas.expansion.AtlasExpansionSettings()
     if (open) com.nuvio.app.mugi.MugiServices.Sheet(onDismiss = { open = false })
 }

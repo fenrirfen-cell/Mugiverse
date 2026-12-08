@@ -99,7 +99,9 @@ fun CinemaCalendar(
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = MugiModern.Text)
                 }
-                Text("Calendar", color = MugiModern.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                Text("Calendar", color = MugiModern.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                // Atlas expansion: what's coming for franchises you follow
+                com.nuvio.app.features.atlas.expansion.ReleaseRadarButton()
             }
             var releaseKind by rememberSaveable { mutableIntStateOf(0) }
             Segmented(

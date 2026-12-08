@@ -55,6 +55,12 @@ data class AtlasEntry(
     val anchor: String? = null,
     /** Other entries it's also linked to (alternative placements, shown, never hidden). */
     val altAnchors: List<String> = emptyList(),
+    /**
+     * Atlas expansion (planner): how many watchable units are left (episodes, or 1 for a movie) and
+     * the source's length of one unit in minutes. Null = not known; never estimated.
+     */
+    val unitsLeft: Int? = null,
+    val unitMinutes: Int? = null,
 )
 
 /** Community episode orders (TV), named and labelled; never "verified". Empty = none known. */
