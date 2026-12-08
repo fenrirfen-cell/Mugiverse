@@ -499,7 +499,7 @@ private fun StoryPaths(state: AtlasRepository.State, open: (AtlasEntry) -> Unit,
                                     Text(
                                         t.name, fontSize = 12.sp, maxLines = 1, color = if (on) OnAccent else MugiModern.Text,
                                         modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) MugiAether.Accent else Color.Transparent)
-                                            .border(1.dp, if (on) MugiAether.Accent else com.nuvio.app.mugi.MugiGlass.Edge, RoundedCornerShape(50))
+                                            .border(1.dp, if (on) androidx.compose.ui.graphics.SolidColor(MugiAether.Accent) else com.nuvio.app.mugi.MugiGlass.Edge, RoundedCornerShape(50))
                                             .clickable(role = Role.Tab) { communityPick = communityPick + (f.key to i) }
                                             .padding(horizontal = 10.dp, vertical = 5.dp),
                                     )
