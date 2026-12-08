@@ -1,0 +1,5 @@
+FAIL details stopped: list index out of range
+FAIL log stopped: list index out of range
+FAIL alerts stopped: list index out of range
+FAIL calendar stopped: list index out of range
+FAIL atlas stopped: list index out of range
