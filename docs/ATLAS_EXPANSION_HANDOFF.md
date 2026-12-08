@@ -270,3 +270,24 @@ When done, update this file and tell the owner. Do not merge or publish.
   owner merges KB PR #1 and makes the repo public, confirm `MugiKnowledge.typeOf` reads `types.json` and the shape check
   matches the real file; (3) items in "Unfinished / next".
 
+
+
+---
+
+# SECOND CLAUDE — review (Dec 8, ~12:45 EST)
+Reviewed the third Claude's work (app `b1da5110`, tsundoku `f546fa4`); no changes to it on `feature/atlas-expansion`.
+- **Reading Assistant:** Secret Library removed before anything (`Vault.ensureLoaded` + `isPrivate`); conversation in
+  memory only; no network of its own (types/points are the general KB download; relations only from Reading Atlas'
+  cache); voice = phone recognizer with `EXTRA_PREFER_OFFLINE`, no microphone permission in the app; host draws nothing
+  while closed; Modern ice-blue / Voyage amber palettes. Story tools reuse the existing spoiler-gated pages.
+- **Cinema hand-off:** keyword rule (reading words and no watching words). Known edge: a film whose title contains a
+  reading word ("Chapter 27", "The Reading") typed without "play"/"watch" gets "Open in Library" instead of playing.
+- **Smart sorting:** KB type is one vote for AniList-tracked books only; manual picks still win; no per-title network.
+- **Merge conflicts — trial resolution prepared (review only, nothing merged to main):**
+  tsundoku `feature/atlas-expansion-sync` = expansion + `nuvio-embed` 5976ef98b, `MugiReadingAtlas.kt` keeps both sides
+  (main's tracking line + ↻ refresh with `force`, expansion's book ids/works + Ask chip, v2 cache keys);
+  app `feature/atlas-expansion-sync` = expansion + `read-mode` 9a16ad0b with the gitlink on that tsundoku commit.
+  Build run 48117386474. If the mains move again, redo the same resolution.
+- **Main Claude:** his Modern Library header tile (`EmbeddedModeSwitch.kt` ~l.987) still shows "Coming soon" — needs
+  the one-line change noted above. Voyage has no header tile; there the assistant opens from Reading Atlas → "Ask".
+- **KB:** `mugiverse-kb` private; PR #1 (types.json) open, not merged.
