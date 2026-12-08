@@ -467,6 +467,45 @@ object AtlasRepository {
         }
     }
 
+
+    /**
+     * TV: community episode orders from TMDB episode groups (e.g. "Chronological", "Story arcs").
+     * Each named group is its own track, labelled Community (user-made, one source each); several
+     * groups of the same kind are all offered — never merged. On demand when a show's path opens.
+     */
+    suspend fun loadEpisodeGroups(franchiseKey: String) {
+        val f = _state.value.franchises.firstOrNull { it.key == franchiseKey } ?: return
+        if (!franchiseKey.startsWith("tmdb:tv:") || f.tracks.isNotEmpty()) return
+        val id = franchiseKey.removePrefix("tmdb:tv:").toIntOrNull() ?: return
+        val list = runCatching {
+            json.decodeFromString<EpisodeGroups>(tmdbText("tv/$id/episode_groups", 7 * 86_400_000L) ?: return).results
+        }.getOrNull() ?: return
+        val typeName = mapOf(1 to "Original air date", 2 to "Absolute", 3 to "DVD", 4 to "Digital", 5 to "Story arc", 6 to "Production", 7 to "TV")
+        val tracks = list.filter { it.type != 1 && it.groupCount > 0 }.take(4).mapNotNull { g ->
+            val detail = runCatching {
+                json.decodeFromString<EpisodeGroupDetail>(tmdbText("tv/episode_group/${g.id}", 7 * 86_400_000L) ?: return@mapNotNull null)
+            }.getOrNull() ?: return@mapNotNull null
+            val outline = detail.groups.sortedBy { it.order }.map { "${it.name.ifBlank { "Part ${it.order + 1}" }} · ${it.episodes.size} episodes" }
+            if (outline.isEmpty()) null else AtlasTrack(
+                name = g.name.ifBlank { typeName[g.type] ?: "Community order" },
+                confidence = AtlasConfidence.COMMUNITY,
+                sources = listOf("TMDB episode group (${typeName[g.type] ?: "custom"}, user-made)"),
+                keys = emptyList(), outline = outline,
+            )
+        }
+        if (tracks.isEmpty()) return
+        _state.value = _state.value.copy(franchises = _state.value.franchises.map { if (it.key == franchiseKey) it.copy(tracks = tracks) else it })
+    }
+
+    @Serializable private data class EpisodeGroups(val results: List<EpisodeGroupRef> = emptyList())
+    @Serializable private data class EpisodeGroupRef(
+        val id: String, val name: String = "", val type: Int = 0,
+        @kotlinx.serialization.SerialName("group_count") val groupCount: Int = 0,
+    )
+    @Serializable private data class EpisodeGroupDetail(val groups: List<EpisodeSection> = emptyList())
+    @Serializable private data class EpisodeSection(val name: String = "", val order: Int = 0, val episodes: List<EpisodeStub> = emptyList())
+    @Serializable private data class EpisodeStub(val id: Int = 0)
+
     // ------------------------------------------------------------------ DTOs
 
     @Serializable private data class TmdbMovie(

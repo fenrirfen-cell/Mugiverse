@@ -314,7 +314,7 @@ private fun StoryPaths(state: AtlasRepository.State, open: (AtlasEntry) -> Unit,
                     Text(if (isOpen) "Hide" else "Path", color = MugiAether.Accent, fontSize = 13.sp)
                 }
                 if (isOpen) {
-                    LaunchedEffect(f.key) { AtlasRepository.expandAnime(f.key) }
+                    LaunchedEffect(f.key) { AtlasRepository.expandAnime(f.key); AtlasRepository.loadEpisodeGroups(f.key) }
                     if (f.key in state.expanding) {
                         Text("Loading the full story line…", color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, bottom = 6.dp))
                     }
@@ -325,6 +325,8 @@ private fun StoryPaths(state: AtlasRepository.State, open: (AtlasEntry) -> Unit,
                     val ordered = if (custom != null) {
                         val pos = custom.withIndex().associate { it.value to it.index }
                         shown.sortedWith(compareBy<AtlasEntry>({ pos[it.key] ?: Int.MAX_VALUE }, { it.date ?: "9999" }))
+                    } else if (track != null && track.outline.isNotEmpty()) {
+                        emptyList()
                     } else if (track != null) {
                         // the track places main entries; optional extras keep their release position after them
                         val pos = track.keys.withIndex().associate { it.value to it.index }
@@ -332,6 +334,7 @@ private fun StoryPaths(state: AtlasRepository.State, open: (AtlasEntry) -> Unit,
                             shown.filter { it.key !in pos && it.key !in track.unplaced && it.date != null }.sortedBy { it.date }
                     } else shown.filter { it.date != null }.sortedBy { it.date }
                     val unplaced = if (custom != null) emptyList()
+                        else if (track != null && track.outline.isNotEmpty()) emptyList()
                         else if (track != null) shown.filter { it.key in track.unplaced || (it.key !in track.keys && it.date == null) }
                         else shown.filter { it.date == null }
                     if (custom == null && f.tracks.isNotEmpty()) {
@@ -362,7 +365,16 @@ private fun StoryPaths(state: AtlasRepository.State, open: (AtlasEntry) -> Unit,
                             color = MugiModern.Muted, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
                         )
                     }
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (track != null && track.outline.isNotEmpty()) {
+                        // episode-level community order: the source's sections, in its order (spoiler-safe: names only)
+                        track.outline.forEachIndexed { i, line ->
+                            Text("${i + 1}. $line", color = MugiModern.Text, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 3.dp))
+                        }
+                        if (f.tracks.count { it.outline.isNotEmpty() } > 1) Text(
+                            "Several community orders exist for this show; they're shown separately, never merged.",
+                            color = MugiModern.Muted, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        )
+                    } else Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(if (custom != null) "Custom order" else track?.name ?: "Release order", color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
                         Text(
                             if (editing == f.key) "Done" else "Edit order", color = MugiAether.Accent, fontSize = 12.sp,
