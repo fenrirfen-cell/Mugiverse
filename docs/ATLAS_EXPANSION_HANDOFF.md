@@ -1,9 +1,9 @@
 # Atlas Expansion — handoff (second developer, Dec 8 2026)
 
-> ## 🔓 UNLOCKED — third Claude stopped Dec 8 2026 ~12:15 EST
-> Last commits: app `feature/atlas-expansion` = the commit that added this line (see `git log -1`), tsundoku
-> `feature/atlas-expansion` = `f546fa4`. Second Claude: read "THIRD CLAUDE — summary" at the bottom first, then add your own
-> lock box here before pushing. One developer on these branches at a time.
+> ## 🔒 BRANCH LOCK — second Claude is working on `feature/atlas-expansion` (both repos)
+> Claimed Dec 8 2026, 13:50 EST (owner-approved batch: book identification, bundled KB, air-date matching, Media DNA
+> picks, Forgotten Favourite, assistant routing fix). Others: don't push to either `feature/atlas-expansion` branch
+> until this box says UNLOCKED. `feature/atlas-expansion-sync` (trial merge) is left as is.
 
 
 Branch **`feature/atlas-expansion`** in both repositories (separate worktrees; never pushed to `read-mode` or
