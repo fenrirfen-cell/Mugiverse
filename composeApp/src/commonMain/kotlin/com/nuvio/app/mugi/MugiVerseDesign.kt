@@ -461,3 +461,25 @@ fun ThreeTidesIntro(logo:Painter,onFinished:()->Unit,modifier:Modifier=Modifier,
 
 /** Readable text on a filled colour: dark ink on light fills (ice blue, gold), white on dark ones. */
 fun mugiOnFill(fill: Color): Color = if (fill.luminance() > 0.45f) Color(0xFF06222E) else Color.White
+
+/**
+ * Modern "smoked glass" (Modern Glass handoff): a dark translucent body with a restrained light
+ * edge along the top. Static brushes only (no blur or shaders), so it costs nothing per frame.
+ * Used by menus, sheets, the filter bar, buttons, Atlas rows, Calendar and service tiles.
+ */
+object MugiGlass {
+    /** Body: slightly lighter at the top, near-black at the bottom, mostly opaque so text stays crisp. */
+    val Smoke: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+        listOf(Color(0xEB222630), Color(0xF2171A20)),
+    )
+    /** Edge: a faint highlight on top fading down the sides (no neon, no metal). */
+    val Edge: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+        listOf(Color(0x40FFFFFF), Color(0x1AFFFFFF), Color(0x10FFFFFF)),
+    )
+    /** Clear protective edge for opaque posters / covers: a narrow static highlight. */
+    val PosterEdge: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+        listOf(Color(0x33FFFFFF), Color(0x0FFFFFFF)),
+    )
+    /** Menu / sheet container (solid colour slots): the glass body's average. */
+    val Panel = Color(0xF01B1E25)
+}

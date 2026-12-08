@@ -136,7 +136,7 @@ fun CinemaCalendar(
                         val shape = RoundedCornerShape(12.dp)
                         Box(Modifier.weight(1f).fillMaxHeight().onSizeChanged { width = it.width }) {
                             Row(
-                                Modifier.fillMaxSize().clip(shape).background(MugiModern.Surface)
+                                Modifier.fillMaxSize().clip(shape).background(com.nuvio.app.mugi.MugiGlass.Smoke)
                                     .border(1.dp, if (menu || releaseKind != 0) MugiAether.Accent else MugiModern.Border, shape)
                                     .clickable(role = Role.DropdownList, onClickLabel = "Release type") { menu = true }
                                     .padding(horizontal = 12.dp),
@@ -215,7 +215,7 @@ private fun Segmented(labels: List<String>, selected: Int, onSelect: (Int) -> Un
     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
         Row(
             Modifier.widthIn(max = 520.dp).fillMaxWidth().height(if (small) 36.dp else 42.dp).clip(shape)
-                .background(MugiModern.Surface).border(1.dp, MugiModern.Border, shape).padding(3.dp),
+                .background(com.nuvio.app.mugi.MugiGlass.Smoke).border(1.dp, com.nuvio.app.mugi.MugiGlass.Edge, shape).padding(3.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             labels.forEachIndexed { i, l ->

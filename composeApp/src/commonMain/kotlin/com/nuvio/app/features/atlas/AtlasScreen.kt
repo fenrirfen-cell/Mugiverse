@@ -152,7 +152,7 @@ private fun Tabs(selected: Int, onSelect: (Int) -> Unit) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
         Row(
             Modifier.widthIn(max = 560.dp).fillMaxWidth().height(42.dp).clip(shape)
-                .background(MugiModern.Surface).border(1.dp, MugiModern.Border, shape).padding(3.dp),
+                .background(com.nuvio.app.mugi.MugiGlass.Smoke).border(1.dp, com.nuvio.app.mugi.MugiGlass.Edge, shape).padding(3.dp),
         ) {
             listOf("Unexplored", "Story Paths", "Following").forEachIndexed { i, l ->
                 val on = i == selected
@@ -204,7 +204,7 @@ private fun FranchiseCard(f: AtlasFranchise, open: (AtlasEntry) -> Unit, followe
     var showGaps by remember(f.key) { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clip(RoundedCornerShape(14.dp))
-            .background(MugiModern.Surface).border(1.dp, MugiModern.Border, RoundedCornerShape(14.dp)).padding(vertical = 12.dp),
+            .background(com.nuvio.app.mugi.MugiGlass.Smoke).border(1.dp, com.nuvio.app.mugi.MugiGlass.Edge, RoundedCornerShape(14.dp)).padding(vertical = 12.dp),
     ) {
         Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -287,7 +287,7 @@ private fun StoryPaths(state: AtlasRepository.State, open: (AtlasEntry) -> Unit,
                 Text(
                     if (recaps) "✓ Recaps" else "Recaps",
                     color = if (recaps) MugiAether.Accent else MugiModern.Text, fontSize = 13.sp,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, MugiModern.Border, RoundedCornerShape(50))
+                    modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, com.nuvio.app.mugi.MugiGlass.Edge, RoundedCornerShape(50))
                         .clickable(role = Role.Switch, onClickLabel = "Show recaps") { recaps = !recaps }
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 )
@@ -297,7 +297,7 @@ private fun StoryPaths(state: AtlasRepository.State, open: (AtlasEntry) -> Unit,
             val isOpen = expanded == f.key
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp).clip(RoundedCornerShape(14.dp))
-                    .background(MugiModern.Surface).border(1.dp, MugiModern.Border, RoundedCornerShape(14.dp)),
+                    .background(com.nuvio.app.mugi.MugiGlass.Smoke).border(1.dp, com.nuvio.app.mugi.MugiGlass.Edge, RoundedCornerShape(14.dp)),
             ) {
                 Row(
                     Modifier.fillMaxWidth().clickable(onClickLabel = if (isOpen) "Close path" else "Open path") { expanded = if (isOpen) null else f.key }
@@ -536,7 +536,7 @@ private fun Following(state: AtlasRepository.State, open: (AtlasEntry) -> Unit, 
             val out = inOrder.filter { it.status == AtlasStatus.NOT_STARTED || it.status == AtlasStatus.STARTED }
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp).clip(RoundedCornerShape(14.dp))
-                    .background(MugiModern.Surface).border(1.dp, MugiModern.Border, RoundedCornerShape(14.dp)).padding(vertical = 10.dp),
+                    .background(com.nuvio.app.mugi.MugiGlass.Smoke).border(1.dp, com.nuvio.app.mugi.MugiGlass.Edge, RoundedCornerShape(14.dp)).padding(vertical = 10.dp),
             ) {
                 Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {

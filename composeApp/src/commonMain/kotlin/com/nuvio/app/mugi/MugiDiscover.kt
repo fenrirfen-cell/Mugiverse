@@ -339,7 +339,7 @@ object MugiDiscover {
         Box(Modifier.fillMaxWidth().padding(horizontal = horizontalPadding, vertical = 3.dp), contentAlignment = Alignment.Center) {
             Row(
                 Modifier.widthIn(max = 640.dp).fillMaxWidth().height(38.dp).clip(shape)
-                    .background(MugiModern.Surface).border(1.dp, MugiModern.Border, shape),
+                    .background(MugiGlass.Smoke).border(1.dp, MugiGlass.Edge, shape),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.weight(1f).fillMaxHeight().onSizeChanged { homeWidth = it.width }) {
@@ -400,7 +400,7 @@ object MugiDiscover {
         androidx.compose.material3.ModalBottomSheet(
             onDismissRequest = onDismiss,
             sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MugiModern.Background,
+            containerColor = MugiGlass.Panel,
             contentColor = MugiModern.Text,
         ) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
@@ -460,7 +460,7 @@ object MugiDiscover {
     private fun Poster(m: MetaPreview, modifier: Modifier, onClick: () -> Unit) {
         Column(modifier.clickable(onClick = onClick)) {
             Box(
-                Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(MugiModern.Surface),
+                Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(MugiModern.Surface).border(1.dp, MugiGlass.PosterEdge, RoundedCornerShape(10.dp)),
             ) {
                 AsyncImage(model = m.poster, contentDescription = m.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
