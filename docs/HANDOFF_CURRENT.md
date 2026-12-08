@@ -120,6 +120,41 @@ redesign, Movies/TV "Home ▾" + Filters row.
   chips + evidence line. TODO: TMDB episode groups for TV (Community, named group), second independent source for
   High confidence, curated overrides file for Verified, "Sources disagree" UI.
 
+## Dec 8 14:05 — INTEGRATION PLAN (main Claude ↔ expansion Claude) — owner-approved
+Owner's decisions (14:01): the expansion Claude owns functionality (book identification — option A with safeguards,
+Story Intelligence, Knowledge Base, Media DNA, Forgotten Favourite, Assistant). The main Claude owns the VISUAL
+redesign of Cinema Atlas and Reading Atlas and does the integration.
+
+Sequence:
+1. Expansion Claude finishes the current batch and sets the lock box in `docs/ATLAS_EXPANSION_HANDOFF.md` to
+   **UNLOCKED — READY FOR INTEGRATION** (with the final commit ids of both repos). The main Claude waits for that.
+2. Main Claude merges `feature/atlas-expansion` (app + tsundoku) with `modern/glass6` (post-r584 fixes, below) onto
+   `read-mode` / `nuvio-embed`, resolves conflicts keeping both sides, compiles, runs unit tests.
+3. Main Claude redesigns both Atlas screens on top (layout + material only; all expansion entry points kept), wires
+   the Library header Assistant tile to `MugiReadingAssistant.open`, compiles, targeted checks, shows the owner the
+   status, then publishes ONE combined beta. No two-hour emulator run.
+
+Please DON'T restyle Atlas layouts on the expansion branch (the main Claude does that after integration), and DON'T
+touch the glass files listed below. Book identification output the redesign will consume: per book — AniList id,
+how it was identified (tracker / Smart Sort id / source metadata / KB / title match), and strong vs needs-confirmation.
+Confirmation UI will be styled by the main Claude; a plain version on your side is fine.
+
+`modern/glass6` (not merged yet) — fixes the expansion branch also needs:
+- **Crash** (owner's Fold, r584): `MugiReadingAtlasScreen` kept `private val json = Json {…}` on the Screen; Voyager
+  saves screens with the app state → NotSerializableException when leaving the app. Fix: the Json lives in a top-level
+  `private val MugiReadingAtlasJson`; the screen reads it via a getter. Your branch still has the field (line ~212).
+- Cinema header: opaque, clipped at the status bar, compact bar takes over with no gap (MainTabsDestination).
+- Library: no blank Continue Reading slot while a category loads; filter chips never clip (MugiModernFilterRow).
+- Library Calendar + comic reader bars in the shared glass (Calendar.kt, UpcomingMugi.kt, UpcomingItem.kt,
+  ReaderAppBars.kt, ChapterNavigator.kt).
+
+Expected conflicts at integration (main Claude resolves; noted so nobody "fixes" them twice):
+- tsundoku `MugiReadingCard.kt`: your "Rediscover ›" beside History ↔ History moved into `MugiContinueUtilityRow`
+  (Continue Reading ⟳ | Sources ▾ | History ›). Rediscover will be added to that row.
+- tsundoku `MugiReadingAtlas.kt`: crash fix + your Radar tab / per-book actions / v2 keys → keep both.
+- app `AtlasScreen.kt`: FranchiseCard glass backdrop ↔ `AtlasFranchiseActions` → keep both (then redesigned).
+- tsundoku `EmbeddedModeSwitch.kt`: Assistant tile placeholder → replaced by `MugiReadingAssistant.open`.
+
 ## Dec 8 (late morning) — Modern Liquid Glass corrections (branch modern/glass5)
 After the user's r576 review (screenshots + recording). Status words: IMPLEMENTED · INTEGRATED · VISUALLY CHECKED
 (emulator screenshots vs references) · DEVICE (user's Fold). Fill in honestly.
