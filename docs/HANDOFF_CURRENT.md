@@ -120,6 +120,24 @@ redesign, Movies/TV "Home ▾" + Filters row.
   chips + evidence line. TODO: TMDB episode groups for TV (Community, named group), second independent source for
   High confidence, curated overrides file for Verified, "Sources disagree" UI.
 
+## Dec 8 Atlas ordering rework (user's Haikyu!! report + screen recording)
+- One ordering engine for all tabs: `AtlasFranchise.path(view, recaps)` in AtlasGraph.kt. Views: Main story,
+  Complete story (default), Release order; recaps toggle. Unexplored (`unexplored`), Story Paths and Following
+  all use it. Custom order and TV community episode orders still available.
+- Extras are placed right after the entry they're linked to (`AtlasEntry.anchor`, from AniList relation edges;
+  other links kept as `altAnchors` and shown as "also fits after …"). Optional ≠ last. Chain OVAs/specials/music
+  (format) are optional but keep their chain position (anchor = previous chain entry).
+- Partial dates kept (`dateText`, e.g. "2027"); upcoming entries without a full date go to "Announced · order not
+  confirmed yet" in every view (never placed).
+- Anime franchises: named after the chain's root, merged when another seed is part of the same chain (follows
+  carried over); after the list shows, each anime franchise is completed in the background (cached AniList).
+- TMDB animation is "Anime" only when Japanese (origin JP or language ja); western animation (SpongeBob) = TV.
+- Labels: all orders are Community (AniList relations / TMDB groups; one source). No Verified / High claims.
+- Not done: episode-level placements (no reliable source wired), cross-source dedupe of a show seen both via
+  TMDB and AniList, a second independent source for High confidence.
+- Haikyu expectations to verify on device: Lev Appears after Season 1 (alternatives listed), VS Failing Marks
+  near Season 2, Land vs Air between 3 and 4 (2 ep), Where Monsters Go / VS The Little Giant under Announced (2027).
+
 ## Dec 8 morning fixes (released right after compiling, per user: release first, test after)
 - Cinema polish: header Cinema|Library at status+80 (was 84), 4dp gap to categories (was 8), tools row 50dp with
   5dp padding (buttons 40, were 44), filter bar 38dp (was 44). All header numbers live in `MugiAether`
