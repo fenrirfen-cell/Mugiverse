@@ -16,7 +16,7 @@ class AirDateMatchTest {
     fun splitSeasonWithContinuousNumbering() {
         // TMDB keeps the second cour as season 1 episodes 13–24 (first cour aired half a year earlier); AniList numbers it 1–12
         val tv = (1..12).map { TvEp(1, it, start - 182 + (it - 1) * 7) } + (13..24).map { TvEp(1, it, start + (it - 13) * 7) }
-        val r = AirDateMatch.match(al(12), tv)
+        val r = AirDateMatch.match(al(12), tv, expectedEpisodes = 12)
         assertTrue(r.verified)
         assertEquals(1 to 13, r.mapping[1])
         assertEquals(1 to 24, r.mapping[12])
@@ -25,7 +25,7 @@ class AirDateMatchTest {
     @Test
     fun lateNightSlotAndRegionalOffset() {
         val tvNextDay = (1..12).map { TvEp(2, it, start + (it - 1) * 7 + 1) }
-        assertTrue(AirDateMatch.match(al(12), tvNextDay).verified)
+        assertTrue(AirDateMatch.match(al(12), tvNextDay, expectedEpisodes = 12).verified)
         val tvWeekLater = (1..12).map { TvEp(2, it, start + (it - 1) * 7 + 7) }
         val r = AirDateMatch.match(al(12), tvWeekLater)
         assertEquals(1 to 1, r.mapping[1])
@@ -55,6 +55,15 @@ class AirDateMatchTest {
         // TMDB lists more weekly episodes on both sides: a one-week shift fits just as well
         val tv = (1..30).map { TvEp(1, it, start - 9 * 7 + (it - 1) * 7) }
         assertFalse(AirDateMatch.match(al(12), tv).verified)
+    }
+
+    @Test
+    fun datesAloneNeverVerify() {
+        val tv = (1..12).map { TvEp(2, it, start + (it - 1) * 7) }
+        assertFalse(AirDateMatch.match(al(12), tv).verified) // finished, but no episode count to corroborate
+        assertFalse(AirDateMatch.match(al(12), tv, expectedEpisodes = 13).verified) // count disagrees
+        assertTrue(AirDateMatch.match(al(12), tv, expectedEpisodes = 12).verified)
+        assertTrue(AirDateMatch.match(al(12), tv, airing = true).verified) // airing: the run starts season 2
     }
 
     @Test

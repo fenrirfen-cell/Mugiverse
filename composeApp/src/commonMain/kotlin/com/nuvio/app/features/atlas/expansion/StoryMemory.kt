@@ -140,14 +140,14 @@ internal object StoryMemoryRepository {
         }
         if (reason != null) return base.copy(unavailable = reason)
         // a later season (or counts that don't line up): match by original air date, used only when verified
-        if (!first) return byAirDate(base, id, tmdb!!, lastEp!!, ids)
+        if (!first) return byAirDate(base, id, tmdb!!, lastEp!!, ids, root.episodes, root.releaseStatus == "RELEASING")
         val today = AniDramaTime.todayIso()
         val s1 = runCatching {
             json.decodeFromString<TSeasonDetail>(AtlasUniverseRepository.tmdbText("tv/$tmdb/season/1", 7 * AniDramaDiskCache.DAY) ?: return base.copy(unavailable = "Couldn't load episode summaries right now."))
         }.getOrNull() ?: return base.copy(unavailable = "Couldn't load episode summaries right now.")
         // the episodes must line up: same count (a finished entry) or the entry is still airing
         val countOk = root.episodes == null || root.episodes == s1.episodes.size || root.releaseStatus == "RELEASING"
-        if (!countOk) return byAirDate(base, id, tmdb!!, lastEp!!, ids).let { r ->
+        if (!countOk) return byAirDate(base, id, tmdb!!, lastEp!!, ids, root.episodes, root.releaseStatus == "RELEASING").let { r ->
             if (r.unavailable == null) r else r.copy(unavailable = "AniList lists ${root.episodes} episodes, TMDB's season 1 has ${s1.episodes.size}. " + r.unavailable)
         }
         val maze = StoryIntel.tvmazeSummaries(ids)
@@ -183,7 +183,10 @@ internal object StoryMemoryRepository {
      * (Japan dates) against TMDB's episode dates in the seasons around it. Used only when the match is verified, and
      * only up to the episode you last watched; otherwise the recap stays unavailable and says why.
      */
-    private suspend fun byAirDate(base: MemoryData, id: Int, tmdb: Int, lastEp: Int, ids: CrossIds): MemoryData {
+    private suspend fun byAirDate(base: MemoryData, id: Int, tmdb: Int, lastEp: Int, ids: CrossIds, episodes: Int?, airing: Boolean): MemoryData {
+        // AniList's count must agree with anime-offline-database's when both state one (otherwise no count to rely on)
+        val aodEpisodes = runCatching { KnowledgeBase.aodFacts(id)?.first }.getOrNull()
+        val expected = if (episodes != null && aodEpisodes != null && aodEpisodes != episodes) null else episodes
         val now = AniDramaTime.nowEpochMs() / 1000
         val body = """{"query":"query(${'$'}id:Int){Media(id:${'$'}id,type:ANIME){airingSchedule(perPage:200){nodes{episode airingAt}}}}","variables":{"id":$id}}"""
         val airing = runCatching {
@@ -204,7 +207,7 @@ internal object StoryMemoryRepository {
                 .getOrNull()?.let { sr.number to it }
         }
         val tvEps = details.flatMap { (sn, d) -> d.episodes.map { AirDateMatch.TvEp(sn, it.episodeNumber, AirDateMatch.epochDay(it.airDate)) } }
-        val m = AirDateMatch.match(al, tvEps)
+        val m = AirDateMatch.match(al, tvEps, expectedEpisodes = expected, airing = airing)
         if (!m.verified) return base.copy(unavailable = "Recap unavailable: ${m.note}.")
         val target = m.mapping[lastEp] ?: return base.copy(unavailable = "Recap unavailable: your last episode ($lastEp) couldn't be matched by air date (${m.note}).")
         val maze = StoryIntel.tvmazeSummaries(ids)

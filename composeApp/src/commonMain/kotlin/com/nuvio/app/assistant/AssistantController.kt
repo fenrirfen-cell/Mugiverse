@@ -72,7 +72,9 @@ object AssistantController {
         addMessage(fromUser = true, text = text)
         _libraryQuery.value = null
 
-        val route = if (AssistantLibraryBridge.askLibrary != null) AssistantLibraryBridge.route(text) else AssistantLibraryBridge.Route.CINEMA
+        val keywordRoute = if (AssistantLibraryBridge.askLibrary != null) AssistantLibraryBridge.route(text) else AssistantLibraryBridge.Route.CINEMA
+        // an exact title you already have in Cinema ("Read My Lips", "Chapter 27") beats reading keywords: both are offered
+        val route = if (keywordRoute == AssistantLibraryBridge.Route.LIBRARY && isKnownCinemaTitle(text)) AssistantLibraryBridge.Route.AMBIGUOUS else keywordRoute
         if (route == AssistantLibraryBridge.Route.LIBRARY) {
             addMessage(false, "That sounds like something to read. The Library's assistant can help with it.")
             _libraryQuery.value = text
@@ -109,6 +111,17 @@ object AssistantController {
             _busy.value = false
             handle(command, result)
         }
+    }
+
+    /** Exact title match against what's already on the phone (My List, watched, in progress); no request is made. */
+    private fun isKnownCinemaTitle(text: String): Boolean {
+        val t = text.trim().lowercase()
+        if (t.isEmpty()) return false
+        return runCatching {
+            com.nuvio.app.features.library.LibraryRepository.uiState.value.sections.any { s -> s.items.any { it.name.trim().lowercase() == t } } ||
+                com.nuvio.app.features.watched.WatchedRepository.uiState.value.items.any { it.name.trim().lowercase() == t } ||
+                com.nuvio.app.features.watchprogress.WatchProgressRepository.uiState.value.entries.any { it.title.trim().lowercase() == t }
+        }.getOrDefault(false)
     }
 
     /** Switches to the Library and asks its Reading Assistant the same thing. */

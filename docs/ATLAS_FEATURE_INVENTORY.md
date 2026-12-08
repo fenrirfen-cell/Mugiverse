@@ -38,9 +38,31 @@ targets, content descriptions as they are, TalkBack headings on section titles.
 ### Header requests for the main Claude (not edited by the expansion branch)
 1. **Modern Library header** (`EmbeddedModeSwitch.kt`, Assistant tile ~l.987): replace the "Coming soon" toast with
    `eu.kanade.presentation.more.MugiReadingAssistant.open(ctx)` and drop `stateText = "Coming soon"`.
-2. **Voyage Library header**: an "Ask" brass tile between Surprise and Alerts (preview shown to the owner on Dec 8;
-   **waiting for the owner's approval** before anyone places it). Label "Ask", TalkBack "Ask the Library", icon only
-   when narrow, same `MugiReadHeaderTile` as Log / Surprise / Alerts, action `MugiReadingAssistant.open(ctx)`.
+2. **Voyage**: on hold (owner, Dec 8 14:08). No Voyage "Ask" tile. Voyage code and palettes in the expansion are kept
+   unchanged for later.
+
+## Data contract — book identification (tsundoku `MugiBookIdentity`)
+- `suspend fun matches(context): List<Match>` — every **regular-Library** book (Secret Library removed first), read
+  from the phone only (no network). Call off the main thread.
+- `Match(mangaId, title, aniListId: Int?, status, source: String, choices: List<Choice>, strong: Boolean, cover, authors, method)`
+  - `status`: `LINKED` (tracker / exact KB id / source-stated id / confirmed by you — Story tools may show numbers:
+    `trusted`), `VERIFIED` (title + authors + format agree, competing entries checked — shown in Atlas, numbers only
+    after confirmation: `usable` but not `trusted`), `SUGGESTED` (needs confirmation; `strong` = eligible for bulk
+    confirm), `UNSURE` (ambiguous — person picks), `UNMATCHED`.
+  - `method`: `USER`, `TRACKER`, `KB_ID`, `SOURCE_ID`, `SMART_SORT`, `TITLE_MATCH`, `NONE` (provenance; `source` is the
+    readable sentence).
+  - `Choice(aniListId, title, detail, cover, format /* Novel · Manga · Manhwa · Manhua · One-shot */, authors, year)`.
+- `counts(matches) → Counts(matched, suggested, ambiguous, unmatched)`.
+- Actions: `confirm(ctx, mangaId, aniListId)`, `reject(ctx, mangaId, aniListId)` (remembered), `markNone(ctx, mangaId)`,
+  `confirmAll(ctx, matches)` (strong suggestions only), `manualSearch(ctx, mangaId, text)` (one AniList request, on
+  demand), `parseAniListLink(text)`.
+- Background: `startChecks(ctx)` (no-op when running or when look-ups are off), `progress: StateFlow<Progress>`,
+  `changed: StateFlow<Int>` (reload trigger), `lookupsOn/setLookups`. Purge for books moved into the Secret Library
+  runs inside `matches()`.
+- Plain reference UI: `MugiBookMatchesScreen(focus)` (functional, to be restyled by the main Claude).
+- Reading Atlas empty states: "Looking at your Library…" (loading), "Showing the saved copy (AniList couldn't be
+  reached)" (cached/offline), "AniList couldn't be reached and there's no saved copy yet" (nothing), "Nothing missing
+  among your matched books. N of your books aren't matched yet" (incomplete coverage).
 
 ## Rules every design must keep
 - Secret Library: none of these show, count or cache private books (the code removes them before use; keep it that way

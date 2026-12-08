@@ -292,3 +292,66 @@ Reviewed the third Claude's work (app `b1da5110`, tsundoku `f546fa4`); no change
 - **Main Claude:** his Modern Library header tile (`EmbeddedModeSwitch.kt` ~l.987) still shows "Coming soon" — needs
   the one-line change noted above. Voyage has no header tile; there the assistant opens from Reading Atlas → "Ask".
 - **KB:** `mugiverse-kb` private; PR #1 (types.json) open, not merged.
+
+
+---
+
+# SECOND CLAUDE — Dec 8 afternoon batch (owner-approved 13:44 and 14:08)
+
+**Voyage is ON HOLD** (owner, 14:08): no Voyage-specific work. The main Claude disables Voyage ("Coming Soon").
+Existing Voyage code and palettes in the expansion stay as they are (future compatibility); the proposed Voyage "Ask"
+tile is **not** to be placed. Focus is Modern only.
+
+## Done (code complete; compile fixed; final build/test run below)
+- **Book identification for Reading Atlas** (tsundoku `MugiBookIdentity.kt`, `BookMatchRules.kt`, `MugiBookMatches.kt`):
+  evidence = your choice → AniList tracker → MyAnimeList / MangaUpdates tracker via KB ids (`ids.json`, plus
+  `malmap.json` once KB PR #2 is merged) → background check (Smart Sort's id + AniList title search) judged on title +
+  authors + format + year + competing entries. A novel never matches its manga/webtoon adaptation. Statuses:
+  linked (tracker/confirmed: Story tools with numbers), verified (title+author+format, no rival: shown in Atlas, Story
+  tools after you confirm), suggested (strong = authors match and nothing competes → only these can be bulk
+  confirmed), uncertain (you pick), unmatched (your own AniList search or link). Rejected entries are remembered;
+  a book is re-checked when its details change (fingerprint) or after 30 days unmatched. Setting "Look up unmatched
+  books on AniList" (on; sends only titles). No account needed. Background, 1 request / 2.5 s, after the screen draws.
+  Secret Library: never read; matches and Reading Atlas copies of books moved into the Secret Library are purged.
+  Atlas shows "N matched · N need review · N unmatched" → **Book matches** screen (covers, format badges, authors,
+  years). The Reading Assistant uses the same matches (Story tools only for linked/confirmed books).
+- **Bundled KB**: `tsundoku/app/src/main/assets/mugi_kb/v1/` = mugiverse-kb `main` v4 (+ Dango MIT text in
+  `assets/licenses/`). Library and Cinema use it until a newer verified index arrives; last good copy kept; version,
+  last update date and credits shown (`KbSourcesNote`, Cinema "Sources checked"). Re-copy `dist/v1` from mugiverse-kb
+  `main` before a release (only merged data).
+- **Episode matching**: `AirDateMatch.kt` (one offset for the whole run ±14 d, ±1 d for late-night slots, double
+  episodes / split episodes / specials unmatched, order checked, ≥3 eps and ≥90 % one-to-one, and rejected when
+  another shift fits equally well) → Story Memory uses it for later seasons and count mismatches, only when verified.
+- **Kitsu → AniList** from `aod.json` (general download) before the ARM per-title request.
+- **Volume recaps (Library Story Memory)**: Wikipedia summaries (CC BY-SA, credited + linked to the revision) only for
+  volumes whose every whole chapter number is in your copy and read; Dango and Wikipedia chapter ranges must agree.
+  Characters stay hidden (no source limits them to your progress).
+- **Media DNA**: "Picked for you" (My List / Library items not started, ranked by your genre shares, reason shown) and
+  "Forgotten favourites" (score 8+/10, rewatch, 50+ episodes, finished-in-a-burst books; 180+ days untouched;
+  finishing alone never counts; score < 6 excludes). **Smart Rediscovery** (Cinema) and **Library Rediscover** got
+  "Forgotten favourite" (Library: tracker scores already on the phone). Rereads aren't recorded reliably in the reader
+  history, so they aren't used. No network.
+- **Cinema assistant routing**: `AssistantLibraryBridge.route()` → LIBRARY (explicit reading request), CINEMA
+  (watching words or no reading words), AMBIGUOUS (a reading word that may be part of a title, e.g. "Chapter 27":
+  Cinema looks it up as usual and "Open in Library" is offered too). Tests in `AssistantLibraryBridgeTest`.
+- **Inventory for the main Claude**: `docs/ATLAS_FEATURE_INVENTORY.md` (every feature, its entry point, where it is,
+  rules to keep). Modern header request: Assistant tile → `MugiReadingAssistant.open(ctx)`.
+
+## Knowledge Base pull requests (owner reviews and merges; nothing auto-merges)
+- **#1 `add-types-shard`** — `types.json` (Dango, MIT).
+- **#2 `auto/refresh-20261208-1910`** — `aod.json` (anime-offline-database, **ODbL v1.0**, this shard only; licence text in
+  `LICENSES/`), `wikivol-00…3f.json` (Wikipedia, **CC BY-SA 4.0**, 64 buckets; 179 works / 1,523 volumes, 211 with
+  chapter lists), `malmap.json` (Dango MIT, 20,451), refresh workflow steps for both new sources. Merge #1 first; #2
+  then needs `python3 tools/build.py` rerun on top (index/stats conflict) — ask the second Claude or do it in the PR.
+- Repo stays private. Owner settings still needed: Actions "allow … create pull requests" (the refresh can't open its
+  PR without it — #2 was opened by hand from the branch it pushed); branch rule after going public.
+- Licence obligations in the app: ODbL notice for `aod.json` (in Cinema "Sources checked"); Wikipedia credit + link +
+  licence on each recap; Dango MIT text shipped.
+
+## Not done / next
+- Final build + targeted tests: see the run noted below.
+- Wikipedia coverage is small (179 works): many series keep volume lists on transcluded sub-pages the parser doesn't
+  reach yet; improving `tools/wikipedia_volumes.py` is the next KB task.
+- Smart sorting doesn't use `malmap.json` yet (only the identity layer does).
+- The trial sync branches (`feature/atlas-expansion-sync`) predate this batch; redo the `MugiReadingAtlas.kt` merge
+  (now also: counts row + Book matches + Confirm/Fix) when the owner wants to merge.

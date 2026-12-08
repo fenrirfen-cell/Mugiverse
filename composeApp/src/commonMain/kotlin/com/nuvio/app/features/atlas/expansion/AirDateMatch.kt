@@ -12,8 +12,11 @@ import kotlin.math.abs
  * - TMDB season 0 (specials) is ignored unless asked for;
  * - numbering may differ (split seasons, cours, continuous numbering), so the result is a mapping, not a renumbering,
  *   and it must keep the episode order;
+ * - dates are never enough on their own: the mapped TMDB episodes must be one unbroken run, and an independent fact
+ *   must agree — AniList's own episode count for a finished entry (every episode matched), or, for one still airing,
+ *   a TMDB run that starts a season or follows a break of 3+ weeks (a cour boundary);
  * - the mapping is VERIFIED only when at least 3 episodes aired, 90 % or more of them match one-to-one with a single
- *   offset, and the order holds. Anything less stays unverified and Story Memory doesn't use it.
+ *   offset, the order holds and the corroboration above holds. Anything less stays unverified and isn't used.
  */
 object AirDateMatch {
     data class AlEp(val number: Int, val day: Long)
@@ -28,7 +31,8 @@ object AirDateMatch {
         val note: String,
     )
 
-    fun match(al: List<AlEp>, tv: List<TvEp>, includeSpecials: Boolean = false): Result {
+    /** [expectedEpisodes]: AniList's episode count (finished entries); [airing]: the entry is still airing. */
+    fun match(al: List<AlEp>, tv: List<TvEp>, includeSpecials: Boolean = false, expectedEpisodes: Int? = null, airing: Boolean = false): Result {
         val alEps = al.distinctBy { it.number }.sortedBy { it.number }
         val pool = tv.filter { it.day != null && (includeSpecials || it.season > 0) }
         if (alEps.isEmpty() || pool.isEmpty()) return Result(emptyMap(), false, 0, 0, alEps.size, "No air dates to compare.")
@@ -61,12 +65,23 @@ object AirDateMatch {
         val oneWay = best.values.all { it == mapping }
         val ordered = mapping.values.zipWithNext().all { (a, b) -> a.first < b.first || (a.first == b.first && a.second < b.second) }
         val ratio = mapping.size.toDouble() / alEps.size
-        val verified = alEps.size >= 3 && ratio >= 0.9 && ordered && oneWay
+        // corroboration: one unbroken TMDB run, plus AniList's count (finished) or a season/cour start (airing)
+        val tvOrder = pool.sortedWith(compareBy({ it.season }, { it.episode })).map { it.season to it.episode }
+        val pos = mapping.values.map { tvOrder.indexOf(it) }
+        val unbroken = pos.isNotEmpty() && pos.zipWithNext().all { (a, b) -> b == a + 1 }
+        val firstTv = pos.minOrNull()?.let { tvOrder[it] }
+        val prev = pos.minOrNull()?.takeIf { it > 0 }?.let { tvOrder[it - 1] }
+        val startsRun = firstTv != null && (firstTv.second == 1 || prev == null || prev.first != firstTv.first ||
+            (pool.first { it.season to it.episode == firstTv }.day!! - pool.first { it.season to it.episode == prev }.day!!) >= 21)
+        val counted = !airing && expectedEpisodes != null && expectedEpisodes == alEps.size && mapping.size == alEps.size
+        val corroborated = unbroken && (counted || (airing && startsRun))
+        val verified = alEps.size >= 3 && ratio >= 0.9 && ordered && oneWay && corroborated
         val note = buildString {
             append("${mapping.size} of ${alEps.size} episodes matched by air date")
             if (offset != 0) append(" (TMDB lists them $offset day${if (abs(offset) == 1) "" else "s"} ${if (offset > 0) "later" else "earlier"})")
             if (!ordered) append("; the order doesn't hold")
             if (!oneWay) append("; the dates fit more than one way")
+            if (!corroborated) append(if (!unbroken) "; the TMDB episodes aren't one unbroken run" else "; nothing independent of the dates confirms it")
             if (!verified) append(" — not enough to rely on")
         }
         return Result(mapping, verified, offset, mapping.size, alEps.size, note)
