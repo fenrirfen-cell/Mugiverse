@@ -381,6 +381,18 @@ fun ClearWaterBar(
                 .widthIn(max = 560.dp)
                 .fillMaxWidth()
                 .height(lensSize + 4.dp)
+                // accessible direct switch (Modern): the same move as a swipe, without swiping
+                .then(
+                    if (MugiAether.on) Modifier.semantics {
+                        customActions = listOf(
+                            CustomAccessibilityAction(if (shown == MugiMode.READ) "Switch to Cinema" else "Switch to Library") {
+                                val d = if (shown == MugiMode.READ) -1 else 1
+                                val to = mugiNeighbour(shown, d)
+                                if (to != null && !busy && canEnter(to)) { step(d); true } else false
+                            },
+                        )
+                    } else Modifier,
+                )
                 // Swipe left / right anywhere on the island to switch mode. Only a clear sideways
                 // swipe that starts here counts; a tap that barely moves still opens its tab.
                 .pointerInput(Unit) {
@@ -554,6 +566,15 @@ fun ClearWaterBar(
                 )
             }
         }
+    }
+    // Modern: the glass mode capsule under the compass (left light = Cinema, right = Library); the
+    // light follows a swipe toward Library and settles on the mode that's showing
+    if (MugiAether.on) {
+        val r = roll
+        val toLibrary = r != null && !r.closed && r.to == MugiMode.READ
+        val lit = if (shown == MugiMode.READ) 1f else if (toLibrary) progress.value.coerceIn(0f, 1f) else 0f
+        Spacer(Modifier.height(5.dp))
+        MugiGlass.ModeCapsule(lit, libraryLabel = shown == MugiMode.READ)
     }
     }
 }

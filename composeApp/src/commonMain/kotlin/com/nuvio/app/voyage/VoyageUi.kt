@@ -306,8 +306,9 @@ fun Modifier.ropeFrame(radius: Dp = 14.dp): Modifier {
 @Composable
 fun Modifier.woodPanel(radius: Dp = 12.dp): Modifier {
     if (com.nuvio.app.mugi.MugiAppStyle.modern) {
-        return this.clip(RoundedCornerShape(radius)).background(com.nuvio.app.mugi.MugiModern.Surface)
-            .border(1.dp, com.nuvio.app.mugi.MugiModern.Border, RoundedCornerShape(radius))
+        // Modern Glass: smoked body and top-lit edge (same as Cinema's cards and the island)
+        return this.clip(RoundedCornerShape(radius)).background(com.nuvio.app.mugi.MugiGlass.Smoke)
+            .border(1.dp, com.nuvio.app.mugi.MugiGlass.Edge, RoundedCornerShape(radius))
     }
     val wood = imageResource(Res.drawable.wood_panel)
     return this
@@ -436,7 +437,7 @@ fun VoyageButton(text: String, color: Color, modifier: Modifier = Modifier, enab
 @Composable
 fun ParchmentPanel(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     if (com.nuvio.app.mugi.MugiAppStyle.modern) {
-        Box(modifier.clip(RoundedCornerShape(12.dp)).background(com.nuvio.app.mugi.MugiModern.Surface).border(1.dp, com.nuvio.app.mugi.MugiModern.Border, RoundedCornerShape(12.dp))) { content() }
+        Box(modifier.clip(RoundedCornerShape(12.dp)).background(com.nuvio.app.mugi.MugiGlass.Smoke).border(1.dp, com.nuvio.app.mugi.MugiGlass.Edge, RoundedCornerShape(12.dp))) { content() }
         return
     }
     Box(modifier.clip(RoundedCornerShape(8.dp))) {
@@ -814,7 +815,7 @@ private val BrassEdge = listOf(Color(0xFFF6DA92), Color(0xFFC79A45), Color(0xFF7
 fun Modifier.brassFrame(radius: Dp = 12.dp, rivets: Boolean = true): Modifier = this.drawWithContent {
     drawContent()
     if (com.nuvio.app.mugi.MugiAppStyle.modern) {
-        drawRoundRect(com.nuvio.app.mugi.MugiModern.Border, cornerRadius = CornerRadius(radius.toPx()), style = Stroke(1.dp.toPx()))
+        drawRoundRect(com.nuvio.app.mugi.MugiGlass.Edge, cornerRadius = CornerRadius(radius.toPx()), style = Stroke(1.dp.toPx()))
         return@drawWithContent
     }
     val r = radius.toPx()

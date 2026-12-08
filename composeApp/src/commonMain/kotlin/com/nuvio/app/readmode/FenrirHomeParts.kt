@@ -144,7 +144,8 @@ fun FenrirTop10Row(title: String, subtitle: String?, entries: List<FenrirTopEntr
                         modifier = Modifier.offset(x = 14.dp, y = 14.dp),
                     )
                     Box(
-                        Modifier.width(100.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp)).background(Color(0xFF1C1C24)),
+                        Modifier.width(100.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp)).background(Color(0xFF1C1C24))
+                            .then(if (com.nuvio.app.mugi.MugiAppStyle.modern) Modifier.border(1.dp, com.nuvio.app.mugi.MugiGlass.PosterEdge, RoundedCornerShape(12.dp)) else Modifier),
                     ) {
                         if (!e.image.isNullOrBlank()) {
                             AsyncImage(model = e.image, contentDescription = e.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())

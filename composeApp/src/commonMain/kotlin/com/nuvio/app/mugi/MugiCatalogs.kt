@@ -118,8 +118,8 @@ object MugiCatalogs {
                     .padding(horizontal = 12.dp, vertical = 6.dp)
                     .height(44.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(MugiModern.Surface)
-                    .border(1.dp, MugiModern.Border, RoundedCornerShape(12.dp))
+                    .background(MugiGlass.Smoke)
+                    .border(1.dp, MugiGlass.Edge, RoundedCornerShape(12.dp))
                     .padding(start = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -140,7 +140,7 @@ object MugiCatalogs {
             modifier
                 .fillMaxHeight()
                 .clip(shape)
-                .then(if (bordered) Modifier.background(MugiModern.Surface).border(1.dp, MugiModern.Border, shape) else Modifier)
+                .then(if (bordered) Modifier.background(MugiGlass.Smoke).border(1.dp, MugiGlass.Edge, shape) else Modifier)
                 .clickable(role = Role.Button, onClickLabel = "Open catalogs", onClick = onClick)
                 .semantics { if (iconOnly) this.contentDescription = "Catalogs" }
                 .padding(horizontal = 12.dp),
@@ -186,7 +186,7 @@ object MugiCatalogs {
         ModalBottomSheet(
             onDismissRequest = onDismiss,
             sheetState = sheetState,
-            containerColor = MugiModern.Background,
+            containerColor = MugiGlass.Panel,
             contentColor = MugiModern.Text,
         ) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
@@ -203,7 +203,7 @@ object MugiCatalogs {
                 // search
                 Row(
                     Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp))
-                        .border(1.dp, MugiModern.Border, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp),
+                        .border(1.dp, MugiGlass.Edge, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(Icons.Outlined.Search, contentDescription = null, tint = MugiModern.Muted, modifier = Modifier.size(20.dp))
@@ -222,7 +222,7 @@ object MugiCatalogs {
                 // All / Pinned / Hidden
                 Row(
                     Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(12.dp))
-                        .background(MugiModern.Surface).border(1.dp, MugiModern.Border, RoundedCornerShape(12.dp)).padding(3.dp),
+                        .background(MugiGlass.Smoke).border(1.dp, MugiGlass.Edge, RoundedCornerShape(12.dp)).padding(3.dp),
                 ) {
                     Tab.entries.forEach { t ->
                         val on = t == tab
@@ -256,7 +256,7 @@ object MugiCatalogs {
                 } else {
                     LazyColumn(
                         Modifier.fillMaxWidth().heightIn(max = 420.dp).clip(RoundedCornerShape(14.dp))
-                            .background(MugiModern.Surface).border(1.dp, MugiModern.Border, RoundedCornerShape(14.dp)),
+                            .background(MugiGlass.Smoke).border(1.dp, MugiGlass.Edge, RoundedCornerShape(14.dp)),
                     ) {
                         items(shown, key = { it.key }) { item ->
                             val pos = all.filter { it.enabled }.indexOfFirst { it.key == item.key }
@@ -296,7 +296,7 @@ object MugiCatalogs {
                 if (u != null || n != null) {
                     Row(
                         Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp))
-                            .background(MugiModern.Surface).border(1.dp, MugiModern.Border, RoundedCornerShape(12.dp))
+                            .background(MugiGlass.Smoke).border(1.dp, MugiGlass.Edge, RoundedCornerShape(12.dp))
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

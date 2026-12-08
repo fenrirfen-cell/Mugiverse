@@ -172,8 +172,8 @@ object MugiAether {
             modifier
                 .fillMaxHeight()
                 .clip(shape)
-                .background(MugiModern.Surface)
-                .border(1.dp, MugiModern.Border, shape)
+                .background(MugiGlass.Smoke)
+                .border(1.dp, MugiGlass.Edge, shape)
                 .clickable(role = Role.Button, onClickLabel = "Open $label", onClick = onClick)
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -196,8 +196,8 @@ object MugiAether {
                     .fillMaxWidth()
                     .height(44.dp)
                     .clip(shape)
-                    .background(MugiModern.Surface)
-                    .border(1.dp, MugiModern.Border, shape)
+                    .background(MugiGlass.Smoke)
+                    .border(1.dp, MugiGlass.Edge, shape)
                     .padding(3.dp),
             ) {
                 Category.entries.forEach { c ->
@@ -282,7 +282,7 @@ object MugiAether {
                     .height(40.dp)
                     .onSizeChanged { width = it.width }
                     .clip(shape)
-                    .background(MugiModern.Surface)
+                    .background(MugiGlass.Smoke)
                     .border(1.dp, if (open) Accent else MugiModern.Border, shape)
                     .clickable(role = Role.DropdownList, onClickLabel = "Change $label") {
                         if (c.onOpen != null) c.onOpen.invoke() else menu = true
@@ -315,9 +315,9 @@ object MugiAether {
         androidx.compose.material3.DropdownMenu(
             expanded = expanded,
             onDismissRequest = onDismiss,
-            containerColor = MugiModern.SurfaceHigh,
+            containerColor = MugiGlass.Panel,
             shape = RoundedCornerShape(14.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, MugiModern.Border),
+            border = androidx.compose.foundation.BorderStroke(1.dp, MugiGlass.Edge),
             offset = androidx.compose.ui.unit.DpOffset(0.dp, 6.dp),
             modifier = Modifier.width(width.coerceAtLeast(180.dp)).heightIn(max = 340.dp),
         ) {

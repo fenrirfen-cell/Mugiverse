@@ -2,6 +2,8 @@ package com.nuvio.app.features.notifications
 
 import com.nuvio.app.core.deeplink.buildMetaDeepLinkUrl
 import com.nuvio.app.features.library.LibraryRepository
+import com.nuvio.app.core.time.EpisodeReleaseDatePlatform
+import com.nuvio.app.features.watchprogress.CurrentDateProvider
 import com.nuvio.app.mugi.MugiServices
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -9,8 +11,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
  * Optional "now streaming" alerts for titles saved in your Cinema Library (movies and shows):
  * when TMDB / JustWatch first lists one on a streaming service you picked (any service if none
  * picked), you get one notification. Never a predicted date: only a change already listed.
- * Runs with the existing release-alert refresh, at most every 12 hours, up to 40 titles, using
- * the same 1-day availability cache. The first look at a title only records it (no alert).
+ * Own switch (independent of release notifications); runs when My List loads/changes, at most every
+ * 12 hours, up to 40 titles, using the 1-day availability cache. The first look at a title only
+ * records it, so titles already streaming never cause a flood; each title+service alerts once.
  */
 object MugiServiceAlerts {
     val enabled = MutableStateFlow(false)
@@ -23,6 +26,23 @@ object MugiServiceAlerts {
     }
 
     fun setEnabled(on: Boolean) { enabled.value = on; write?.invoke("alerts", if (on) "1" else "0") }
+
+    /** Turning alerts on asks for Android's notification permission if needed; false = not granted. */
+    suspend fun enable(): Boolean {
+        val granted = runCatching {
+            EpisodeReleaseNotificationPlatform.notificationsAuthorized() || EpisodeReleaseNotificationPlatform.requestAuthorization()
+        }.getOrDefault(false)
+        setEnabled(granted)
+        if (granted) runIfDue()
+        return granted
+    }
+
+    /** Runs a check when it's on and permitted (independent of release notifications). */
+    suspend fun runIfDue() {
+        if (!enabled.value) return
+        if (!runCatching { EpisodeReleaseNotificationPlatform.notificationsAuthorized() }.getOrDefault(false)) return
+        runCatching { check(EpisodeReleaseDatePlatform.nowEpochMs(), CurrentDateProvider.todayIsoDate()) }
+    }
 
     internal suspend fun check(nowMs: Long, today: String) {
         if (!enabled.value) return

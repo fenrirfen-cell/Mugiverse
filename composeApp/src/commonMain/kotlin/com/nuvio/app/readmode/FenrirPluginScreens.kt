@@ -160,7 +160,7 @@ internal fun PillButton(label: String, filled: Boolean, onClick: () -> Unit) {
     val accent = MaterialTheme.colorScheme.primary
     Text(
         text = label,
-        color = if (filled) Color.White else Color(0xFFFF6B73),
+        color = if (filled) com.nuvio.app.mugi.mugiOnFill(accent) else Color(0xFFFF6B73),
         style = MaterialTheme.typography.labelLarge,
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier
@@ -464,7 +464,7 @@ internal fun WideButton(label: String, filled: Boolean, onClick: () -> Unit) {
             .padding(vertical = 13.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = if (filled) Color.White else Color(0xFFFF6B73), fontWeight = FontWeight.SemiBold)
+        Text(label, color = if (filled) com.nuvio.app.mugi.mugiOnFill(accent) else Color(0xFFFF6B73), fontWeight = FontWeight.SemiBold)
     }
 }
 

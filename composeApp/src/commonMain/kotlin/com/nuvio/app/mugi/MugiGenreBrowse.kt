@@ -107,7 +107,7 @@ object MugiGenreBrowse {
         ModalBottomSheet(
             onDismissRequest = onDismiss,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MugiModern.Background,
+            containerColor = MugiGlass.Panel,
             contentColor = MugiModern.Text,
         ) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
@@ -130,7 +130,7 @@ object MugiGenreBrowse {
                     ) {
                         items(list, key = { it.id }) { m ->
                             Column(Modifier.clickable { onOpen(m) }) {
-                                Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(MugiModern.Surface)) {
+                                Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(MugiModern.Surface).border(1.dp, MugiGlass.PosterEdge, RoundedCornerShape(10.dp))) {
                                     AsyncImage(model = m.poster, contentDescription = m.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                                 }
                                 Text(m.name, color = MugiModern.Text, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
