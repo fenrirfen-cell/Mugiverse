@@ -139,8 +139,6 @@ test `app/src/test/.../ReadRediscoverTest.kt`.
 - App `modern/glass2` (@ `ad6156fa`): only the `tsundoku` gitlink conflicts; Kotlin files merge cleanly.
 
 ## Unfinished / next
-- **Reading Assistant** (assigned Dec 8): plan sent, waiting for approval. Coordination with the main Claude:
-  the Library-header Assistant tile should call the Read-side entry point (to be added) — no header changes from me.
 - Episode-level anime mapping for later seasons (needs AniBridge or similar **after licence approval**).
 - Kitsu episode synopses (needs approval). Chapter summaries for reading (no licensed source found).
 - First dataset entries (each with citations) — none added to avoid unreviewed claims.
@@ -154,3 +152,85 @@ test `app/src/test/.../ReadRediscoverTest.kt`.
   `MavenArtifactFetcher` download flake.
 - Emulator flow `MUGI_ONLY=atlasx` (phone, fold cover, fold inner, tablet): screenshots on branch
   `mugi-screens-atlas-expansion`, results in `*/feature_results.txt`. See the latest run for pass/fail.
+
+
+---
+
+# CONTINUE HERE (third Claude) — state at 11:10 Dec 8
+
+**Rules still in force:** work only on `feature/atlas-expansion` (both repos) in the worktrees below; never touch
+`read-mode` / `nuvio-embed` or the main Claude's redesign; separate commits per feature; no merge, no APK publish,
+`mugiverse-kb` stays private until the owner approves; no cloud AI / telemetry / paid services; Secret Library never
+read; never fabricate data; avoid repeated long emulator runs. Read the sections above first.
+
+## Where things are
+| | Repo / branch | Worktree (this session's container) | Latest commit |
+|---|---|---|---|
+| App | fenrirfen-cell/Mugiverse `feature/atlas-expansion` (base `50f973ba` on `read-mode`) | `/home/claude/atlas-wt` | this commit (see `git log -1`) |
+| Read side | fenrirfen-cell/tsundoku1.0.0 `feature/atlas-expansion` (base `cc4da0b37` on `nuvio-embed`) | `/home/claude/atlas-wt-tsundoku` | `0f48fcdc1` (app's `tsundoku` gitlink points here) |
+| Knowledge Base | fenrirfen-cell/mugiverse-kb `main` (PRIVATE) | `/home/claude/kb-clean` | `c002abf` (+ PR #1 branch `add-types-shard`) |
+| Old KB | fenrirfen-cell/mugiverse-knowledge — **do not use or delete** (personal email in history, MangaUpdates text in its PR #1) | — | — |
+
+A fresh container won't have these worktrees: clone the branches above. After changing tsundoku, push it and update
+the app's gitlink: `git update-index --cacheinfo 160000,<tsundoku sha>,tsundoku` + commit (the build checks out the
+pinned submodule commit).
+
+**Build/test status:** build `48098249967` (KB rename + MangaUpdates opt-in) was running at hand-off — check it with
+`gh run view 48098249967 -R fenrirfen-cell/Mugiverse`. Previous build `48078421487` passed fully. Screenshot run
+`48086147720` (only=atlasx) was still running; run 1 passed Media DNA, Alerts→Radar, Calendar→Radar on phone +
+tablet; fold cover/inner emulators stop at launch (known). Robolectric "MavenArtifactFetcher" failures are a
+download flake → rerun.
+Build: `gh workflow run fenrir-build.yml -R fenrirfen-cell/Mugiverse --ref feature/atlas-expansion -f force=true -f beta=true -f publish=false`.
+
+## Done (all seven features + Story Intelligence) — see "The seven features" above
+Universe Explorer, Story Bridge, Catch-Up Planner, Smart Rediscovery (Cinema + Library), Story Memory, Media DNA,
+Release Radar; Story Intelligence Engine; KB client with integrity/rollback/last-known-good; on-device AI recaps
+(optional, off); MangaUpdates notes opt-in (off by default; per-title request explained on screen).
+
+## Knowledge Base — owner actions and open items
+- **PR #1 `add-types-shard`** (awaiting owner review): `types.json` = AniList id → manga/manhwa/manhua/novel/oneshot
+  (22,996 works, Dango MIT). Not merged by us. After merge the app can read `types.json` (add to `shapeOk` as object).
+- Owner must: enable *Settings → Actions → General → Allow GitHub Actions to create and approve pull requests*
+  (the workflow never approves); after going public add a `main` rule requiring PR + Code Owner review.
+- Licences: Wikidata CC0; Dango MIT (full text in `LICENSES/`); MangaUpdates **not redistributable** → never commit
+  its text; AniBridge awaiting permission (draft above); Kitsu extra data off; AniDB not connected.
+- Clients: Cinema `KnowledgeBase.kt` (keys `kb2_*`), Library `MugiKnowledge` in `MugiAtlasPlus.kt` (prefs/dir
+  `mugi_kb2`). Both fall back to "unknown" while the repo is private.
+
+## NOT DONE — Reading Assistant (approved Dec 8, not started)
+Owner decisions: plan approved; types file via PR (done, #1); **voice input yes**; MangaUpdates stays off.
+
+**Findings:** Cinema Assistant = `composeApp/.../assistant/` (`AssistantCommandParser` rule-based, `AssistantResolver`,
+`AssistantController` state, `AssistantUi` sheet; header tile in `MugiShell.kt` ~l.549 calls
+`AssistantController.show()`). The Library (tsundoku module) can't call composeApp code; cross-side calls go through
+hooks (`EmbeddedHost.openWatchTitle`, `AtlasXHooks.findInLibrary` = intent `eu.kanade.tachiyomi.SEARCH`).
+Voice in Cinema: `MainActivity.kt` (composeApp androidMain ~l.145) launches the system
+`RecognizerIntent.ACTION_RECOGNIZE_SPEECH`; the app holds no RECORD_AUDIO permission — the phone's speech service
+handles the microphone and its permission. That service may be online (Google/Samsung) unless offline language packs
+are installed. For the Library, reuse the same intent and add `EXTRA_PREFER_OFFLINE = true`; tell the owner it's the
+phone's recognizer (local when offline packs exist, otherwise the phone vendor's service) — no new cloud processing.
+
+**Build it in tsundoku** (`app/src/main/java/eu/kanade/presentation/more/MugiReadingAssistant.kt`):
+1. `object MugiReadingAssistant { fun open(context, query: String? = null) }` + a Compose panel (chat bubbles, chips,
+   text field, mic) in Modern glass (ice blue `0xFF7DD3FC`, smoked glass like `PlusPageFrame`) and Voyage (use the
+   existing Voyage palette in `MugiReadClearWater.kt`). Same capabilities in both.
+2. Rule parser `ReadingCommandParser` (pure, unit-tested) for: find "find/search X", type filters (manga, manhwa,
+   manhua, webtoon, novel — `types.json` + book genre tags "Webtoon"/"Long Strip" as fallback); resume
+   ("continue", "resume X", "next chapter of X", "what has new chapters"); recommend ("what should I read");
+   related/adaptations ("sequels to X", "related to X", "anime of X"); tools ("atlas", "bridge X", "recap X", "plan X").
+3. Resolver uses only local data: `GetLibraryManga` filtered by `Vault.isPrivate` (also filter history), next unread
+   chapter like `MugiContinueReading.kt` (`ReaderActivity.newIntent`), `readRediscover()`, Reading Atlas cached
+   relations (`mugi_reading_atlas` prefs `v2m<id>` — no new fetch), genre frequency of non-private books for ranking.
+   Source search only when asked → `GlobalSearchScreen(query)`. Story tools → existing `ReadingAtlasActions` pages
+   (Memory is already spoiler-gated by read progress). No synopses past progress.
+4. Context: watching requests in Library → reply with "Watch in Cinema" button using `EmbeddedHost.openWatchTitle`
+   (switch only on tap). Cinema side: in `AssistantController.submit`, detect reading intents (read/chapter/manga…)
+   and answer with "Open in Library" → `AtlasXHooks.findInLibrary`-style intent carrying the query to
+   `MugiReadingAssistant.open`. Conversation in memory only.
+5. Entry point for the main Claude: his Library-header Assistant tile should call `MugiReadingAssistant.open(context)`.
+   Leave him a note here; don't edit his header. Until then, add an "Ask" chip on Reading Atlas.
+6. Automatic sorting (owner approved): `MugiSmartSorter.kt` may use `types.json` only for books without a
+   user-set category; never change user categories; read the shard lazily (already cached) so loading isn't slowed.
+7. Tests: parser + recommendation unit tests (like `ReadRediscoverTest`); one build; one screenshot pass at the end.
+
+When done, update this file and tell the owner. Do not merge or publish.
