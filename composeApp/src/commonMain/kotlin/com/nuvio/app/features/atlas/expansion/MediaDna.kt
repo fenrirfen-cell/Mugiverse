@@ -187,7 +187,8 @@ fun MediaDnaSection(inputs: VoyageInputs, showReading: Boolean) {
         return
     }
     val dramaIds by com.nuvio.app.voyage.VoyageDramas.ids.collectAsState()
-    val dna = remember(inputs, showReading, range, dramaIds) {
+    // computed off the main thread (history can be long); Captain's Log never waits on it
+    val dnaState = androidx.compose.runtime.produceState<MediaDnaResult?>(null, inputs, showReading, range, dramaIds) { value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
         val hourCache = HashMap<Long, Long>()
         mediaDna(
             watched = inputs.watched, progress = inputs.progress, watchLog = inputs.watchLog, library = inputs.library,
@@ -204,7 +205,8 @@ fun MediaDnaSection(inputs: VoyageInputs, showReading: Boolean) {
                 (((ms - start) / 3_600_000L).coerceIn(0, 23)).toInt()
             },
         )
-    }
+    } }
+    val dna = dnaState.value
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         SectionTitle("Media DNA") {
             Text(
@@ -216,6 +218,10 @@ fun MediaDnaSection(inputs: VoyageInputs, showReading: Boolean) {
         }
         Note(if (showReading) "Your taste profile from what you watch and read, on this device." else "Your taste profile from what you watch. Reading is private, so it isn't included.")
         ChipRow { DnaRange.entries.forEach { r -> XChip(r.label, r == range) { range = r } } }
+        if (dna == null) {
+            Note("Working it out…", Modifier.padding(vertical = 8.dp))
+            return@Column
+        }
         if (dna.events == 0 && dna.watchMinutes == 0L && dna.readMinutes == 0L) {
             Note("Not enough activity in this range yet. Watch or read a little and your profile fills in.", Modifier.padding(vertical = 8.dp))
             return@Column
