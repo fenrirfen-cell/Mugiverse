@@ -66,6 +66,8 @@ data class AtlasTrack(
     val unplaced: List<String> = emptyList(),
     val branched: Boolean = false,
     val sameAsRelease: Boolean = false,
+    /** Episode-level orders (TV): the source's own sections, e.g. "Part 1 · 12 episodes", in order. */
+    val outline: List<String> = emptyList(),
 )
 
 data class AtlasProgress(val done: Int, val total: Int) {
