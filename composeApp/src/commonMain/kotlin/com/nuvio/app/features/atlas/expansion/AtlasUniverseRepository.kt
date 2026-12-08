@@ -196,7 +196,10 @@ object AtlasUniverseRepository {
     private suspend fun kitsuToAniList(kitsuIds: List<Int>): Map<Int, Int> {
         if (kitsuIds.isEmpty()) return emptyMap()
         val out = HashMap<Int, Int>()
-        kitsuIds.distinct().sorted().chunked(100).forEach { chunk ->
+        // the general Knowledge Base download first (anime-offline-database, ODbL): no per-title request
+        val local = runCatching { KnowledgeBase.aniListForKitsu() }.getOrDefault(emptyMap())
+        kitsuIds.forEach { k -> local[k]?.let { out[k] = it } }
+        kitsuIds.distinct().filter { it !in out }.sorted().chunked(100).forEach { chunk ->
             val body = chunk.joinToString(",", "[", "]") { "{\"kitsu\":$it}" }
             // same cache key as Atlas and Ani-Drama, so the answer is shared
             val text = AniDramaDiskCache.text("$ID_MAP_URL|$body", 7 * AniDramaDiskCache.DAY, survivesRefresh = true) { httpPostJson(ID_MAP_URL, body) }

@@ -198,7 +198,8 @@ internal fun IntelSourcesNote(keys: Set<String>) {
         } ?: "copy included with the app"
         Note(
             (if (KnowledgeBase.version > 0) "Knowledge Base v${KnowledgeBase.version}, $upd. " else "Knowledge Base not loaded yet (it loads with Story screens). ") +
-                "Ids: Wikidata (CC0). Volumes and work types: dango-service/community-mapping (MIT, © 2026 community-mapping contributors).",
+                "Ids: Wikidata (CC0). Volumes and work types: dango-service/community-mapping (MIT, © 2026 community-mapping contributors). " +
+                    "Anime ids and episode counts: anime-offline-database (manami-project), ODbL v1.0.",
         )
     }
     if (open) StoryIntel.registry.filter { it.key in keys }.forEach { s ->

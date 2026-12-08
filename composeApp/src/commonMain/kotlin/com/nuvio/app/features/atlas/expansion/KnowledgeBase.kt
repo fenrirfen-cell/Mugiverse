@@ -138,6 +138,26 @@ object KnowledgeBase {
         return ids.copy(provenance = prov)
     }
 
+    private var kitsuIndex: Map<Int, Int>? = null
+
+    /**
+     * Kitsu → AniList ids for anime from anime-offline-database (aod.json, ODbL v1.0; credited in Sources checked).
+     * One-to-one links only. Empty until that shard is published.
+     */
+    suspend fun aniListForKitsu(): Map<Int, Int> {
+        kitsuIndex?.let { return it }
+        val o = shard("aod.json") as? JsonObject ?: return emptyMap()
+        val all = HashMap<Int, MutableSet<Int>>()
+        o.forEach { (al, e) -> val a = al.toIntOrNull() ?: return@forEach; (e as? JsonObject)?.ints("kitsu")?.forEach { all.getOrPut(it) { HashSet() } += a } }
+        return all.filterValues { it.size == 1 }.mapValues { it.value.first() }.also { kitsuIndex = it }
+    }
+
+    /** anime-offline-database's episode count and type for an AniList anime (ODbL), or null. */
+    suspend fun aodFacts(aniList: Int): Pair<Int?, String?>? {
+        val e = (shard("aod.json") as? JsonObject)?.get(aniList.toString()) as? JsonObject ?: return null
+        return (e["episodes"] as? JsonPrimitive)?.intOrNull to (e["type"] as? JsonPrimitive)?.contentOrNull
+    }
+
     /** Works an anime is based on, per Wikidata (P144), as AniList ids. */
     suspend fun basedOn(animeAniList: Int): List<Int> =
         ((shard("basedOn.json") as? JsonObject)?.get(animeAniList.toString()) as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.intOrNull }.orEmpty()
