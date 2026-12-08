@@ -1,6 +1,7 @@
 package com.nuvio.app
 
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.material.icons.rounded.Recommend
 import androidx.compose.foundation.layout.Box
@@ -588,7 +589,9 @@ internal fun MainTabsDestination(
                                 // takes over once the header has fully tucked away (it stops 56 dp short, exactly
                                 // where this bar sits), and unrolls opaque from the top: no fade, so posters never
                                 // show through it (same correction as the Library's compact header)
-                                val collapsed = maxPx > 0f && com.nuvio.app.readmode.MugiHeaderScroll.offsetPx <= -0.96f * maxPx
+                                // (as soon as what's left of the header is no taller than the bar: no empty gap)
+                                val slimPx = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.toPx() }
+                                val collapsed = maxPx > 0f && maxPx + com.nuvio.app.readmode.MugiHeaderScroll.offsetPx <= slimPx
                                 androidx.compose.animation.AnimatedVisibility(
                                     visible = collapsed,
                                     enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(160), expandFrom = Alignment.Top),
@@ -869,11 +872,26 @@ internal fun MainTabsDestination(
 
 
 /** MugiVerse: moves a header piece up with the page as it scrolls away (see MugiHeaderScroll). */
-private fun Modifier.mugiHeaderShift(mugi: Boolean): Modifier =
-    if (!mugi) this else this.graphicsLayer {
+@androidx.compose.runtime.Composable
+private fun Modifier.mugiHeaderShift(mugi: Boolean): Modifier {
+    if (!mugi) return this
+    if (!com.nuvio.app.mugi.MugiAether.on) return this.graphicsLayer {
         val off = com.nuvio.app.readmode.MugiHeaderScroll.offsetPx
         val max = com.nuvio.app.readmode.MugiHeaderScroll.maxPx
         translationY = off
-        // fades as it goes, so nothing of it is left behind the clock
+        // Voyage: fades as it goes, so nothing of it is left behind the clock
         alpha = if (max > 0f) (1f + off / max).coerceIn(0f, 1f) else 1f
     }
+    // Modern: stays fully opaque (no ghosted half-faded header over the page) and is cut off at the
+    // status bar, so its icons never pass under the clock; the compact bar takes over at the top
+    val statusPx = with(androidx.compose.ui.platform.LocalDensity.current) {
+        WindowInsets.statusBars.asPaddingValues().calculateTopPadding().toPx()
+    }
+    return this
+        .graphicsLayer { translationY = com.nuvio.app.readmode.MugiHeaderScroll.offsetPx }
+        .drawWithContent {
+            val off = com.nuvio.app.readmode.MugiHeaderScroll.offsetPx
+            val top = (statusPx - off).coerceAtLeast(0f)
+            if (off >= 0f) drawContent() else clipRect(top = top) { this@drawWithContent.drawContent() }
+        }
+}
