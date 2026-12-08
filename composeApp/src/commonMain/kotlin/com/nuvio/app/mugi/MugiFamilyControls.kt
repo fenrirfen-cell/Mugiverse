@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.rounded.Edit
 
 /**
  * Owner-only profile management: rename, colour, PIN, adult-only sources per profile, delete.
@@ -43,8 +44,10 @@ import androidx.compose.ui.unit.sp
  * owner PIN. If the profile in use changes its Safe Browse setting, the app restarts to apply it.
  */
 @Composable
-fun MugiManageProfilesDialog(activeId: String?, onChanged: () -> Unit, onDismiss: () -> Unit) {
+fun MugiManageProfilesDialog(activeId: String?, onChanged: () -> Unit, onDismiss: () -> Unit, onAdd: (() -> Unit)? = null, refresh: Int = 0) {
     var profiles by remember { mutableStateOf(MugiLocalProfiles.list?.invoke().orEmpty()) }
+    // a profile added from here (Add profile row) shows up in the list
+    androidx.compose.runtime.LaunchedEffect(refresh) { profiles = MugiLocalProfiles.list?.invoke().orEmpty() }
     var editing by remember { mutableStateOf<MugiLocalProfiles.Profile?>(null) }
     var pinFor by remember { mutableStateOf<MugiLocalProfiles.Profile?>(null) }
     var deleting by remember { mutableStateOf<MugiLocalProfiles.Profile?>(null) }
@@ -61,7 +64,60 @@ fun MugiManageProfilesDialog(activeId: String?, onChanged: () -> Unit, onDismiss
         if (needsRestart) MugiLocalProfiles.restart?.invoke()
     }
 
-    AlertDialog(
+    val modern = MugiLookChoice.isModern()
+    if (modern) {
+        val accent = MugiAccent.current()
+        ProfileGlassPage("Manage profiles", onBack = close) {
+            Column(Modifier.fillMaxWidth().profileGlass()) {
+                profiles.forEachIndexed { i, p ->
+                    if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).padding(horizontal = 14.dp).background(Color(0x1FFFFFFF)))
+                    Row(
+                        Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Edit ${p.name}") { editing = p }.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ProfileAvatar(p.name, p.colorHex, 52.dp)
+                        ProfileRowSpacer()
+                        Column(Modifier.weight(1f)) {
+                            Text(p.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1)
+                            Text(
+                                buildString {
+                                    append(if (p.isOwner) "Owner" else if (p.isKids) "Kids" else "Profile")
+                                    if (p.hasPin) append(" · PIN")
+                                },
+                                color = ProfileMuted, fontSize = 13.sp,
+                            )
+                        }
+                        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Edit, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                        ProfileRowSpacer(14.dp)
+                        // the profile in use (display only)
+                        Box(
+                            Modifier.size(24.dp).clip(CircleShape).border(2.dp, if (p.id == activeId) accent else Color(0x66FFFFFF), CircleShape).padding(5.dp)
+                                .clip(CircleShape).background(if (p.id == activeId) accent else Color.Transparent),
+                        )
+                    }
+                }
+                if (onAdd != null && profiles.size < 6) {
+                    Box(Modifier.fillMaxWidth().height(1.dp).padding(horizontal = 14.dp).background(Color(0x1FFFFFFF)))
+                    Row(
+                        Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Add profile") { onAdd() }.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(52.dp).clip(CircleShape).border(1.5.dp, Color(0x66FFFFFF), CircleShape), contentAlignment = Alignment.Center) {
+                            Text("+", color = Color.White, fontSize = 26.sp)
+                        }
+                        ProfileRowSpacer()
+                        Text("Add profile", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+            Text(
+                "Kids profiles never show adult-only sources, add-ons, plugins, extensions or web pages. " +
+                    "Sources can't always be checked reliably, so for Kids they're blocked rather than guessed.",
+                color = ProfileMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 14.dp),
+            )
+            if (needsRestart) ProfileButton("Done (restarts)", onClick = close)
+        }
+    } else AlertDialog(
         onDismissRequest = close,
         title = { Text("Manage profiles") },
         text = {
@@ -132,7 +188,35 @@ fun MugiManageProfilesDialog(activeId: String?, onChanged: () -> Unit, onDismiss
         confirmButton = { TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (needsRestart) "Done (restarts)" else "Done") } },
     )
 
-    editing?.let { p ->
+    editing?.takeIf { modern }?.let { p ->
+        ProfileGlassPage("Edit profile", onBack = { editing = null }) {
+            var name by remember(p.id) { mutableStateOf(p.name) }
+            var color by remember(p.id) { mutableStateOf(p.colorHex) }
+            ProfileAvatarHeader(name, color)
+            ProfileSectionLabel("Profile name")
+            ProfileNameField(name) { name = it }
+            ProfileSectionLabel("Profile color")
+            ProfileColorSwatches(color) { color = it }
+            ProfileSectionLabel("PIN")
+            Column(Modifier.fillMaxWidth().profileGlass().padding(horizontal = 12.dp)) {
+                if (!p.isKids) ProfileQuietAction(if (p.hasPin) "Change PIN" else "Set PIN") { pinFor = p }
+                if (p.hasPin && !p.isOwner && !(kidsExist && !p.isKids)) {
+                    ProfileQuietAction("Remove PIN") { MugiLocalProfiles.setPin?.invoke(p.id, null); reload(); editing = profiles.firstOrNull { it.id == p.id } }
+                }
+                if (p.isOwner && p.hasPin) ProfileQuietAction("New recovery code") {
+                    MugiLocalProfiles.createRecoveryCode?.invoke()?.let { MugiLocalProfiles.pendingRecoveryCode.value = it }
+                }
+            }
+            ProfileSpacer(20.dp)
+            ProfileButton("Save changes", enabled = name.isNotBlank()) {
+                MugiLocalProfiles.rename?.invoke(p.id, name, color)
+                editing = null
+                reload()
+            }
+            if (!p.isOwner && p.id != activeId) ProfileButton("Delete profile", danger = true) { deleting = p }
+        }
+    }
+    editing?.takeIf { !modern }?.let { p ->
         EditProfileDialog(
             profile = p,
             onDismiss = { editing = null },
@@ -152,6 +236,7 @@ fun MugiManageProfilesDialog(activeId: String?, onChanged: () -> Unit, onDismiss
                 if (p.isOwner) MugiLocalProfiles.setOwnerPin(p.id, pin) else MugiLocalProfiles.setPin?.invoke(p.id, pin)
                 pinFor = null
                 reload()
+                if (editing?.id == p.id) editing = profiles.firstOrNull { it.id == p.id }
             },
         )
     }
@@ -164,6 +249,7 @@ fun MugiManageProfilesDialog(activeId: String?, onChanged: () -> Unit, onDismiss
                 TextButton(onClick = {
                     MugiLocalProfiles.delete?.invoke(p.id)
                     deleting = null
+                    if (editing?.id == p.id) editing = null
                     reload()
                 }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Delete", color = Color(0xFFFF8A80)) }
             },

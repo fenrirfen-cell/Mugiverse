@@ -148,7 +148,9 @@ fun MugiProfileChooser(onContinue: () -> Unit) {
     }
 
     Box(
-        Modifier.fillMaxSize().background(if (modern) Color(0xFF101114) else Color(0xFF2B1B13)).safeDrawingPadding(),
+        Modifier.fillMaxSize()
+            .then(if (modern) Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF151922), ProfileGlassBg))) else Modifier.background(Color(0xFF2B1B13)))
+            .safeDrawingPadding(),
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(
@@ -172,13 +174,14 @@ fun MugiProfileChooser(onContinue: () -> Unit) {
                 profiles.forEach { p ->
                     Column(
                         Modifier
-                            .width(88.dp)
+                            .width(if (modern) 96.dp else 88.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .clickable(role = Role.Button, onClickLabel = "Open ${p.name}") { pick(p) }
                             .padding(vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Box(
+                        if (modern) ProfileAvatar(p.name, p.colorHex, 76.dp, ring = if (p.id == active) accent else Color.Transparent)
+                        else Box(
                             Modifier.size(64.dp).clip(CircleShape).background(hexColor(p.colorHex))
                                 .border(2.dp, if (p.id == active) accent else Color.Transparent, CircleShape),
                             contentAlignment = Alignment.Center,
@@ -202,7 +205,7 @@ fun MugiProfileChooser(onContinue: () -> Unit) {
                 if (MugiLocalProfiles.create != null && profiles.size < 6) {
                     Column(
                         Modifier
-                            .width(88.dp)
+                            .width(if (modern) 96.dp else 88.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .clickable(role = Role.Button, onClickLabel = "Add a profile") {
                                 // adding a profile is an owner action
@@ -211,7 +214,9 @@ fun MugiProfileChooser(onContinue: () -> Unit) {
                             .padding(vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Box(Modifier.size(64.dp).clip(CircleShape).border(2.dp, accent, CircleShape), contentAlignment = Alignment.Center) {
+                        if (modern) Box(Modifier.size(76.dp).profileGlass(CircleShape), contentAlignment = Alignment.Center) {
+                            Text("+", color = Color.White, fontSize = 34.sp)
+                        } else Box(Modifier.size(64.dp).clip(CircleShape).border(2.dp, accent, CircleShape), contentAlignment = Alignment.Center) {
                             Text("+", color = accent, fontSize = 30.sp)
                         }
                         Spacer(Modifier.height(6.dp))
@@ -224,12 +229,13 @@ fun MugiProfileChooser(onContinue: () -> Unit) {
             if (MugiLocalProfiles.rename != null && owner != null) {
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "Manage profiles",
-                    color = accent,
+                    if (modern) "✎  Manage profiles" else "Manage profiles",
+                    color = if (modern) Color.White else accent,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
                         .heightIn(min = 48.dp)
+                        .then(if (modern) Modifier.padding(top = 6.dp).profileGlass(RoundedCornerShape(24.dp)) else Modifier)
                         .clip(RoundedCornerShape(24.dp))
                         .clickable(role = Role.Button, onClickLabel = "Manage profiles") {
                             // managing profiles is an owner action
@@ -275,6 +281,16 @@ fun MugiProfileChooser(onContinue: () -> Unit) {
             },
         )
     }
+    if (managing) {
+        MugiManageProfilesDialog(
+            activeId = active,
+            onChanged = { profiles = MugiLocalProfiles.list?.invoke().orEmpty() },
+            onDismiss = { managing = false },
+            // the owner PIN was already checked to open Manage profiles
+            onAdd = if (MugiLocalProfiles.create != null) ({ adding = true }) else null,
+            refresh = profiles.size,
+        )
+    }
     if (adding) {
         AddProfileDialog(
             profiles = profiles,
@@ -285,13 +301,6 @@ fun MugiProfileChooser(onContinue: () -> Unit) {
                 profiles = MugiLocalProfiles.list?.invoke().orEmpty()
                 adding = false
             },
-        )
-    }
-    if (managing) {
-        MugiManageProfilesDialog(
-            activeId = active,
-            onChanged = { profiles = MugiLocalProfiles.list?.invoke().orEmpty() },
-            onDismiss = { managing = false },
         )
     }
 }
@@ -400,6 +409,34 @@ private fun AddProfileDialog(
     val pinRequired = !kids && kidsExist
     val kidsBlocked = kids && unprotected.isNotEmpty()
     val ok = name.isNotBlank() && !kidsBlocked && (!pinRequired || pin.length >= 4) && (pin.isEmpty() || pin.length >= 4)
+    if (MugiLookChoice.isModern()) {
+        ProfileGlassPage("Add profile", onBack = onDismiss) {
+            ProfileAvatarHeader(name, color)
+            ProfileSectionLabel("Profile name")
+            ProfileNameField(name) { name = it }
+            ProfileSectionLabel("Profile color")
+            ProfileColorSwatches(color) { color = it }
+            if (!kids) {
+                ProfileSectionLabel(if (pinRequired) "PIN (needed while Kids use this phone)" else "PIN (optional)")
+                OutlinedTextField(
+                    value = pin, onValueChange = { pin = it.filter(Char::isDigit).take(8) }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    shape = RoundedCornerShape(14.dp), colors = profileFieldColors(), modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Text(
+                when {
+                    kidsBlocked -> "Before adding a Kids profile, give these profiles a PIN in Manage profiles so Kids can't open them: ${unprotected.joinToString()}."
+                    else -> "This profile gets its own Watch and Read library, history and settings. Adult-only sources stay hidden until the owner allows them."
+                },
+                fontSize = 13.sp, color = if (kidsBlocked) ProfileDanger else ProfileMuted, modifier = Modifier.padding(top = 12.dp),
+            )
+            ProfileSpacer(20.dp)
+            ProfileButton("Save", enabled = ok) { onAdd(name, color, kids, pin.ifBlank { null }?.takeIf { !kids }) }
+        }
+        return
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Add a profile") },
