@@ -219,6 +219,13 @@ object AtlasUniverseRepository {
         return AniDramaDiskCache.text("atlas|tmdb|$endpoint", maxAgeMs, survivesRefresh = true) { httpGetText(url) }
     }
 
+    /** Same, with extra query parameters (e.g. TMDB find's external_source). */
+    internal suspend fun tmdbTextWith(endpoint: String, query: String, maxAgeMs: Long): String? {
+        val key = TmdbSettingsRepository.effectiveApiKey().takeIf { it.isNotBlank() } ?: return null
+        val url = "$TMDB$endpoint?api_key=$key&language=en-US&$query"
+        return AniDramaDiskCache.text("atlas|tmdb|$endpoint?$query", maxAgeMs, survivesRefresh = true) { httpGetText(url) }
+    }
+
     private fun img(path: String?) = path?.takeIf { it.isNotBlank() }?.let { "https://image.tmdb.org/t/p/w342$it" }
 
     private fun dateOf(s: String?): Triple<String?, String?, DatePrecision> {

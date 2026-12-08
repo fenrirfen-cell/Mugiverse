@@ -45,7 +45,7 @@ import kotlinx.serialization.json.Json
 
 /* ───────────── pure helpers (unit-tested) ───────────── */
 
-data class EpisodeInfo(val season: Int, val episode: Int, val name: String, val overview: String?, val airDate: String?)
+data class EpisodeInfo(val season: Int, val episode: Int, val name: String, val overview: String?, val airDate: String?, val source: String? = null)
 
 /** The furthest regular episode you've watched (specials don't move the boundary). */
 fun memoryBoundary(watched: Set<Pair<Int, Int>>): Pair<Int, Int>? =
@@ -96,23 +96,63 @@ internal object StoryMemoryRepository {
         return if (movie) movies(seed) else tv(seed)
     }
 
+    /**
+     * Anime: where you stopped comes from your history (AniList, MAL or Kitsu ids of this entry). Summaries
+     * only when a stated id link reaches TMDB / TVmaze AND the episodes provably line up: the entry must be
+     * the first of its story line and its episode count must match that show's season 1. Otherwise the recap
+     * is unavailable and the reason is shown (no guessing).
+     */
     private suspend fun anime(seed: AtlasSeed, id: Int): MemoryData? {
         val u = AtlasUniverseRepository.universe(seed) ?: return null
         val root = u.nodes["anilist:$id"] ?: u.nodes[u.rootKey] ?: return null
-        val items = WatchedRepository.uiState.value.items.filter { it.id.startsWith("anilist:$id") || (root.malId != null && it.id.startsWith("mal:${root.malId}")) }
-        val lastEp = items.mapNotNull { it.episode }.maxOrNull()
+        val ids = StoryIntel.crossIdsForAniList(id, root.malId)
+        val prefixes = listOfNotNull("anilist:$id", root.malId?.let { "mal:$it" }, ids.kitsu?.let { "kitsu:$it" })
+        val items = WatchedRepository.uiState.value.items.filter { w -> prefixes.any { p -> w.id == p || w.id.startsWith("$p:") } }
+        val watchedEps = items.mapNotNull { it.episode }.toSet()
+        val lastEp = watchedEps.maxOrNull()
         val last = when {
-            root.progress == NodeProgress.WATCHED -> "Finished ${root.title}"
+            root.progress == NodeProgress.WATCHED && lastEp == null -> "Finished ${root.title}"
             lastEp != null -> "Last watched: episode $lastEp"
             root.watchedUnits > 0 -> "${root.watchedUnits} ${if (root.watchedUnits == 1) "episode" else "episodes"} watched"
             else -> null
         }
-        return MemoryData(
+        val open = com.nuvio.app.features.anidrama.atlasAniListPreview(id, root.malId, root.openType == "movie", root.title, root.cover)
+        val base = MemoryData(
             title = root.title, poster = root.cover, kindLabel = listOfNotNull(root.kind.label, root.format).distinct().joinToString(" · "),
-            lastText = last, progress = root.episodes?.let { root.watchedUnits.coerceAtMost(it) to it }, boundary = null, within = emptyList(),
-            recapSource = null,
-            unavailable = "Recap unavailable: AniList has no per-episode summaries, and Atlas never writes or guesses one.",
-            open = com.nuvio.app.features.anidrama.atlasAniListPreview(id, root.malId, root.openType == "movie", root.title, root.cover),
+            lastText = last, progress = root.episodes?.let { (lastEp ?: root.watchedUnits).coerceAtMost(it) to it }, boundary = null, within = emptyList(),
+            recapSource = null, unavailable = null, open = open,
+        )
+        val first = u.neighbours(root.key).none { it.first.type == LinkType.PREQUEL }
+        val tmdb = ids.tmdbTv
+        val reason = when {
+            lastEp == null -> "No episode numbers for this anime in your history, so there's no point to recap up to."
+            tmdb == null -> "Recap unavailable: no stated id link from AniList to TMDB / TheTVDB for this anime, and AniList has no episode summaries."
+            !first -> "Recap unavailable: this is a later season, and no connected source states which TMDB season and episodes it covers."
+            else -> null
+        }
+        if (reason != null) return base.copy(unavailable = reason)
+        val today = AniDramaTime.todayIso()
+        val s1 = runCatching {
+            json.decodeFromString<TSeasonDetail>(AtlasUniverseRepository.tmdbText("tv/$tmdb/season/1", 7 * AniDramaDiskCache.DAY) ?: return base.copy(unavailable = "Couldn't load episode summaries right now."))
+        }.getOrNull() ?: return base.copy(unavailable = "Couldn't load episode summaries right now.")
+        // the episodes must line up: same count (a finished entry) or the entry is still airing
+        val countOk = root.episodes == null || root.episodes == s1.episodes.size || root.releaseStatus == "RELEASING"
+        if (!countOk) return base.copy(
+            unavailable = "Recap unavailable: AniList lists ${root.episodes} episodes, TMDB's season 1 has ${s1.episodes.size}, so they can't be matched safely.",
+        )
+        val maze = StoryIntel.tvmazeSummaries(ids)
+        val eps = s1.episodes.filter { it.airDate == null || it.airDate <= today }.map { e ->
+            val tm = e.overview?.takeIf { it.isNotBlank() }
+            val alt = if (tm == null) maze[1 to e.episodeNumber] else null
+            EpisodeInfo(1, e.episodeNumber, e.name ?: "Episode ${e.episodeNumber}", tm ?: alt?.text, e.airDate, if (tm != null) "TMDB" else alt?.source)
+        }
+        val b = 1 to lastEp!!
+        val within = withinBoundary(eps, b)
+        return base.copy(
+            boundary = b, within = within,
+            recapSource = "Episode summaries: " + within.mapNotNull { it.source }.distinct().joinToString(" and ") { if (it == "TVmaze") "TVmaze (CC BY-SA 4.0)" else it } +
+                " · matched through ARM id map → TMDB (first season, ${s1.episodes.size} episodes on both)",
+            unavailable = if (within.none { it.overview != null }) "No summaries exist for the episodes you've watched." else null,
         )
     }
 
@@ -138,13 +178,18 @@ internal object StoryMemoryRepository {
                     .map { EpisodeInfo(n, it.episodeNumber, it.name ?: "Episode ${it.episodeNumber}", it.overview?.takeIf { o -> o.isNotBlank() }, it.airDate) }
             }.getOrDefault(emptyList())
         }
-        val within = withinBoundary(eps, b)
+        // TMDB first; TVmaze (exact TheTVDB / IMDb id from TMDB) only for episodes TMDB has no summary for
+        val filled = if (eps.any { it.overview == null }) {
+            val maze = tmdbId.toIntOrNull()?.let { StoryIntel.tvmazeSummaries(StoryIntel.externalIds(it)) } ?: emptyMap()
+            eps.map { e -> if (e.overview != null) e.copy(source = "TMDB") else maze[e.season to e.episode]?.let { e.copy(overview = it.text, source = it.source) } ?: e }
+        } else eps.map { it.copy(source = "TMDB") }
+        val within = withinBoundary(filled, b)
         val lastEp = within.lastOrNull { it.season == b.first && it.episode == b.second }
         return MemoryData(
             title = show.name ?: seed.name, poster = open.poster, kindLabel = "TV",
             lastText = "Up to season ${b.first} · episode ${b.second}" + (lastEp?.name?.let { " “$it”" } ?: ""),
             progress = watched.count { it.first > 0 } to aired, boundary = b, within = within,
-            recapSource = "Episode summaries: TMDB",
+            recapSource = "Episode summaries: " + within.mapNotNull { it.source }.distinct().joinToString(" and ") { if (it == "TVmaze") "TVmaze (CC BY-SA 4.0)" else it }.ifBlank { "TMDB" },
             unavailable = when {
                 eps.isEmpty() -> "Couldn't load episode summaries right now (no saved copy)."
                 within.none { it.overview != null } -> "TMDB has no summaries for the episodes you've watched."
@@ -190,8 +235,8 @@ internal object StoryMemoryRepository {
         @SerialName("season_number") val seasonNumber: Int = 0,
         @SerialName("episode_count") val episodeCount: Int = 0,
     )
-    @Serializable private data class TSeasonDetail(val episodes: List<TEpisode> = emptyList())
-    @Serializable private data class TEpisode(
+    @Serializable internal data class TSeasonDetail(val episodes: List<TEpisode> = emptyList())
+    @Serializable internal data class TEpisode(
         @SerialName("episode_number") val episodeNumber: Int = 0,
         val name: String? = null,
         val overview: String? = null,
@@ -280,12 +325,17 @@ internal fun StoryMemory(seed: AtlasSeed, onBack: () -> Unit, onOpen: (MetaPrevi
                                 color = X.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                             )
                             Text(e.overview ?: "No summary for this one.", color = if (e.overview != null) X.Text else X.Muted, fontSize = 13.sp, lineHeight = 18.sp)
+                            if (e.overview != null && e.source != null) Text(
+                                "— " + (if (e.source == "TVmaze") "TVmaze (tvmaze.com), CC BY-SA 4.0" else e.source),
+                                color = X.Muted, fontSize = 11.sp,
+                            )
                         }
                     }
                     if (shown.isNotEmpty()) item(key = "src") { Note(d.recapSource ?: "") }
                 }
                 item(key = "chars") {
                     Note("Characters aren't listed: no connected source limits them to what you've watched.", Modifier.padding(top = 6.dp))
+                    IntelSourcesNote(setOf("tmdb", "tvmaze", "arm", "kitsu", "jikan", "anibridge"))
                 }
                 if (d.open != null) item(key = "resume") {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {

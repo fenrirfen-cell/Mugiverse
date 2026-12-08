@@ -88,8 +88,12 @@ internal fun bridgeFor(u: Universe, fromKey: String): BridgeResult? {
 internal fun StoryBridge(seed: AtlasSeed, onBack: () -> Unit, onOpen: (MetaPreview) -> Unit) {
     var universe by remember(seed) { mutableStateOf<Universe?>(null) }
     var loading by remember(seed) { mutableStateOf(true) }
+    var points by remember(seed) { mutableStateOf<List<Continuation>>(emptyList()) }
     LaunchedEffect(seed) {
         universe = runCatching { AtlasUniverseRepository.universe(seed) }.getOrNull()
+        // stated continuation points (cited dataset only; one cached file)
+        points = universe?.nodes?.values?.filter { it.kind == MediaKind.ANIME && it.aniListId != null }
+            ?.flatMap { n -> runCatching { StoryIntel.continuations(n.aniListId!!) }.getOrDefault(emptyList()) }.orEmpty()
         loading = false
     }
     XPage("Story Bridge", onBack, subtitle = universe?.title ?: seed.name) {
@@ -114,7 +118,12 @@ internal fun StoryBridge(seed: AtlasSeed, onBack: () -> Unit, onOpen: (MetaPrevi
                     }
                     else -> {
                         item(key = "title") { SectionTitle(if (result.targets.all { it.kind == MediaKind.NOVEL }) "Continue the story in the novel" else "Continue the story in print") }
-                        items(result.targets, key = { "t-" + it.key }) { t -> TargetCard(result.from, t, onOpen, onBack) }
+                        items(result.targets, key = { "t-" + it.key }) { t ->
+                            // the point after the latest anime entry you've watched, when a cited source states it
+                            val order = result.watchedStory.mapNotNull { it.aniListId }
+                            val p = points.filter { it.toAniList == t.aniListId }.maxByOrNull { order.indexOf(it.fromAniList) }
+                            TargetCard(result.from, t, onOpen, onBack, p, u.nodes["anilist:${p?.fromAniList}"]?.title)
+                        }
                     }
                 }
                 if (result.otherAdaptations.isNotEmpty()) item(key = "others") {
@@ -132,10 +141,11 @@ internal fun StoryBridge(seed: AtlasSeed, onBack: () -> Unit, onOpen: (MetaPrevi
                 }
                 item(key = "evidence") {
                     Note(
-                        "Links: AniList relations · Community (one source). Exact episode-to-chapter points need independent, credible " +
-                            "evidence; none is connected, so none is shown. No plot details are shown here.",
+                        "Links: AniList relations · Community (one source). A continuation point is shown only when a cited source " +
+                            "states it; otherwise it says unknown. No plot details are shown here.",
                         Modifier.padding(top = 8.dp),
                     )
+                    IntelSourcesNote(setOf("anilist", "curated", "mangaupdates", "anibridge", "wdtalo", "dango"))
                 }
             }
         }
@@ -173,7 +183,7 @@ private fun FromCard(r: BridgeResult) {
 }
 
 @Composable
-private fun TargetCard(from: UNode, t: UNode, onOpen: (MetaPreview) -> Unit, close: () -> Unit) {
+private fun TargetCard(from: UNode, t: UNode, onOpen: (MetaPreview) -> Unit, close: () -> Unit, point: Continuation? = null, pointFrom: String? = null) {
     val store by AtlasXStore.data.collectAsState()
     val noteKey = "${from.key}>${t.key}"
     val note = store.bridgeNotes[noteKey]
@@ -191,7 +201,14 @@ private fun TargetCard(from: UNode, t: UNode, onOpen: (MetaPreview) -> Unit, clo
                     listOfNotNull(t.kind.label, unitsText(t), t.dateText, releaseText(t.releaseStatus)).joinToString(" · "),
                     color = X.Muted, fontSize = 12.sp, maxLines = 2,
                 )
-                Tag("Adaptation found · continuation point unknown", X.Warn)
+                if (point != null) {
+                    Tag("Continue from " + listOfNotNull(point.volume?.let { "Vol. $it" }, point.chapter?.let { "Ch. $it" }).joinToString(", ").ifBlank { "the stated point" })
+                    Text(
+                        listOfNotNull(pointFrom?.let { "after $it" + (point.afterEpisode?.let { e -> " ep $e" } ?: "") }, "${point.confidence} · ${point.source}").joinToString(" · "),
+                        color = X.Muted, fontSize = 11.sp,
+                    )
+                    point.citations.take(2).forEach { Text(it, color = X.Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                } else Tag("Adaptation found · continuation point unknown", X.Warn)
             }
         }
         Spacer(Modifier.height(8.dp))
