@@ -209,7 +209,7 @@ object AtlasRepository {
             if (e.status != AtlasStatus.NOT_STARTED) e else {
                 val id = e.key.removePrefix("tmdb:movie:")
                 val rt = runCatching { tmdbText("movie/$id", 14 * AniDramaDiskCache.DAY)?.let { json.decodeFromString<TmdbMovie>(it).runtime } }.getOrNull()
-                e.copy(minutesLeft = rt?.takeIf { it > 0 })
+                e.copy(minutesLeft = rt?.takeIf { it > 0 }, unitsLeft = 1, unitMinutes = rt?.takeIf { it > 0 })
             }
         }
         return AtlasFranchise(
@@ -256,6 +256,8 @@ object AtlasRepository {
                 minutesLeft = tv.episodeRunTime.filter { it > 0 }.takeIf { it.isNotEmpty() }?.let { rt ->
                     (rt.sum() / rt.size) * (s.episodeCount - seen).coerceAtLeast(0)
                 },
+                unitsLeft = if (s.episodeCount > 0) (s.episodeCount - seen).coerceAtLeast(0) else null,
+                unitMinutes = tv.episodeRunTime.filter { it > 0 }.takeIf { it.isNotEmpty() }?.let { it.sum() / it.size },
             )
         }
         return AtlasFranchise(
@@ -319,6 +321,7 @@ object AtlasRepository {
                 openId = "anilist:${n.id}", openType = if (n.format == "MOVIE") "movie" else "series",
                 aniListId = n.id, malId = n.idMal,
                 minutesLeft = if (n.episodes != null && n.duration != null) n.episodes * n.duration else null,
+                unitsLeft = n.episodes, unitMinutes = n.duration,
                 dateText = n.startDate?.partial(),
                 // side stories / recaps come after the entry they're linked from (the one you watched)
                 anchor = if (role != AtlasRole.MAIN) "anilist:${media.id}" else null,
@@ -443,6 +446,7 @@ object AtlasRepository {
                     detail = listOfNotNull(m.format?.pretty(), m.episodes?.let { "$it ep" }).joinToString(" · ").ifBlank { null },
                     openId = "anilist:${m.id}", openType = if (m.format == "MOVIE") "movie" else "series", aniListId = m.id, malId = m.idMal,
                     minutesLeft = if (m.episodes != null && m.duration != null) m.episodes * m.duration else null,
+                    unitsLeft = m.episodes, unitMinutes = m.duration,
                     dateText = m.startDate?.partial(),
                     anchor = if (optional) prevOf[m.id]?.let { "anilist:$it" } else null,
                 )
@@ -474,6 +478,7 @@ object AtlasRepository {
                     detail = listOfNotNull(n.format?.pretty(), n.episodes?.let { "$it ep" }).joinToString(" · ").ifBlank { null },
                     openId = "anilist:${n.id}", openType = if (n.format == "MOVIE") "movie" else "series", aniListId = n.id, malId = n.idMal,
                     minutesLeft = if (n.episodes != null && n.duration != null) n.episodes * n.duration else null,
+                    unitsLeft = n.episodes, unitMinutes = n.duration,
                     dateText = n.startDate?.partial(),
                     // placed after the story entry it's linked to; other links are alternative placements
                     anchor = anchors.firstOrNull()?.let { "anilist:$it" },

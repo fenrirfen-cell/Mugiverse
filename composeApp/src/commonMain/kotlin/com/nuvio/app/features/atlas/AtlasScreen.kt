@@ -93,16 +93,8 @@ fun AtlasScreen(onDismiss: () -> Unit, onOpen: ((MetaPreview) -> Unit)?) {
         // release-notification scheduler (same setting / permission); nothing without a full date
         LaunchedEffect(state.franchises, store.follows) {
             if (state.franchises.isEmpty()) return@LaunchedEffect
-            val today = com.nuvio.app.features.anidrama.AniDramaTime.todayIso()
-            val alerts = state.franchises.filter { it.key in store.follows }.flatMap { f ->
-                f.entries.filter { it.status == AtlasStatus.UPCOMING && it.date != null && it.date > today }.map { e ->
-                    AtlasStore.Alert(
-                        id = "atlas:${e.key}", title = f.title, body = "${e.title} is out today",
-                        dateIso = e.date!!, type = e.openType, metaId = e.openId,
-                    )
-                }
-            }.take(30)
-            if (AtlasStore.setAlerts(alerts)) com.nuvio.app.features.notifications.EpisodeReleaseNotificationsRepository.refreshAsync()
+            // one shared builder (Atlas expansion): follows minus muted Radar entries, plus opt-in plan reminders
+            com.nuvio.app.features.atlas.expansion.AtlasAlerts.publish()
         }
         // categories stay separate in the view; the graph underneath is shared
         val kinds = mapOf("Movies" to "Movies", "TV Shows" to "TV", "Anime" to "Anime", "Asian Drama" to "Asian Drama")
@@ -219,6 +211,7 @@ private fun FranchiseCard(f: AtlasFranchise, open: (AtlasEntry) -> Unit, followe
             }
             FollowButton(f.key, followed)
         }
+        com.nuvio.app.features.atlas.expansion.AtlasFranchiseActions(f)
         if (f.gaps.isNotEmpty()) {
             Text(
                 if (showGaps) f.gaps.joinToString("\n") { "• $it" } else "Timeline may be incomplete · details",
@@ -321,6 +314,7 @@ private fun StoryPaths(state: AtlasRepository.State, open: (AtlasEntry) -> Unit,
                 }
                 if (isOpen) {
                     LaunchedEffect(f.key) { AtlasRepository.expandAnime(f.key); AtlasRepository.loadEpisodeGroups(f.key) }
+                    com.nuvio.app.features.atlas.expansion.AtlasFranchiseActions(f)
                     if (f.key in state.expanding) {
                         Text("Loading the full story line…", color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, bottom = 6.dp))
                     }
@@ -553,6 +547,7 @@ private fun Following(state: AtlasRepository.State, open: (AtlasEntry) -> Unit, 
                     FollowButton(f.key, true)
                 }
                 Box(Modifier.padding(horizontal = 12.dp)) { TimeLeftLine(f) }
+                com.nuvio.app.features.atlas.expansion.AtlasFranchiseActions(f, radar = true)
                 if (upcoming.isNotEmpty()) {
                     Text("Coming", color = MugiAether.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 12.dp, top = 8.dp))
                     upcoming.forEach { PathRow(it, null, open) }
