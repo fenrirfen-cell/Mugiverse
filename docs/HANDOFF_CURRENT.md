@@ -247,6 +247,28 @@ For the second Claude (separate branch/worktree, seven new features): this branc
 MugiDiscover, MugiServices, MugiCatalogs, MugiGenreBrowse, AtlasScreen, CinemaCalendar, FenrirHomeParts.
 Rebase onto read-mode after this merges; use `MugiGlass` for new Modern surfaces instead of new colours.
 
+## Dec 8 (evening) — integrate/atlas: Atlas + Profiles redesign (NOT merged, NOT released)
+
+Branch `integrate/atlas` (app + tsundoku) = read-mode + glass covers + feature/atlas-expansion + feature/atlas-expansion-2.
+Owner approvals 17:30 followed. Status: implemented + integrated; compile pending; no device test yet.
+
+- Cinema Atlas (`features/atlas/AtlasScreen.kt`): hero franchise cards (artwork, x/y + %, Follow, Next entry,
+  expansion actions, gaps); Story Paths controls = order selector (Story / Release / Community orders — the
+  last only when a franchise has one; several shown separately), Optional extras switch (Story+off = MAIN,
+  on = COMPLETE), Recaps Hide / Include / Recaps only; numbered visual timeline with artwork and real status;
+  confidence chip Verified / High Confidence / Community / Unconfirmed (no story track) + "Your order";
+  legend. Edit order, Not placed, Announced, Crossroads kept. Following = followed cards + Upcoming (no play,
+  date/partial/TBA only) + Out now (not watched) + Radar card. AtlasAlerts.publish unchanged.
+- Reading Atlas (`more/MugiReadingAtlas.kt`): tabs Discovery / Story Paths (Main story · Extras) / Following
+  (Release Radar). Matched / Needs review / Unmatched summary → MugiBookMatchesScreen. ↻ refresh skips the
+  1-day cache; offline banner + Retry; skeletons only before anything is saved. Local covers via GetManga
+  (regular Library only — identity already excludes the Secret Library).
+- Profiles (Modern only): `mugi/MugiProfileGlass.kt` + chooser / Manage / Add / Edit glass pages. Same
+  functions (PIN, recovery code, delete rules); Voyage keeps the old dialogs. Manage gained an "Add profile"
+  row that opens the existing Add flow (owner PIN already checked).
+- Not done here: MugiBookMatches review page restyle; KB bundle (waits for owner's KB PR approval, then the
+  second Claude runs scripts/refresh_kb_bundle.py).
+
 ## Dec 8 — Modern Glass handoff ZIP (first pass) + status vocabulary
 Status words used from now on: IMPLEMENTED (code exists) · INTEGRATED (reachable from the UI the user asked for) ·
 TESTED (emulator/unit check passed) · COMPLETE (tested on the user's device).
