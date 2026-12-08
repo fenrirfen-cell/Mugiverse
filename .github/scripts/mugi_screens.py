@@ -598,9 +598,9 @@ def shelf_move(f, title, where, tag, pick="Webtoon"):
     # the book that opened must be the one asked for: the top card the bookmark acts on names it
     # right after its source line ("Local source", <title>, "Chapter n / m"); a details page starts with it
     texts = [t for t, d, _, _ in nodes() if t]
-    opened = next((texts[i + 1] for i in range(len(texts) - 1) if texts[i] == "Local source"), None)
-    if opened is None and texts:
-        opened = texts[0]
+    # (a details page instead starts with the book's own title)
+    card = next((texts[i + 1] for i in range(len(texts) - 1) if texts[i] == "Local source"), None)
+    opened = texts[0] if texts and texts[0] == title else card
     if opened != title:
         shot(f, f"8{tag}_wrong_book")
         print("shelf_move opened", opened, "instead of", title, flush=True)
@@ -857,12 +857,15 @@ def feature_checks(f):
     # In theaters ignores services: say so when a service is on
     # (checked with a service picked again, then cleared)
     # Details: open the first poster of the grid and look for the availability card
-    posters = [(x, y) for t, d, x, y in nodes() if d and y < h * 0.8 and y > h * 0.3 and t == ""]
+    # a poster title in the grid: below the grid's own heading ("Trending ..."), above "Show all"
     opened = False
-    hn = upper_node("Home") or upper_node("Trending")
-    for t, d, x, y in nodes():
-        if t and y > h * 0.35 and y < h * 0.75 and t not in ("Show all", "TMDB") and not t.startswith("Trending") and not t.startswith("Show"):
-            adb(f"shell input tap {x} {y}"); opened = True; break
+    ns = nodes()
+    head = next((y for t, d, x, y in ns if t.startswith("Trending")), None)
+    foot = next((y for t, d, x, y in ns if t.startswith("Show all")), h * 0.85)
+    if head is not None:
+        for t, d, x, y in ns:
+            if t and head + 80 < y < foot and t not in ("TMDB", "JustWatch · TMDB") and not t.startswith("Show"):
+                adb(f"shell input tap {x} {y}"); opened = True; break
     time.sleep(6)
     for _ in range(4):
         if any(t == "Official streaming availability" for t, d, _, _ in nodes()):
