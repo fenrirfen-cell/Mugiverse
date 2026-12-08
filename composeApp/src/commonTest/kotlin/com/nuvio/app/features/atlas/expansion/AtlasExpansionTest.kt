@@ -215,3 +215,32 @@ class AtlasExpansionTest {
         assertEquals("Mar 2027", r.getValue("month").dateText) // never turned into a day
     }
 }
+
+class CondenseGuardTest {
+    private val src = "Frieren and Fern travel north. They meet Stark in a village of 30 people and defeat a dragon."
+
+    @kotlin.test.Test
+    fun keepsResultsThatOnlyUseSourceFacts() {
+        kotlin.test.assertTrue(condensedIsGrounded(src, "Frieren and Fern meet Stark. They defeat a dragon near a village of 30 people."))
+    }
+
+    @kotlin.test.Test
+    fun dropsResultsThatAddNamesOrNumbers() {
+        kotlin.test.assertFalse(condensedIsGrounded(src, "Frieren meets Himmel."))
+        kotlin.test.assertFalse(condensedIsGrounded(src, "They defeat 3 dragons."))
+    }
+}
+
+class IdMergeTest {
+    @kotlin.test.Test
+    fun disagreeingIdsAreDroppedAndListed() {
+        val wd = CrossIds(aniList = 1, tvdb = 10, tmdbTv = 20, provenance = mapOf("tvdb" to "Wikidata", "tmdbTv" to "Wikidata"))
+        val arm = CrossIds(aniList = 1, tvdb = 10, tmdbTv = 99, kitsu = 5, provenance = mapOf("tvdb" to "ARM id map", "tmdbTv" to "ARM id map", "kitsu" to "ARM id map"))
+        val m = StoryIntel.merge(wd, arm)
+        kotlin.test.assertEquals(10, m.tvdb)
+        kotlin.test.assertEquals(null, m.tmdbTv)
+        kotlin.test.assertEquals(listOf("tmdbTv"), m.conflicts)
+        kotlin.test.assertEquals(5, m.kitsu)
+        kotlin.test.assertEquals("Wikidata + ARM id map", m.provenance["tvdb"])
+    }
+}

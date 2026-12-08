@@ -52,6 +52,22 @@ object AtlasXNav {
 object AtlasXHooks {
     /** Opens the Library's own source search for a title (the Library's lock rules apply there). */
     var findInLibrary: ((title: String) -> Unit)? = null
+
+    /** Optional on-device condensing (Android, ML Kit GenAI). Text in, bullets out, or a reason it couldn't. */
+    data class CondenseResult(val text: String?, val reason: String?)
+    var condense: (suspend (String) -> CondenseResult)? = null
+}
+
+/**
+ * Guard for on-device condensing: every name-like word (capitalised, 3+ letters) and every number in the result
+ * must appear in the source text; otherwise the result is thrown away (it would be adding facts).
+ */
+fun condensedIsGrounded(source: String, result: String): Boolean {
+    val src = source.lowercase()
+    val words = Regex("\\b[A-Z][\\p{L}'’-]{2,}").findAll(result).map { it.value.trim('\'', '’', '-').lowercase() }
+    val numbers = Regex("\\d+").findAll(result).map { it.value }
+    val common = setOf("the", "and", "but", "this", "that", "they", "their", "then", "when", "while", "after", "before", "with", "she", "his", "her", "its", "one", "two", "however", "meanwhile", "later", "finally", "also", "there", "these", "who", "what", "where", "episode", "season")
+    return words.all { it in common || it in src } && numbers.all { it in src }
 }
 
 /* ───────────── normalized relationship model (shared by Explorer, Bridge, Radar) ───────────── */
@@ -200,6 +216,8 @@ object AtlasXStore {
         /** Release Radar entries you dismissed (gone from the list; no reminder). */
         val radarHidden: Set<String> = emptySet(),
         val dnaHidden: Boolean = false,
+        /** Optional on-device AI condensing of revealed recaps (off by default). */
+        val aiCondense: Boolean = false,
     )
 
     private val json = Json { ignoreUnknownKeys = true }

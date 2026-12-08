@@ -35,6 +35,7 @@ internal object AtlasExpansionWiring {
                     .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
             )
         }
+        runCatching { OnDeviceCondenser.install(app) }
         EmbeddedHost.openWatchTitle = { activity, aniListId, malId, isMovie, title, cover ->
             AtlasXNav.pendingOpen.value = com.nuvio.app.features.anidrama.atlasAniListPreview(aniListId, malId, isMovie, title, cover)
             modes.openWatch(activity)

@@ -21,6 +21,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -348,6 +350,7 @@ internal fun StoryMemory(seed: AtlasSeed, onBack: () -> Unit, onOpen: (MetaPrevi
                         }
                     }
                     if (shown.isNotEmpty()) item(key = "src") { Note(d.recapSource ?: "") }
+                    if (shown.isNotEmpty()) item(key = "ai-${revealed}") { CondenseCard(shown.mapNotNull { it.overview }.joinToString("\n\n"), d.recapSource) }
                 }
                 item(key = "chars") {
                     // characters: only episode guest casts (TMDB) of episodes inside your progress, revealed on request
@@ -371,6 +374,43 @@ internal fun StoryMemory(seed: AtlasSeed, onBack: () -> Unit, onOpen: (MetaPrevi
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Optional on-device condensing of the revealed summaries (Settings → On-device AI recaps). Only on tap; the
+ * result is shown only if every name and number in it appears in the source summaries.
+ */
+@Composable
+private fun CondenseCard(source: String, credit: String?) {
+    val x by AtlasXStore.data.collectAsState()
+    val condense = AtlasXHooks.condense
+    if (!x.aiCondense || condense == null || source.length < 400) return
+    var result by remember(source) { mutableStateOf<String?>(null) }
+    var note by remember(source) { mutableStateOf<String?>(null) }
+    var busy by remember(source) { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    Glass(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        val r = result
+        if (r == null) {
+            GhostButton(if (busy) "Condensing on this phone…" else "Condense with on-device AI", enabled = !busy) {
+                busy = true
+                scope.launch {
+                    val out = condense(source)
+                    busy = false
+                    when {
+                        out.text == null -> note = out.reason ?: "Couldn't condense right now."
+                        condensedIsGrounded(source, out.text) -> result = out.text
+                        else -> note = "The condensed version named something the summaries don't, so it was discarded."
+                    }
+                }
+            }
+            note?.let { Text(it, color = X.Muted, fontSize = 12.sp) }
+        } else {
+            Text("Condensed on this phone (AI) from the summaries below — may leave details out", color = X.Muted, fontSize = 11.sp)
+            Text(r, color = X.Text, fontSize = 14.sp, lineHeight = 20.sp)
+            Text("Based on: ${credit ?: "the summaries shown"}", color = X.Muted, fontSize = 11.sp)
         }
     }
 }

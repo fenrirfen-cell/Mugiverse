@@ -15,4 +15,8 @@ fun AtlasExpansionSettings() {
     ToggleRow("Media DNA in Captain's Log", "Your local taste profile (nothing leaves this phone)", !x.dnaHidden) {
         AtlasXStore.update { it.copy(dnaHidden = !it.dnaHidden) }
     }
+    ToggleRow(
+        "On-device AI recaps", "Story Memory can condense revealed source summaries on this phone (Gemini Nano, if supported). Never adds facts; off by default.",
+        x.aiCondense,
+    ) { AtlasXStore.update { it.copy(aiCondense = !it.aiCondense) } }
 }
