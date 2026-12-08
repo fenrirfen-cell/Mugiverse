@@ -595,13 +595,11 @@ def shelf_move(f, title, where, tag, pick="Webtoon"):
     if not found:
         shot(f, f"8{tag}_no_{title.split()[0].lower()}"); return False, False
     time.sleep(4)
-    # the book that opened must be the one asked for (open cover: the title after its source line)
+    # the book that opened must be the one asked for: the top card the bookmark acts on names it
+    # right after its source line ("Local source", <title>, "Chapter n / m"); a details page starts with it
     texts = [t for t, d, _, _ in nodes() if t]
-    opened = None
-    if "Close cover" in texts:
-        rest = texts[texts.index("Close cover") + 1:]
-        opened = next((rest[i + 1] for i in range(len(rest) - 1) if rest[i] == "Local source"), None)
-    elif texts:
+    opened = next((texts[i + 1] for i in range(len(texts) - 1) if texts[i] == "Local source"), None)
+    if opened is None and texts:
         opened = texts[0]
     if opened != title:
         shot(f, f"8{tag}_wrong_book")
