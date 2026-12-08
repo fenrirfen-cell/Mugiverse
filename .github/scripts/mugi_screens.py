@@ -578,6 +578,7 @@ def shelf_move(f, title, where, tag, pick="Webtoon"):
     w, h = size()
     found = False
     for tab in (None,) + TABS:
+        scroll(-3000)  # the folder tabs are at the top
         if tab and not tap_text(tab, exact=True):
             continue
         time.sleep(1.2)
@@ -864,11 +865,13 @@ def feature_checks(f):
     time.sleep(5)  # the grid reloads after the filter change
     opened = False
     ns = nodes()
-    head = next((y for t, d, x, y in ns if t.startswith("Trending")), None)
+    # the grid's heading is the lowest "Trending…" text (the bar's own "Trending" sits above it)
+    heads = [y for t, d, x, y in ns if t.startswith("Trending")]
+    head = max(heads) if heads else None
     foot = next((y for t, d, x, y in ns if t.startswith("Show all")), h * 0.85)
     if head is not None:
         for t, d, x, y in ns:
-            if t and head + 80 < y < foot and t not in ("TMDB", "JustWatch · TMDB") and not t.startswith("Show"):
+            if t and head + 80 < y < foot and t not in ("TMDB", "JustWatch · TMDB") and not t.startswith("Show") and not t.startswith("Trending"):
                 adb(f"shell input tap {x} {y}"); opened = True; break
     time.sleep(6)
     for _ in range(4):
