@@ -191,7 +191,16 @@ internal fun IntelSourcesNote(keys: Set<String>) {
             .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
             .clickable(role = androidx.compose.ui.semantics.Role.Button) { open = !open }.padding(10.dp),
     )
-    if (open) Note(if (KnowledgeBase.version > 0) "Knowledge Base version ${KnowledgeBase.version}" else "Knowledge Base not downloaded yet (it loads with Story screens)")
+    if (open) {
+        val upd = KnowledgeBase.updatedAt?.let { at ->
+            val days = ((kotlin.time.Clock.System.now().toEpochMilliseconds() - at) / 86_400_000L).coerceAtLeast(0)
+            if (days == 0L) "updated today" else "updated $days day" + (if (days == 1L) "" else "s") + " ago"
+        } ?: "copy included with the app"
+        Note(
+            (if (KnowledgeBase.version > 0) "Knowledge Base v${KnowledgeBase.version}, $upd. " else "Knowledge Base not loaded yet (it loads with Story screens). ") +
+                "Ids: Wikidata (CC0). Volumes and work types: dango-service/community-mapping (MIT, © 2026 community-mapping contributors).",
+        )
+    }
     if (open) StoryIntel.registry.filter { it.key in keys }.forEach { s ->
         Note("${s.name} — ${s.state.label}: ${s.note}", color = if (s.state == IntelState.CONNECTED) X.Muted else X.Warn)
     }

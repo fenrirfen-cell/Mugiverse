@@ -39,14 +39,27 @@ object KnowledgeBase {
         this.write = write
     }
 
+    /** The copy shipped inside the app (assets/mugi_kb/v1/<name>), set on Android; works offline from the first launch. */
+    var bundled: ((String) -> String?)? = null
+
+    /** When an update from the repository was last accepted (epoch ms), or null when only the shipped copy was used. */
+    val updatedAt: Long? get() = read?.invoke("kb2_ok_at")?.toLongOrNull()
+
+    private fun bundledIndex(): JsonObject? = bundled?.invoke("index.json")?.let { runCatching { json.parseToJsonElement(it).jsonObject }.getOrNull() }
+
     /** Version of the knowledge base in use (0 = none yet), for "Sources checked". */
     var version: Int = 0
         private set
 
     private suspend fun currentIndex(): JsonObject? {
         index?.let { return it }
-        val accepted = read?.invoke("kb2_index")?.let { runCatching { json.parseToJsonElement(it).jsonObject }.getOrNull() }
-        val acceptedVersion = accepted?.get("version")?.jsonPrimitive?.intOrNull ?: 0
+        val saved = read?.invoke("kb2_index")?.let { runCatching { json.parseToJsonElement(it).jsonObject }.getOrNull() }
+        val shipped = bundledIndex()
+        val savedVersion = saved?.get("version")?.jsonPrimitive?.intOrNull ?: 0
+        val shippedVersion = shipped?.get("version")?.jsonPrimitive?.intOrNull ?: 0
+        // the newer of the saved index and the copy shipped with the app
+        val accepted = if (saved != null && savedVersion >= shippedVersion) saved else shipped ?: saved
+        val acceptedVersion = maxOf(savedVersion, shippedVersion)
         val fresh = runCatching {
             json.parseToJsonElement(AniDramaDiskCache.text("kb2|index", 12 * AniDramaDiskCache.HOUR, survivesRefresh = true) { httpGetText(BASE + "index.json") }).jsonObject
         }.getOrNull()
@@ -56,7 +69,8 @@ object KnowledgeBase {
         val wellFormed = fresh != null && fresh["schema"]?.jsonPrimitive?.intOrNull == 1 &&
             (fresh["files"] as? JsonObject)?.values?.all { (it as? JsonObject)?.get("sha256")?.jsonPrimitive?.contentOrNull?.length == 64 } == true
         val use = if (wellFormed && freshVersion >= acceptedVersion) {
-            if (freshVersion > acceptedVersion) write?.invoke("kb2_index", fresh.toString())
+            if (freshVersion > savedVersion) write?.invoke("kb2_index", fresh.toString())
+            write?.invoke("kb2_ok_at", kotlin.time.Clock.System.now().toEpochMilliseconds().toString())
             fresh
         } else accepted
         index = use
@@ -70,9 +84,13 @@ object KnowledgeBase {
         val idx = currentIndex() ?: return@withLock null
         val meta = (idx["files"] as? JsonObject)?.get(name) as? JsonObject ?: return@withLock null
         val sha = meta["sha256"]?.jsonPrimitive?.contentOrNull ?: return@withLock null
+        val shippedSha = ((bundledIndex()?.get("files") as? JsonObject)?.get(name) as? JsonObject)?.get("sha256")?.jsonPrimitive?.contentOrNull
         val text = runCatching {
-            AniDramaDiskCache.text("kb2|shard|$name|$sha", 365 * AniDramaDiskCache.DAY, survivesRefresh = true) { httpGetText(BASE + name) }
-        }.getOrNull() ?: return@withLock null
+            AniDramaDiskCache.text("kb2|shard|$name|$sha", 365 * AniDramaDiskCache.DAY, survivesRefresh = true) {
+                // the shipped copy when it is this exact file (no download needed), otherwise the repository
+                if (shippedSha == sha) bundled?.invoke(name) ?: httpGetText(BASE + name) else httpGetText(BASE + name)
+            }
+        }.getOrNull()
         val el = text.takeIf { com.nuvio.app.features.profiles.ProfilePinCrypto.sha256Hex(it) == sha }
             ?.let { runCatching { json.parseToJsonElement(it) }.getOrNull() }
             ?.takeIf { shapeOk(name, it) }
@@ -81,11 +99,16 @@ object KnowledgeBase {
             parsed[name] = el
             return@withLock el
         }
-        // corrupted, mismatched or wrong-shaped: keep using the last verified copy of this shard, if any
-        val goodSha = read?.invoke("kb2_good_$name") ?: return@withLock null
-        val good = runCatching { AniDramaDiskCache.text("kb2|shard|$name|$goodSha", 365 * AniDramaDiskCache.DAY, survivesRefresh = true) { error("offline") } }.getOrNull()
-            ?.takeIf { com.nuvio.app.features.profiles.ProfilePinCrypto.sha256Hex(it) == goodSha }
-            ?.let { runCatching { json.parseToJsonElement(it) }.getOrNull() } ?: return@withLock null
+        // corrupted, mismatched, wrong-shaped or offline: the last verified copy of this shard, else the shipped copy
+        val goodSha = read?.invoke("kb2_good_$name")
+        val good = goodSha?.let { gs ->
+            runCatching { AniDramaDiskCache.text("kb2|shard|$name|$gs", 365 * AniDramaDiskCache.DAY, survivesRefresh = true) { error("offline") } }.getOrNull()
+                ?.takeIf { com.nuvio.app.features.profiles.ProfilePinCrypto.sha256Hex(it) == gs }
+                ?.let { runCatching { json.parseToJsonElement(it) }.getOrNull() }
+        } ?: shippedSha?.let { ss ->
+            bundled?.invoke(name)?.takeIf { com.nuvio.app.features.profiles.ProfilePinCrypto.sha256Hex(it) == ss }
+                ?.let { runCatching { json.parseToJsonElement(it) }.getOrNull() }?.takeIf { shapeOk(name, it) }
+        } ?: return@withLock null
         parsed[name] = good
         good
     }

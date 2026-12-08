@@ -27,6 +27,10 @@ internal object AtlasExpansionWiring {
             read = { k -> kb.getString(k, null) },
             write = { k, v -> kb.edit().putString(k, v).apply() },
         )
+        // the Knowledge Base copy shipped in the app (tsundoku assets/mugi_kb/v1, merged into this APK): offline from day one
+        com.nuvio.app.features.atlas.expansion.KnowledgeBase.bundled = { name ->
+            runCatching { app.assets.open("mugi_kb/v1/$name").bufferedReader().use { it.readText() } }.getOrNull()
+        }
         AtlasXHooks.findInLibrary = { title ->
             modes.startFromCurrent(
                 modes.readActivityIntent(app)
