@@ -120,6 +120,13 @@ redesign, Movies/TV "Home ▾" + Filters row.
   chips + evidence line. TODO: TMDB episode groups for TV (Community, named group), second independent source for
   High confidence, curated overrides file for Verified, "Sources disagree" UI.
 
+## Dec 8 16:30 — Modern clear glass cover (branch modern/covers, not merged)
+Owner's glass-cover reference (ModernGlassCover.kt) adapted: `mugiGlassCover(enabled, radius)` (composeApp) and
+`mugiReadGlassCover` (tsundoku) — diagonal rim, inner depth rim, corner glint; cached brushes, no blur. Stops are tokens
+CoverRim / CoverInner / CoverGlint (parity-checked). Applied: tsundoku MangaCover (all Library covers, details, Continue
+Reading hinged cover — callers pass their real shape), Cinema NuvioPosterCard, Discover / genre grids, My List, Atlas
+entry posters, Top 10. Replaces the old single PosterEdge border there (no double rims). Spotlight keeps its own rim.
+
 ## Dec 8 14:05 — INTEGRATION PLAN (main Claude ↔ expansion Claude) — owner-approved
 Owner's decisions (14:01): the expansion Claude owns functionality (book identification — option A with safeguards,
 Story Intelligence, Knowledge Base, Media DNA, Forgotten Favourite, Assistant). The main Claude owns the VISUAL
