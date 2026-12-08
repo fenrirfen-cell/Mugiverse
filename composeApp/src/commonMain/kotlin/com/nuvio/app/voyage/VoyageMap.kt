@@ -516,7 +516,7 @@ private fun ModernVoyageMap(mode: VoyageMode, islands: List<VoyageMapIsland>, su
                 val shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
                 Column(
                     Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(shape)
-                        .background(com.nuvio.app.mugi.MugiModern.Surface).border(1.dp, com.nuvio.app.mugi.MugiModern.Border, shape)
+                        .background(com.nuvio.app.mugi.MugiGlass.Smoke).border(1.dp, com.nuvio.app.mugi.MugiGlass.Edge, shape)
                         .padding(16.dp)
                         .semantics { contentDescription = "$label: ${isl.count} ${isl.unit}, ${(share * 100).toInt()} percent of your voyage" },
                 ) {

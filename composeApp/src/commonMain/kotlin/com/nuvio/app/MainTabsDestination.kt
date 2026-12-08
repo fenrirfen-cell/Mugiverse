@@ -585,11 +585,14 @@ internal fun MainTabsDestination(
                                 // the slim bar once the header has scrolled away: category, plus Catalogs where
                                 // the category has add-on catalogs (Movies / TV Shows)
                                 val maxPx = com.nuvio.app.readmode.MugiHeaderScroll.maxPx
+                                // takes over once the header has fully tucked away (it stops 56 dp short, exactly
+                                // where this bar sits), and unrolls opaque from the top: no fade, so posters never
+                                // show through it (same correction as the Library's compact header)
                                 val collapsed = maxPx > 0f && com.nuvio.app.readmode.MugiHeaderScroll.offsetPx <= -0.96f * maxPx
                                 androidx.compose.animation.AnimatedVisibility(
                                     visible = collapsed,
-                                    enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)),
-                                    exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)),
+                                    enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(160), expandFrom = Alignment.Top),
+                                    exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(140), shrinkTowards = Alignment.Top),
                                     modifier = Modifier.align(Alignment.TopStart),
                                 ) {
                                     com.nuvio.app.mugi.MugiCatalogs.SlimBar(

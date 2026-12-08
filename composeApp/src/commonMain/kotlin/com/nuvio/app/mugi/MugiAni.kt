@@ -78,8 +78,11 @@ fun ColorScheme.mugi(mode: MugiMode): ColorScheme {
         background = MugiModern.Background,
         surface = MugiModern.Surface,
         surfaceVariant = MugiModern.SurfaceHigh,
-        surfaceContainer = MugiModern.Surface,
-        surfaceContainerHigh = MugiModern.SurfaceHigh,
+        // menus, sheets and dialogs: the shared glass body's average (same as the Library's theme)
+        surfaceContainerLow = Color(0xFF1D2028),
+        surfaceContainer = Color(0xFF1D2028),
+        surfaceContainerHigh = Color(0xFF22262F),
+        surfaceContainerHighest = MugiModern.SurfaceHigh,
         onBackground = MugiModern.Text,
         onSurface = MugiModern.Text,
         onSurfaceVariant = MugiModern.Muted,
@@ -186,7 +189,7 @@ fun AniDramaKindSelector(selectedIndex: Int, onSelected: (Int) -> Unit, modifier
         Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Row(
                 Modifier.padding(horizontal = 16.dp).widthIn(max = 600.dp).fillMaxWidth().height(44.dp)
-                    .clip(shape).background(MugiModern.Surface).border(1.dp, MugiModern.Border, shape).padding(3.dp),
+                    .clip(shape).background(com.nuvio.app.mugi.MugiGlass.Smoke).border(1.dp, com.nuvio.app.mugi.MugiGlass.Edge, shape).padding(3.dp),
             ) {
                 listOf("Anime" to false, "Asian Drama" to true).forEach { (label, isDrama) ->
                     val selected = isDrama == drama

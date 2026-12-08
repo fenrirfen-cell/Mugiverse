@@ -782,8 +782,8 @@ private fun ModernSettingsCard(content: @Composable androidx.compose.foundation.
     val shape = RoundedCornerShape(14.dp)
     androidx.compose.foundation.layout.Column(
         Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth()
-            .clip(shape).background(com.nuvio.app.mugi.MugiModern.Surface)
-            .border(1.dp, com.nuvio.app.mugi.MugiModern.Border, shape),
+            .clip(shape).background(com.nuvio.app.mugi.MugiGlass.Smoke)
+            .border(1.dp, com.nuvio.app.mugi.MugiGlass.Edge, shape),
         content = content,
     )
 }

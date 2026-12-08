@@ -210,8 +210,9 @@ private fun FranchiseCard(f: AtlasFranchise, open: (AtlasEntry) -> Unit, followe
             .background(com.nuvio.app.mugi.MugiGlass.Smoke).border(1.dp, com.nuvio.app.mugi.MugiGlass.Edge, RoundedCornerShape(14.dp)),
     ) {
     if (f.poster != null) {
-        AsyncImage(model = f.poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize().blur(30.dp))
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color(0xD9101216), Color(0xEB101216)))))
+        // shared adaptive Liquid Glass (same as Continue Reading / Watching)
+        com.nuvio.app.mugi.MugiGlass.ArtBackdrop(f.poster, Modifier.matchParentSize(), even = true)
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color(0x24FFFFFF), 0.3f to Color.Transparent)))
     }
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
         Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {

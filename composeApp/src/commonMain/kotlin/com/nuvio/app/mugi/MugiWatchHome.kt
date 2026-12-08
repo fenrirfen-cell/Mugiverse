@@ -229,7 +229,7 @@ fun MugiRankPoster(rank: Int, poster: String?, title: String, onClick: () -> Uni
             )
             Box(
                 Modifier.align(Alignment.CenterEnd).width(100.dp).height(146.dp).clip(RoundedCornerShape(10.dp))
-                    .background(MugiModern.Surface).border(1.dp, MugiModern.Border, RoundedCornerShape(10.dp)),
+                    .background(com.nuvio.app.mugi.MugiGlass.Smoke).border(1.dp, com.nuvio.app.mugi.MugiGlass.Edge, RoundedCornerShape(10.dp)),
             ) {
                 if (!poster.isNullOrBlank()) {
                     AsyncImage(model = poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())

@@ -17,6 +17,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
@@ -467,25 +470,99 @@ fun ThreeTidesIntro(logo:Painter,onFinished:()->Unit,modifier:Modifier=Modifier,
 fun mugiOnFill(fill: Color): Color = if (fill.luminance() > 0.45f) Color(0xFF06222E) else Color.White
 
 /**
- * Modern "smoked glass" (Modern Glass handoff): a dark translucent body with a restrained light
- * edge along the top. Static brushes only (no blur or shaders), so it costs nothing per frame.
- * Used by menus, sheets, the filter bar, buttons, Atlas rows, Calendar and service tiles.
+ * MugiVerse Modern Liquid Glass — ONE material for Cinema and Library.
+ * The Library (tsundoku, a separate Gradle build that cannot import this module) carries a mirror,
+ * `MugiReadGlass` in MugiReadClearWater.kt, with exactly these values; `.github/scripts/glass_parity.py`
+ * fails the build if the two ever differ. Change both together.
+ *
+ * Three treatments (handoff "Visual design system"):
+ *  1. smoked glass  — panels, menus, sheets, headers, filters, islands: [panel], [Smoke], [Edge]
+ *  2. cover edge    — opaque art with a clear protective rim: [coverEdge]
+ *  3. adaptive glass — cards over their own cached artwork: [Tint] over a blurred, downsampled image
+ * Static brushes; the only blur is one image per visible card, never per grid item.
  */
+/** Smoked glass on any shape: body with reflection + clear rim. */
+fun androidx.compose.ui.Modifier.mugiGlassPanel(shape: androidx.compose.ui.graphics.Shape): androidx.compose.ui.Modifier =
+    this.clip(shape).background(MugiGlass.Smoke).border(1.dp, MugiGlass.Edge, shape)
+
+/** Clear protective edge drawn over opaque artwork (no blur, no allocation per frame). */
+fun androidx.compose.ui.Modifier.mugiCoverEdge(radius: androidx.compose.ui.unit.Dp): androidx.compose.ui.Modifier =
+    this.drawWithContent {
+        drawContent()
+        val r = androidx.compose.ui.geometry.CornerRadius(radius.toPx())
+        val w = 1.dp.toPx()
+        drawRoundRect(MugiGlass.PosterEdge, topLeft = androidx.compose.ui.geometry.Offset(w / 2, w / 2), size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w), cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
+        // a thin inner light along the top only
+        drawLine(Color(0x26FFFFFF), androidx.compose.ui.geometry.Offset(radius.toPx(), w * 2), androidx.compose.ui.geometry.Offset(size.width - radius.toPx(), w * 2), strokeWidth = w)
+    }
+
+
+/** True where Compose blur renders (Android 12+, iOS); the Android app sets it at start. */
+var mugiBlurSupported: Boolean = true
+
 object MugiGlass {
-    /** Body: slightly lighter at the top, near-black at the bottom, mostly opaque so text stays crisp. */
+    // GLASS-TOKENS-BEGIN (kept identical in tsundoku MugiReadGlass)
+    /** Body with its reflection: a lit top fading into deep smoke; ~95–97 % opaque so text never fights art. */
     val Smoke: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-        listOf(Color(0xEB222630), Color(0xF2171A20)),
+        0f to Color(0xF2353A45), 0.38f to Color(0xF5222630), 1f to Color(0xF8161920),
     )
-    /** Edge: a faint highlight on top fading down the sides (no neon, no metal). */
+    /** Edge: a clear rim, brightest along the top, never neon. */
     val Edge: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-        listOf(Color(0x40FFFFFF), Color(0x1AFFFFFF), Color(0x10FFFFFF)),
+        0f to Color(0x6BFFFFFF), 0.4f to Color(0x26FFFFFF), 1f to Color(0x17FFFFFF),
     )
-    /** Clear protective edge for opaque posters / covers: a narrow static highlight. */
+    /** Island body: the same glass, a touch denser so labels stay clear over bright art. */
+    val Island: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+        0f to Color(0xF7373C47), 0.4f to Color(0xFA22262F), 1f to Color(0xFC121419),
+    )
+    /** Mode capsule: its own lighter glass and a brighter rim, so it reads against the island. */
+    val CapsuleBody: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+        0f to Color(0xFF4A505C), 0.5f to Color(0xFF2C313A), 1f to Color(0xFF1E2229),
+    )
+    val CapsuleRim: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+        0f to Color(0x8CFFFFFF), 1f to Color(0x33FFFFFF),
+    )
+    /** Clear protective rim on posters and covers. */
     val PosterEdge: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-        listOf(Color(0x33FFFFFF), Color(0x0FFFFFFF)),
+        0f to Color(0x80FFFFFF), 0.5f to Color(0x29FFFFFF), 1f to Color(0x47FFFFFF),
     )
-    /** Menu / sheet container (solid colour slots): the glass body's average. */
-    val Panel = Color(0xF01B1E25)
+    /** Solid-colour slots (Material menus, sheets, dialogs): the glass body's average. */
+    val Panel = Color(0xFA1D2028)
+    /** Adaptive glass tint over blurred artwork: lets the art's colour through, keeps text crisp. */
+    val Tint: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+        0f to Color(0x73101216), 0.55f to Color(0x9E101216), 1f to Color(0xB3101216),
+    )
+    /** Matching fallback where blur is unavailable (before Android 12): a little denser. */
+    val TintNoBlur: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+        0f to Color(0x99101216), 0.55f to Color(0xB8101216), 1f to Color(0xC7101216),
+    )
+    /** Even tint for cards whose text runs across the art (Atlas franchise cards). */
+    val TintEven: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+        0f to Color(0x9E101216), 1f to Color(0xB8101216),
+    )
+    val TintEvenNoBlur: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+        0f to Color(0xB8101216), 1f to Color(0xCC101216),
+    )
+    // GLASS-TOKENS-END
+
+    /**
+     * Adaptive glass backdrop: the card's own cached artwork, requested tiny (so it is already soft),
+     * blurred where the platform supports it, then the tint. Put inside a Box, before the content.
+     */
+    @androidx.compose.runtime.Composable
+    fun ArtBackdrop(model: Any?, modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier, even: Boolean = false) {
+        if (model != null) {
+            val ctx = coil3.compose.LocalPlatformContext.current
+            val req = androidx.compose.runtime.remember(model) {
+                coil3.request.ImageRequest.Builder(ctx).data(model).size(64, 96).build()
+            }
+            coil3.compose.AsyncImage(
+                model = req, contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = modifier.blur(28.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Rectangle),
+            )
+        }
+        androidx.compose.foundation.layout.Box(modifier.background(if (even) { if (mugiBlurSupported) TintEven else TintEvenNoBlur } else if (mugiBlurSupported) Tint else TintNoBlur))
+    }
 
     /**
      * The mode indicator under the compass: a small smoked-glass capsule (≈50 × 12 dp) with two
@@ -498,23 +575,29 @@ object MugiGlass {
             lit, androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "modeCapsule",
         )
         val ice = Color(0xFF7DD3FC)
-        val off = Color(0xFF3A3F4A)
+        val off = Color(0xFF4A505C)
+        val shape = androidx.compose.foundation.shape.RoundedCornerShape(50)
         androidx.compose.foundation.layout.Box(
             androidx.compose.ui.Modifier
                 .size(width = 50.dp, height = 12.dp)
-                .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
-                .background(Smoke)
-                .border(1.dp, Edge, androidx.compose.foundation.shape.RoundedCornerShape(50))
+                .clip(shape)
+                // a lighter glass than the island so the enclosure reads as its own piece
+                .background(CapsuleBody)
+                .border(1.dp, CapsuleRim, shape)
                 .semantics { contentDescription = if (libraryLabel) "Mode: Library" else "Mode: Cinema" },
             contentAlignment = androidx.compose.ui.Alignment.Center,
         ) {
-            androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
-                // each bar blends from charcoal to ice blue with the light's position
+            androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp)) {
+                // each light blends charcoal → ice blue with the light's position; a soft glow when lit
                 listOf(1f - shown, shown).forEach { a ->
+                    val t = a.coerceIn(0f, 1f)
                     androidx.compose.foundation.layout.Box(
-                        androidx.compose.ui.Modifier.size(width = 16.dp, height = 4.dp)
-                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
-                            .background(androidx.compose.ui.graphics.lerp(off, ice, a.coerceIn(0f, 1f))),
+                        androidx.compose.ui.Modifier.size(width = 18.dp, height = 5.dp)
+                            .drawBehind {
+                                if (t > 0.02f) drawRoundRect(ice.copy(alpha = 0.28f * t), topLeft = androidx.compose.ui.geometry.Offset(-2.dp.toPx(), -1.5f.dp.toPx()), size = androidx.compose.ui.geometry.Size(size.width + 4.dp.toPx(), size.height + 3.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height))
+                            }
+                            .clip(shape)
+                            .background(androidx.compose.ui.graphics.lerp(off, ice, t)),
                     )
                 }
             }
