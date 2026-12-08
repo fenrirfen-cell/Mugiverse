@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -113,12 +114,20 @@ fun MugiRopeResumeCard(item: ResumeUi, mode: MugiMode, modifier: Modifier = Modi
     if (MugiAppStyle.modern) {
         // Modern: a plain card with a regular progress bar (red on Watch, purple on Ani-Drama)
         val accent = mode.accent
-        Row(
+        // adaptive glass: the card's own (already cached) artwork, blurred and darkened behind crisp
+        // text. Blur is a no-op before Android 12: the dark tint keeps it readable there too.
+        Box(
             modifier
                 .height(96.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(MugiModern.Surface)
-                .border(1.dp, MugiModern.Border, RoundedCornerShape(12.dp))
+                .border(1.dp, MugiGlass.Edge, RoundedCornerShape(12.dp)),
+        ) {
+        Box(Modifier.matchParentSize().blur(28.dp)) { thumbnail() }
+        Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(Color(0xCC101216), Color(0xE6101216)))))
+        Row(
+            Modifier
+                .matchParentSize()
                 .combinedClickable(onClickLabel = "Resume ${item.title}", onClick = onResume, onLongClick = onMenu),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -146,6 +155,7 @@ fun MugiRopeResumeCard(item: ResumeUi, mode: MugiMode, modifier: Modifier = Modi
                     }
                 }
             }
+        }
         }
         return
     }
