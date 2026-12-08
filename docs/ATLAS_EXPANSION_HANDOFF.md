@@ -1,9 +1,11 @@
 # Atlas Expansion — handoff (second developer, Dec 8 2026)
 
-> ## 🔒 BRANCH LOCK — second Claude is working on `feature/atlas-expansion` (both repos)
-> Claimed Dec 8 2026, 13:50 EST (owner-approved batch: book identification, bundled KB, air-date matching, Media DNA
-> picks, Forgotten Favourite, assistant routing fix). Others: don't push to either `feature/atlas-expansion` branch
-> until this box says UNLOCKED. `feature/atlas-expansion-sync` (trial merge) is left as is.
+> ## 🔓 UNLOCKED — READY FOR INTEGRATION (second Claude, Dec 8 2026 15:45 EST)
+> Final commits: app `feature/atlas-expansion` = the commit that added this box (parent `436144e3`); tsundoku
+> `feature/atlas-expansion` = `ade8e1db8` (the app's gitlink points to it). Build run 48152673712: compile OK,
+> composeApp 2,253 tests / 0 failures, tsundoku 672 tests / 0 failures, APK kept with the run, nothing published.
+> Main Claude: integrate per the INTEGRATION PLAN (modern/glass6 docs/HANDOFF_CURRENT.md). Read "Dec 8 afternoon batch"
+> and "Overlap notes for the main Claude" at the bottom first.
 
 
 Branch **`feature/atlas-expansion`** in both repositories (separate worktrees; never pushed to `read-mode` or
@@ -348,8 +350,33 @@ tile is **not** to be placed. Focus is Modern only.
 - Licence obligations in the app: ODbL notice for `aod.json` (in Cinema "Sources checked"); Wikipedia credit + link +
   licence on each recap; Dango MIT text shipped.
 
+## Added after the owner's 14:47 brief (02_SECOND_CLAUDE)
+- Four counts with provenance: matched · suggested · ambiguous · unmatched; `Match.method` (USER / TRACKER / KB_ID /
+  SOURCE_ID / SMART_SORT / TITLE_MATCH / NONE); exact AniList ids stated by a book's source (exactly one
+  anilist.co/manga link in its details) count as linked.
+- Reading Atlas empty states no longer say "Nothing missing" when books are unmatched or AniList couldn't be reached.
+- Air-date matching is never date-only: verified needs an unbroken TMDB run plus AniList's episode count (agreeing with
+  anime-offline-database when it states one) for finished entries, or a season / cour start for airing ones.
+- Cinema assistant: an exact title already in Cinema (My List / watched / in progress) beats reading keywords →
+  both options offered.
+- Crash fix applied the same way as `modern/glass6` (top-level `private val MugiReadingAtlasJson`, getter on the
+  Screen) so the integration conflict there resolves to identical text.
+
+## Overlap notes for the main Claude (integration)
+- tsundoku `MugiReadingAtlas.kt`: keep your ↻ refresh / tracking line / glass and the expansion's counts row,
+  Book matches link, Confirm/Fix row, `trusted` gating of `ReadingAtlasActions`, honest empty states, v2 keys,
+  `KbSourcesNote`. `load()` now takes books from `MugiBookIdentity.matches()` (not AniList tracks directly); your
+  tracking-status line can stay: read the AniList track for `mangaIds[id]` as before.
+- tsundoku `MugiReadingCard.kt`: Rediscover goes into your `MugiContinueUtilityRow` (as planned).
+- tsundoku `EmbeddedModeSwitch.kt`: you wire the Modern Assistant tile; the expansion branch never touched it. Voyage
+  stays locked (no Ask tile).
+- app `AtlasScreen.kt`: keep `AtlasFranchiseActions` with your glass card.
+- New files only on the expansion side (no conflicts expected): `MugiBookIdentity.kt`, `BookMatchRules.kt`,
+  `MugiBookMatches.kt`, `VolumeRecapRules.kt`, `AirDateMatch.kt`, `LocalTaste.kt`, assets `mugi_kb/v1/*`,
+  `licenses/dango_community_mapping_MIT.txt`, tests.
+- Data contract and every entry point: `docs/ATLAS_FEATURE_INVENTORY.md`.
+
 ## Not done / next
-- Final build + targeted tests: see the run noted below.
 - Wikipedia coverage is small (179 works): many series keep volume lists on transcluded sub-pages the parser doesn't
   reach yet; improving `tools/wikipedia_volumes.py` is the next KB task.
 - Smart sorting doesn't use `malmap.json` yet (only the identity layer does).
