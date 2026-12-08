@@ -1045,6 +1045,37 @@ def catalog_checks(f):
         print("catalogs: FAILED", e, flush=True)
 
 
+def visual_states(f):
+    """Short visual capture (no assertions): the Modern Glass states to compare with the references."""
+    scroll(-3000); time.sleep(1); shot(f, "v01_cinema_top")
+    scroll(500); time.sleep(0.3); shot(f, "v02_cinema_scrolling")
+    scroll(900); time.sleep(1); shot(f, "v03_cinema_compact")
+    scroll(-4000); time.sleep(1.5); shot(f, "v04_cinema_back_top")
+    tap_text("Library", exact=True); time.sleep(6)
+    past_read_setup(f)
+    tap_text("GOT IT", exact=True)
+    seed_books()
+    if not os.path.exists("/tmp/mugi_books_added"):
+        open_local_book(f, "Alpha Voyage", "My Library", 2, "a")
+        open_local_book(f, "Gamma Tide", None, 1, "c")
+        open("/tmp/mugi_books_added", "w").write("1")
+    tap_text("Library", exact=True); time.sleep(4)
+    scroll(-3000); time.sleep(1); shot(f, "v10_library_top")
+    bm = node_with("Collections")
+    if bm:
+        adb(f"shell input tap {bm[0]} {bm[1]}"); time.sleep(0.18); shot(f, "v11_cover_opening")
+        time.sleep(1.2); shot(f, "v12_cover_open")
+        tap_text("Close cover", exact=True); time.sleep(1.2)
+    scroll(250); time.sleep(0.3); shot(f, "v13_library_scrolling")
+    scroll(700); time.sleep(1); shot(f, "v14_library_compact")
+    w, h = size()
+    top = [(x, y) for tt, d, x, y in nodes() if "books" in tt and y < h * 0.12]
+    if top:
+        adb(f"shell input tap {max(top[0][0] - 60, 40)} {top[0][1]}"); time.sleep(1.2); shot(f, "v15_category_popover")
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(1)
+    scroll(-4000); time.sleep(1.5); shot(f, "v16_library_back_top")
+
+
 def run(tag):
     f = f"{OUT}/{tag}"
     # let the emulator settle (the launcher is often busy right after boot)
@@ -1083,6 +1114,9 @@ def run(tag):
         shot(f, f"05_hero_{k:02d}")
     scroll(700); shot(f, "02_watch_home_scrolled")
     scroll(900); shot(f, "03_watch_home_more")
+    if os.environ.get("MUGI_ONLY") == "visual":
+        visual_states(f)
+        return
     catalog_checks(f)
     if os.environ.get("MUGI_ONLY") == "catalogs":
         return
