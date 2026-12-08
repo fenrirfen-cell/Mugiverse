@@ -1045,6 +1045,126 @@ def catalog_checks(f):
         print("catalogs: FAILED", e, flush=True)
 
 
+def atlasx_checks(f):
+    """Atlas expansion (feature/atlas-expansion): every new screen opened from its intended place and
+    photographed; texts read back. The emulator has no watch history, so Rediscovery / planner / radar
+    show their honest empty states (that's what's checked there)."""
+    w, h = size()
+
+    def texts():
+        return [t for t, d, _, _ in nodes()]
+
+    def back():
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
+
+    def scroll_to(label, tries=8):
+        for _ in range(tries):
+            if any(label in t for t in texts()):
+                return True
+            scroll(700)
+        return any(label in t for t in texts())
+
+    back_to_home(); scroll(-3000); scroll(-3000); time.sleep(1.5)
+    # 1. Media DNA in Captain's Log
+    if tap_text("Log", exact=True):
+        ok = scroll_to("Media DNA")
+        shot(f, "x01_media_dna")
+        flog(ok, "Captain's Log has Media DNA")
+        back()
+    back_to_home(); scroll(-3000)
+    # 2. Release Radar from Alerts
+    if tap_text("Alerts", exact=True):
+        shot(f, "x02_alerts_menu")
+        flog("Release Radar" in texts(), "Alerts menu lists Release Radar")
+        if tap_text("Release Radar", exact=True):
+            time.sleep(5); shot(f, "x03_radar_from_alerts")
+            flog(any("Release Radar" in t for t in texts()), "Release Radar opens from Alerts")
+            back()
+        else:
+            back()
+    back_to_home(); scroll(-3000)
+    # 3. Release Radar from Calendar
+    if tap_text("Calendar", exact=True):
+        time.sleep(4); shot(f, "x04_calendar")
+        if tap_text("Release Radar", exact=True):
+            time.sleep(5); shot(f, "x05_radar_from_calendar")
+            flog(any("Release Radar" in t for t in texts()), "Release Radar opens from Calendar")
+            back()
+        back()
+    back_to_home(); scroll(-3000)
+    # 4. details -> Story tools (anime with an AniList link: search Frieren in Anime)
+    tap_text("Search", exact=True); time.sleep(3)
+    tap_text("Anime", exact=True); time.sleep(3)
+    type_into_first_field("Frieren"); adb("shell input keyevent KEYCODE_ENTER"); time.sleep(8)
+    opened = False
+    for t, d, x, y in nodes():
+        if "Frieren" in t and y > h * 0.25:
+            adb(f"shell input tap {x} {y}"); opened = True; break
+    time.sleep(8)
+    ok = scroll_to("Story tools")
+    shot(f, "x06_details_story_tools")
+    flog(opened and ok, "Details page has Story tools (Universe · Story Memory · Story Bridge · Plan)")
+    for chip, name, extra in [("Universe", "x07_universe", "x07b_universe_list"), ("Story Bridge", "x08_bridge", None), ("Story Memory", "x09_memory", None), ("Plan", "x10_planner", None)]:
+        if tap_text(chip, exact=True):
+            time.sleep(9); shot(f, name)
+            flog(any(chip.split()[0] in t or "Catch-Up" in t or "Explorer" in t for t in texts()), f"{chip} opens from details")
+            if extra and tap_text("List", exact=True):
+                time.sleep(2); shot(f, extra)
+            if chip == "Story Bridge" and tap_text("Sources checked", exact=True):
+                time.sleep(1); scroll(600); shot(f, "x08b_bridge_sources")
+            back()
+            scroll_to("Story tools", 3)
+    back(); back()
+    back_to_home(); scroll(-3000)
+    # 5. compass -> Atlas (franchise actions appear on cards once there's history)
+    for t, d, x, y in nodes():
+        if "compass" in d.lower():
+            adb(f"shell input tap {x} {y}"); time.sleep(6)
+            shot(f, "x11_atlas")
+            flog("Atlas" in texts(), "Compass opens Atlas")
+            back()
+            break
+    # 6. Settings switches
+    back_to_home()
+    tap_settings_tab(); time.sleep(2)
+    ok = scroll_to("Rediscover shelf on Home", 10)
+    shot(f, "x12_settings_switches")
+    flog(ok and any("Media DNA in Captain" in t for t in texts()), "Settings has Rediscover shelf and Media DNA switches")
+    tap_text("Home", exact=True); time.sleep(2)
+    # 7. Library: Reading Atlas with the new Radar tab and per-book actions
+    go_mode("Read"); time.sleep(8)
+    past_read_setup(f)
+    tap_text("Profile", exact=True) or tap_text("More", exact=True); time.sleep(2.5)
+    scroll(-3000)
+    if tap_scrolling("Reading Atlas"):
+        time.sleep(6); shot(f, "x13_reading_atlas")
+        if tap_text("Radar", exact=True):
+            time.sleep(3); shot(f, "x14_reading_radar")
+            flog(any("Announced and releasing" in t or "Nothing announced" in t or "linked through Tracking" in t for t in texts()), "Reading Atlas has a Radar tab")
+        back()
+    tap_text("Library", exact=True); time.sleep(2)
+    shot(f, "x15_library_heading")
+    go_mode("Watch"); time.sleep(5)
+    # 8. Voyage: same functions (Captain's Log Media DNA, Alerts -> Radar)
+    back_to_home(); tap_settings_tab(); time.sleep(2)
+    if tap_text("Appearance & Layout") and tap_text("Voyage", exact=True):
+        time.sleep(3); back(); back_to_home(); tap_text("Home", exact=True); time.sleep(6)
+        if tap_text("Log", exact=True):
+            ok = scroll_to("Media DNA"); shot(f, "x16_voyage_media_dna")
+            flog(ok, "Voyage: Captain's Log has Media DNA")
+            back()
+        back_to_home(); scroll(-3000)
+        if tap_text("Alerts", exact=True):
+            shot(f, "x17_voyage_alerts")
+            flog("Release Radar" in texts(), "Voyage: Alerts menu lists Release Radar")
+            back()
+        # back to Modern
+        tap_settings_tab(); time.sleep(2)
+        if tap_text("Appearance & Layout") and tap_text("Modern", exact=True):
+            time.sleep(3); back()
+    open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
+
+
 def run(tag):
     f = f"{OUT}/{tag}"
     # let the emulator settle (the launcher is often busy right after boot)
@@ -1083,6 +1203,13 @@ def run(tag):
         shot(f, f"05_hero_{k:02d}")
     scroll(700); shot(f, "02_watch_home_scrolled")
     scroll(900); shot(f, "03_watch_home_more")
+    if os.environ.get("MUGI_ONLY") == "atlasx":
+        try:
+            atlasx_checks(f)
+        except Exception as e:
+            flog(False, f"atlas expansion checks stopped: {e}")
+            open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
+        return
     catalog_checks(f)
     if os.environ.get("MUGI_ONLY") == "catalogs":
         return

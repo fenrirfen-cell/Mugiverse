@@ -95,4 +95,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           git commit -qm "Screenshots ${{ inputs.tag }} (run ${{ github.run_number }})"
-          git push -f -q "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" mugi-screens
+          # feature branches keep their own screenshots branch (never overwrite the main one)
+          TARGET=mugi-screens
+          case "${GITHUB_REF_NAME}" in feature/*) TARGET="mugi-screens-${GITHUB_REF_NAME#feature/}";; esac
+          git push -f -q "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$TARGET"
