@@ -189,7 +189,7 @@ data class AtlasFranchise(
     val nextUpcoming: AtlasEntry? get() = entries.filter { it.status == AtlasStatus.UPCOMING && it.date != null }.minByOrNull { it.date!! }
 
     /** What's left to explore, in complete story order (the same order Story Paths shows), then announced ones. */
-    val unexplored: List<AtlasEntry> get() = path(AtlasView.COMPLETE, recaps = false).let { p ->
+    val unexplored: List<AtlasEntry> get() = path(AtlasView.COMPLETE, recaps = true).let { p ->
         (p.placed + p.unplaced + p.announced).filter {
             it.status == AtlasStatus.NOT_STARTED || it.status == AtlasStatus.STARTED || it.status == AtlasStatus.UPCOMING
         }
