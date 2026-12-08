@@ -1,0 +1,103 @@
+package com.nuvio.app.features.atlas.expansion
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.nuvio.app.features.atlas.AtlasFranchise
+import com.nuvio.app.features.atlas.AtlasStatus
+import com.nuvio.app.features.home.MetaPreview
+
+/** Draws whichever expansion screen is open (above Atlas and details); placed once in the main tabs. */
+@Composable
+fun AtlasExpansionHost(onOpen: ((MetaPreview) -> Unit)?) {
+    val screen by AtlasXNav.screen.collectAsState()
+    val pending by AtlasXNav.pendingOpen.collectAsState()
+    // "Watch the adaptation" from the Read side: open its details page here
+    LaunchedEffect(pending) {
+        val p = pending ?: return@LaunchedEffect
+        AtlasXNav.pendingOpen.value = null
+        onOpen?.invoke(p)
+    }
+    val open: (MetaPreview) -> Unit = { p -> onOpen?.invoke(p) }
+    val back = { AtlasXNav.close() }
+    when (val s = screen) {
+        is AtlasXScreen.Universe -> UniverseExplorer(s.seed, back, open)
+        is AtlasXScreen.Bridge -> StoryBridge(s.seed, back, open)
+        is AtlasXScreen.Memory -> StoryMemory(s.seed, back, open)
+        is AtlasXScreen.Planner -> CatchUpPlanner(s.franchiseKey, back)
+        is AtlasXScreen.Radar -> ReleaseRadar(s.franchiseKey, back, open)
+        null -> {}
+    }
+}
+
+internal fun AtlasFranchise.seed() = AtlasSeed(id = key, type = kind, name = title, poster = poster, franchiseKey = key)
+
+/** Contextual actions on an Atlas franchise card (no new tabs): Universe, Story Memory, Bridge, Plan, Radar. */
+@Composable
+fun AtlasFranchiseActions(f: AtlasFranchise, radar: Boolean = false) {
+    val left = f.entries.any { (it.status == AtlasStatus.NOT_STARTED || it.status == AtlasStatus.STARTED) }
+    val watchedAny = f.entries.any { it.status == AtlasStatus.WATCHED || it.status == AtlasStatus.STARTED }
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ActionChip("Universe") { AtlasXNav.open(AtlasXScreen.Universe(f.seed())) }
+        if (watchedAny) ActionChip("Story Memory") { AtlasXNav.open(AtlasXScreen.Memory(f.seed())) }
+        if (f.key.startsWith("anilist:")) ActionChip("Story Bridge") { AtlasXNav.open(AtlasXScreen.Bridge(f.seed())) }
+        if (left) ActionChip("Plan") { AtlasXNav.open(AtlasXScreen.Planner(f.key)) }
+        if (radar) ActionChip("Radar") { AtlasXNav.open(AtlasXScreen.Radar(f.key)) }
+    }
+}
+
+@Composable
+private fun ActionChip(label: String, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(50)
+    Text(
+        label, color = X.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+        modifier = Modifier.defaultMinSize(minHeight = 40.dp).clip(shape).background(X.Glass).border(1.dp, X.Edge, shape)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    )
+}
+
+/**
+ * Details page (Modern): "Story tools" row under the availability card. Bridge only for titles with an
+ * AniList-linked id (anime); nothing is fetched until you tap.
+ */
+@Composable
+fun AtlasStoryTools(metaId: String, type: String, name: String, poster: String?) {
+    val seed = AtlasSeed(metaId, type, name, poster)
+    val anime = metaId.startsWith("anilist:") || metaId.startsWith("mal:") || metaId.startsWith("kitsu:")
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Text("Story tools", color = X.Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            ActionChip("Universe") { AtlasXNav.open(AtlasXScreen.Universe(seed)) }
+            ActionChip("Story Memory") { AtlasXNav.open(AtlasXScreen.Memory(seed)) }
+            if (anime) ActionChip("Story Bridge") { AtlasXNav.open(AtlasXScreen.Bridge(seed)) }
+        }
+    }
+}

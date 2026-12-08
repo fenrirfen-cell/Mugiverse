@@ -1224,6 +1224,7 @@ fun MetaDetailsScreen(
                                                             )
                                                             FenrirFoundInRow(metaId = meta.id, onPlay = onPrimaryPlayClick)
                                                             if (com.nuvio.app.mugi.mugiModern()) com.nuvio.app.mugi.MugiServices.AvailabilityCard(meta.id, meta.type)
+                                                            if (com.nuvio.app.mugi.mugiModern()) com.nuvio.app.features.atlas.expansion.AtlasStoryTools(meta.id, meta.type, meta.name, meta.poster)
                                                         }
                                                     }
                                                 } else {
@@ -2406,6 +2407,8 @@ private fun ConfiguredMetaSections(
                     FenrirFoundInRow(metaId = meta.id, onPlay = onPrimaryPlayClick)
                     // official availability (JustWatch via TMDB): separate from the add-ons' playback sources
                     if (com.nuvio.app.mugi.mugiModern()) com.nuvio.app.mugi.MugiServices.AvailabilityCard(meta.id, meta.type)
+                    // Atlas expansion: Universe / Story Memory / Story Bridge (nothing loads until tapped)
+                    if (com.nuvio.app.mugi.mugiModern()) com.nuvio.app.features.atlas.expansion.AtlasStoryTools(meta.id, meta.type, meta.name, meta.poster)
                 }
             }
             MetaScreenSectionKey.OVERVIEW -> {

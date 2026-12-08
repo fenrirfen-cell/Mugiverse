@@ -129,6 +129,8 @@ class NuvioReadApplication : App() {
         EmbeddedHost.openAniDrama = modes::openAniDrama
         // MugiVerse voyage screens: Continue, Captain's Log, Bounties, Offline Voyage, Surprise Me.
         runCatching { VoyageWiring.install(this, modes) }
+        // Atlas expansion: its store and the Cinema ↔ Library hand-offs
+        runCatching { AtlasExpansionWiring.install(this, modes) }
 
         MainActivityLaunchRedirect.handler = modes::redirectLaunchIfNeeded
 

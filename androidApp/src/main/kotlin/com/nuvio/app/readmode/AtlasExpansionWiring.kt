@@ -1,0 +1,37 @@
+package com.nuvio.app.readmode
+
+import android.app.Application
+import android.content.Context
+import android.content.Intent
+import com.nuvio.app.features.atlas.expansion.AtlasXHooks
+import com.nuvio.app.features.atlas.expansion.AtlasXNav
+import com.nuvio.app.features.atlas.expansion.AtlasXStore
+import eu.kanade.tachiyomi.EmbeddedHost
+
+/**
+ * Atlas expansion wiring: its small per-profile store (this device only) and the two hand-offs
+ * between Cinema and Library. Neither hand-off reads the other side's data: "Find in Library" opens
+ * the Library's own source search (its lock rules apply), and "Watch the adaptation" opens a Cinema
+ * details page for a public AniList id.
+ */
+internal object AtlasExpansionWiring {
+    fun install(app: Application, modes: ReadModeController) {
+        val prefs = app.getSharedPreferences("mugi_atlas_x", Context.MODE_PRIVATE)
+        AtlasXStore.install(
+            read = { k -> prefs.getString(k, null) },
+            write = { k, v -> prefs.edit().putString(k, v).apply() },
+        )
+        AtlasXHooks.findInLibrary = { title ->
+            modes.startFromCurrent(
+                modes.readActivityIntent(app)
+                    .setAction("eu.kanade.tachiyomi.SEARCH")
+                    .putExtra("query", title)
+                    .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+            )
+        }
+        EmbeddedHost.openWatchTitle = { activity, aniListId, malId, isMovie, title, cover ->
+            AtlasXNav.pendingOpen.value = com.nuvio.app.features.anidrama.atlasAniListPreview(aniListId, malId, isMovie, title, cover)
+            modes.openWatch(activity)
+        }
+    }
+}
