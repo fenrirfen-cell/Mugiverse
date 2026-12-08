@@ -136,19 +136,20 @@ internal object StoryMemoryRepository {
             lastEp == null -> "No episode numbers for this anime in your history, so there's no point to recap up to."
             "tmdbTv" in ids.conflicts || "tvdb" in ids.conflicts -> "Recap unavailable: Wikidata and the ARM id map name different shows for this anime, so neither is used."
             tmdb == null -> "Recap unavailable: no stated id link from AniList to TMDB / TheTVDB for this anime, and AniList has no episode summaries."
-            !first -> "Recap unavailable: this is a later season, and no connected source states which TMDB season and episodes it covers."
             else -> null
         }
         if (reason != null) return base.copy(unavailable = reason)
+        // a later season (or counts that don't line up): match by original air date, used only when verified
+        if (!first) return byAirDate(base, id, tmdb!!, lastEp!!, ids)
         val today = AniDramaTime.todayIso()
         val s1 = runCatching {
             json.decodeFromString<TSeasonDetail>(AtlasUniverseRepository.tmdbText("tv/$tmdb/season/1", 7 * AniDramaDiskCache.DAY) ?: return base.copy(unavailable = "Couldn't load episode summaries right now."))
         }.getOrNull() ?: return base.copy(unavailable = "Couldn't load episode summaries right now.")
         // the episodes must line up: same count (a finished entry) or the entry is still airing
         val countOk = root.episodes == null || root.episodes == s1.episodes.size || root.releaseStatus == "RELEASING"
-        if (!countOk) return base.copy(
-            unavailable = "Recap unavailable: AniList lists ${root.episodes} episodes, TMDB's season 1 has ${s1.episodes.size}, so they can't be matched safely.",
-        )
+        if (!countOk) return byAirDate(base, id, tmdb, lastEp!!, ids).let { r ->
+            if (r.unavailable == null) r else r.copy(unavailable = "AniList lists ${root.episodes} episodes, TMDB's season 1 has ${s1.episodes.size}. " + r.unavailable)
+        }
         val maze = StoryIntel.tvmazeSummaries(ids)
         val kinds = runCatching { KnowledgeBase.episodeKinds(id) }.getOrDefault(emptyMap())
         val eps = s1.episodes.filter { it.airDate == null || it.airDate <= today }.map { e ->
@@ -166,6 +167,63 @@ internal object StoryMemoryRepository {
             recapSource = "Episode summaries: " + within.mapNotNull { it.source }.distinct().joinToString(" and ") { if (it == "TVmaze") "TVmaze (CC BY-SA 4.0)" else it } +
                 " · matched through ARM id map → TMDB (first season, ${s1.episodes.size} episodes on both)",
             unavailable = if (within.none { it.overview != null }) "No summaries exist for the episodes you've watched." else null,
+        )
+    }
+
+    @Serializable private data class AiringResp(val data: AiringData? = null)
+    @Serializable private data class AiringData(@SerialName("Media") val media: AiringMedia? = null)
+    @Serializable private data class AiringMedia(val airingSchedule: AiringNodes? = null)
+    @Serializable private data class AiringNodes(val nodes: List<AiringNode> = emptyList())
+    @Serializable private data class AiringNode(val episode: Int = 0, val airingAt: Long = 0)
+    @Serializable private data class TTvSeasons(val seasons: List<TSeasonRef> = emptyList())
+    @Serializable private data class TSeasonRef(@SerialName("season_number") val number: Int = 0, @SerialName("air_date") val airDate: String? = null)
+
+    /**
+     * Episodes of an AniList entry matched to TMDB by original air date (AirDateMatch): AniList's airing schedule
+     * (Japan dates) against TMDB's episode dates in the seasons around it. Used only when the match is verified, and
+     * only up to the episode you last watched; otherwise the recap stays unavailable and says why.
+     */
+    private suspend fun byAirDate(base: MemoryData, id: Int, tmdb: Int, lastEp: Int, ids: CrossIds): MemoryData {
+        val now = AniDramaTime.nowEpochMs() / 1000
+        val body = """{"query":"query(${'$'}id:Int){Media(id:${'$'}id,type:ANIME){airingSchedule(perPage:200){nodes{episode airingAt}}}}","variables":{"id":$id}}"""
+        val airing = runCatching {
+            json.decodeFromString<AiringResp>(
+                AniDramaDiskCache.text("atlasx|airing|$id", 3 * AniDramaDiskCache.DAY, survivesRefresh = true) {
+                    com.nuvio.app.features.addons.httpPostJson("https://graphql.anilist.co", body)
+                },
+            ).data?.media?.airingSchedule?.nodes.orEmpty()
+        }.getOrNull() ?: return base.copy(unavailable = "Couldn't load air dates right now.")
+        val al = airing.filter { it.episode > 0 && it.airingAt in 1..now }.map { AirDateMatch.AlEp(it.episode, AirDateMatch.japanDay(it.airingAt)) }
+        if (al.size < 3) return base.copy(unavailable = "Recap unavailable: this is a later season, and too few air dates are known to match it to TMDB safely.")
+        val seasons = runCatching { json.decodeFromString<TTvSeasons>(AtlasUniverseRepository.tmdbText("tv/$tmdb", 7 * AniDramaDiskCache.DAY) ?: "{}").seasons }.getOrDefault(emptyList())
+        val lastDay = al.maxOf { it.day }
+        // the seasons that premiered before this entry's last air date (the latest few): few requests, all cached
+        val candidates = seasons.filter { it.number > 0 && (AirDateMatch.epochDay(it.airDate) ?: Long.MAX_VALUE) <= lastDay + 14 }.takeLast(3)
+        val details = candidates.mapNotNull { sr ->
+            runCatching { json.decodeFromString<TSeasonDetail>(AtlasUniverseRepository.tmdbText("tv/$tmdb/season/${sr.number}", 7 * AniDramaDiskCache.DAY) ?: return@mapNotNull null) }
+                .getOrNull()?.let { sr.number to it }
+        }
+        val tvEps = details.flatMap { (sn, d) -> d.episodes.map { AirDateMatch.TvEp(sn, it.episodeNumber, AirDateMatch.epochDay(it.airDate)) } }
+        val m = AirDateMatch.match(al, tvEps)
+        if (!m.verified) return base.copy(unavailable = "Recap unavailable: ${m.note}.")
+        val target = m.mapping[lastEp] ?: return base.copy(unavailable = "Recap unavailable: your last episode ($lastEp) couldn't be matched by air date (${m.note}).")
+        val maze = StoryIntel.tvmazeSummaries(ids)
+        val kinds = runCatching { KnowledgeBase.episodeKinds(id) }.getOrDefault(emptyMap())
+        val byKey = details.flatMap { (sn, d) -> d.episodes.map { (sn to it.episodeNumber) to it } }.toMap()
+        val eps = m.mapping.filterKeys { it <= lastEp }.entries.sortedBy { it.key }.mapNotNull { (alNo, t) ->
+            val e = byKey[t] ?: return@mapNotNull null
+            val tm = e.overview?.takeIf { it.isNotBlank() }
+            val alt = if (tm == null) maze[t] else null
+            EpisodeInfo(
+                t.first, t.second, e.name ?: "Episode $alNo", tm ?: alt?.text, e.airDate, if (tm != null) "TMDB" else alt?.source,
+                kind = kinds[alNo], guests = e.guests.mapNotNull { g -> g.character?.takeIf { it.isNotBlank() } },
+            )
+        }
+        return base.copy(
+            boundary = target, within = eps,
+            recapSource = "Episode summaries: " + eps.mapNotNull { it.source }.distinct().joinToString(" and ") { if (it == "TVmaze") "TVmaze (CC BY-SA 4.0)" else it } +
+                " · matched to TMDB by original air date (${m.note})",
+            unavailable = if (eps.none { it.overview != null }) "No summaries exist for the episodes you've watched." else null,
         )
     }
 
