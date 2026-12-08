@@ -67,7 +67,8 @@ fun condensedIsGrounded(source: String, result: String): Boolean {
     val words = Regex("\\b[A-Z][\\p{L}'’-]{2,}").findAll(result).map { it.value.trim('\'', '’', '-').lowercase() }
     val numbers = Regex("\\d+").findAll(result).map { it.value }
     val common = setOf("the", "and", "but", "this", "that", "they", "their", "then", "when", "while", "after", "before", "with", "she", "his", "her", "its", "one", "two", "however", "meanwhile", "later", "finally", "also", "there", "these", "who", "what", "where", "episode", "season")
-    return words.all { it in common || it in src } && numbers.all { it in src }
+    val srcNumbers = Regex("\\d+").findAll(source).map { it.value }.toSet()
+    return words.all { it in common || it in src } && numbers.all { it in srcNumbers }
 }
 
 /* ───────────── normalized relationship model (shared by Explorer, Bridge, Radar) ───────────── */
