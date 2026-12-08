@@ -1,0 +1,246 @@
+package com.nuvio.app.features.atlas.expansion
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import com.nuvio.app.features.anidrama.AniDramaTime
+import com.nuvio.app.features.home.MetaPreview
+
+/** What the Bridge found for one screen entry: works to continue in, and other adaptations. */
+internal data class BridgeResult(
+    val from: UNode,
+    /** Anime story entries of this line that you've watched (for "where you are"). */
+    val watchedStory: List<UNode>,
+    val targets: List<UNode>,
+    val otherAdaptations: List<UNode>,
+    val original: Boolean,
+)
+
+/**
+ * Pure: the adaptation links the universe states around [fromKey]. Only explicit SOURCE / ADAPTATION
+ * links count (AniList); nothing is inferred from episode or chapter counts, and no continuation
+ * point is ever computed.
+ */
+internal fun bridgeFor(u: Universe, fromKey: String): BridgeResult? {
+    val from = u.nodes[fromKey] ?: return null
+    // the anime story line around the entry (sequels / prequels), so a season-2 seed still finds the source
+    val line = LinkedHashSet<String>().apply { add(fromKey) }
+    val q = ArrayDeque(listOf(fromKey))
+    while (q.isNotEmpty()) {
+        val k = q.removeFirst()
+        u.neighbours(k).filter { (l, n) -> (l.type == LinkType.SEQUEL || l.type == LinkType.PREQUEL) && !n.kind.reading }
+            .forEach { (_, n) -> if (line.add(n.key)) q.addLast(n.key) }
+    }
+    val targets = line.flatMap { k ->
+        u.neighbours(k).filter { (l, n) -> (l.type == LinkType.SOURCE || l.type == LinkType.ADAPTATION) && n.kind.reading }.map { it.second }
+    }.distinctBy { it.key }
+    val others = targets.flatMap { t ->
+        u.neighbours(t.key).filter { (l, n) -> l.type == LinkType.ADAPTATION && !n.kind.reading && n.key !in line }.map { it.second }
+    }.distinctBy { it.key }
+    val original = from.sourceMaterial == "ORIGINAL" && targets.isEmpty()
+    val watched = line.mapNotNull { u.nodes[it] }.filter { it.progress == NodeProgress.WATCHED || it.progress == NodeProgress.STARTED }
+        .sortedBy { it.date ?: it.dateText ?: "9999" }
+    return BridgeResult(from, watched, targets, others, original)
+}
+
+/**
+ * Story Bridge: "Continue in the manga" / "Watch the adaptation". Shows source and target, where you
+ * are on screen, and the continuation point only when a reliable source gives it — none is connected
+ * yet, so it says "continuation point unknown" and lets you keep your own note (marked as yours, never
+ * marking progress).
+ */
+@Composable
+internal fun StoryBridge(seed: AtlasSeed, onBack: () -> Unit, onOpen: (MetaPreview) -> Unit) {
+    var universe by remember(seed) { mutableStateOf<Universe?>(null) }
+    var loading by remember(seed) { mutableStateOf(true) }
+    LaunchedEffect(seed) {
+        universe = runCatching { AtlasUniverseRepository.universe(seed) }.getOrNull()
+        loading = false
+    }
+    XPage("Story Bridge", onBack, subtitle = universe?.title ?: seed.name) {
+        val u = universe
+        val result = u?.let { bridgeFor(it, it.rootKey.takeIf { k -> k.startsWith("anilist:") } ?: return@let null) }
+        when {
+            loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = X.Accent) }
+            u == null || !u.rootKey.startsWith("anilist:") -> Note(
+                "Adaptations come from AniList, and this title has no reliable AniList link (Atlas never matches titles by name). " +
+                    "Open it from Ani-Drama or an anime entry to see its source work.",
+                Modifier.padding(top = 16.dp),
+            )
+            result == null -> Note("Nothing to show.")
+            else -> LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+                item(key = "from") { FromCard(result) }
+                when {
+                    result.original -> item(key = "original") {
+                        Note("AniList lists this as an original story: there's no source work to continue in.", Modifier.padding(top = 8.dp))
+                    }
+                    result.targets.isEmpty() -> item(key = "none") {
+                        Note("AniList doesn't list a source work or adaptation for this line yet.", Modifier.padding(top = 8.dp))
+                    }
+                    else -> {
+                        item(key = "title") { SectionTitle(if (result.targets.all { it.kind == MediaKind.NOVEL }) "Continue the story in the novel" else "Continue the story in print") }
+                        items(result.targets, key = { "t-" + it.key }) { t -> TargetCard(result.from, t, onOpen, onBack) }
+                    }
+                }
+                if (result.otherAdaptations.isNotEmpty()) item(key = "others") {
+                    SectionTitle("Other adaptations of the same source")
+                    result.otherAdaptations.forEach { o ->
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("${o.title} · ${o.format ?: o.kind.label} · ${o.dateText ?: "no date"}", color = X.Text, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                "Open", color = X.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { openNode(o, onOpen, onBack) }.padding(12.dp),
+                            )
+                        }
+                    }
+                    Note("Adaptations can cover different parts, cut or reorder material, or add original episodes, so one may not line up with another.")
+                }
+                item(key = "evidence") {
+                    Note(
+                        "Links: AniList relations · Community (one source). Exact episode-to-chapter points need independent, credible " +
+                            "evidence; none is connected, so none is shown. No plot details are shown here.",
+                        Modifier.padding(top = 8.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FromCard(r: BridgeResult) {
+    Glass(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(width = 72.dp, height = 104.dp).clip(RoundedCornerShape(10.dp)).background(X.Glass)) {
+                if (r.from.cover != null) AsyncImage(model = r.from.cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Tag(
+                    when (r.from.progress) {
+                        NodeProgress.WATCHED -> "✓ Watched"
+                        NodeProgress.STARTED -> "Watching"
+                        else -> r.from.progress.label
+                    },
+                )
+                Text(r.from.title, color = X.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(listOfNotNull(r.from.kind.label, r.from.format).distinct().joinToString(" · "), color = X.Muted, fontSize = 12.sp)
+                val where = when {
+                    r.watchedStory.isEmpty() -> "No episodes of this line in your history yet"
+                    else -> "Where you are: " + r.watchedStory.joinToString(", ") { n ->
+                        if (n.progress == NodeProgress.WATCHED) "${n.title} ✓" else "${n.title} (${n.watchedUnits} ep watched)"
+                    }
+                }
+                Text(where, color = X.Muted, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TargetCard(from: UNode, t: UNode, onOpen: (MetaPreview) -> Unit, close: () -> Unit) {
+    val store by AtlasXStore.data.collectAsState()
+    val noteKey = "${from.key}>${t.key}"
+    val note = store.bridgeNotes[noteKey]
+    var editing by remember(noteKey) { mutableStateOf(false) }
+    var draft by remember(noteKey) { mutableStateOf(note?.text ?: "") }
+    Glass(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Row(verticalAlignment = Alignment.Top) {
+            Box(Modifier.size(width = 72.dp, height = 104.dp).clip(RoundedCornerShape(10.dp)).background(X.Glass)) {
+                if (t.cover != null) AsyncImage(model = t.cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(t.title, color = X.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    listOfNotNull(t.kind.label, unitsText(t), t.dateText, releaseText(t.releaseStatus)).joinToString(" · "),
+                    color = X.Muted, fontSize = 12.sp, maxLines = 2,
+                )
+                Tag("Adaptation found · continuation point unknown", X.Warn)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        if (note != null && !editing) {
+            Text("Your note (not from a source): ${note.text}", color = X.Text, fontSize = 13.sp)
+            Text("Saved ${AniDramaTime.localDayIsoOf(note.atMs)} · doesn't change any progress", color = X.Muted, fontSize = 11.sp)
+        }
+        if (editing) {
+            OutlinedTextField(
+                value = draft, onValueChange = { draft = it.take(120) }, singleLine = true,
+                label = { Text("Where you'll continue (e.g. Vol. 7, Ch. 49)") },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = X.Text, unfocusedTextColor = X.Text, focusedBorderColor = X.Accent, unfocusedBorderColor = X.Border,
+                    focusedLabelColor = X.Accent, unfocusedLabelColor = X.Muted, cursorColor = X.Accent,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (editing) {
+                AccentButton("Save note", Modifier.weight(1f), enabled = draft.isNotBlank()) {
+                    AtlasXStore.update { d -> d.copy(bridgeNotes = d.bridgeNotes + (noteKey to AtlasXStore.BridgeNote(draft.trim(), AniDramaTime.nowEpochMs()))) }
+                    editing = false
+                }
+                GhostButton("Cancel", Modifier.weight(1f)) { editing = false; draft = note?.text ?: "" }
+            } else {
+                AccentButton("Find in Library", Modifier.weight(1f), enabled = AtlasXHooks.findInLibrary != null) { openNode(t, onOpen, close) }
+                GhostButton(if (note == null) "Add your note" else "Edit note", Modifier.weight(1f)) { editing = true }
+            }
+        }
+        if (note != null && !editing) RemoveNote(noteKey)
+    }
+}
+
+@Composable
+private fun RemoveNote(noteKey: String) {
+    Text(
+        "Remove note", color = X.Muted, fontSize = 12.sp,
+        modifier = Modifier.padding(top = 2.dp).clip(RoundedCornerShape(6.dp))
+            .clickable(role = Role.Button) { AtlasXStore.update { d -> d.copy(bridgeNotes = d.bridgeNotes - noteKey) } }
+            .padding(8.dp),
+    )
+}
+
+internal fun releaseText(status: String?): String? = when (status) {
+    "FINISHED" -> "Finished"
+    "RELEASING" -> "Ongoing"
+    "NOT_YET_RELEASED" -> "Not released yet"
+    "CANCELLED" -> "Cancelled"
+    "HIATUS" -> "On hiatus"
+    else -> null
+}
