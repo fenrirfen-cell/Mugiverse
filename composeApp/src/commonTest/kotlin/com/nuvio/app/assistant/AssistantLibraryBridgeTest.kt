@@ -1,10 +1,12 @@
 package com.nuvio.app.assistant
 
+import com.nuvio.app.assistant.AssistantLibraryBridge.Route
 import kotlin.test.Test
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
+import kotlin.test.assertEquals
 
 class AssistantLibraryBridgeTest {
+    private fun r(s: String) = AssistantLibraryBridge.route(s)
+
     @Test
     fun readingRequestsGoToTheLibrary() {
         listOf(
@@ -13,7 +15,11 @@ class AssistantLibraryBridgeTest {
             "what should I read",
             "continue reading Frieren",
             "show me light novels",
-        ).forEach { assertTrue(AssistantLibraryBridge.isReadingRequest(it), it) }
+            "read Berserk",
+            "Bleach chapter 1",
+            "chapter 27 of Vagabond",
+            "manhwa",
+        ).forEach { assertEquals(Route.LIBRARY, r(it), it) }
     }
 
     @Test
@@ -24,6 +30,14 @@ class AssistantLibraryBridgeTest {
             "next episode of Frieren dub",
             "watch the anime of Chainsaw Man manga",
             "play Spirited Away",
-        ).forEach { assertFalse(AssistantLibraryBridge.isReadingRequest(it), it) }
+            "play Chapter 27",
+            "watch The Reader",
+            "Inception",
+        ).forEach { assertEquals(Route.CINEMA, r(it), it) }
+    }
+
+    @Test
+    fun titlesThatContainReadingWordsAreAmbiguous() {
+        listOf("Chapter 27", "The Reader", "The Library", "Ready Player One volume").forEach { assertEquals(Route.AMBIGUOUS, r(it), it) }
     }
 }

@@ -72,11 +72,14 @@ object AssistantController {
         addMessage(fromUser = true, text = text)
         _libraryQuery.value = null
 
-        if (AssistantLibraryBridge.askLibrary != null && AssistantLibraryBridge.isReadingRequest(text)) {
+        val route = if (AssistantLibraryBridge.askLibrary != null) AssistantLibraryBridge.route(text) else AssistantLibraryBridge.Route.CINEMA
+        if (route == AssistantLibraryBridge.Route.LIBRARY) {
             addMessage(false, "That sounds like something to read. The Library's assistant can help with it.")
             _libraryQuery.value = text
             return
         }
+        // could be a title ("Chapter 27") or a reading request: Cinema still looks it up, and "Open in Library" is offered too
+        if (route == AssistantLibraryBridge.Route.AMBIGUOUS) _libraryQuery.value = text
 
         val command = AssistantCommandParser.parse(text)
         if (command == null) {
@@ -132,7 +135,10 @@ object AssistantController {
 
     private suspend fun handle(command: AssistantCommand, result: AssistantResolver.Result) {
         when (result) {
-            is AssistantResolver.Result.Failed -> addMessage(false, result.message)
+            is AssistantResolver.Result.Failed -> {
+                addMessage(false, result.message)
+                if (_libraryQuery.value != null) addMessage(false, "If you meant something to read, the Library's assistant can look for it.")
+            }
             is AssistantResolver.Result.Choices -> {
                 addMessage(false, result.message)
                 _choices.value = result.options
