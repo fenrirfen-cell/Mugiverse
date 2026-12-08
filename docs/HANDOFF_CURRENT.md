@@ -125,9 +125,8 @@ Library test script fixed for the Aether nav (enter Library via Cinema Home's "C
 the floating bar; close stray covers / collections sheet; verify the opened book is the one asked for). Assertions
 were made STRICTER, never weaker. New on-screen feature checks (`feature_checks`, `reading_atlas_check`).
 - PASS (emulator, phone): all Library move checks My Library ↔ Secret Library both directions, smart sort on/off,
-  folder picker rules, Webtoon folder, survives 2 restarts (17/18 at the time of writing; the last check — Alpha
-  keeps chapter-2 progress — passed in an earlier run and was re-run after a tap fix).
-- PASS (emulator, phone): Browse menu items; Trending grid; Genres sheet + genre applied; Services sheet (country,
+  folder picker rules, Webtoon folder, survives 2 restarts, reading progress kept — 18/18 PASS (run 48017328921).
+- PASS 11/11 (emulator, phone): Browse menu items; Trending grid; Genres sheet + genre applied; Services sheet (country,
   logos, JustWatch credit); Netflix pick → chip + "on your services"; Clear all; details "Official streaming
   availability" card; Search shows Movies/TV Shows/Anime/Asian Drama and Anime search finds Frieren; Reading Atlas
   opens and explains AniList-linked books only.
