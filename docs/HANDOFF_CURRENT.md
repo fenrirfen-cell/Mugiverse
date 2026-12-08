@@ -120,7 +120,7 @@ redesign, Movies/TV "Home ▾" + Filters row.
   chips + evidence line. TODO: TMDB episode groups for TV (Community, named group), second independent source for
   High confidence, curated overrides file for Verified, "Sources disagree" UI.
 
-## Dec 8 test pass (emulator, run on the merged read-mode build)
+## Dec 8 test pass (emulator) — RELEASED as r551 (fenrir-1.1.0-beta.3-r551) for real-device checks on the Galaxy Z Fold 8
 Library test script fixed for the Aether nav (enter Library via Cinema Home's "Cinema | Library"; tap only clear of
 the floating bar; close stray covers / collections sheet; verify the opened book is the one asked for). Assertions
 were made STRICTER, never weaker. New on-screen feature checks (`feature_checks`, `reading_atlas_check`).
