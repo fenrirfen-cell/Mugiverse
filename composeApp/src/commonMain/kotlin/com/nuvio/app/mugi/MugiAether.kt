@@ -89,8 +89,8 @@ object MugiAether {
     /** The Cinema bar is the Modern header; Voyage keeps its own until its phase. */
     val on: Boolean get() = MugiAppStyle.modern
 
-    /** Where Cinema | Library starts under the logo row (was 84). */
-    val environmentTop = 80.dp
+    /** Where Cinema | Library starts under the logo row (was 84, then 80). */
+    val environmentTop = 72.dp
     /** Gap between Cinema | Library and the categories (was 8). */
     val categoryGap = 4.dp
     /** Calendar / Catalogs / Sources row: 50 high with 5 above and below (buttons 40, were 44). */
