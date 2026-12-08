@@ -36,6 +36,9 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -757,11 +760,14 @@ private fun AppStyleRow() {
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
         ) {
             com.nuvio.app.mugi.AppStyle.entries.forEach { s ->
+                val locked = s == com.nuvio.app.mugi.AppStyle.VOYAGE && com.nuvio.app.mugi.MugiAppStyle.voyageLocked
                 androidx.compose.material3.FilterChip(
                     selected = style == s,
+                    enabled = !locked,
                     onClick = { com.nuvio.app.mugi.MugiAppStyle.set(s) },
-                    label = { Text(if (s == com.nuvio.app.mugi.AppStyle.VOYAGE) "Voyage · under construction" else s.title) },
-                    modifier = Modifier.heightIn(min = 48.dp),
+                    leadingIcon = if (locked) ({ Icon(Icons.Outlined.Lock, contentDescription = null, modifier = Modifier.size(16.dp)) }) else null,
+                    label = { Text(if (locked) "Voyage · Coming soon" else s.title) },
+                    modifier = Modifier.heightIn(min = 48.dp).then(if (locked) Modifier.semantics { stateDescription = "Locked, coming soon" } else Modifier),
                 )
             }
         }
@@ -820,6 +826,26 @@ private fun AppStyleInlineRow() {
         Row(Modifier.clip(RoundedCornerShape(50)).border(1.dp, com.nuvio.app.mugi.MugiModern.Border, RoundedCornerShape(50))) {
             com.nuvio.app.mugi.AppStyle.entries.forEach { s ->
                 val on = style == s
+                val locked = s == com.nuvio.app.mugi.AppStyle.VOYAGE && com.nuvio.app.mugi.MugiAppStyle.voyageLocked
+                if (locked) {
+                    // Voyage stays visible but can't be chosen until Modern is approved
+                    Row(
+                        Modifier.heightIn(min = 40.dp).padding(horizontal = 12.dp)
+                            .semantics(mergeDescendants = true) { contentDescription = "Voyage, locked, coming soon" },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Outlined.Lock, contentDescription = null, tint = com.nuvio.app.mugi.MugiModern.Muted, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(s.title, color = com.nuvio.app.mugi.MugiModern.Muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            "Coming soon", color = com.nuvio.app.mugi.MugiModern.Text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clip(RoundedCornerShape(50)).background(com.nuvio.app.mugi.MugiGlass.Smoke)
+                                .border(1.dp, com.nuvio.app.mugi.MugiGlass.Edge, RoundedCornerShape(50)).padding(horizontal = 7.dp, vertical = 2.dp),
+                        )
+                    }
+                    return@forEach
+                }
                 Text(
                     (if (on) "✓ " else "") + s.title,
                     color = if (on) androidx.compose.ui.graphics.Color(0xFF06222E) else com.nuvio.app.mugi.MugiModern.Text,
@@ -834,7 +860,7 @@ private fun AppStyleInlineRow() {
     }
     // Modern is the primary design; Voyage's redesign is in progress (its look and settings are kept)
     Text(
-        "Voyage redesign is under construction",
+        if (com.nuvio.app.mugi.MugiAppStyle.voyageLocked) "Modern is the active theme while Voyage is being finished" else "Voyage redesign is under construction",
         color = com.nuvio.app.mugi.MugiModern.Muted, fontSize = 12.sp,
         modifier = Modifier.padding(start = 20.dp, top = 2.dp, bottom = 6.dp),
     )
