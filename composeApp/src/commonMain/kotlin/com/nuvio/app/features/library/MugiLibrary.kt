@@ -1,5 +1,6 @@
 package com.nuvio.app.features.library
 
+import com.nuvio.app.mugi.mugiGlassCover
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -542,11 +543,11 @@ private fun ModernPosterCard(
             .aspectRatio(2f / 3f)
             .clip(shape)
             .background(MugiList.Surface)
-            .border(1.dp, MugiList.MutedBorder, shape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         val url = preview.poster ?: preview.rawPosterUrl
-        if (url != null) AsyncImage(model = url, contentDescription = entry.item.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        // Modern: the shared clear glass cover on the artwork (the title and progress stay on top)
+        if (url != null) AsyncImage(model = url, contentDescription = entry.item.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().mugiGlassCover(com.nuvio.app.mugi.MugiAppStyle.modern, 10.dp))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color(0xE6000000))))
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp)) {
             Text(entry.item.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)

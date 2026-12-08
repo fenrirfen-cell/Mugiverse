@@ -1,5 +1,6 @@
 package com.nuvio.app.features.atlas
 
+import com.nuvio.app.mugi.mugiGlassCover
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.horizontalScroll
@@ -257,7 +258,7 @@ private fun EntryCard(e: AtlasEntry, onClick: () -> Unit) {
         Modifier.width(118.dp).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Open ${e.title}", onClick = onClick),
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(MugiModern.SurfaceHigh)) {
-            if (e.poster != null) AsyncImage(model = e.poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            if (e.poster != null) AsyncImage(model = e.poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().mugiGlassCover(com.nuvio.app.mugi.MugiAppStyle.modern, 10.dp))
         }
         Spacer(Modifier.height(6.dp))
         Text(chip, color = chipColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)

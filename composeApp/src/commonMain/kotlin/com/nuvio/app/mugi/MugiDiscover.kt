@@ -1,5 +1,6 @@
 package com.nuvio.app.mugi
 
+import com.nuvio.app.mugi.mugiGlassCover
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -460,9 +461,9 @@ object MugiDiscover {
     private fun Poster(m: MetaPreview, modifier: Modifier, onClick: () -> Unit) {
         Column(modifier.clickable(onClick = onClick)) {
             Box(
-                Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(MugiModern.Surface).border(1.dp, MugiGlass.PosterEdge, RoundedCornerShape(10.dp)),
+                Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(MugiModern.Surface),
             ) {
-                AsyncImage(model = m.poster, contentDescription = m.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                AsyncImage(model = m.poster, contentDescription = m.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().mugiGlassCover(MugiAppStyle.modern, 10.dp))
             }
             Text(
                 m.name, color = MugiModern.Text, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,

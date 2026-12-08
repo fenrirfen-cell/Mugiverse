@@ -1,5 +1,6 @@
 package com.nuvio.app.core.ui
 
+import com.nuvio.app.mugi.mugiGlassCover
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -195,7 +196,8 @@ fun NuvioPosterCard(
                 AsyncImage(
                     model = imageModel,
                     contentDescription = title,
-                    modifier = Modifier.matchParentSize(),
+                    // Modern: the shared clear glass cover on the artwork only (rating and badges stay on top)
+                    modifier = Modifier.matchParentSize().mugiGlassCover(com.nuvio.app.mugi.MugiAppStyle.modern, posterCardStyle.cornerRadiusDp.dp),
                     contentScale = ContentScale.Crop,
                 )
                 if (rating != null && rating > 0.0 && com.nuvio.app.readmode.ReadModeBridge.isAvailable) {
