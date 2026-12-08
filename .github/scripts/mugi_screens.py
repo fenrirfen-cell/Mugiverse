@@ -776,7 +776,17 @@ def move_checks(f):
     after = grid_titles()
     mlog({"Alpha Voyage", "Gamma Tide"} <= after and "Beta Harbor" not in after, f"after second restart, My Library: {sorted(after)}")
     # reading progress kept: Alpha was read to chapter 2 before the moves
-    tap_text("Alpha Voyage", exact=True); time.sleep(4)
+    # open Alpha from the grid, tapping only where the bottom bar can't swallow the tap
+    if any(t == "Edit order" for t, d, _, _ in nodes()):
+        tap_text("✕", exact=True); time.sleep(1.2)
+    scroll(-3000)
+    w, h = size()
+    for _ in range(4):
+        safe = [(x, y) for t, d, x, y in nodes() if t == "Alpha Voyage" and y < h * 0.78]
+        if safe:
+            adb(f"shell input tap {safe[0][0]} {safe[0][1]}"); break
+        scroll(500)
+    time.sleep(4)
     shot(f, "87_alpha_details_after_moves")
     txt = " ".join(t for t, d, _, _ in nodes())
     mlog("Ch. 2" in txt or "Chapter 2" in txt or "Resume" in txt, f"Alpha details after moves keep reading progress (next: {'Ch. 2' if 'Ch. 2' in txt else '?'})")
