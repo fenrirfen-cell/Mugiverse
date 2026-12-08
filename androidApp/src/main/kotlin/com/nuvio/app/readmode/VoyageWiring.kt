@@ -38,6 +38,7 @@ internal object VoyageWiring {
             Context.MODE_PRIVATE,
         )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + CoroutineExceptionHandler { _, _ -> })
+        com.nuvio.app.mugi.mugiBlurSupported = android.os.Build.VERSION.SDK_INT >= 31
 
         VoyageBridge.load = { key -> prefs.getString(key, null) }
         VoyageBridge.save = { key, value -> prefs.edit().putString(key, value).apply() }

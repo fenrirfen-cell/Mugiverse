@@ -116,22 +116,27 @@ fun MugiRopeResumeCard(item: ResumeUi, mode: MugiMode, modifier: Modifier = Modi
         val accent = mode.accent
         // adaptive glass: the card's own (already cached) artwork, blurred and darkened behind crisp
         // text. Blur is a no-op before Android 12: the dark tint keeps it readable there too.
+        // (shared Liquid Glass: same tint, reflection and rim as Continue Reading)
         Box(
             modifier
                 .height(96.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(MugiModern.Surface)
-                .border(1.dp, MugiGlass.Edge, RoundedCornerShape(12.dp)),
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color(0xFF15181D)),
         ) {
         Box(Modifier.matchParentSize().blur(28.dp)) { thumbnail() }
-        Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(Color(0xCC101216), Color(0xE6101216)))))
+        Box(Modifier.matchParentSize().background(if (mugiBlurSupported) MugiGlass.Tint else MugiGlass.TintNoBlur))
+        Box(
+            Modifier.matchParentSize()
+                .background(Brush.verticalGradient(0f to Color(0x24FFFFFF), 0.35f to Color.Transparent))
+                .border(1.dp, MugiGlass.Edge, RoundedCornerShape(14.dp)),
+        )
         Row(
             Modifier
                 .matchParentSize()
                 .combinedClickable(onClickLabel = "Resume ${item.title}", onClick = onResume, onLongClick = onMenu),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.fillMaxHeight().aspectRatio(16f / 9f).clip(RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp))) { thumbnail() }
+            Box(Modifier.fillMaxHeight().aspectRatio(16f / 9f).clip(RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp))) { thumbnail() }
             Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.SpaceBetween) {
                 Row(verticalAlignment = Alignment.Top) {
                     Column(Modifier.weight(1f)) {

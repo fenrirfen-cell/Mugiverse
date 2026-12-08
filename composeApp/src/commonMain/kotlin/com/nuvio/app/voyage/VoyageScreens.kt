@@ -2066,8 +2066,8 @@ private fun LogWeekChart(days: List<DailyVoyageActivity>) {
 private fun ModernSurpriseCard(p: SurpriseCandidate, modifier: Modifier) {
     val meta = p.meta
     Row(
-        modifier.clip(RoundedCornerShape(14.dp)).background(com.nuvio.app.mugi.MugiModern.Surface)
-            .border(1.dp, com.nuvio.app.mugi.MugiModern.Border, RoundedCornerShape(14.dp)).padding(12.dp),
+        modifier.clip(RoundedCornerShape(14.dp)).background(com.nuvio.app.mugi.MugiGlass.Smoke)
+            .border(1.dp, com.nuvio.app.mugi.MugiGlass.Edge, RoundedCornerShape(14.dp)).padding(12.dp),
     ) {
         Box(Modifier.width(96.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)).background(com.nuvio.app.mugi.MugiModern.SurfaceHigh)) {
             p.artwork?.let { AsyncImage(model = it, contentDescription = p.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
@@ -2125,7 +2125,7 @@ private fun ModernStreakCard(current: Int, best: Int, accent: Color) {
     val amber = Color(0xFFFFBE32)
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(16.dp))
-            .background(com.nuvio.app.mugi.MugiModern.Surface).border(1.dp, com.nuvio.app.mugi.MugiModern.Border, RoundedCornerShape(16.dp))
+            .background(com.nuvio.app.mugi.MugiGlass.Smoke).border(1.dp, com.nuvio.app.mugi.MugiGlass.Edge, RoundedCornerShape(16.dp))
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

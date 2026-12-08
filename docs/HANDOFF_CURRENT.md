@@ -120,6 +120,43 @@ redesign, Movies/TV "Home ▾" + Filters row.
   chips + evidence line. TODO: TMDB episode groups for TV (Community, named group), second independent source for
   High confidence, curated overrides file for Verified, "Sources disagree" UI.
 
+## Dec 8 (late morning) — Modern Liquid Glass corrections (branch modern/glass5)
+After the user's r576 review (screenshots + recording). Status words: IMPLEMENTED · INTEGRATED · VISUALLY CHECKED
+(emulator screenshots vs references) · DEVICE (user's Fold). Fill in honestly.
+
+One material: `MugiGlass` (composeApp MugiVerseDesign.kt) and `MugiReadGlass` (tsundoku MugiReadClearWater.kt)
+hold identical tokens between GLASS-TOKENS-BEGIN/END; `.github/scripts/glass_parity.py` runs in fenrir-build and
+fails the build if they differ (tsundoku is a separate included build and cannot import composeApp).
+Helpers: `mugiGlassPanel` / `mugiReadGlassPanel` (smoked), `mugiCoverEdge` / `mugiReadCoverEdge` (clear rim),
+`ArtBackdrop(model, even)` (adaptive glass: tiny cached image + blur ≥ Android 12 + tint).
+
+Changed: unified header (Library uses Cinema's geometry: +2 dp, 76 dp row in a 70 dp slot, same tile widths, Log ·
+Assistant · Surprise · Alerts); "Library ⟳ Sources" row removed → `MugiContinueUtilityRow` (Continue Reading ⟳ |
+Sources ▾ | History ›); curved horizon + count (MugiHorizon `count`, Modern only); `MugiModernFilterRow` (glass
+capsules, divider, current sort pill → existing Sort sheet, counts under); compact header: Tune icon, per-kind
+category icons, opaque band, unrolls (expandVertically) instead of fading, takes over when ≤ 56 dp of header is
+left; Cinema slim bar: same transition, opaque band; islands use `Island` token; capsule has its own lighter glass
+body + bright rim, 18×5 lights with soft glow; Continue Reading/Watching, Atlas featured cards use ArtBackdrop +
+reflection + rim; Spotlight gets the cover rim; book cover: Modern spring turn to −104°, camera 13, turning shade,
+glass spine with knuckles, glass reverse showing the art, Collections panel in smoked glass, sized labels, slim Close
+cover; theme surfaceContainer* = glass average in both apps; reader floating panel uses the shared glass.
+
+**Assistant tile in the Library (user decision):** present for identical header alignment, disabled — shows
+"Reading Assistant — coming soon" (stateDescription "Coming soon"). It must NOT switch to Cinema.
+→ Owner now: the THIRD Claude (temporarily on `feature/atlas-expansion`, incl. Story Intelligence Engine, Knowledge
+Base and Reading Assistant), until the second Claude returns (~12:30) and they hand over between themselves.
+Entry point to wire: `MugiReadModernTile("Assistant", MugiReadAssistantIcon, …)` in tsundoku
+`presentation/components/EmbeddedModeSwitch.kt` (MugiReadModernHeader). Replace only the Toast + `stateText =
+"Coming soon"`; keep the tile's size, order (Log · Assistant · Surprise · Alerts) and position so it stays aligned
+with Cinema. Keep the placeholder until the Reading Assistant is ready. In the Secret Library, follow the existing
+privacy rules (no private titles/art to the assistant). This branch does not touch feature/atlas-expansion.
+Glass for any new Modern surface: `MugiReadGlass` / `MugiGlass` (identical tokens, parity-checked in CI).
+
+Fixed during the visual check: the Collections menu (small covers, e.g. book details on phones) crashed — a
+BoxWithConstraints inside a DropdownMenu (intrinsic measurement). ShelfControls now takes its width from the caller.
+Not done / known gaps: Library Upcoming calendar keeps theme colours (no panel glass); comic reader top/bottom bars
+use the theme's glass colours, not the full material; Library Assistant disabled (above).
+
 ## Dec 8 — Modern Glass third pass (branch modern/glass3)
 User spec (08:56, island ref + original ZIP). Status: Impl = code written, Integr = wired in app, Auto = compiled/emulator, Device = real phone.
 | Item | Impl | Integr | Auto | Device |

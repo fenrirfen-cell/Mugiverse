@@ -350,8 +350,8 @@ private fun MugiBell(narrow: Boolean = false, compact: Boolean = false, width: a
             onDismissRequest = { open = false },
             modifier = Modifier.width(240.dp).padding(horizontal = 6.dp),
             shape = RoundedCornerShape(18.dp),
-            containerColor = if (MugiAppStyle.modern) MugiModern.Surface else Color(0xFF0E1822),
-            border = BorderStroke(1.dp, if (MugiAppStyle.modern) MugiModern.Border else MugiPalette.Gold),
+            containerColor = if (MugiAppStyle.modern) MugiGlass.Panel else Color(0xFF0E1822),
+            border = if (MugiAppStyle.modern) BorderStroke(1.dp, MugiGlass.Edge) else BorderStroke(1.dp, MugiPalette.Gold),
         ) {
             if (update != null && updater != null) {
                 val ready = updater.downloadedApkPath != null

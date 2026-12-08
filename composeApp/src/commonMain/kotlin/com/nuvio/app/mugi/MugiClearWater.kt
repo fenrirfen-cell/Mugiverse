@@ -471,13 +471,10 @@ fun ClearWaterBar(
                         if (modern) {
                             // Modern: a plain charcoal pill, the world's colour only on icons and the lens
                             // smoked glass: dark translucent body, a restrained light edge on top (static, no blur)
+                            // the shared Modern glass (same material as the Library island)
                             Modifier.clip(RoundedCornerShape(32.dp))
-                                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xE8262A34), Color(0xF2121419))))
-                                .border(
-                                    1.dp,
-                                    androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x47FFFFFF), Color(0x14FFFFFF), Color(0x0DFFFFFF))),
-                                    RoundedCornerShape(32.dp),
-                                )
+                                .background(MugiGlass.Island)
+                                .border(1.dp, MugiGlass.Edge, RoundedCornerShape(32.dp))
                         } else Modifier,
                     )
                     .drawBehind {

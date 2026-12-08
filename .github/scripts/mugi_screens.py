@@ -317,6 +317,26 @@ def seed_books():
     print("seeded local books", flush=True)
 
 
+def seed_more_books():
+    """Nine one-chapter books (visual capture only), so the Library page can scroll."""
+    import zipfile
+    if os.path.exists(SEEDED + "_more"):
+        return
+    for i in range(1, 10):
+        title = f"Delta Shelf {i:02d}"
+        d = f"/tmp/local/{title}"
+        os.makedirs(d, exist_ok=True)
+        rgb = ((i * 37) % 200 + 30, (i * 71) % 200 + 30, (i * 113) % 200 + 30)
+        with zipfile.ZipFile(f"{d}/Chapter 1.cbz", "w") as z:
+            z.writestr("001.png", _png(360, 540, rgb, (235, 235, 235)))
+        if i % 2:
+            open(f"{d}/ComicInfo.xml", "w").write('<?xml version="1.0"?><ComicInfo><Series>%s</Series><Genre>Manhwa</Genre></ComicInfo>' % title)
+        for root in ("/sdcard/MugiRead/local", "/sdcard/Tsundoku/local"):
+            adb(f'shell mkdir -p "{root}"')
+            adb(f'push "{d}" "{root}/"')
+    open(SEEDED + "_more", "w").write("1")
+
+
 def leave_reader():
     """Out of the reader and back to a screen with the island (dismiss the full-screen tip first)."""
     tap_text("GOT IT", exact=True) or tap_text("Got it", exact=True)
@@ -1045,6 +1065,46 @@ def catalog_checks(f):
         print("catalogs: FAILED", e, flush=True)
 
 
+def visual_states(f):
+    """Short visual capture (no assertions): the Modern Glass states to compare with the references."""
+    scroll(-3000); time.sleep(1); shot(f, "v01_cinema_top")
+    scroll(500); time.sleep(0.3); shot(f, "v02_cinema_scrolling")
+    scroll(900); time.sleep(1); shot(f, "v03_cinema_compact")
+    scroll(-4000); time.sleep(1.5); shot(f, "v04_cinema_back_top")
+    tap_text("Library", exact=True); time.sleep(6)
+    past_read_setup(f)
+    tap_text("GOT IT", exact=True)
+    seed_books()
+    seed_more_books()
+    if not os.path.exists("/tmp/mugi_books_added"):
+        open_local_book(f, "Alpha Voyage", "My Library", 2, "a")
+        open_local_book(f, "Gamma Tide", None, 1, "c")
+        for i in range(1, 10):
+            open_local_book(f, f"Delta Shelf {i:02d}", "My Library", 0, f"d{i}")
+        open("/tmp/mugi_books_added", "w").write("1")
+        # two folders, so the category horizon, filters and counts show
+        add_category(f, "Webtoon")
+        add_category(f, "Manga")
+    adb("shell cmd statusbar collapse")
+    tap_text("Library", exact=True); time.sleep(4)
+    scroll(-3000); time.sleep(1); adb("shell cmd statusbar collapse"); time.sleep(0.5); shot(f, "v10_library_top")
+    bm = node_with("Collections")
+    if bm:
+        adb(f"shell input tap {bm[0]} {bm[1]}"); time.sleep(0.18); shot(f, "v11_cover_opening")
+        time.sleep(1.2); shot(f, "v12_cover_open")
+        tap_text("Close cover", exact=True); time.sleep(1.2)
+    if bm is None:
+        shot(f, "v12x_no_bookmark")
+    scroll(250); time.sleep(0.3); shot(f, "v13_library_scrolling")
+    scroll(700); time.sleep(1); shot(f, "v14_library_compact")
+    w, h = size()
+    top = [(x, y) for tt, d, x, y in nodes() if "books" in tt and y < h * 0.12]
+    if top:
+        adb(f"shell input tap {max(top[0][0] - 60, 40)} {top[0][1]}"); time.sleep(1.2); shot(f, "v15_category_popover")
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(1)
+    scroll(-4000); time.sleep(1.5); shot(f, "v16_library_back_top")
+
+
 def run(tag):
     f = f"{OUT}/{tag}"
     # let the emulator settle (the launcher is often busy right after boot)
@@ -1083,6 +1143,9 @@ def run(tag):
         shot(f, f"05_hero_{k:02d}")
     scroll(700); shot(f, "02_watch_home_scrolled")
     scroll(900); shot(f, "03_watch_home_more")
+    if os.environ.get("MUGI_ONLY") == "visual":
+        visual_states(f)
+        return
     catalog_checks(f)
     if os.environ.get("MUGI_ONLY") == "catalogs":
         return

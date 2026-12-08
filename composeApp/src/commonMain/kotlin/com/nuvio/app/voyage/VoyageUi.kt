@@ -896,8 +896,8 @@ fun VoyageArtShortcut(label: String, art: org.jetbrains.compose.resources.Drawab
             else -> androidx.compose.material.icons.Icons.Outlined.Explore
         }
         Row(
-            modifier.height(56.dp).clip(RoundedCornerShape(12.dp)).background(com.nuvio.app.mugi.MugiModern.Surface)
-                .border(1.dp, com.nuvio.app.mugi.MugiModern.Border, RoundedCornerShape(12.dp))
+            modifier.height(56.dp).clip(RoundedCornerShape(12.dp)).background(com.nuvio.app.mugi.MugiGlass.Smoke)
+                .border(1.dp, com.nuvio.app.mugi.MugiGlass.Edge, RoundedCornerShape(12.dp))
                 .clickable(onClickLabel = label, onClick = onClick).padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

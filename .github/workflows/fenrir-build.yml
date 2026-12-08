@@ -140,6 +140,10 @@ jobs:
             echo "Nothing new - skipping build."
           fi
 
+      - name: Modern glass parity (Cinema and Library use one material)
+        if: steps.go.outputs.build == 'true'
+        run: python3 .github/scripts/glass_parity.py
+
       - name: Set up Java 25
         if: steps.go.outputs.build == 'true'
         uses: actions/setup-java@v5

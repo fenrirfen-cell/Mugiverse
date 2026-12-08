@@ -1,5 +1,6 @@
 package com.nuvio.app.features.home.components
 
+import com.nuvio.app.mugi.mugiCoverEdge
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -120,7 +121,9 @@ private fun HeroPage(item: MetaPreview, onOpen: (MetaPreview) -> Unit) {
             .padding(horizontal = 14.dp)
             .clip(RoundedCornerShape(26.dp))
             .background(Color(0xFF20212A))
-            .clickable { onOpen(item) },
+            .clickable { onOpen(item) }
+            // Modern: the shared clear protective glass rim over the artwork
+            .then(if (com.nuvio.app.mugi.MugiAppStyle.modern) Modifier.mugiCoverEdge(26.dp) else Modifier),
     ) {
         if (image != null) {
             AsyncImage(

@@ -109,7 +109,7 @@ object MugiCatalogs {
         Box(
             modifier
                 .fillMaxWidth()
-                .background(MugiModern.Background.copy(alpha = 0.97f))
+                .background(MugiModern.Background)
                 .padding(top = top),
         ) {
             Row(
