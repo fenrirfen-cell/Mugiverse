@@ -399,6 +399,8 @@ private fun MugiBell(narrow: Boolean = false, compact: Boolean = false, width: a
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                 )
             }
+            // Atlas expansion: Release Radar (followed franchises; same alerts, no second system)
+            if (MugiAppStyle.modern) com.nuvio.app.features.atlas.expansion.RadarAlertsRow { open = false }
         }
     }
 }
