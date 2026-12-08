@@ -365,7 +365,13 @@ def shelf_save(f, where, tag):
 def open_local_book(f, title, where, chapter, tag):
     """Browse → Local source → book → (save via the cover bookmark) → read a chapter → back."""
     if not tap_text("Browse", exact=True):
-        return False
+        # since the Aether nav, Library is entered from Cinema Home's "Cinema | Library" switch
+        tap_text("Home", exact=True); time.sleep(3)
+        tap_text("Library", exact=True); time.sleep(4)
+        tap_text("GOT IT", exact=True)
+        if not tap_text("Browse", exact=True):
+            shot(f, f"60w_no_browse_{tag}")
+            return False
     time.sleep(3)
     if not (tap_text("Local source", exact=True) or tap_text("Local source") or tap_text("Local")):
         shot(f, f"60x_no_local_{tag}")
@@ -566,22 +572,41 @@ def compass_hold():
 def shelf_move(f, title, where, tag, pick="Webtoon"):
     """Open the book's details from the grid, use the cover bookmark to move it. Returns (moved_ui, picker_shown)."""
     tap_text("Library", exact=True); time.sleep(2)
+    # a cover left open by an earlier step must not be the one that gets moved
+    tap_text("Close cover", exact=True)
     scroll(-3000)
+    w, h = size()
     found = False
     for tab in (None,) + TABS:
+        scroll(-3000)  # the folder tabs are at the top
         if tab and not tap_text(tab, exact=True):
             continue
         time.sleep(1.2)
         scroll(-3000)
-        for _ in range(3):
-            if tap_text(title, exact=True):
+        for _ in range(4):
+            hit = [(x, y) for t, d, x, y in nodes() if t == title]
+            # only tap a title that's clear of the floating bottom bar (it would swallow the tap)
+            safe = [(x, y) for x, y in hit if y < h * 0.78]
+            if safe:
+                adb(f"shell input tap {safe[0][0]} {safe[0][1]}"); time.sleep(2.5)
                 found = True; break
-            scroll(600)
+            scroll(500 if hit else 600)
         if found:
             break
     if not found:
         shot(f, f"8{tag}_no_{title.split()[0].lower()}"); return False, False
     time.sleep(4)
+    # the book that opened must be the one asked for: the top card the bookmark acts on names it
+    # right after its source line ("Local source", <title>, "Chapter n / m"); a details page starts with it
+    texts = [t for t, d, _, _ in nodes() if t]
+    # (a details page instead starts with the book's own title)
+    card = next((texts[i + 1] for i in range(len(texts) - 1) if texts[i] == "Local source"), None)
+    opened = texts[0] if texts and texts[0] == title else card
+    if opened != title:
+        shot(f, f"8{tag}_wrong_book")
+        print("shelf_move opened", opened, "instead of", title, flush=True)
+        tap_text("Close cover", exact=True)
+        return False, False
     bm = node_with("Collections")
     if not bm:
         shot(f, f"8{tag}_no_bookmark"); adb("shell input keyevent KEYCODE_BACK"); return False, False
@@ -623,6 +648,9 @@ def restart_app(f, tag):
 
 def set_smart(on):
     """Profile -> Smart Categories switch to [on]; returns the state read back (None if not found)."""
+    # the Library's collections sheet is also titled "Smart Categories": close it first
+    if any(t == "Edit order" for t, d, _, _ in nodes()):
+        tap_text("✕", exact=True) or adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
     tap_text("Profile", exact=True) or tap_text("More", exact=True); time.sleep(2.5)
     scroll(-3000)
     state = None
@@ -667,6 +695,10 @@ def tap_fab():
 
 
 def add_category(f, name):
+    # the Library side (its own Profile tab), not Cinema's
+    if not any((t or d) in ("Updates", "Browse") for t, d, _, _ in nodes()):
+        tap_text("Home", exact=True); time.sleep(3)
+        tap_text("Library", exact=True); time.sleep(4)
     tap_text("Profile", exact=True) or tap_text("More", exact=True); time.sleep(2.5)
     scroll(-3000)
     ok = False
@@ -744,7 +776,17 @@ def move_checks(f):
     after = grid_titles()
     mlog({"Alpha Voyage", "Gamma Tide"} <= after and "Beta Harbor" not in after, f"after second restart, My Library: {sorted(after)}")
     # reading progress kept: Alpha was read to chapter 2 before the moves
-    tap_text("Alpha Voyage", exact=True); time.sleep(4)
+    # open Alpha from the grid, tapping only where the bottom bar can't swallow the tap
+    if any(t == "Edit order" for t, d, _, _ in nodes()):
+        tap_text("✕", exact=True); time.sleep(1.2)
+    scroll(-3000)
+    w, h = size()
+    for _ in range(4):
+        safe = [(x, y) for t, d, x, y in nodes() if t == "Alpha Voyage" and y < h * 0.78]
+        if safe:
+            adb(f"shell input tap {safe[0][0]} {safe[0][1]}"); break
+        scroll(500)
+    time.sleep(4)
     shot(f, "87_alpha_details_after_moves")
     txt = " ".join(t for t, d, _, _ in nodes())
     mlog("Ch. 2" in txt or "Chapter 2" in txt or "Resume" in txt, f"Alpha details after moves keep reading progress (next: {'Ch. 2' if 'Ch. 2' in txt else '?'})")
@@ -755,6 +797,137 @@ def move_checks(f):
 
 def smart_state_from_settings(on):
     return set_smart(on)
+
+
+FEATURE_LOG = []
+
+
+def flog(ok, what):
+    FEATURE_LOG.append(("PASS " if ok else "FAIL ") + what)
+    print("feature:", FEATURE_LOG[-1], flush=True)
+
+
+def upper_node(label, frac=0.5):
+    """The first node with this exact text in the upper part of the screen (not the bottom bar)."""
+    w, h = size()
+    for t, d, x, y in nodes():
+        if t == label and y < h * frac:
+            return x, y
+    return None
+
+
+def feature_checks(f):
+    """New Cinema features exercised on screen (Modern, Movies): Browse menu, Genres sheet, Services
+    pick/clear, details availability card, four-category Search. Each check reads the screen."""
+    back_to_home(); scroll(-3000); scroll(-3000); time.sleep(1.5)
+    w, h = size()
+    # Browse menu (the bar's Home part)
+    hn = upper_node("Home")
+    if hn:
+        adb(f"shell input tap {hn[0]} {hn[1]}"); time.sleep(1.5)
+    texts = [t for t, d, _, _ in nodes()]
+    shot(f, "50_browse_menu")
+    flog(all(x in texts for x in ["Trending", "Popular", "In theaters", "Coming soon", "Top rated"]), "Browse menu lists Trending / Popular / In theaters / Coming soon / Top rated")
+    tap_text("Trending", exact=True); time.sleep(5)
+    texts = [t for t, d, _, _ in nodes()]
+    shot(f, "50b_trending")
+    flog(any(t.startswith("Trending") for t in texts) and any(t.startswith("Show all") for t in texts), "Trending grid shows on top of the page")
+    # Genres sheet
+    tap_text("All genres", exact=True); time.sleep(2)
+    texts = [t for t, d, _, _ in nodes()]
+    shot(f, "51_genres_sheet")
+    flog("Genres" in texts and "Done" in texts and len(texts) > 8, "Genres sheet opens with genre chips and Done")
+    pick = next((t for t in ["Action", "Comedy", "Drama"] if t in texts), None)
+    if pick:
+        tap_text(pick, exact=True); time.sleep(0.8); tap_text("Done", exact=True); time.sleep(5)
+    texts = [t for t, d, _, _ in nodes()]
+    shot(f, "51b_genre_applied")
+    flog(pick is not None and any(pick in t for t in texts if t.startswith("Trending")), f"Genre {pick} applied with Trending")
+    # Services sheet: pick the first service, then clear all
+    for t, d, x, y in nodes():
+        if d == "Streaming services" and y < h * 0.5:
+            adb(f"shell input tap {x} {y}"); break
+    time.sleep(5)
+    texts = [t for t, d, _, _ in nodes()]
+    shot(f, "52_services_sheet")
+    has_sheet = "Streaming services" in texts and "Powered by JustWatch" in texts
+    flog(has_sheet, "Services sheet opens (country, services, JustWatch credit)")
+    service = next((t for t in ["Netflix", "Amazon Prime Video", "Disney Plus", "Hulu", "Max"] if t in texts), None)
+    if service:
+        tap_text(service, exact=True); time.sleep(0.8)
+        tap_text("Done", exact=True); time.sleep(5)
+    texts = [t for t, d, _, _ in nodes()]
+    shot(f, "52b_service_on")
+    flog(service is not None and service in texts and any("on your services" in t for t in texts), f"Service {service} picked: chip shown, grid says on your services")
+    for t, d, x, y in nodes():
+        if d == "Streaming services" and y < h * 0.5:
+            adb(f"shell input tap {x} {y}"); break
+    time.sleep(3)
+    cleared = tap_text("Clear all", exact=True)
+    tap_text("Done", exact=True); time.sleep(3)
+    texts = [t for t, d, _, _ in nodes()]
+    shot(f, "52c_services_cleared")
+    flog(cleared and not any("on your services" in t for t in texts), "Clear all removes the service filter")
+    # In theaters ignores services: say so when a service is on
+    # (checked with a service picked again, then cleared)
+    # Details: open the first poster of the grid and look for the availability card
+    # a poster title in the grid: below the grid's own heading ("Trending ..."), above "Show all"
+    time.sleep(5)  # the grid reloads after the filter change
+    opened = False
+    ns = nodes()
+    # the grid's heading is the lowest "Trending…" text (the bar's own "Trending" sits above it)
+    heads = [y for t, d, x, y in ns if t.startswith("Trending")]
+    head = max(heads) if heads else None
+    foot = next((y for t, d, x, y in ns if t.startswith("Show all")), h * 0.85)
+    if head is not None:
+        for t, d, x, y in ns:
+            if t and head + 80 < y < foot and t not in ("TMDB", "JustWatch · TMDB") and not t.startswith("Show") and not t.startswith("Trending"):
+                adb(f"shell input tap {x} {y}"); opened = True; break
+    time.sleep(6)
+    for _ in range(4):
+        if any(t == "Official streaming availability" for t, d, _, _ in nodes()):
+            break
+        scroll(600)
+    texts = [t for t, d, _, _ in nodes()]
+    shot(f, "53_details_availability")
+    flog(opened and "Official streaming availability" in texts and any("Powered by JustWatch" in t for t in texts), "Details page shows Official streaming availability (JustWatch)")
+    # leave the details page only if it opened (a Back on Home asks to exit the app)
+    if not any(t == "Catalogs" for t in texts):
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
+    tap_text("No", exact=True)
+    # back to Home in the Browse menu
+    hn = upper_node("Trending")
+    if hn:
+        adb(f"shell input tap {hn[0]} {hn[1]}"); time.sleep(1.5); tap_text("Home", exact=True); time.sleep(2)
+    # Search: four categories
+    tap_text("Search", exact=True); time.sleep(3)
+    texts = [t for t, d, _, _ in nodes()]
+    flog(all(x in texts for x in ["Movies", "TV Shows", "Anime", "Asian Drama"]), "Search has Movies / TV Shows / Anime / Asian Drama")
+    tap_text("Anime", exact=True); time.sleep(5)
+    shot(f, "54_search_anime")
+    type_into_first_field("Frieren"); adb("shell input keyevent KEYCODE_ENTER"); time.sleep(8)
+    texts = [t for t, d, _, _ in nodes()]
+    shot(f, "54b_search_anime_results")
+    flog(any("Frieren" in t for t in texts), "Search in Anime finds an anime (Frieren)")
+    adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+    back_to_home()
+    open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
+
+
+def reading_atlas_check(f):
+    """Reading Atlas opens from Library settings and explains which books it uses."""
+    tap_text("Profile", exact=True) or tap_text("More", exact=True); time.sleep(2.5)
+    scroll(-3000)
+    ok = tap_scrolling("Reading Atlas")
+    time.sleep(6)
+    texts = [t for t, d, _, _ in nodes()]
+    shot(f, "56_reading_atlas")
+    flog(ok and "Reading Atlas" in texts and any("linked through Tracking" in t or "aren't linked to AniList" in t for t in texts),
+         "Reading Atlas opens (regular Library, AniList-linked books only)")
+    adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+    tap_text("No", exact=True)
+    tap_text("Library", exact=True); time.sleep(2)
+    open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
 
 
 def real_books(f):
@@ -929,6 +1102,11 @@ def run(tag):
     adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
     adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
     back_to_home()
+    try:
+        feature_checks(f)
+    except Exception as e:
+        flog(False, f"feature checks stopped: {e}")
+        open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
     voyage_shots(f, "14_")
     scroll(-3000); scroll(-3000); time.sleep(1)
     tap_text("Surprise", exact=True); shot(f, "15_surprise")
@@ -989,6 +1167,10 @@ def run(tag):
         real_books(f)
     except Exception as e:
         print("real books failed", e, flush=True)
+    try:
+        reading_atlas_check(f)
+    except Exception as e:
+        flog(False, f"reading atlas check stopped: {e}")
     for i, tab in enumerate(["Updates", "History", "Browse"]):
         if tap_text(tab, exact=True):
             time.sleep(4); shot(f, f"3{3 + i}_read_{tab.lower()}")

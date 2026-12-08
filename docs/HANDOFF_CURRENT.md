@@ -120,6 +120,22 @@ redesign, Movies/TV "Home ▾" + Filters row.
   chips + evidence line. TODO: TMDB episode groups for TV (Community, named group), second independent source for
   High confidence, curated overrides file for Verified, "Sources disagree" UI.
 
+## Dec 8 test pass (emulator, run on the merged read-mode build)
+Library test script fixed for the Aether nav (enter Library via Cinema Home's "Cinema | Library"; tap only clear of
+the floating bar; close stray covers / collections sheet; verify the opened book is the one asked for). Assertions
+were made STRICTER, never weaker. New on-screen feature checks (`feature_checks`, `reading_atlas_check`).
+- PASS (emulator, phone): all Library move checks My Library ↔ Secret Library both directions, smart sort on/off,
+  folder picker rules, Webtoon folder, survives 2 restarts, reading progress kept — 18/18 PASS (run 48017328921).
+- PASS 11/11 (emulator, phone): Browse menu items; Trending grid; Genres sheet + genre applied; Services sheet (country,
+  logos, JustWatch credit); Netflix pick → chip + "on your services"; Clear all; details "Official streaming
+  availability" card; Search shows Movies/TV Shows/Anime/Asian Drama and Anime search finds Frieren; Reading Atlas
+  opens and explains AniList-linked books only.
+- PASS (emulator layout): phone, tablet, unfolded fold. Fold cover emulator stops at launch (emulator limitation).
+- NOT TESTED automatically (need the real device, user has a Galaxy Z Fold 8): header slow/short swipes; Fold cover
+  screen; notification privacy (Regular names vs Secret nothing) — needs real chapter updates; now-streaming alert
+  (needs a title to change availability); Atlas with real watch history (anime Story order labels, TV community
+  orders); calendar with services picked; Reading Atlas with AniList-tracked books.
+
 ## Remaining (priority order for the next account)
 Development requested on Dec 7 is DONE except where noted. NOT RELEASED (user: one release after full testing).
 - Done late Dec 7: Reading Atlas (tsundoku `MugiReadingAtlas.kt`, Read settings → "Reading Atlas"; regular
