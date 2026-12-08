@@ -91,7 +91,7 @@ object KnowledgeBase {
                 if (shippedSha == sha) bundled?.invoke(name) ?: httpGetText(BASE + name) else httpGetText(BASE + name)
             }
         }.getOrNull()
-        val el = text.takeIf { com.nuvio.app.features.profiles.ProfilePinCrypto.sha256Hex(it) == sha }
+        val el = text?.takeIf { com.nuvio.app.features.profiles.ProfilePinCrypto.sha256Hex(it) == sha }
             ?.let { runCatching { json.parseToJsonElement(it) }.getOrNull() }
             ?.takeIf { shapeOk(name, it) }
         if (el != null) {

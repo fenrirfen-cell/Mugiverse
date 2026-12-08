@@ -147,7 +147,7 @@ internal object StoryMemoryRepository {
         }.getOrNull() ?: return base.copy(unavailable = "Couldn't load episode summaries right now.")
         // the episodes must line up: same count (a finished entry) or the entry is still airing
         val countOk = root.episodes == null || root.episodes == s1.episodes.size || root.releaseStatus == "RELEASING"
-        if (!countOk) return byAirDate(base, id, tmdb, lastEp!!, ids).let { r ->
+        if (!countOk) return byAirDate(base, id, tmdb!!, lastEp!!, ids).let { r ->
             if (r.unavailable == null) r else r.copy(unavailable = "AniList lists ${root.episodes} episodes, TMDB's season 1 has ${s1.episodes.size}. " + r.unavailable)
         }
         val maze = StoryIntel.tvmazeSummaries(ids)
