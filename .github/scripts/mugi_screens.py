@@ -647,6 +647,9 @@ def restart_app(f, tag):
 
 def set_smart(on):
     """Profile -> Smart Categories switch to [on]; returns the state read back (None if not found)."""
+    # the Library's collections sheet is also titled "Smart Categories": close it first
+    if any(t == "Edit order" for t, d, _, _ in nodes()):
+        tap_text("✕", exact=True) or adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
     tap_text("Profile", exact=True) or tap_text("More", exact=True); time.sleep(2.5)
     scroll(-3000)
     state = None
@@ -858,6 +861,7 @@ def feature_checks(f):
     # (checked with a service picked again, then cleared)
     # Details: open the first poster of the grid and look for the availability card
     # a poster title in the grid: below the grid's own heading ("Trending ..."), above "Show all"
+    time.sleep(5)  # the grid reloads after the filter change
     opened = False
     ns = nodes()
     head = next((y for t, d, x, y in ns if t.startswith("Trending")), None)
@@ -874,7 +878,10 @@ def feature_checks(f):
     texts = [t for t, d, _, _ in nodes()]
     shot(f, "53_details_availability")
     flog(opened and "Official streaming availability" in texts and any("Powered by JustWatch" in t for t in texts), "Details page shows Official streaming availability (JustWatch)")
-    adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
+    # leave the details page only if it opened (a Back on Home asks to exit the app)
+    if not any(t == "Catalogs" for t in texts):
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
+    tap_text("No", exact=True)
     # back to Home in the Browse menu
     hn = upper_node("Trending")
     if hn:
@@ -898,14 +905,14 @@ def reading_atlas_check(f):
     """Reading Atlas opens from Library settings and explains which books it uses."""
     tap_text("Profile", exact=True) or tap_text("More", exact=True); time.sleep(2.5)
     scroll(-3000)
-    ok = tap_scrolling("Library & Reader") and tap_scrolling("Reading Atlas")
+    ok = tap_scrolling("Reading Atlas")
     time.sleep(6)
     texts = [t for t, d, _, _ in nodes()]
     shot(f, "56_reading_atlas")
     flog(ok and "Reading Atlas" in texts and any("linked through Tracking" in t or "aren't linked to AniList" in t for t in texts),
          "Reading Atlas opens (regular Library, AniList-linked books only)")
     adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
-    adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+    tap_text("No", exact=True)
     tap_text("Library", exact=True); time.sleep(2)
     open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
 
