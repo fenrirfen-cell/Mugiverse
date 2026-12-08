@@ -1,10 +1,9 @@
 # Atlas Expansion — handoff (second developer, Dec 8 2026)
 
-> ## 🔒 BRANCH LOCK — third Claude is working on `feature/atlas-expansion` (both repos)
-> Claimed Dec 8 2026, 11:10 EST, from app commit `5f44122` / tsundoku `0f48fcdc1`.
-> **Second Claude: do not push to either `feature/atlas-expansion` branch while this lock is here.**
-> Check `git log origin/feature/atlas-expansion` and this box first; when the third Claude stops it replaces this box
-> with "UNLOCKED" and a summary at the bottom of this file.
+> ## 🔓 UNLOCKED — third Claude stopped Dec 8 2026 ~12:15 EST
+> Last commits: app `feature/atlas-expansion` = the commit that added this line (see `git log -1`), tsundoku
+> `feature/atlas-expansion` = `f546fa4`. Second Claude: read "THIRD CLAUDE — summary" at the bottom first, then add your own
+> lock box here before pushing. One developer on these branches at a time.
 
 
 Branch **`feature/atlas-expansion`** in both repositories (separate worktrees; never pushed to `read-mode` or
@@ -138,6 +137,12 @@ test `app/src/test/.../ReadRediscoverTest.kt`.
 | tsundoku `EmbeddedHost.kt` | `openWatchTitle` hook |
 | tsundoku `MugiReadingAtlas.kt` | Radar tab, per-book actions, richer AniList fields, `v2` cache keys |
 | tsundoku `MugiReadingCard.kt` | "Rediscover ›" beside History |
+| tsundoku `HomeScreen.kt` | `MugiReadingAssistantHost()` before the BackHandler (Reading Assistant) |
+| tsundoku `MainActivity.kt` | intent action `eu.kanade.tachiyomi.ASSISTANT` → `MugiReadingAssistant.open` |
+| tsundoku `MugiReadingAtlas.kt` | "Ask" chip in the header row + `MugiReadingAssistantHost()` |
+| tsundoku `MugiMetadata.kt` | `knowledgeKind()` vote in `trackedEvidence` (AniList branch) |
+| `AssistantController.kt` / `AssistantUi.kt` | `libraryQuery` + "Open in Library" pill (reading requests) |
+| `AtlasExpansionWiring.kt` | `AssistantLibraryBridge.askLibrary` → Read activity, action `…ASSISTANT` |
 
 **Known conflicts (checked Dec 8):**
 - tsundoku `nuvio-embed` @ `ec74a3762` also changed `MugiReadingAtlas.kt` (refresh button, tracking status,
@@ -204,40 +209,64 @@ Release Radar; Story Intelligence Engine; KB client with integrity/rollback/last
 - Clients: Cinema `KnowledgeBase.kt` (keys `kb2_*`), Library `MugiKnowledge` in `MugiAtlasPlus.kt` (prefs/dir
   `mugi_kb2`). Both fall back to "unknown" while the repo is private.
 
-## NOT DONE — Reading Assistant (approved Dec 8, not started)
-Owner decisions: plan approved; types file via PR (done, #1); **voice input yes**; MangaUpdates stays off.
+## DONE — Reading Assistant (third Claude, Dec 8) — IMPLEMENTED + INTEGRATED + UNIT-TESTED (CI build passed)
+Read side (tsundoku `feature/atlas-expansion` @ `f546fa4`), all in `presentation/more/`:
+- `ReadingCommandParser.kt` (pure): find / type filters (manga, manhwa, manhua, webtoon, novel, one-shot), continue /
+  "next chapter of X" / "what has new chapters", recommend, "sequels to / related to / anime of X", Story tools
+  ("atlas", "universe X", "bridge X", "recap X", "plan X", "where does the anime of X end", "how long to catch up on X"),
+  "watch X" (→ Cinema offer), source search only when sources/online is named.
+- `ReadingAssistantBrain.kt` (pure): own-title matching, kind = KB `types.json` → book tags (Manhwa / Long Strip /
+  Manhua / novel source), suggestions from your Library ranked by your own genres (reason shown; books read in the
+  last 14 days excluded), new chapters, Reading Atlas cached relations (`mugi_reading_atlas` `v2m<id>`, no fetch).
+- `MugiReadingAssistant.kt`: `object MugiReadingAssistant { fun open(context, query = null) }` + `MugiReadingAssistantHost()`
+  (Dialog; Modern ice-blue glass / Voyage amber). Regular Library only (`Vault.ensureLoaded` + `isPrivate` filtered
+  before anything). Conversation in memory only. Story Intelligence: "anime of X" adds the reviewed continuation point
+  (`MugiKnowledge.pointsForBook`, citations required) and offers Story Bridge; tools open the existing pages via new
+  `ReadingAtlasToolPage(...)` in `MugiAtlasPlus.kt` (Memory stays spoiler-gated). No MangaUpdates call from the assistant.
+  "Watch in Cinema" uses `EmbeddedHost.openWatchTitle` (switch only on tap).
+- Voice: system `RecognizerIntent` with `EXTRA_PREFER_OFFLINE = true`; app holds no microphone permission.
+- Hosts: `HomeScreen` (Library) and `MugiReadingAtlasScreen` (+ "Ask" chip in its header). Intent action
+  `eu.kanade.tachiyomi.ASSISTANT` (extra `query`) in `MainActivity` opens it with the request.
+- `MugiKnowledge.typeOf()` + `types.json` shape check (flat object or `{"types":{…}}`); returns null until KB PR #1 is
+  merged and the repo is public. `MugiMetadata.trackedEvidence` uses it as one AniList-tracked vote ("MugiVerse
+  Knowledge Base"); manual picks still win (resolve returns them first).
+- Tests: `app/src/test/.../more/ReadingCommandParserTest.kt`, `ReadingAssistantBrainTest.kt`.
+App side (`2838d75`): `assistant/AssistantLibraryBridge.kt` (+ `commonTest/.../AssistantLibraryBridgeTest.kt`): reading
+requests in Cinema's assistant → "Open in Library" button → intent above with only the typed/spoken text.
 
-**Findings:** Cinema Assistant = `composeApp/.../assistant/` (`AssistantCommandParser` rule-based, `AssistantResolver`,
-`AssistantController` state, `AssistantUi` sheet; header tile in `MugiShell.kt` ~l.549 calls
-`AssistantController.show()`). The Library (tsundoku module) can't call composeApp code; cross-side calls go through
-hooks (`EmbeddedHost.openWatchTitle`, `AtlasXHooks.findInLibrary` = intent `eu.kanade.tachiyomi.SEARCH`).
-Voice in Cinema: `MainActivity.kt` (composeApp androidMain ~l.145) launches the system
-`RecognizerIntent.ACTION_RECOGNIZE_SPEECH`; the app holds no RECORD_AUDIO permission — the phone's speech service
-handles the microphone and its permission. That service may be online (Google/Samsung) unless offline language packs
-are installed. For the Library, reuse the same intent and add `EXTRA_PREFER_OFFLINE = true`; tell the owner it's the
-phone's recognizer (local when offline packs exist, otherwise the phone vendor's service) — no new cloud processing.
+**Note for the main Claude (his redesign, not edited by us):** in tsundoku `EmbeddedModeSwitch.kt` (~l.986, Modern
+header tile "Assistant", currently a "coming soon" toast) replace the toast with
+`eu.kanade.presentation.more.MugiReadingAssistant.open(ctx)` and drop `stateText = "Coming soon"`. The panel host is
+already in `HomeScreen`.
 
-**Build it in tsundoku** (`app/src/main/java/eu/kanade/presentation/more/MugiReadingAssistant.kt`):
-1. `object MugiReadingAssistant { fun open(context, query: String? = null) }` + a Compose panel (chat bubbles, chips,
-   text field, mic) in Modern glass (ice blue `0xFF7DD3FC`, smoked glass like `PlusPageFrame`) and Voyage (use the
-   existing Voyage palette in `MugiReadClearWater.kt`). Same capabilities in both.
-2. Rule parser `ReadingCommandParser` (pure, unit-tested) for: find "find/search X", type filters (manga, manhwa,
-   manhua, webtoon, novel — `types.json` + book genre tags "Webtoon"/"Long Strip" as fallback); resume
-   ("continue", "resume X", "next chapter of X", "what has new chapters"); recommend ("what should I read");
-   related/adaptations ("sequels to X", "related to X", "anime of X"); tools ("atlas", "bridge X", "recap X", "plan X").
-3. Resolver uses only local data: `GetLibraryManga` filtered by `Vault.isPrivate` (also filter history), next unread
-   chapter like `MugiContinueReading.kt` (`ReaderActivity.newIntent`), `readRediscover()`, Reading Atlas cached
-   relations (`mugi_reading_atlas` prefs `v2m<id>` — no new fetch), genre frequency of non-private books for ranking.
-   Source search only when asked → `GlobalSearchScreen(query)`. Story tools → existing `ReadingAtlasActions` pages
-   (Memory is already spoiler-gated by read progress). No synopses past progress.
-4. Context: watching requests in Library → reply with "Watch in Cinema" button using `EmbeddedHost.openWatchTitle`
-   (switch only on tap). Cinema side: in `AssistantController.submit`, detect reading intents (read/chapter/manga…)
-   and answer with "Open in Library" → `AtlasXHooks.findInLibrary`-style intent carrying the query to
-   `MugiReadingAssistant.open`. Conversation in memory only.
-5. Entry point for the main Claude: his Library-header Assistant tile should call `MugiReadingAssistant.open(context)`.
-   Leave him a note here; don't edit his header. Until then, add an "Ask" chip on Reading Atlas.
-6. Automatic sorting (owner approved): `MugiSmartSorter.kt` may use `types.json` only for books without a
-   user-set category; never change user categories; read the shard lazily (already cached) so loading isn't slowed.
-7. Tests: parser + recommendation unit tests (like `ReadRediscoverTest`); one build; one screenshot pass at the end.
+**Merge-conflict check vs current mains (Dec 8, trial merge, nothing pushed):** Mugiverse #35 and tsundoku #24 are
+already merged and already contained in both expansion branches — no conflict from them. Trial-merging current
+`read-mode` (9a16ad0b) → only the `tsundoku` gitlink. Current `nuvio-embed` (b1ae257c) → only `MugiReadingAtlas.kt`
+(the known Book/tracking/refresh conflict above, plus header row: keep both the "↻" refresh button and the "Ask" chip).
 
 When done, update this file and tell the owner. Do not merge or publish.
+
+---
+
+# THIRD CLAUDE — summary (Dec 8, 12:15 EST)
+- **Pending checks at pick-up:** build `48098249967` (KB rename + MangaUpdates opt-in) **passed**. Screenshot run
+  `48086147720` finished but every step failed with "list index out of range" after the emulator dropped offline
+  (`adb wait-for-device` timeouts right after `x06a_search`, all four sizes) — emulator/infrastructure, not an app error;
+  run 1's passes (Media DNA, Alerts→Radar, Calendar→Radar on phone + tablet) still stand. No compile errors found.
+- **Built:** Reading Assistant (Library) + voice + Story Intelligence hooks + Cinema hand-off + KB types in the smart
+  sorter — see "DONE — Reading Assistant" above. Seven expansion features untouched (only additive calls).
+- **Build/test:** run `48103988361` (publish=false). Attempt 1: compiled, then the test step was killed after 3 min
+  (exit 143, runner signal; the Read tests that ran all passed). Attempt 2: **success** — composeApp 2,240 tests,
+  tsundoku 657 tests, 0 failures; APK kept with the run; publish skipped.
+- **Not done (on purpose):** no screenshot run for the assistant (owner asked to avoid long emulator runs; the `atlasx`
+  flow doesn't open it yet — add a step that taps Reading Atlas → "Ask" when a screenshot pass is wanted). No device test
+  of voice (needs the phone's recognizer). Main Claude's header tile still shows "coming soon" (note above).
+- **PRs #35 / #24:** already merged by the owner before this session; contained in both expansion branches; not touched.
+- **mugiverse-kb:** untouched, still private; PR #1 still awaiting the owner. `types.json` support is ready and harmless
+  until then (returns null).
+- **MangaUpdates:** still off by default; the assistant never calls it.
+- **Next for the second Claude:** (1) device check on the Fold (cover + inner): open the assistant from Reading Atlas,
+  try "continue", "what has new chapters", "find a manhwa about …", "anime of <linked book>", mic button; (2) once the
+  owner merges KB PR #1 and makes the repo public, confirm `MugiKnowledge.typeOf` reads `types.json` and the shape check
+  matches the real file; (3) items in "Unfinished / next".
+
