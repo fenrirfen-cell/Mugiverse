@@ -72,12 +72,21 @@ object MugiAppStyle {
     val style: AppStyle get() = state.value
     val modern: Boolean get() = state.value == AppStyle.MODERN
 
+    /**
+     * Owner (Dec 8): Modern is the only active theme until it's approved. Voyage stays in the code and in
+     * the selector (locked, "Coming soon") but can't be turned on from anywhere. Someone who had Voyage runs
+     * on Modern; their saved choice is left untouched, so nothing of theirs is lost when Voyage returns.
+     * One switch to reopen it: set this to false.
+     */
+    var voyageLocked: Boolean = true
+
     fun install(style: AppStyle, persist: (AppStyle) -> Unit) {
         this.persist = persist
-        state.value = style
+        state.value = if (voyageLocked && style == AppStyle.VOYAGE) AppStyle.MODERN else style
     }
 
     fun set(style: AppStyle) {
+        if (voyageLocked && style == AppStyle.VOYAGE) return
         if (state.value == style) return
         state.value = style
         persist?.invoke(style)

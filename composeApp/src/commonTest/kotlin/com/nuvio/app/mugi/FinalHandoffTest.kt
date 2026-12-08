@@ -15,7 +15,23 @@ import kotlin.test.assertTrue
 class FinalHandoffTest {
 
     @AfterTest
-    fun reset() = MugiAppStyle.install(AppStyle.MODERN) {}
+    fun reset() {
+        MugiAppStyle.voyageLocked = true
+        MugiAppStyle.install(AppStyle.MODERN) {}
+    }
+
+    @Test
+    fun voyageIsLockedWhileModernIsTheOnlyTheme() {
+        var saved: AppStyle? = null
+        MugiAppStyle.install(AppStyle.VOYAGE) { saved = it }
+        // an existing Voyage user runs on Modern; their saved choice isn't overwritten
+        assertTrue(MugiAppStyle.modern)
+        assertEquals(null, saved)
+        // no entry point can turn it on
+        MugiAppStyle.set(AppStyle.VOYAGE)
+        assertTrue(MugiAppStyle.modern)
+        assertEquals(null, saved)
+    }
 
     @Test
     fun modernAccentsMatchTheSpec() {
@@ -31,6 +47,7 @@ class FinalHandoffTest {
     @Test
     fun switchingStyleOnlyChangesLookAndIsPersisted() {
         var saved: AppStyle? = null
+        MugiAppStyle.voyageLocked = false // (Voyage itself still works once it's reopened)
         MugiAppStyle.install(AppStyle.MODERN) { saved = it }
         MugiAppStyle.set(AppStyle.VOYAGE)
         assertEquals(AppStyle.VOYAGE, saved)
