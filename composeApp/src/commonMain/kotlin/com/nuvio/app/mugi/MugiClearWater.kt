@@ -567,6 +567,15 @@ fun ClearWaterBar(
             }
         }
     }
+    // Modern: the glass mode capsule under the compass (left light = Cinema, right = Library); the
+    // light follows a swipe toward Library and settles on the mode that's showing
+    if (MugiAether.on) {
+        val r = roll
+        val toLibrary = r != null && !r.closed && r.to == MugiMode.READ
+        val lit = if (shown == MugiMode.READ) 1f else if (toLibrary) progress.value.coerceIn(0f, 1f) else 0f
+        Spacer(Modifier.height(5.dp))
+        MugiGlass.ModeCapsule(lit, libraryLabel = shown == MugiMode.READ)
+    }
     }
 }
 

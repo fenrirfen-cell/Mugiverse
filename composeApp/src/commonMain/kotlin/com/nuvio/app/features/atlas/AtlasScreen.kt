@@ -1,5 +1,7 @@
 package com.nuvio.app.features.atlas
 
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
@@ -202,10 +204,16 @@ private fun Unexplored(state: AtlasRepository.State, open: (AtlasEntry) -> Unit,
 @Composable
 private fun FranchiseCard(f: AtlasFranchise, open: (AtlasEntry) -> Unit, followed: Boolean) {
     var showGaps by remember(f.key) { mutableStateOf(false) }
-    Column(
+    // featured franchise card: adaptive glass from its own (cached) poster, blurred and darkened
+    Box(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clip(RoundedCornerShape(14.dp))
-            .background(com.nuvio.app.mugi.MugiGlass.Smoke).border(1.dp, com.nuvio.app.mugi.MugiGlass.Edge, RoundedCornerShape(14.dp)).padding(vertical = 12.dp),
+            .background(com.nuvio.app.mugi.MugiGlass.Smoke).border(1.dp, com.nuvio.app.mugi.MugiGlass.Edge, RoundedCornerShape(14.dp)),
     ) {
+    if (f.poster != null) {
+        AsyncImage(model = f.poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize().blur(30.dp))
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color(0xD9101216), Color(0xEB101216)))))
+    }
+    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
         Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(f.title, color = MugiModern.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -232,6 +240,7 @@ private fun FranchiseCard(f: AtlasFranchise, open: (AtlasEntry) -> Unit, followe
         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(f.unexplored, key = { it.key }) { e -> EntryCard(e) { open(e) } }
         }
+    }
     }
 }
 
