@@ -36,6 +36,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.sp
 import kotlin.math.PI
 import kotlin.math.sin
@@ -482,4 +486,38 @@ object MugiGlass {
     )
     /** Menu / sheet container (solid colour slots): the glass body's average. */
     val Panel = Color(0xF01B1E25)
+
+    /**
+     * The mode indicator under the compass: a small smoked-glass capsule (≈50 × 12 dp) with two
+     * rounded bars; [lit] 0 = Cinema (left lit), 1 = Library (right lit), in between while switching.
+     * Decorative for TalkBack (the island has its own "Switch to …" action); it states the mode.
+     */
+    @androidx.compose.runtime.Composable
+    fun ModeCapsule(lit: Float, libraryLabel: Boolean) {
+        val shown by androidx.compose.animation.core.animateFloatAsState(
+            lit, androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "modeCapsule",
+        )
+        val ice = Color(0xFF7DD3FC)
+        val off = Color(0xFF3A3F4A)
+        androidx.compose.foundation.layout.Box(
+            androidx.compose.ui.Modifier
+                .size(width = 50.dp, height = 12.dp)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                .background(Smoke)
+                .border(1.dp, Edge, androidx.compose.foundation.shape.RoundedCornerShape(50))
+                .semantics { contentDescription = if (libraryLabel) "Mode: Library" else "Mode: Cinema" },
+            contentAlignment = androidx.compose.ui.Alignment.Center,
+        ) {
+            androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
+                // each bar blends from charcoal to ice blue with the light's position
+                listOf(1f - shown, shown).forEach { a ->
+                    androidx.compose.foundation.layout.Box(
+                        androidx.compose.ui.Modifier.size(width = 16.dp, height = 4.dp)
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                            .background(androidx.compose.ui.graphics.lerp(off, ice, a.coerceIn(0f, 1f))),
+                    )
+                }
+            }
+        }
+    }
 }
