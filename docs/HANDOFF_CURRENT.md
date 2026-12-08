@@ -135,9 +135,20 @@ Status per item (IMPLEMENTED / INTEGRATED / AUTO-TESTED = compile+unit / DEVICE 
 | Book-flip polish (ref 02) | NO | — | — | — |
 | Reading Atlas refresh (↻ asks AniList again) + AniList tracking status per book (from your tracker: status · chapter) | yes | yes | build | no |
 
-Four earlier items — proposed intended behaviour sent to the user for confirmation, NOT changed yet:
-now-streaming alerts independent of release notifications; unified Search in Voyage too?; Library accent
-contrast sweep; TV community orders loaded with the franchise (not only when its path opens).
+Four earlier items (behaviour confirmed by the user Dec 8 07:40) — IMPLEMENTED + INTEGRATED, build-checked:
+- Now-streaming alerts: own switch (Settings → Streaming services → Now streaming alerts; turning on asks for
+  Android's notification permission), independent of release notifications (`MugiServiceAlerts.runIfDue` from
+  EpisodeReleaseNotificationsRepository's Library collector). Country + picked services respected; all services if
+  none picked; first look only records (no flood); one alert per title+service; ≤ every 12 h; JustWatch credit.
+- Unified Search: Movies / TV Shows / Anime / Asian Drama in BOTH Modern and Voyage (same engine:
+  SearchRepository + AniDramaSearch; Voyage keeps red/navy). Library search untouched.
+- Accent contrast (Modern): reader accent `FenrirAccent` ice blue + `FenrirOnAccent` dark ink; Library Upcoming
+  calendar (`MugiUpcoming`, `MugiCalendarColors`) ice blue/near-black with dark ink, Voyage keeps gold/planks;
+  Cinema plugin pill/wide buttons use `mugiOnFill`. Semantic colours (errors, warnings, Secret red) untouched.
+  Sweep method: grep for filled accent backgrounds with white text nearby; remaining hits were false positives.
+- TV community orders: loaded for every TV franchise in the background after Atlas shows (cached 7 days);
+  `AtlasFranchise.communityOrdersLine` shown on Unexplored cards and Following; Story Paths chips as before.
+  Always "Community · TMDB, user-made, not verified".
 
 For the second Claude (separate branch/worktree, seven new features): this branch touched
 `EmbeddedModeSwitch.kt` (Modern header), `MugiReadClearWater.kt` + `MugiClearWater.kt` (island semantics),
