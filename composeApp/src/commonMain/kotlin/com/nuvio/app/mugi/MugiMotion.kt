@@ -18,9 +18,12 @@ data class MugiMotionSettings(
     val reduceDecorations: Boolean = false,
     /** Swipe the bottom bar to switch modes (off: tap the lens to switch). */
     /** Swipe the bottom bar to switch worlds. Off by default: the compass switches. */
-    val swipeModes: Boolean = false,
+    val swipeModes: Boolean = true,
     /** The one-time move to swipe-off-by-default was applied to these saved settings. */
     val swipeOffByDefaultApplied: Boolean = false,
+    /** Modern Aether (owner, Dec 8): island swipe Cinema ↔ Library is part of the approved design — turned
+     *  back on once for everyone (the earlier swipe-off default had hidden it). The setting still works after. */
+    val aetherSwipeOnApplied: Boolean = false,
     val lowPower: Boolean = false,
     /** Calendars (Read and Ani-Drama) start the week on Sunday instead of Monday. */
     val weekStartsSunday: Boolean = false,
@@ -55,6 +58,10 @@ object MugiMotion {
         // back on in Appearance & Layout sticks)
         if (!_settings.value.swipeOffByDefaultApplied) {
             update(_settings.value.copy(swipeModes = false, swipeOffByDefaultApplied = true))
+        }
+        // the approved Modern island swipes between Cinema and Library: on by default from now (once)
+        if (!_settings.value.aetherSwipeOnApplied) {
+            update(_settings.value.copy(swipeModes = true, aetherSwipeOnApplied = true))
         }
     }
 
