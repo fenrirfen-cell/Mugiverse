@@ -1,11 +1,12 @@
 # Atlas Expansion — handoff (second developer, Dec 8 2026)
 
-> ## 🔓 UNLOCKED — READY FOR INTEGRATION (second Claude, Dec 8 2026 15:45 EST)
-> Final commits: app `feature/atlas-expansion` = the commit that added this box (parent `436144e3`); tsundoku
-> `feature/atlas-expansion` = `ade8e1db8` (the app's gitlink points to it). Build run 48152673712: compile OK,
-> composeApp 2,253 tests / 0 failures, tsundoku 672 tests / 0 failures, APK kept with the run, nothing published.
-> Main Claude: integrate per the INTEGRATION PLAN (modern/glass6 docs/HANDOFF_CURRENT.md). Read "Dec 8 afternoon batch"
-> and "Overlap notes for the main Claude" at the bottom first.
+> ## 🔓 UNLOCKED — READY FOR INTEGRATION (second Claude, updated Dec 8 2026 ~18:00 EST)
+> `feature/atlas-expansion` now INCLUDES the follow-up batch (fast-forwarded to `feature/atlas-expansion-2`; see
+> `docs/ATLAS_EXPANSION_FOLLOWUP.md`): app = the commit that added this box; tsundoku = the app's gitlink.
+> Build 48171026404 (follow-up): compile OK, composeApp 2,253 / 0 failures, tsundoku 679 / 0 failures (first attempt
+> hit the known Robolectric download flake; re-run passed), APK kept, nothing published.
+> Main Claude: integrate `feature/atlas-expansion` as planned — one branch, everything included. Overlap notes at the
+> bottom of this file and in the follow-up doc.
 
 
 Branch **`feature/atlas-expansion`** in both repositories (separate worktrees; never pushed to `read-mode` or
