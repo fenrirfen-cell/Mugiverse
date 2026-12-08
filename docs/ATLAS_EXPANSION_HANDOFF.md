@@ -287,7 +287,8 @@ Reviewed the third Claude's work (app `b1da5110`, tsundoku `f546fa4`); no change
   tsundoku `feature/atlas-expansion-sync` = expansion + `nuvio-embed` 5976ef98b, `MugiReadingAtlas.kt` keeps both sides
   (main's tracking line + ↻ refresh with `force`, expansion's book ids/works + Ask chip, v2 cache keys);
   app `feature/atlas-expansion-sync` = expansion + `read-mode` 9a16ad0b with the gitlink on that tsundoku commit.
-  Build run 48117386474. If the mains move again, redo the same resolution.
+  Build run 48117386474: attempt 1 lost its runner (GitHub infrastructure); attempt 2 **passed** (compile + all
+  tests, APK kept, publish skipped). If the mains move again, redo the same resolution.
 - **Main Claude:** his Modern Library header tile (`EmbeddedModeSwitch.kt` ~l.987) still shows "Coming soon" — needs
   the one-line change noted above. Voyage has no header tile; there the assistant opens from Reading Atlas → "Ask".
 - **KB:** `mugiverse-kb` private; PR #1 (types.json) open, not merged.
