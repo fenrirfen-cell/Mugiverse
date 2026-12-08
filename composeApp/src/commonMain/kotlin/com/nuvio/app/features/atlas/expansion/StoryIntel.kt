@@ -39,8 +39,10 @@ data class CrossIds(
     val tvdb: Int? = null,
     val imdb: String? = null,
     val tvmaze: Int? = null,
-    /** Where each id came from ("ARM id map", "TMDB external ids", "TVmaze lookup"). */
+    /** Where each id came from ("Wikidata", "ARM id map", "TMDB external ids"). */
     val provenance: Map<String, String> = emptyMap(),
+    /** Ids two sources disagree on (shown; such an id is never used). */
+    val conflicts: List<String> = emptyList(),
 )
 
 /** A summary text and who wrote it (shown with it, as the licence asks). */
@@ -63,25 +65,21 @@ object StoryIntel {
     private const val ARM = "https://arm.haglund.dev/api/v2/ids?include=anilist,kitsu,myanimelist,themoviedb,thetvdb,imdb"
     private const val TVMAZE = "https://api.tvmaze.com/"
 
-    /**
-     * MugiVerse's own reviewed dataset (in this repository): continuation points with citations. Adding an
-     * entry there extends coverage without an app update. Empty until entries are reviewed.
-     */
-    const val CURATED_URL = "https://raw.githubusercontent.com/fenrirfen-cell/Mugiverse/read-mode/docs/story-intel/continuations.json"
-
     /** Every source considered (Dec 2026 review). The UI shows this list so missing data is never a mystery. */
     val registry: List<IntelSource> = listOf(
-        IntelSource("tmdb", "TMDB", "Episode and movie summaries, seasons, external ids", IntelState.CONNECTED, "Already used by the app"),
+        IntelSource("tmdb", "TMDB", "Episode and movie summaries, seasons, guest cast, external ids", IntelState.CONNECTED, "Already used by the app"),
         IntelSource("anilist", "AniList", "Relations: sequels, source works, adaptations", IntelState.CONNECTED, "Already used by the app"),
         IntelSource("arm", "ARM id map (arm.haglund.dev)", "AniList ↔ Kitsu / MAL / TheTVDB / IMDb ids", IntelState.CONNECTED, "Already used by Ani-Drama and Atlas"),
         IntelSource("tvmaze", "TVmaze", "Episode summaries when TMDB has none", IntelState.CONNECTED, "Free API, CC BY-SA 4.0, credited where shown"),
-        IntelSource("curated", "MugiVerse Story Intelligence dataset", "Cited continuation points (episode → chapter)", IntelState.CONNECTED, "Our own reviewed file; empty until entries are added with citations"),
-        IntelSource("mangaupdates", "MangaUpdates", "Anime start / end chapter (community-edited)", IntelState.NOT_CONNECTED, "Free API with credit, but no stated id link to AniList — matching by title isn't allowed"),
-        IntelSource("anibridge", "AniBridge mappings", "Episode-range mappings across AniList / TMDB / TVDB", IntelState.AWAITING_APPROVAL, "Dataset licence not stated (code is MIT); upstream sources have their own terms"),
-        IntelSource("kitsu", "Kitsu", "Episode synopses for Kitsu ids", IntelState.AWAITING_APPROVAL, "Free to read, but no data licence or terms for reuse found"),
+        IntelSource("kb", "MugiVerse Knowledge Base", "Reviewed continuation points, episode types, placements", IntelState.CONNECTED, "Our public, versioned repository; every entry cites its sources"),
+        IntelSource("wikidata", "Wikidata (via the Knowledge Base)", "Cross-provider ids, \"based on\" links", IntelState.CONNECTED, "CC0"),
+        IntelSource("mangaupdates", "MangaUpdates (via the Knowledge Base)", "\"Anime covers start – end\" notes for manga", IntelState.CONNECTED, "Community-edited; credited; linked to AniList through Wikidata ids only"),
+        IntelSource("dango", "Dango community mapping (via the Knowledge Base)", "Volume → chapter boundaries", IntelState.CONNECTED, "MIT; community data"),
+        IntelSource("anibridge", "AniBridge mappings", "Episode-range mappings across AniList / TMDB / TVDB", IntelState.AWAITING_APPROVAL, "Permission requested: the MIT code licence doesn't clearly cover upstream data (e.g. Anime-Lists has no licence)"),
+        IntelSource("kitsu", "Kitsu", "Episode synopses for Kitsu ids", IntelState.AWAITING_APPROVAL, "No reuse terms found; Kitsu tracking itself is unchanged"),
+        IntelSource("anidb", "AniDB", "Episode types", IntelState.NOT_CONNECTED, "Non-commercial API with strict per-client limits; not suited to an app"),
         IntelSource("jikan", "Jikan (MyAnimeList)", "Episode synopses", IntelState.NOT_CONNECTED, "Unofficial scraper of MyAnimeList; MyAnimeList's terms restrict this use"),
         IntelSource("wdtalo", "WhereDoesTheAnimeLeaveOff / AfterTheAnime / Kitanime", "Where the anime ends in the manga", IntelState.NOT_CONNECTED, "Websites without an API or data licence; their content isn't copied"),
-        IntelSource("dango", "Dango community mapping", "Anime ↔ manga mapping", IntelState.NOT_CONNECTED, "No public repository or licence could be found"),
     )
 
     // ------------------------------------------------------------------ ids
@@ -101,7 +99,26 @@ object StoryIntel {
         val tvdb = int("thetvdb")?.also { prov["tvdb"] = "ARM id map" }
         val imdb = str("imdb")?.also { prov["imdb"] = "ARM id map" }
         val tmdb = tvdb?.let { tmdbFromTvdb(it) }?.also { prov["tmdbTv"] = "TMDB find (TheTVDB id)" }
-        return CrossIds(aniList = aniListId, mal = malId, kitsu = kitsu, tmdbTv = tmdb, tvdb = tvdb, imdb = imdb, provenance = prov)
+        val arm = CrossIds(aniList = aniListId, mal = malId, kitsu = kitsu, tmdbTv = tmdb, tvdb = tvdb, imdb = imdb, provenance = prov)
+        val kb = runCatching { KnowledgeBase.animeIds(aniListId) }.getOrNull() ?: return arm
+        return merge(kb, arm)
+    }
+
+    /** Two id sources: agreeing ids are kept (both named), missing ones filled, disagreeing ones dropped and listed. */
+    internal fun merge(a: CrossIds, b: CrossIds): CrossIds {
+        val conflicts = ArrayList<String>()
+        val prov = HashMap<String, String>()
+        fun <T> pick(k: String, x: T?, y: T?): T? = when {
+            x != null && y != null && x != y -> { conflicts += k; null }
+            x != null -> { prov[k] = listOfNotNull(a.provenance[k], if (y != null) b.provenance[k] else null).distinct().joinToString(" + "); x }
+            y != null -> { prov[k] = b.provenance[k] ?: ""; y }
+            else -> null
+        }
+        return CrossIds(
+            aniList = a.aniList ?: b.aniList, mal = pick("mal", a.mal, b.mal), kitsu = pick("kitsu", a.kitsu, b.kitsu),
+            tmdbTv = pick("tmdbTv", a.tmdbTv, b.tmdbTv), tvdb = pick("tvdb", a.tvdb, b.tvdb), imdb = pick("imdb", a.imdb, b.imdb),
+            tvmaze = pick("tvmaze", a.tvmaze, b.tvmaze), provenance = prov, conflicts = conflicts + a.conflicts + b.conflicts,
+        )
     }
 
     @Serializable private data class Find(@SerialName("tv_results") val tv: List<FindHit> = emptyList())
@@ -159,36 +176,9 @@ object StoryIntel {
 
     // ------------------------------------------------------------------ continuation points
 
-    @Serializable private data class Curated(val version: Int = 1, val entries: List<CuratedEntry> = emptyList())
-    @Serializable private data class CuratedEntry(
-        val anilist: Int,
-        val afterEpisode: Int? = null,
-        val continuesIn: Int,
-        val chapter: String? = null,
-        val volume: String? = null,
-        val confidence: String = "Community",
-        val citations: List<String> = emptyList(),
-    )
-
-    /**
-     * Cited continuation points for an AniList anime from the reviewed dataset (cached 1 day; offline: the
-     * saved copy). An entry without at least one citation is ignored. Nothing is ever inferred from
-     * episode or chapter counts.
-     */
-    suspend fun continuations(aniListAnime: Int): List<Continuation> = runCatching {
-        val text = AniDramaDiskCache.text("storyintel|curated", AniDramaDiskCache.DAY, survivesRefresh = true) { httpGetText(CURATED_URL) }
-        json.decodeFromString<Curated>(text).entries
-            .filter { it.anilist == aniListAnime && it.citations.isNotEmpty() }
-            .map { Continuation(it.anilist, it.afterEpisode, it.continuesIn, it.chapter, it.volume, it.confidence, it.citations, "MugiVerse Story Intelligence dataset") }
-    }.getOrDefault(emptyList())
-
-    /** Reverse direction (Reading side): where an anime adaptation of [aniListWork] stops, if cited. */
-    suspend fun adaptationsOf(aniListWork: Int): List<Continuation> = runCatching {
-        val text = AniDramaDiskCache.text("storyintel|curated", AniDramaDiskCache.DAY, survivesRefresh = true) { httpGetText(CURATED_URL) }
-        json.decodeFromString<Curated>(text).entries
-            .filter { it.continuesIn == aniListWork && it.citations.isNotEmpty() }
-            .map { Continuation(it.anilist, it.afterEpisode, it.continuesIn, it.chapter, it.volume, it.confidence, it.citations, "MugiVerse Story Intelligence dataset") }
-    }.getOrDefault(emptyList())
+    /** Reviewed continuation points for an AniList anime (Knowledge Base; never inferred from counts). */
+    suspend fun continuations(aniListAnime: Int): List<Continuation> =
+        runCatching { KnowledgeBase.continuations().filter { it.fromAniList == aniListAnime && it.citations.isNotEmpty() } }.getOrDefault(emptyList())
 }
 
 /** "Sources checked" under Story Bridge / Story Memory: what was used and what isn't connected (and why). */
@@ -201,6 +191,7 @@ internal fun IntelSourcesNote(keys: Set<String>) {
             .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
             .clickable(role = androidx.compose.ui.semantics.Role.Button) { open = !open }.padding(10.dp),
     )
+    if (open) Note(if (KnowledgeBase.version > 0) "Knowledge Base version ${KnowledgeBase.version}" else "Knowledge Base not downloaded yet (it loads with Story screens)")
     if (open) StoryIntel.registry.filter { it.key in keys }.forEach { s ->
         Note("${s.name} — ${s.state.label}: ${s.note}", color = if (s.state == IntelState.CONNECTED) X.Muted else X.Warn)
     }

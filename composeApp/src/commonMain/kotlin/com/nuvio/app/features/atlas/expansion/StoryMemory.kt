@@ -45,7 +45,13 @@ import kotlinx.serialization.json.Json
 
 /* ───────────── pure helpers (unit-tested) ───────────── */
 
-data class EpisodeInfo(val season: Int, val episode: Int, val name: String, val overview: String?, val airDate: String?, val source: String? = null)
+data class EpisodeInfo(
+    val season: Int, val episode: Int, val name: String, val overview: String?, val airDate: String?, val source: String? = null,
+    /** Reviewed canon / filler / mixed / recap mark from the Knowledge Base (null = not reviewed). */
+    val kind: String? = null,
+    /** Characters in this episode's guest cast (TMDB), only ever shown for episodes inside your progress. */
+    val guests: List<String> = emptyList(),
+)
 
 /** The furthest regular episode you've watched (specials don't move the boundary). */
 fun memoryBoundary(watched: Set<Pair<Int, Int>>): Pair<Int, Int>? =
@@ -126,6 +132,7 @@ internal object StoryMemoryRepository {
         val tmdb = ids.tmdbTv
         val reason = when {
             lastEp == null -> "No episode numbers for this anime in your history, so there's no point to recap up to."
+            "tmdbTv" in ids.conflicts || "tvdb" in ids.conflicts -> "Recap unavailable: Wikidata and the ARM id map name different shows for this anime, so neither is used."
             tmdb == null -> "Recap unavailable: no stated id link from AniList to TMDB / TheTVDB for this anime, and AniList has no episode summaries."
             !first -> "Recap unavailable: this is a later season, and no connected source states which TMDB season and episodes it covers."
             else -> null
@@ -141,10 +148,14 @@ internal object StoryMemoryRepository {
             unavailable = "Recap unavailable: AniList lists ${root.episodes} episodes, TMDB's season 1 has ${s1.episodes.size}, so they can't be matched safely.",
         )
         val maze = StoryIntel.tvmazeSummaries(ids)
+        val kinds = runCatching { KnowledgeBase.episodeKinds(id) }.getOrDefault(emptyMap())
         val eps = s1.episodes.filter { it.airDate == null || it.airDate <= today }.map { e ->
             val tm = e.overview?.takeIf { it.isNotBlank() }
             val alt = if (tm == null) maze[1 to e.episodeNumber] else null
-            EpisodeInfo(1, e.episodeNumber, e.name ?: "Episode ${e.episodeNumber}", tm ?: alt?.text, e.airDate, if (tm != null) "TMDB" else alt?.source)
+            EpisodeInfo(
+                1, e.episodeNumber, e.name ?: "Episode ${e.episodeNumber}", tm ?: alt?.text, e.airDate, if (tm != null) "TMDB" else alt?.source,
+                kind = kinds[e.episodeNumber], guests = e.guests.mapNotNull { g -> g.character?.takeIf { it.isNotBlank() } },
+            )
         }
         val b = 1 to lastEp!!
         val within = withinBoundary(eps, b)
@@ -175,7 +186,7 @@ internal object StoryMemoryRepository {
                 val age = if (n < b.first) 30 * AniDramaDiskCache.DAY else 3 * AniDramaDiskCache.DAY
                 json.decodeFromString<TSeasonDetail>(AtlasUniverseRepository.tmdbText("tv/$tmdbId/season/$n", age) ?: return@runCatching emptyList())
                     .episodes.filter { it.airDate == null || it.airDate <= today }
-                    .map { EpisodeInfo(n, it.episodeNumber, it.name ?: "Episode ${it.episodeNumber}", it.overview?.takeIf { o -> o.isNotBlank() }, it.airDate) }
+                    .map { EpisodeInfo(n, it.episodeNumber, it.name ?: "Episode ${it.episodeNumber}", it.overview?.takeIf { o -> o.isNotBlank() }, it.airDate, guests = it.guests.mapNotNull { g -> g.character?.takeIf { c -> c.isNotBlank() } }) }
             }.getOrDefault(emptyList())
         }
         // TMDB first; TVmaze (exact TheTVDB / IMDb id from TMDB) only for episodes TMDB has no summary for
@@ -241,7 +252,9 @@ internal object StoryMemoryRepository {
         val name: String? = null,
         val overview: String? = null,
         @SerialName("air_date") val airDate: String? = null,
+        @SerialName("guest_stars") val guests: List<TGuest> = emptyList(),
     )
+    @Serializable internal data class TGuest(val character: String? = null)
     @Serializable private data class TMovieDetail(val overview: String? = null)
 }
 
@@ -324,6 +337,9 @@ internal fun StoryMemory(seed: AtlasSeed, onBack: () -> Unit, onOpen: (MetaPrevi
                                 if (d.movies) e.name else "S${e.season} · E${e.episode} · ${e.name}",
                                 color = X.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                             )
+                            e.kind?.let { k ->
+                                Tag(if (k == "conflicting") "Sources disagree on canon / filler" else "${k.replaceFirstChar { it.uppercase() }} · reviewed", if (k == "conflicting") X.Warn else X.Accent)
+                            }
                             Text(e.overview ?: "No summary for this one.", color = if (e.overview != null) X.Text else X.Muted, fontSize = 13.sp, lineHeight = 18.sp)
                             if (e.overview != null && e.source != null) Text(
                                 "— " + (if (e.source == "TVmaze") "TVmaze (tvmaze.com), CC BY-SA 4.0" else e.source),
@@ -334,8 +350,15 @@ internal fun StoryMemory(seed: AtlasSeed, onBack: () -> Unit, onOpen: (MetaPrevi
                     if (shown.isNotEmpty()) item(key = "src") { Note(d.recapSource ?: "") }
                 }
                 item(key = "chars") {
-                    Note("Characters aren't listed: no connected source limits them to what you've watched.", Modifier.padding(top = 6.dp))
-                    IntelSourcesNote(setOf("tmdb", "tvmaze", "arm", "kitsu", "jikan", "anibridge"))
+                    // characters: only episode guest casts (TMDB) of episodes inside your progress, revealed on request
+                    val met = d.within.flatMap { it.guests }.distinct()
+                    var showChars by remember(seed) { mutableStateOf(false) }
+                    if (met.isNotEmpty()) {
+                        SectionTitle("Characters you've met")
+                        if (!showChars) GhostButton("Show ${met.size} characters", Modifier.padding(horizontal = 16.dp)) { showChars = true }
+                        else Note(met.take(40).joinToString(" · ") + "\nFrom TMDB guest casts of episodes you've watched; main cast isn't listed (it can include later arrivals).")
+                    } else Note("Characters aren't listed: no connected source limits them to what you've watched here.", Modifier.padding(top = 6.dp))
+                    IntelSourcesNote(setOf("tmdb", "tvmaze", "arm", "wikidata", "kb", "kitsu", "jikan", "anibridge", "anidb"))
                 }
                 if (d.open != null) item(key = "resume") {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {

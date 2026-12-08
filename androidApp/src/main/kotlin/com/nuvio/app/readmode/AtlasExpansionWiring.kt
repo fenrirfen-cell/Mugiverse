@@ -21,6 +21,12 @@ internal object AtlasExpansionWiring {
             read = { k -> prefs.getString(k, null) },
             write = { k, v -> prefs.edit().putString(k, v).apply() },
         )
+        // Knowledge Base: the accepted index (rollback protection); global, never per profile, no personal data
+        val kb = app.getSharedPreferences("mugi_kb_cinema", Context.MODE_PRIVATE)
+        com.nuvio.app.features.atlas.expansion.KnowledgeBase.install(
+            read = { k -> kb.getString(k, null) },
+            write = { k, v -> kb.edit().putString(k, v).apply() },
+        )
         AtlasXHooks.findInLibrary = { title ->
             modes.startFromCurrent(
                 modes.readActivityIntent(app)

@@ -89,8 +89,18 @@ internal fun StoryBridge(seed: AtlasSeed, onBack: () -> Unit, onOpen: (MetaPrevi
     var universe by remember(seed) { mutableStateOf<Universe?>(null) }
     var loading by remember(seed) { mutableStateOf(true) }
     var points by remember(seed) { mutableStateOf<List<Continuation>>(emptyList()) }
+    var coverage by remember(seed) { mutableStateOf<Map<Int, KnowledgeBase.Coverage>>(emptyMap()) }
+    var corroborated by remember(seed) { mutableStateOf<Set<Int>>(emptySet()) }
     LaunchedEffect(seed) {
         universe = runCatching { AtlasUniverseRepository.universe(seed) }.getOrNull()
+        val u0 = universe
+        if (u0 != null) runCatching {
+            val reading = u0.nodes.values.filter { it.kind.reading && it.aniListId != null }
+            coverage = reading.mapNotNull { n -> KnowledgeBase.coverage(n.aniListId!!)?.let { n.aniListId to it } }.toMap()
+            // Wikidata "based on" agreeing with AniList's source link: a second, independent statement
+            corroborated = u0.nodes.values.filter { it.kind == MediaKind.ANIME && it.aniListId != null }
+                .flatMap { KnowledgeBase.basedOn(it.aniListId!!) }.toSet()
+        }
         // stated continuation points (cited dataset only; one cached file)
         points = universe?.nodes?.values?.filter { it.kind == MediaKind.ANIME && it.aniListId != null }
             ?.flatMap { n -> runCatching { StoryIntel.continuations(n.aniListId!!) }.getOrDefault(emptyList()) }.orEmpty()
@@ -122,7 +132,7 @@ internal fun StoryBridge(seed: AtlasSeed, onBack: () -> Unit, onOpen: (MetaPrevi
                             // the point after the latest anime entry you've watched, when a cited source states it
                             val order = result.watchedStory.mapNotNull { it.aniListId }
                             val p = points.filter { it.toAniList == t.aniListId }.maxByOrNull { order.indexOf(it.fromAniList) }
-                            TargetCard(result.from, t, onOpen, onBack, p, u.nodes["anilist:${p?.fromAniList}"]?.title)
+                            TargetCard(result.from, t, onOpen, onBack, p, u.nodes["anilist:${p?.fromAniList}"]?.title, coverage[t.aniListId], t.aniListId in corroborated)
                         }
                     }
                 }
@@ -145,7 +155,7 @@ internal fun StoryBridge(seed: AtlasSeed, onBack: () -> Unit, onOpen: (MetaPrevi
                             "states it; otherwise it says unknown. No plot details are shown here.",
                         Modifier.padding(top = 8.dp),
                     )
-                    IntelSourcesNote(setOf("anilist", "curated", "mangaupdates", "anibridge", "wdtalo", "dango"))
+                    IntelSourcesNote(setOf("anilist", "kb", "wikidata", "mangaupdates", "dango", "anibridge", "wdtalo"))
                 }
             }
         }
@@ -183,7 +193,10 @@ private fun FromCard(r: BridgeResult) {
 }
 
 @Composable
-private fun TargetCard(from: UNode, t: UNode, onOpen: (MetaPreview) -> Unit, close: () -> Unit, point: Continuation? = null, pointFrom: String? = null) {
+private fun TargetCard(
+    from: UNode, t: UNode, onOpen: (MetaPreview) -> Unit, close: () -> Unit, point: Continuation? = null, pointFrom: String? = null,
+    coverage: KnowledgeBase.Coverage? = null, corroborated: Boolean = false,
+) {
     val store by AtlasXStore.data.collectAsState()
     val noteKey = "${from.key}>${t.key}"
     val note = store.bridgeNotes[noteKey]
@@ -209,6 +222,15 @@ private fun TargetCard(from: UNode, t: UNode, onOpen: (MetaPreview) -> Unit, clo
                     )
                     point.citations.take(2).forEach { Text(it, color = X.Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 } else Tag("Adaptation found · continuation point unknown", X.Warn)
+                Text(
+                    if (corroborated) "Link stated by AniList and Wikidata" else "Link stated by AniList (one source)",
+                    color = X.Muted, fontSize = 11.sp,
+                )
+                if (coverage != null) Text(
+                    "MangaUpdates notes the anime covers " + listOfNotNull(coverage.start, coverage.end).joinToString(" – ") +
+                        " (community-edited; which season isn't stated)",
+                    color = X.Text, fontSize = 12.sp,
+                )
             }
         }
         Spacer(Modifier.height(8.dp))
