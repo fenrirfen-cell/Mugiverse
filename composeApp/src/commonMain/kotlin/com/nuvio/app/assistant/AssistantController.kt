@@ -36,6 +36,9 @@ object AssistantController {
     val countdown: StateFlow<Countdown?> = _countdown.asStateFlow()
     private val _choices = MutableStateFlow<List<MetaPreview>>(emptyList())
     val choices: StateFlow<List<MetaPreview>> = _choices.asStateFlow()
+    /** A reading request waiting for "Open in Library" (the switch happens only on that tap). */
+    private val _libraryQuery = MutableStateFlow<String?>(null)
+    val libraryQuery: StateFlow<String?> = _libraryQuery.asStateFlow()
 
     private var job: Job? = null
     private var lastCommand: AssistantCommand? = null
@@ -67,6 +70,13 @@ object AssistantController {
         _choices.value = emptyList()
         _busy.value = false
         addMessage(fromUser = true, text = text)
+        _libraryQuery.value = null
+
+        if (AssistantLibraryBridge.askLibrary != null && AssistantLibraryBridge.isReadingRequest(text)) {
+            addMessage(false, "That sounds like something to read. The Library's assistant can help with it.")
+            _libraryQuery.value = text
+            return
+        }
 
         val command = AssistantCommandParser.parse(text)
         if (command == null) {
@@ -96,6 +106,15 @@ object AssistantController {
             _busy.value = false
             handle(command, result)
         }
+    }
+
+    /** Switches to the Library and asks its Reading Assistant the same thing. */
+    fun openInLibrary() {
+        val query = _libraryQuery.value ?: return
+        val ask = AssistantLibraryBridge.askLibrary ?: return
+        _libraryQuery.value = null
+        _open.value = false
+        ask(query)
     }
 
     fun cancelCountdown() {

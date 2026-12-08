@@ -35,6 +35,15 @@ internal object AtlasExpansionWiring {
                     .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
             )
         }
+        // Cinema assistant → Library's Reading Assistant (only the typed/spoken request is passed; switch on tap)
+        com.nuvio.app.assistant.AssistantLibraryBridge.askLibrary = { query ->
+            modes.startFromCurrent(
+                modes.readActivityIntent(app)
+                    .setAction("eu.kanade.tachiyomi.ASSISTANT")
+                    .putExtra("query", query)
+                    .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+            )
+        }
         runCatching { OnDeviceCondenser.install(app) }
         EmbeddedHost.openWatchTitle = { activity, aniListId, malId, isMovie, title, cover ->
             AtlasXNav.pendingOpen.value = com.nuvio.app.features.anidrama.atlasAniListPreview(aniListId, malId, isMovie, title, cover)
