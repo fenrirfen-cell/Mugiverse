@@ -143,9 +143,17 @@ cover; theme surfaceContainer* = glass average in both apps; reader floating pan
 
 **Assistant tile in the Library (user decision):** present for identical header alignment, disabled — shows
 "Reading Assistant — coming soon" (stateDescription "Coming soon"). It must NOT switch to Cinema.
-→ Second Claude: wire the Reading Assistant (Story Intelligence Engine) to `MugiReadModernTile("Assistant", …)` in
-tsundoku `EmbeddedModeSwitch.kt` (MugiReadModernHeader). Only replace the Toast; keep the tile's size/position.
+→ Owner now: the THIRD Claude (temporarily on `feature/atlas-expansion`, incl. Story Intelligence Engine, Knowledge
+Base and Reading Assistant), until the second Claude returns (~12:30) and they hand over between themselves.
+Entry point to wire: `MugiReadModernTile("Assistant", MugiReadAssistantIcon, …)` in tsundoku
+`presentation/components/EmbeddedModeSwitch.kt` (MugiReadModernHeader). Replace only the Toast + `stateText =
+"Coming soon"`; keep the tile's size, order (Log · Assistant · Surprise · Alerts) and position so it stays aligned
+with Cinema. Keep the placeholder until the Reading Assistant is ready. In the Secret Library, follow the existing
+privacy rules (no private titles/art to the assistant). This branch does not touch feature/atlas-expansion.
+Glass for any new Modern surface: `MugiReadGlass` / `MugiGlass` (identical tokens, parity-checked in CI).
 
+Fixed during the visual check: the Collections menu (small covers, e.g. book details on phones) crashed — a
+BoxWithConstraints inside a DropdownMenu (intrinsic measurement). ShelfControls now takes its width from the caller.
 Not done / known gaps: Library Upcoming calendar keeps theme colours (no panel glass); comic reader top/bottom bars
 use the theme's glass colours, not the full material; Library Assistant disabled (above).
 
