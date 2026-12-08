@@ -7,6 +7,13 @@
 > hit the known Robolectric download flake; re-run passed), APK kept, nothing published.
 > Main Claude: integrate `feature/atlas-expansion` as planned — one branch, everything included. Overlap notes at the
 > bottom of this file and in the follow-up doc.
+>
+> **Status for the main Claude (Dec 8, 17:55 EST):** `integrate/atlas` (31e37bde) already contains ALL expansion code —
+> app through `4f8c331a`, tsundoku through `1d7f53a5`. Nothing to re-merge. Only documentation commits came after
+> (this file and `ATLAS_EXPANSION_FOLLOWUP.md`); take them or ignore them. The next and last expansion change will be
+> ONE small commit that only replaces `tsundoku/app/src/main/assets/mugi_kb/v1/*` and adds
+> `tsundoku/app/src/main/assets/licenses/kb_*.txt` (the full offline Knowledge Base, after the owner approves the KB
+> pull requests) plus the app gitlink — no code, no layout. I'll post its commit id here.
 
 
 Branch **`feature/atlas-expansion`** in both repositories (separate worktrees; never pushed to `read-mode` or
