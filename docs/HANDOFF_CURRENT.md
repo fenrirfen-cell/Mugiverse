@@ -120,6 +120,26 @@ redesign, Movies/TV "Home ▾" + Filters row.
   chips + evidence line. TODO: TMDB episode groups for TV (Community, named group), second independent source for
   High confidence, curated overrides file for Verified, "Sources disagree" UI.
 
+## Dec 8 morning fixes (released right after compiling, per user: release first, test after)
+- Cinema polish: header Cinema|Library at status+80 (was 84), 4dp gap to categories (was 8), tools row 50dp with
+  5dp padding (buttons 40, were 44), filter bar 38dp (was 44). All header numbers live in `MugiAether`
+  (`environmentTop`, `categoryGap`, `toolsRowHeight/Pad`, `extraHeight`, `logoExtra`); `modeBarHeight` uses them so
+  the reserved space equals what's drawn. Spotlight (Modern): artwork Crop at 1.85:1 on phones (no side bars),
+  dark ink on the ice-blue Trending badge and Play (`mugiOnFill`).
+- Library locks (tsundoku `Vault.kt`): two independent timers — `lockTimeout` (Library) and `vaultTimeout`
+  (Secret Library, pref "vault_timeout", default Immediately) — choices Immediately, 1, 5, 10, 15, 30 min, 1, 2,
+  4 h, Manually only (old 30 s / 2 min saved values move up to 1 / 5 min). One rule for every way of leaving:
+  `markAway()` on screen off, app background and Cinema switch (first time kept, never restarted; only
+  "Immediately" locks at once); `checkReturn()` on entering the Library / foreground / reader resume locks each
+  level whose own timer ran out. Manually only never auto-locks. The old "Switching worlds uses the timer" and
+  "Lock while reading" switches were removed (the timers now cover both).
+- Reader (`ReaderActivity`): no longer closes on a lock. It shows a full cover ("Library locked · Unlock / Back to
+  Library") and unlocks in place (Library, then Secret Library if the book is private), keeping chapter, page and
+  scroll. A reader recreated by Android keeps its session (only a fresh launch of a locked book redirects).
+- Modern book page / reader accent: `MugiBook.Amber` is ice blue (#7DD3FC) with dark ink in Modern (was gold);
+  Voyage/pirate keeps gold. Covers Start/Continue buttons, chapter checks, source picks, reading-time text.
+- NOT TESTED yet (released for device testing first): all of the above.
+
 ## Dec 8 test pass (emulator) — RELEASED as r551 (fenrir-1.1.0-beta.3-r551) for real-device checks on the Galaxy Z Fold 8
 Library test script fixed for the Aether nav (enter Library via Cinema Home's "Cinema | Library"; tap only clear of
 the floating bar; close stray covers / collections sheet; verify the opened book is the one asked for). Assertions

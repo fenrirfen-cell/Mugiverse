@@ -485,7 +485,8 @@ private fun MugiSpotlight(pages: List<FenrirHeroPage>, pagerState: androidx.comp
                         Modifier
                             .fillMaxWidth()
                             // a little shorter than 16:9 on phones so the card sits in line with the page
-                            .aspectRatio(if (wide) 16f / 9f else 2f)
+                            // Modern phones: 1.85 so a 16:9 backdrop fills edge to edge with little cropping
+                            .aspectRatio(if (wide) 16f / 9f else if (modern) 1.85f else 2f)
                             .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
                             .background(Color(0xFF06121A))
                             .clickable(onClickLabel = "Details for ${p.title}", onClick = p.onInfo),
@@ -494,13 +495,14 @@ private fun MugiSpotlight(pages: List<FenrirHeroPage>, pagerState: androidx.comp
                             AsyncImage(
                                 model = image, contentDescription = p.title,
                                 // a very wide banner fills the card from its middle; everything else is shown whole
-                                contentScale = if (p.fill && textless == null) ContentScale.Crop else ContentScale.Fit,
+                                // Modern: always fill the card (no side bars); Voyage keeps the whole picture
+                                contentScale = if (modern || (p.fill && textless == null)) ContentScale.Crop else ContentScale.Fit,
                                 modifier = Modifier.fillMaxSize(),
                             )
                         }
                         if (!p.tag.isNullOrBlank()) {
                             Text(
-                                p.tag, color = if (modern) Color.White else Color(0xFFFFF0CF), fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                p.tag, color = if (modern) com.nuvio.app.mugi.mugiOnFill(accent) else Color(0xFFFFF0CF), fontSize = 13.sp, fontWeight = FontWeight.Bold,
                                 fontFamily = serif, fontStyle = if (modern) null else androidx.compose.ui.text.font.FontStyle.Italic,
                                 maxLines = 1,
                                 modifier = Modifier.align(Alignment.TopStart).padding(10.dp)
@@ -566,9 +568,9 @@ private fun MugiSpotlight(pages: List<FenrirHeroPage>, pagerState: androidx.comp
                                 .padding(horizontal = if (wide) 18.dp else 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(androidx.compose.material.icons.Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                            Icon(androidx.compose.material.icons.Icons.Rounded.PlayArrow, contentDescription = null, tint = if (modern) com.nuvio.app.mugi.mugiOnFill(accent) else Color.White, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(3.dp))
-                            Text("Play", color = Color.White, fontSize = 15.sp, fontFamily = serif, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text("Play", color = if (modern) com.nuvio.app.mugi.mugiOnFill(accent) else Color.White, fontSize = 15.sp, fontFamily = serif, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
                         if (p.onToggleSave != null) {
                             Spacer(Modifier.width(6.dp))

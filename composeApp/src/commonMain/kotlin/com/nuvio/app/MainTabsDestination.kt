@@ -539,11 +539,11 @@ internal fun MainTabsDestination(
                                     .align(Alignment.TopStart)
                                     .mugiHeaderShift(mugi).modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
                                     .fillMaxWidth()
-                                    .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 84.dp + com.nuvio.app.mugi.MugiHeaderSpace.extra.value),
+                                    .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + com.nuvio.app.mugi.MugiAether.environmentTop + com.nuvio.app.mugi.MugiHeaderSpace.extra.value),
                             ) {
                                 com.nuvio.app.mugi.MugiAether.EnvironmentRow(onLibrary = { ReadModeBridge.openRead?.invoke() })
                                 // breathing room between Cinema | Library and the categories
-                                androidx.compose.foundation.layout.Spacer(Modifier.height(8.dp))
+                                androidx.compose.foundation.layout.Spacer(Modifier.height(com.nuvio.app.mugi.MugiAether.categoryGap))
                                 Box(Modifier.fillMaxWidth().height(50.dp), contentAlignment = Alignment.Center) {
                                     com.nuvio.app.mugi.MugiAether.CategorySelector(
                                         selected = category,

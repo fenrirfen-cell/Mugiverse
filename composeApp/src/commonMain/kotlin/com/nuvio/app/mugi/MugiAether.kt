@@ -89,8 +89,22 @@ object MugiAether {
     /** The Cinema bar is the Modern header; Voyage keeps its own until its phase. */
     val on: Boolean get() = MugiAppStyle.modern
 
-    /** Height the Cinema bar adds above the category row (Cinema | Library + Calendar | Sources). */
-    val extraHeight = 102.dp  // 44 Cinema|Library + 8 gap + 56 buttons, the page starts right under the buttons row
+    /** Where Cinema | Library starts under the logo row (was 84). */
+    val environmentTop = 80.dp
+    /** Gap between Cinema | Library and the categories (was 8). */
+    val categoryGap = 4.dp
+    /** Calendar / Catalogs / Sources row: 50 high with 5 above and below (buttons 40, were 44). */
+    val toolsRowHeight = 50.dp
+    val toolsRowPad = 5.dp
+
+    /**
+     * Height the Cinema bar adds besides the category row: Cinema | Library (44) + gap + the tools
+     * row, less its bottom padding (the page starts right under the buttons). Kept equal to what's
+     * drawn, so the page never overlaps or leaves a gap.
+     */
+    val extraHeight = 44.dp + categoryGap + toolsRowHeight - toolsRowPad
+    /** modeBarHeight's share above Cinema | Library beyond the standard 70: environmentTop - 70 + toolsRowPad. */
+    val logoExtra = environmentTop - 70.dp + toolsRowPad
 
     enum class Category(val label: String) { MOVIES("Movies"), TV("TV Shows"), ANIME("Anime"), DRAMA("Asian Drama") }
 
@@ -138,7 +152,7 @@ object MugiAether {
             val narrow = maxWidth < 380.dp
             // one row of compact, equal buttons, centred (bounded on unfolded / tablet screens)
             Row(
-                Modifier.align(Alignment.Center).widthIn(max = 600.dp).fillMaxWidth().height(56.dp).padding(horizontal = 16.dp, vertical = 6.dp),
+                Modifier.align(Alignment.Center).widthIn(max = 600.dp).fillMaxWidth().height(toolsRowHeight).padding(horizontal = 16.dp, vertical = toolsRowPad),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ToolButton("Calendar", Icons.Outlined.CalendarMonth, onCalendar, Modifier.weight(1f))
