@@ -128,7 +128,7 @@ User spec (08:56, island ref + original ZIP). Status: Impl = code written, Integ
 | Adaptive glass on Continue Reading card (own cover blurred 30 dp + dark tint; Secret Library card never uses its art) and Atlas featured franchise cards | ✔ | ✔ | pending | ✘ |
 | Glass on Library settings panels/shortcut cards, Sort chip and sheet, Continue Reading sheets, shelf menu; Captain's Log & Voyage-family panels in Modern (woodPanel/ParchmentPanel/brassFrame Modern branches) | ✔ | ✔ | pending | ✘ |
 | Book-cover flip (ref 02): smoked-glass inside page with a glass hinge strip, glass reverse side; motion, actions, sorting and privacy unchanged | ✔ | ✔ | pending | ✘ |
-| Library compact scrolling header | ✘ — waiting on the user's answer about the slim-bar contents | | | |
+| Library compact scrolling header — user approved Option D: `MugiCompactLibraryBar` (MugiSortChip.kt), overlaid in LibraryContent when `FenrirScrollingHeader` offset ≤ −96 % of its height; "Category · N books" (tap → glass popover with per-category counts + check), divider, sort icon + current sort (tap → existing MugiSortSheet; Secret uses MugiSecretSort). Counts come from getItemsForCategory, so filters stay in sync | ✔ | ✔ | compiled + unit tests (PR 145) | ✘ |
 Reader floating panels were already glass (`fenrirReaderGlass`) — not changed.
 Second Claude / Reading Atlas: no Reading Atlas files changed in this pass. Shared tokens: use `MugiGlass` (composeApp) / `MugiReadGlass` (tsundoku) for any new Modern surface.
 
