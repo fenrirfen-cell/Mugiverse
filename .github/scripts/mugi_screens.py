@@ -572,22 +572,42 @@ def compass_hold():
 def shelf_move(f, title, where, tag, pick="Webtoon"):
     """Open the book's details from the grid, use the cover bookmark to move it. Returns (moved_ui, picker_shown)."""
     tap_text("Library", exact=True); time.sleep(2)
+    # a cover left open by an earlier step must not be the one that gets moved
+    tap_text("Close cover", exact=True)
     scroll(-3000)
+    w, h = size()
     found = False
     for tab in (None,) + TABS:
         if tab and not tap_text(tab, exact=True):
             continue
         time.sleep(1.2)
         scroll(-3000)
-        for _ in range(3):
-            if tap_text(title, exact=True):
+        for _ in range(4):
+            hit = [(x, y) for t, d, x, y in nodes() if t == title]
+            # only tap a title that's clear of the floating bottom bar (it would swallow the tap)
+            safe = [(x, y) for x, y in hit if y < h * 0.78]
+            if safe:
+                adb(f"shell input tap {safe[0][0]} {safe[0][1]}"); time.sleep(2.5)
                 found = True; break
-            scroll(600)
+            scroll(500 if hit else 600)
         if found:
             break
     if not found:
         shot(f, f"8{tag}_no_{title.split()[0].lower()}"); return False, False
     time.sleep(4)
+    # the book that opened must be the one asked for (open cover: the title after its source line)
+    texts = [t for t, d, _, _ in nodes() if t]
+    opened = None
+    if "Close cover" in texts:
+        rest = texts[texts.index("Close cover") + 1:]
+        opened = next((rest[i + 1] for i in range(len(rest) - 1) if rest[i] == "Local source"), None)
+    elif texts:
+        opened = texts[0]
+    if opened != title:
+        shot(f, f"8{tag}_wrong_book")
+        print("shelf_move opened", opened, "instead of", title, flush=True)
+        tap_text("Close cover", exact=True)
+        return False, False
     bm = node_with("Collections")
     if not bm:
         shot(f, f"8{tag}_no_bookmark"); adb("shell input keyevent KEYCODE_BACK"); return False, False
