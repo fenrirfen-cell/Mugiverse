@@ -223,9 +223,10 @@ object MugiModeRequest {
 
 /** The neighbouring mode in the cycle Watch · Ani-Drama · Read · (Watch again). */
 fun mugiNeighbour(from: MugiMode, dir: Int): MugiMode? =
-    // Aether (Modern): two environments, Cinema and Library, either direction
+    // Aether (Modern): two environments. Swipe left (forward) from Cinema → Library, swipe right
+    // (back) from Library → Cinema; the other way has nowhere to go (no wraparound): it bounces
     if (MugiAether.on) {
-        if (from == MugiMode.READ) MugiAether.lastCinema else MugiMode.READ
+        if (from == MugiMode.READ) (if (dir == -1) MugiAether.lastCinema else null) else (if (dir == 1) MugiMode.READ else null)
     } else {
         MugiModeCycle[(MugiModeCycle.indexOf(from) + dir + MugiModeCycle.size) % MugiModeCycle.size]
     }
@@ -457,7 +458,14 @@ fun ClearWaterBar(
                     .then(
                         if (modern) {
                             // Modern: a plain charcoal pill, the world's colour only on icons and the lens
-                            Modifier.clip(RoundedCornerShape(32.dp)).background(Color(0xF21D2028)).border(1.dp, MugiModern.Border, RoundedCornerShape(32.dp))
+                            // smoked glass: dark translucent body, a restrained light edge on top (static, no blur)
+                            Modifier.clip(RoundedCornerShape(32.dp))
+                                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xE8262A34), Color(0xF2121419))))
+                                .border(
+                                    1.dp,
+                                    androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x47FFFFFF), Color(0x14FFFFFF), Color(0x0DFFFFFF))),
+                                    RoundedCornerShape(32.dp),
+                                )
                         } else Modifier,
                     )
                     .drawBehind {
@@ -517,7 +525,7 @@ fun ClearWaterBar(
                 toMode = r?.to?.takeIf { !r.closed },
                 progress = p,
                 needleAngle = needle.value,
-                // Aether: until Atlas ships, a tap switches Cinema <-> Library (Library asks for its lock)
+                // Aether: a tap opens Cinema Atlas (swipe the island for Library)
                 onTap = { if (!busy) { if (MugiAether.on) com.nuvio.app.features.atlas.AtlasNav.open.value = true else onPopoverChange(!popoverOpen) } },
                 onSwipe = { dir -> step(dir) },
                 modifier = Modifier.align(Alignment.TopCenter).size(lensSize),

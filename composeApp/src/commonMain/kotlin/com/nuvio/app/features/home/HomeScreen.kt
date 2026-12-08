@@ -1171,7 +1171,8 @@ fun HomeScreen(
             horizontalPadding = 0.dp,
             // With a CloudStream source picked, the mode-bar spacer already leaves room for the top
             // bar, so no extra top padding: the source pill sits right under FENRIR WATCH.
-            topPadding = if (com.nuvio.app.mugi.mugiOn()) 8.dp else if (showHeroSlot || (com.nuvio.app.readmode.ReadModeBridge.isAvailable && fenrirSourceId != null)) 0.dp else null,
+            // Modern Cinema: the filter bar sits right under Calendar / Catalogs / Sources (user: gap too big)
+            topPadding = if (com.nuvio.app.mugi.mugiOn() && com.nuvio.app.mugi.MugiAether.on) 0.dp else if (com.nuvio.app.mugi.mugiOn()) 8.dp else if (showHeroSlot || (com.nuvio.app.readmode.ReadModeBridge.isAvailable && fenrirSourceId != null)) 0.dp else null,
             listState = homeListState,
         ) {
             // Fenrir: room for the Watch / Read switch, scrolling with the page.

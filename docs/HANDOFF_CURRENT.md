@@ -120,6 +120,36 @@ redesign, Movies/TV "Home ▾" + Filters row.
   chips + evidence line. TODO: TMDB episode groups for TV (Community, named group), second independent source for
   High confidence, curated overrides file for Verified, "Sources disagree" UI.
 
+## Dec 8 — Modern Glass handoff ZIP (first pass) + status vocabulary
+Status words used from now on: IMPLEMENTED (code exists) · INTEGRATED (reachable from the UI the user asked for) ·
+TESTED (emulator/unit check passed) · COMPLETE (tested on the user's device).
+
+Done in this pass (implemented + integrated, compiled; NOT tested on device):
+- Library compass tap (Modern) → Reading Atlas (`ClearWaterReadBar(onAtlas)` from HomeScreen MugiNavBar). Blocked
+  with a short message while private books are shown (`Vault.unlocked` / `secretView`); the Secret Library's own
+  island (PrivateLibrary.kt) keeps its old behaviour (tap → Cinema). Cinema compass → Cinema Atlas (unchanged).
+- Island swipe is directional in Modern: Cinema swipe left → Library; Library swipe right → Cinema; the other
+  direction bounces (no wraparound). Existing slop / 2× horizontal dominance / scroll guard / flick rules kept;
+  Silent Reveal hold untouched. (`mugiNeighbour` in MugiClearWater.kt; `target` rule in MugiReadClearWater.kt.)
+- Smoked glass island (both sides, Modern): translucent vertical gradient + light top edge, static (no blur).
+- Spacing: Cinema | Library now at status+72 (`MugiAether.environmentTop`); Home page top padding 0 in Modern so
+  the filter bar sits under Calendar/Catalogs/Sources.
+
+ZIP items NOT done yet (next account):
+- Shared Cinema/Library top tabs on the Library side + removing the old READ ▾ selector.
+- Two-dot mode indicator on the island; accessibility custom actions "Switch to Library/Cinema".
+- Glass materials: adaptive glass on Continue Reading/Watching + featured cards, clear edges on covers/posters,
+  smoked glass on menus/sheets/Atlas rows/Calendar/Captain's Log/settings/reader controls.
+- Library header collapse parity with Cinema; book-flip polish per ref 02; Reading Atlas refresh + tracking status.
+
+Honest history (user asked): Reading Atlas was IMPLEMENTED on Dec 7 as a screen reachable only from Library
+settings (Profile → "Reading Atlas"); it was never connected to the Library compass, whose Modern tap still had
+the placeholder "until Atlas ships, a tap goes back to Cinema". It was reported as done without that caveat.
+Other items reported done that were implemented but not fully integrated or verified at the time:
+now-streaming alerts (only run when release notifications are on), unified Search (Modern Cinema only),
+on-accent contrast audit (Cinema side only; Library side not swept), Atlas TV community orders (load only when a
+show's path is opened).
+
 ## Dec 8 Atlas ordering rework (user's Haikyu!! report + screen recording)
 - One ordering engine for all tabs: `AtlasFranchise.path(view, recaps)` in AtlasGraph.kt. Views: Main story,
   Complete story (default), Release order; recaps toggle. Unexplored (`unexplored`), Story Paths and Following
