@@ -335,9 +335,10 @@ object MugiDiscover {
         var homeWidth by remember { mutableStateOf(0) }
         val density = androidx.compose.ui.platform.LocalDensity.current
         val shape = RoundedCornerShape(14.dp)
-        Box(Modifier.fillMaxWidth().padding(horizontal = horizontalPadding, vertical = 4.dp), contentAlignment = Alignment.Center) {
+        // ~15% slimmer than before (44 → 38 dp); each part still spans the full bar height and width
+        Box(Modifier.fillMaxWidth().padding(horizontal = horizontalPadding, vertical = 3.dp), contentAlignment = Alignment.Center) {
             Row(
-                Modifier.widthIn(max = 640.dp).fillMaxWidth().height(44.dp).clip(shape)
+                Modifier.widthIn(max = 640.dp).fillMaxWidth().height(38.dp).clip(shape)
                     .background(MugiModern.Surface).border(1.dp, MugiModern.Border, shape),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

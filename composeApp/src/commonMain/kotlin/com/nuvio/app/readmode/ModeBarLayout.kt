@@ -244,7 +244,8 @@ object FenrirBarScroll {
 @Composable
 fun modeBarHeight(): Dp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + ModeBarContentHeight +
     // MugiVerse: the taller walnut header
-    (if (com.nuvio.app.mugi.mugiOn()) 20.dp + com.nuvio.app.mugi.MugiHeaderSpace.extra.value else 0.dp) +
+    // (Modern Cinema: the Aether layout's own share, kept equal to what MainTabsDestination draws)
+    (if (com.nuvio.app.mugi.mugiOn()) (if (com.nuvio.app.mugi.MugiWatch.selectorShown.value && com.nuvio.app.mugi.MugiAether.on) com.nuvio.app.mugi.MugiAether.logoExtra else 20.dp) + com.nuvio.app.mugi.MugiHeaderSpace.extra.value else 0.dp) +
     // MugiVerse: the Movies / TV Shows switch under the header on Watch's Home
     (if (com.nuvio.app.mugi.MugiWatch.selectorShown.value) 50.dp else 0.dp) +
     // Aether (Modern): Cinema | Library and Calendar | Sources above the categories
