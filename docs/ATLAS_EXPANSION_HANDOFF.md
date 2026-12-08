@@ -21,32 +21,60 @@ Status words: IMPLEMENTED (code) · INTEGRATED (reachable where asked) · TESTED
 Modern and Voyage: same functions (no `modern` gates on the expansion; Atlas itself is still reached from the
 Modern compass — that entry point belongs to the main Claude). Expansion pages use the Modern smoked-glass look in both.
 
-## Story Intelligence (shared foundation) — `features/atlas/expansion/StoryIntel.kt`
-- Cross-provider ids: AniList → Kitsu / MAL / TheTVDB / IMDb through **ARM** (already used), TheTVDB → TMDB via
-  TMDB `find`, TMDB → TheTVDB / IMDb via `external_ids`. Every id carries its provenance. **No title matching anywhere.**
-- Summaries: TMDB first, **TVmaze** for episodes TMDB has no text for (CC BY-SA 4.0, credited on each summary).
-- Continuation points: **MugiVerse Story Intelligence dataset** `docs/story-intel/continuations.json` (read from
-  `read-mode` on GitHub, cached 1 day, offline copy). Entries need ≥1 citation; empty today, so Bridge says
-  "continuation point unknown". Both sides read it (Reading Atlas shows the reverse: "the anime covers up to …").
-  Grows without app updates; rules in `docs/story-intel/README.md`.
-- Source registry (shown under "Sources checked" in Bridge and Memory):
+## Story Intelligence Engine — `StoryIntel.kt`, `KnowledgeBase.kt` (+ Read side `MugiKnowledge` in `MugiAtlasPlus.kt`)
+- **Ids**: Knowledge Base (Wikidata, CC0) first, ARM (already used) fills gaps; agreeing ids name both sources,
+  disagreeing ids are dropped and listed as conflicts (never used). TMDB `find` / `external_ids` bridge TVDB ↔ TMDB.
+  **No title matching anywhere** (pipeline or app).
+- **Summaries**: TMDB, then **TVmaze** (CC BY-SA 4.0, credited per summary). Anime recaps only when the AniList entry
+  is the first of its story line and its episode count equals TMDB season 1 (or it's airing); otherwise the reason is shown.
+- **Characters**: TMDB guest casts of watched episodes only, behind "Show characters" (main cast never listed: it can
+  include later arrivals). Anime/manga: none (no source ties characters to episodes/chapters).
+- **Continuation points / episode types / placements**: reviewed Knowledge Base entries only (citations required;
+  "Conflicting" when reviewed entries disagree). Empty today → Bridge says "continuation point unknown".
+- **Bridge extras**: Wikidata "based on" corroborates AniList's source link ("stated by AniList and Wikidata");
+  MangaUpdates "anime covers start – end" notes (community-edited, season not stated) on both sides; Dango volume of
+  a chapter in Reading Story Memory.
+- **On-device AI (optional, off by default, implemented last)**: Settings → "On-device AI recaps". Story Memory →
+  "Condense with on-device AI" on a revealed recap (≥ 400 chars). Gemini Nano via ML Kit GenAI Summarization
+  (`com.google.mlkit:genai-summarization:1.0.0-beta1`, androidApp) on the phone only; the result is discarded unless
+  every name and number in it appears in the source summaries (`condensedIsGrounded`, unit-tested). ML Kit GenAI has
+  Google's additional terms; no data leaves the phone. Not available on unsupported phones (says so).
 
-| Source | Decision | Why |
+## MugiVerse Knowledge Base — github.com/fenrirfen-cell/mugiverse-knowledge
+**Currently PRIVATE** (this session can only create private repos). The app reads it from
+`raw.githubusercontent.com/.../main/dist/v1/`, which needs the repo to be **public** — until then every feature
+falls back to "unknown" exactly as before. Make it public in the repo's Settings → Danger Zone → Change visibility.
+- `tools/`: `wikidata.py` (SPARQL; properties found by label), `dango.py` (master YAML; ids + volume boundaries,
+  titles not imported), `mangaupdates.py` (anime start/end notes; only manga linked by Wikidata to both AniList and
+  MangaUpdates and that an anime is based on; incremental, ≤ 1 request / 1.5 s), `validate.py`, `build.py`.
+- `dist/v1/index.json`: `version` (moves only when content changes) + sha256/bytes/count per shard. App and Read side
+  download only changed shards, verify sha256, keep offline copies, and refuse a lower version (rollback protection).
+- Workflows: weekly `Refresh knowledge base` → **pull request** for your review (stats in the PR body); `Validate`
+  on every PR (citation rules, duplicates, dist matches sources). An AniList id found on two Wikidata items is left
+  out and listed in `reports/duplicates.json`.
+- Reviewed entries: `reviewed/continuations.json`, `episodes.json` (canon / filler / mixed / recap), `placements.json`.
+  "High confidence"/"Verified" need two different citation sites.
+
+### Sources decided (Dec 8)
+| Source | Status | Notes |
 |---|---|---|
-| TMDB, AniList, ARM | Connected | already used by the app |
-| TVmaze | **Connected (new)** | free, keyless, CC BY-SA 4.0 (commercial use with attribution), ~20 calls/10 s; exact TheTVDB/IMDb lookup |
-| MugiVerse dataset | Connected (new, ours) | own file, citations required |
-| MangaUpdates | Not connected | free API with credit (AUP), has community "anime start/end chapter", but **no stated id link to AniList** → would need title matching |
-| AniBridge mappings | **Awaiting approval** | episode-range mappings (AniList ↔ TMDB/TVDB seasons) would unlock anime recaps for later seasons; **dataset licence not stated** (code MIT; upstream sources have own terms) |
-| Kitsu | **Awaiting approval** | free reads with episode synopses for Kitsu ids (common in history); no data licence / reuse terms found |
-| Jikan (MAL) | Not connected | unofficial scraper of MyAnimeList |
-| WhereDoesTheAnimeLeaveOff, AfterTheAnime, Kitanime | Not connected | websites with no API or data licence; nothing copied |
-| Dango community mapping | Not connected | no public repository or licence found |
+| Wikidata | Connected via KB | CC0. Coverage measured by the refresh PR (`stats.json`) |
+| MangaUpdates | Connected via KB | AUP: credit, spacing, caching. Linked only through Wikidata ids |
+| Dango community-mapping | Connected via KB | MIT; 22,996 works with one AniList id, 2,811 with volume boundaries (master YAML, Dec 6). Data is community-contributed; titles snapshot not used |
+| TVmaze | Connected (app) | CC BY-SA 4.0 |
+| AniBridge mappings | **Permission requested** | Repo is MIT, but releases merge upstream data under other terms: Anime-Lists/anime-lists has **no licence file**, the anime-offline-database fork is AGPL/ODbL-style, TVDB/MAL API metadata have their own terms. MIT on the repo can't relicense those. Draft below |
+| Kitsu extra data | Off until reuse terms are confirmed | Kitsu tracking unchanged |
+| AniDB | Not connected | Free HTTP API needs a registered client, ~1 request / 2 s, flood bans, **non-commercial**; not suited to an app used by many people. Registration would bind MugiVerse to non-commercial use → not recommended |
+| Jikan, WDTALO / AfterTheAnime / Kitanime | Not connected | scraping / no data licence (reviewers may read them; entries need their own citations) |
 
-Anime Story Memory rule: summaries only when (a) ARM states a TheTVDB id → TMDB show, (b) the AniList entry is the
-first of its story line (no prequel), and (c) its episode count equals TMDB season 1 (or it's still airing). Otherwise
-the reason is shown. Reading Story Memory: last chapter read from the book's chapters on the phone; chapter recaps
-unavailable (no licensed chapter-summary source found). No character lists anywhere (no source limits them to progress).
+### Draft — AniBridge permission request (to send from your GitHub account as an issue on anibridge/anibridge-mappings)
+> Hi! I maintain MugiVerse, a free Android app that helps people continue stories across anime, manga and novels.
+> We'd like to use the episode-range mappings from your releases (`mappings.min.json`) to match AniList entries to
+> TMDB/TVDB seasons on the user's phone, with attribution to AniBridge in the app and in our public knowledge base.
+> The repository is MIT-licensed; could you confirm that the published mappings may be reused and redistributed under
+> MIT, and whether any upstream source (for example Anime-Lists/anime-lists, the anime-offline-database fork, or
+> TVDB-derived metadata) requires different terms or should be excluded? We'd only use the mapping ranges, not
+> provenance data, and we're happy to send corrections upstream. Thank you!
 
 ## Privacy
 - Cinema code never reads the Library. Reading progress of manga nodes is never shown in Cinema.
@@ -86,6 +114,7 @@ test `app/src/test/.../ReadRediscoverTest.kt`.
 | `VoyageScreens.kt` | Media DNA item in Captain's Log |
 | `SettingsRootPage.kt` | `AtlasExpansionSettings()` under Streaming services |
 | `NuvioReadApplication.kt` | `AtlasExpansionWiring.install` |
+| `androidApp/build.gradle.kts` | `com.google.mlkit:genai-summarization:1.0.0-beta1` (optional on-device AI) |
 | `.github/workflows/fenrir-build.yml` | feature/* skip upstream merges, own concurrency group |
 | `.github/workflows/mugi-screens.yml` + `mugi_screens.py` | feature/* screenshots branch; `atlasx` flow |
 | tsundoku `EmbeddedHost.kt` | `openWatchTitle` hook |
