@@ -46,7 +46,82 @@ data class AtlasEntry(
     val malId: Int? = null,
     /** Minutes left to watch this entry (null = length unknown; never estimated). */
     val minutesLeft: Int? = null,
+    /** A confirmed partial date ("2027", "Mar 2027") when there's no full day; never a made-up day. */
+    val dateText: String? = null,
+    /**
+     * Where an extra belongs in the story: the key of the entry it's linked to (it comes after it).
+     * Only from a stated relationship; null = no evidence, placed by date or listed as not placed.
+     */
+    val anchor: String? = null,
+    /** Other entries it's also linked to (alternative placements, shown, never hidden). */
+    val altAnchors: List<String> = emptyList(),
 )
+
+/** The three ways to read a franchise. */
+enum class AtlasView(val label: String) { MAIN("Main story"), COMPLETE("Complete story"), RELEASE("Release order") }
+
+/** An ordered path: placed entries, announced ones without a confirmed date, and entries no source places. */
+data class AtlasPath(val placed: List<AtlasEntry>, val announced: List<AtlasEntry>, val unplaced: List<AtlasEntry>)
+
+/** Sort key for release order: full dates, then a partial year/month after that year's dated entries. */
+private fun AtlasEntry.releaseKey(): String = date ?: dateText?.let { t ->
+    val year = Regex("\\d{4}").find(t)?.value ?: return@let null
+    "$year-99"
+} ?: "9999"
+
+/**
+ * One ordering for every Atlas tab (Unexplored, Story Paths, Following):
+ * - the story spine is the franchise's story track when a source gives one, else release dates;
+ * - Main story = main entries only; Complete = the spine plus extras placed right after the entry
+ *   they're linked to (optional never means "last"); Release = everything by date;
+ * - announced entries without a confirmed full date are never placed (shown separately, with the
+ *   partial date), since their viewing order isn't confirmed yet;
+ * - recaps (skippable) show only when asked for.
+ */
+fun AtlasFranchise.path(view: AtlasView, recaps: Boolean): AtlasPath {
+    val shown = entries.filter { recaps || it.role != AtlasRole.SKIPPABLE }
+    val announced = shown.filter { it.status == AtlasStatus.UPCOMING && it.date == null }
+        .filter { view != AtlasView.MAIN || it.role == AtlasRole.MAIN }
+        .sortedBy { it.releaseKey() }
+    val pool = shown - announced.toSet()
+    if (view == AtlasView.RELEASE) {
+        val dated = pool.filter { it.date != null || it.dateText != null }.sortedBy { it.releaseKey() }
+        return AtlasPath(dated, announced, pool.filter { it.date == null && it.dateText == null })
+    }
+    val story = tracks.firstOrNull { it.keys.isNotEmpty() && it.outline.isEmpty() }
+    val byKey = pool.associateBy { it.key }
+    val spine: List<AtlasEntry> = if (story != null) {
+        story.keys.mapNotNull { byKey[it] } +
+            pool.filter { it.role == AtlasRole.MAIN && it.key !in story.keys && it.date != null }.sortedBy { it.releaseKey() }
+    } else {
+        pool.filter { it.role == AtlasRole.MAIN && it.date != null }.sortedBy { it.releaseKey() }
+    }
+    val spineKeys = spine.map { it.key }.toSet()
+    if (view == AtlasView.MAIN) {
+        val placed = spine.filter { it.role == AtlasRole.MAIN }
+        return AtlasPath(placed, announced, pool.filter { it.role == AtlasRole.MAIN && it.key !in spineKeys })
+    }
+    // Complete: extras after the entry they're linked to; without a link, by date between spine entries
+    val extras = pool.filter { it.key !in spineKeys }
+    val out = spine.toMutableList()
+    val unplaced = ArrayList<AtlasEntry>()
+    extras.sortedBy { it.releaseKey() }.forEach { x ->
+        val at = x.anchor?.let { a -> out.indexOfFirst { it.key == a } }?.takeIf { it >= 0 }
+        if (at != null) {
+            // after the anchor and after extras already attached to it
+            var i = at + 1
+            while (i < out.size && out[i].key !in spineKeys && out[i].anchor == x.anchor) i++
+            out.add(i, x)
+        } else {
+            val d = x.date
+            if (d != null) {
+                val i = out.indexOfLast { (it.date ?: "0000") <= d }
+                out.add(i + 1, x)
+            } else unplaced += x
+        }
+    }
+    return AtlasPath(out, announced, unplaced)
+}
 
 /** How sure an order track is (FEASIBILITY v3 R1). Two matching sources are not "verified" by themselves. */
 enum class AtlasConfidence(val label: String) {
@@ -113,9 +188,11 @@ data class AtlasFranchise(
     /** The next dated upcoming entry (for the catch-up planner). */
     val nextUpcoming: AtlasEntry? get() = entries.filter { it.status == AtlasStatus.UPCOMING && it.date != null }.minByOrNull { it.date!! }
 
-    /** What's left to explore: released entries not watched, then upcoming ones. */
-    val unexplored: List<AtlasEntry> get() = entries.filter {
-        it.status == AtlasStatus.NOT_STARTED || it.status == AtlasStatus.STARTED || it.status == AtlasStatus.UPCOMING
+    /** What's left to explore, in complete story order (the same order Story Paths shows), then announced ones. */
+    val unexplored: List<AtlasEntry> get() = path(AtlasView.COMPLETE, recaps = false).let { p ->
+        (p.placed + p.unplaced + p.announced).filter {
+            it.status == AtlasStatus.NOT_STARTED || it.status == AtlasStatus.STARTED || it.status == AtlasStatus.UPCOMING
+        }
     }
 }
 
