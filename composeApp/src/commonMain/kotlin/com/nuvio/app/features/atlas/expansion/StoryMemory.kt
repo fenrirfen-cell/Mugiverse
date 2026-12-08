@@ -1,0 +1,303 @@
+package com.nuvio.app.features.atlas.expansion
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import com.nuvio.app.features.anidrama.AniDramaDiskCache
+import com.nuvio.app.features.anidrama.AniDramaTime
+import com.nuvio.app.features.home.MetaPreview
+import com.nuvio.app.features.tmdb.TmdbService
+import com.nuvio.app.features.watched.WatchedRepository
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/* ───────────── pure helpers (unit-tested) ───────────── */
+
+data class EpisodeInfo(val season: Int, val episode: Int, val name: String, val overview: String?, val airDate: String?)
+
+/** The furthest regular episode you've watched (specials don't move the boundary). */
+fun memoryBoundary(watched: Set<Pair<Int, Int>>): Pair<Int, Int>? =
+    watched.filter { it.first > 0 }.maxWithOrNull(compareBy({ it.first }, { it.second }))
+
+/** Only episodes up to and including the boundary: nothing after it can appear in a recap. */
+fun withinBoundary(eps: List<EpisodeInfo>, b: Pair<Int, Int>): List<EpisodeInfo> =
+    eps.filter { it.season > 0 && (it.season < b.first || (it.season == b.first && it.episode <= b.second)) }
+        .sortedWith(compareBy({ it.season }, { it.episode }))
+
+enum class RecapScope(val label: String) { LAST("Last episode"), LAST3("Last 3"), SEASON("This season so far"), ALL("Everything so far") }
+
+fun recapFor(within: List<EpisodeInfo>, scope: RecapScope, b: Pair<Int, Int>): List<EpisodeInfo> = when (scope) {
+    RecapScope.LAST -> within.takeLast(1)
+    RecapScope.LAST3 -> within.takeLast(3)
+    RecapScope.SEASON -> within.filter { it.season == b.first }
+    RecapScope.ALL -> within
+}
+
+/* ───────────── data ───────────── */
+
+internal data class MemoryData(
+    val title: String,
+    val poster: String?,
+    val kindLabel: String,
+    /** "Up to S2 · E5 'Name'" / "Last watched: Episode 7" / null. */
+    val lastText: String?,
+    /** watched, total released (for the bar) when known. */
+    val progress: Pair<Int, Int>?,
+    val boundary: Pair<Int, Int>?,
+    /** Episodes (or watched movies as season 0 items) inside the boundary, with their source summaries. */
+    val within: List<EpisodeInfo>,
+    val recapSource: String?,
+    /** Why there's no recap (shown instead), null when one is available. */
+    val unavailable: String?,
+    val open: MetaPreview?,
+    val movies: Boolean = false,
+)
+
+internal object StoryMemoryRepository {
+    private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true; explicitNulls = false }
+
+    suspend fun load(seed: AtlasSeed): MemoryData? {
+        // anime with an AniList id: local progress only (AniList has no per-episode summaries)
+        AtlasUniverseRepository.aniListIdOf(seed)?.let { id -> return anime(seed, id) }
+        val key = seed.franchiseKey
+        val movie = key?.startsWith("tmdb:collection:") == true || (key == null && seed.type == "movie")
+        return if (movie) movies(seed) else tv(seed)
+    }
+
+    private suspend fun anime(seed: AtlasSeed, id: Int): MemoryData? {
+        val u = AtlasUniverseRepository.universe(seed) ?: return null
+        val root = u.nodes["anilist:$id"] ?: u.nodes[u.rootKey] ?: return null
+        val items = WatchedRepository.uiState.value.items.filter { it.id.startsWith("anilist:$id") || (root.malId != null && it.id.startsWith("mal:${root.malId}")) }
+        val lastEp = items.mapNotNull { it.episode }.maxOrNull()
+        val last = when {
+            root.progress == NodeProgress.WATCHED -> "Finished ${root.title}"
+            lastEp != null -> "Last watched: episode $lastEp"
+            root.watchedUnits > 0 -> "${root.watchedUnits} ${if (root.watchedUnits == 1) "episode" else "episodes"} watched"
+            else -> null
+        }
+        return MemoryData(
+            title = root.title, poster = root.cover, kindLabel = listOfNotNull(root.kind.label, root.format).distinct().joinToString(" · "),
+            lastText = last, progress = root.episodes?.let { root.watchedUnits.coerceAtMost(it) to it }, boundary = null, within = emptyList(),
+            recapSource = null,
+            unavailable = "Recap unavailable: AniList has no per-episode summaries, and Atlas never writes or guesses one.",
+            open = com.nuvio.app.features.anidrama.atlasAniListPreview(id, root.malId, root.openType == "movie", root.title, root.cover),
+        )
+    }
+
+    private suspend fun tv(seed: AtlasSeed): MemoryData? {
+        val tmdbId = seed.franchiseKey?.removePrefix("tmdb:tv:")?.takeIf { seed.franchiseKey.startsWith("tmdb:tv:") }
+            ?: runCatching { TmdbService.ensureTmdbId(seed.id, "tv") }.getOrNull() ?: return null
+        val show = json.decodeFromString<TShow>(AtlasUniverseRepository.tmdbText("tv/$tmdbId", 2 * AniDramaDiskCache.DAY) ?: return null)
+        val watched = AtlasUniverseRepository.watchedEpisodeSet(tmdbId)
+        val b = memoryBoundary(watched)
+        val open = MetaPreview(id = "tmdb:$tmdbId", type = "series", name = show.name ?: seed.name, poster = poster(show.posterPath) ?: seed.poster)
+        val aired = show.seasons.filter { it.seasonNumber > 0 }.sumOf { it.episodeCount }
+        if (b == null) return MemoryData(
+            show.name ?: seed.name, open.poster, "TV", null, null, null, emptyList(), null,
+            "No watched episodes in your history yet, so there's nothing to recap.", open,
+        )
+        val today = AniDramaTime.todayIso()
+        val eps = (1..b.first).flatMap { n ->
+            runCatching {
+                // finished seasons hardly change: keep them longer
+                val age = if (n < b.first) 30 * AniDramaDiskCache.DAY else 3 * AniDramaDiskCache.DAY
+                json.decodeFromString<TSeasonDetail>(AtlasUniverseRepository.tmdbText("tv/$tmdbId/season/$n", age) ?: return@runCatching emptyList())
+                    .episodes.filter { it.airDate == null || it.airDate <= today }
+                    .map { EpisodeInfo(n, it.episodeNumber, it.name ?: "Episode ${it.episodeNumber}", it.overview?.takeIf { o -> o.isNotBlank() }, it.airDate) }
+            }.getOrDefault(emptyList())
+        }
+        val within = withinBoundary(eps, b)
+        val lastEp = within.lastOrNull { it.season == b.first && it.episode == b.second }
+        return MemoryData(
+            title = show.name ?: seed.name, poster = open.poster, kindLabel = "TV",
+            lastText = "Up to season ${b.first} · episode ${b.second}" + (lastEp?.name?.let { " “$it”" } ?: ""),
+            progress = watched.count { it.first > 0 } to aired, boundary = b, within = within,
+            recapSource = "Episode summaries: TMDB",
+            unavailable = when {
+                eps.isEmpty() -> "Couldn't load episode summaries right now (no saved copy)."
+                within.none { it.overview != null } -> "TMDB has no summaries for the episodes you've watched."
+                else -> null
+            },
+            open = open,
+        )
+    }
+
+    private suspend fun movies(seed: AtlasSeed): MemoryData? {
+        val watchedIds = AtlasUniverseRepository.watchedTmdb("movie")
+        val u = AtlasUniverseRepository.universe(seed) ?: return null
+        val parts = u.nodes.values.filter { it.kind == MediaKind.MOVIE }.sortedBy { it.date ?: "9999" }
+        val seen = parts.filter { it.providerId in watchedIds }
+        if (seen.isEmpty()) return MemoryData(
+            u.title, parts.firstOrNull()?.cover, "Movies", null, null, null, emptyList(), null,
+            "You haven't watched any of these yet, so there's nothing to recap.", null, movies = true,
+        )
+        val summaries = seen.mapIndexed { i, n ->
+            val overview = runCatching {
+                json.decodeFromString<TMovieDetail>(AtlasUniverseRepository.tmdbText("movie/${n.providerId}", 14 * AniDramaDiskCache.DAY) ?: return@runCatching null).overview
+            }.getOrNull()
+            EpisodeInfo(1, i + 1, n.title, overview?.takeIf { it.isNotBlank() }, n.date)
+        }
+        val last = seen.last()
+        return MemoryData(
+            title = u.title, poster = last.cover, kindLabel = "Movies", lastText = "Last watched in order: ${last.title}",
+            progress = seen.size to parts.count { it.progress != NodeProgress.UPCOMING }, boundary = 1 to summaries.size, within = summaries,
+            recapSource = "Movie summaries: TMDB (only the ones you've watched)",
+            unavailable = if (summaries.none { it.overview != null }) "TMDB has no summaries for these." else null,
+            open = MetaPreview(id = last.openId ?: "tmdb:${last.providerId}", type = "movie", name = last.title, poster = last.cover), movies = true,
+        )
+    }
+
+    private fun poster(p: String?) = p?.takeIf { it.isNotBlank() }?.let { "https://image.tmdb.org/t/p/w342$it" }
+
+    @Serializable private data class TShow(
+        val name: String? = null,
+        @SerialName("poster_path") val posterPath: String? = null,
+        val seasons: List<TSeason> = emptyList(),
+    )
+    @Serializable private data class TSeason(
+        @SerialName("season_number") val seasonNumber: Int = 0,
+        @SerialName("episode_count") val episodeCount: Int = 0,
+    )
+    @Serializable private data class TSeasonDetail(val episodes: List<TEpisode> = emptyList())
+    @Serializable private data class TEpisode(
+        @SerialName("episode_number") val episodeNumber: Int = 0,
+        val name: String? = null,
+        val overview: String? = null,
+        @SerialName("air_date") val airDate: String? = null,
+    )
+    @Serializable private data class TMovieDetail(val overview: String? = null)
+}
+
+/* ───────────── UI ───────────── */
+
+/**
+ * Story Memory: a spoiler-safe refresher. Shows where you stopped; recaps are the source's own episode
+ * (or movie) summaries, only up to what you've watched, and stay hidden until you pick how much to
+ * reveal. Never changes progress; no character lists (no source limits them to what you've seen).
+ */
+@Composable
+internal fun StoryMemory(seed: AtlasSeed, onBack: () -> Unit, onOpen: (MetaPreview) -> Unit) {
+    var data by remember(seed) { mutableStateOf<MemoryData?>(null) }
+    var loading by remember(seed) { mutableStateOf(true) }
+    var revealed by remember(seed) { mutableStateOf<RecapScope?>(null) }
+    LaunchedEffect(seed) {
+        data = runCatching { StoryMemoryRepository.load(seed) }.getOrNull()
+        loading = false
+    }
+    XPage("Story Memory", onBack, subtitle = data?.title ?: seed.name) {
+        val d = data
+        when {
+            loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = X.Accent) }
+            d == null -> Note("This title has no reliable TMDB or AniList link, so there's nothing to recap. Atlas never matches titles by name.", Modifier.padding(top = 16.dp))
+            else -> LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+                item(key = "head") {
+                    Glass(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(width = 72.dp, height = 104.dp).clip(RoundedCornerShape(10.dp)).background(X.Glass)) {
+                                if (d.poster != null) AsyncImage(model = d.poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(d.title, color = X.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(d.kindLabel, color = X.Muted, fontSize = 12.sp)
+                                Tag("🛡 No spoilers beyond your progress")
+                            }
+                        }
+                    }
+                }
+                item(key = "progress") {
+                    Glass(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+                        Text("Your progress", color = X.Muted, fontSize = 12.sp)
+                        Text(d.lastText ?: "Nothing watched yet", color = X.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        d.progress?.let { (done, total) ->
+                            if (total > 0) {
+                                Spacer(Modifier.height(6.dp))
+                                LinearProgressIndicator(
+                                    progress = { (done.toFloat() / total).coerceIn(0f, 1f) },
+                                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)),
+                                    color = X.Accent, trackColor = X.Border,
+                                )
+                                Text("$done / $total ${if (d.movies) "movies" else "released episodes"}", color = X.Muted, fontSize = 11.sp)
+                            }
+                        }
+                        Text("Progress comes from your watch history and is never changed here.", color = X.Muted, fontSize = 11.sp)
+                    }
+                }
+                if (d.unavailable != null) item(key = "na") { Note(d.unavailable, Modifier.padding(top = 6.dp)) }
+                val b = d.boundary
+                if (d.unavailable == null && b != null) {
+                    item(key = "scope") {
+                        SectionTitle("Recap (spoiler-safe)")
+                        Note(
+                            if (d.movies) "Only the movies you've watched. Pick how much to reveal."
+                            else "Only up to season ${b.first} · episode ${b.second}. Pick how much to reveal.",
+                        )
+                        ChipRow {
+                            val scopes = if (d.movies) listOf(RecapScope.LAST, RecapScope.ALL) else RecapScope.entries
+                            scopes.forEach { sc -> XChip(if (d.movies && sc == RecapScope.LAST) "Last movie" else sc.label, revealed == sc) { revealed = if (revealed == sc) null else sc } }
+                        }
+                    }
+                    val shown = revealed?.let { recapFor(d.within, it, b) }.orEmpty()
+                    if (revealed == null) item(key = "hidden") {
+                        Note("Recap hidden · tap a choice above to reveal it.", Modifier.padding(top = 4.dp))
+                    }
+                    items(shown, key = { "e-${it.season}-${it.episode}" }) { e ->
+                        Glass(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                            Text(
+                                if (d.movies) e.name else "S${e.season} · E${e.episode} · ${e.name}",
+                                color = X.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(e.overview ?: "No summary for this one.", color = if (e.overview != null) X.Text else X.Muted, fontSize = 13.sp, lineHeight = 18.sp)
+                        }
+                    }
+                    if (shown.isNotEmpty()) item(key = "src") { Note(d.recapSource ?: "") }
+                }
+                item(key = "chars") {
+                    Note("Characters aren't listed: no connected source limits them to what you've watched.", Modifier.padding(top = 6.dp))
+                }
+                if (d.open != null) item(key = "resume") {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        AccentButton("Resume", Modifier.fillMaxWidth()) {
+                            val p = d.open
+                            AtlasXNav.close()
+                            com.nuvio.app.features.atlas.AtlasNav.open.value = false
+                            onOpen(p)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
