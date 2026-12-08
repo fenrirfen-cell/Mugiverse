@@ -59,6 +59,7 @@ import com.nuvio.app.features.watchprogress.WatchProgressRepository
 
 enum class RediscoverReason(val label: String) {
     NEW_SEASON("New season out"),
+    FAVOURITE("Forgotten favourite"),
     PAUSED("Unfinished"),
     SAVED("Saved, not started"),
 }
@@ -105,6 +106,8 @@ fun rediscover(
     today: String,
     kind: String,
     limit: Int = 10,
+    /** Your score (0–10) from a connected tracker, already on the phone; null when not rated. */
+    rating: (WatchedItem) -> Double? = { null },
 ): List<RediscoverItem> {
     val savedIds = saved.map { it.id }.toSet()
     val touched = (watched.map { it.id } + progress.map { it.parentMetaId }).toSet()
@@ -125,7 +128,12 @@ fun rediscover(
         )
     }
 
-    // 2. started, stopped part-way, not touched for 3+ weeks (and not in Continue Watching any more)
+    // 2. forgotten favourites: high score / watched again / long runs, untouched for 180+ days (finishing alone isn't enough)
+    forgottenFavourites(watched, progress, rating, now, kind, ok = { ok(it) && out.none { o -> o.key == it } }).forEach { f ->
+        out += f.copy(saved = f.openId in savedIds)
+    }
+
+    // 3. started, stopped part-way, not touched for 3+ weeks (and not in Continue Watching any more)
     progress.filter { !it.isCompleted && it.lastUpdatedEpochMs > 0 && now - it.lastUpdatedEpochMs >= 21 * DAY_MS }
         .filter { if (kind == "movie") it.parentMetaType == "movie" else it.parentMetaType != "movie" }
         .groupBy { it.parentMetaId }.mapNotNull { (_, list) -> list.maxByOrNull { it.lastUpdatedEpochMs } }
@@ -145,7 +153,7 @@ fun rediscover(
             )
         }
 
-    // 3. saved to My List 30+ days ago and never started
+    // 4. saved to My List 30+ days ago and never started
     saved.filter { (if (kind == "movie") it.type == "movie" else it.type != "movie") && it.id !in touched && now - it.savedAtEpochMs >= 30 * DAY_MS }
         .sortedBy { it.savedAtEpochMs }
         .forEach { s ->
@@ -182,6 +190,13 @@ fun RediscoveryShelf(movies: Boolean, onOpen: ((MetaPreview) -> Unit)?) {
                 id.startsWith("anilist:") || id.startsWith("kitsu:") || id.startsWith("mal:") || id in dramaIds || id in animeIds
             },
             hidden = x.rediscoverHidden, now = now, today = AniDramaTime.todayIso(), kind = if (movies) "movie" else "series",
+            rating = { w ->
+                runCatching {
+                    com.nuvio.app.features.tracking.TrackingRatings.current(
+                        com.nuvio.app.features.tracking.buildTrackingMediaReference(contentType = w.type, parentMetaId = w.id, title = w.name, releaseInfo = w.releaseInfo),
+                    ).rating
+                }.getOrNull()
+            },
         )
     }
     if (items.isEmpty()) return

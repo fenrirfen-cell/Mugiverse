@@ -234,6 +234,7 @@ fun MediaDnaSection(inputs: VoyageInputs, showReading: Boolean) {
                 color = X.Muted, fontSize = 11.sp,
             )
         }
+        DnaPicksAndFavourites(inputs, showReading, dna)
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Glass(Modifier.weight(1f)) {
                 Text("Formats", color = X.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -279,6 +280,63 @@ fun MediaDnaSection(inputs: VoyageInputs, showReading: Boolean) {
                 "reading time the reader recorded — never estimated. Genres: from titles that carry genre data. Times of day use this phone's " +
                 "clock. Secret Library books are never counted. Nothing here is sent anywhere, and it's not a personality test.",
         )
+    }
+}
+
+/**
+ * "Picked for you" (things you have but haven't started, matched to your genre shares, with the reason) and
+ * "Forgotten favourites" (high score / watched again / long runs / finished-in-a-burst books, untouched for 180+
+ * days). Local only: no request is made. Private books never appear.
+ */
+@Composable
+private fun DnaPicksAndFavourites(inputs: VoyageInputs, showReading: Boolean, dna: MediaDnaResult) {
+    val now = remember { nowMs() }
+    val isPrivate: (Long) -> Boolean = { runCatching { VoyageBridge.isPrivateBook(it) }.getOrDefault(true) }
+    val picks = remember(inputs, showReading, dna.genres) {
+        val touched = (inputs.watched.map { it.id } + inputs.progress.map { it.parentMetaId }).toSet()
+        dnaPicks(
+            genres = dna.genres, saved = inputs.library.distinctBy { it.id }, touched = touched,
+            books = if (showReading) inputs.read?.books.orEmpty() else emptyList(), isPrivateBook = isPrivate,
+            excluded = { false }, now = now, savedAt = { it.savedAtEpochMs }, limit = 6,
+        )
+    }
+    val favourites = remember(inputs, showReading) {
+        val rating: (com.nuvio.app.features.watched.WatchedItem) -> Double? = { w ->
+            runCatching {
+                com.nuvio.app.features.tracking.TrackingRatings.current(
+                    com.nuvio.app.features.tracking.buildTrackingMediaReference(contentType = w.type, parentMetaId = w.id, title = w.name, releaseInfo = w.releaseInfo),
+                ).rating
+            }.getOrNull()
+        }
+        val watch = forgottenFavourites(inputs.watched, inputs.progress, rating, now, "movie", { true }, 2) +
+            forgottenFavourites(inputs.watched, inputs.progress, rating, now, "series", { true }, 2)
+        val read = if (showReading) inputs.read?.let { forgottenBooks(it.books, it.history, isPrivate, now, 2) }.orEmpty() else emptyList()
+        watch.map { DnaPick("w:" + it.key, it.title, it.poster, it.detail, it.openId, it.openType) } + read
+    }
+    @Composable
+    fun row(p: DnaPick) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClickLabel = "Open ${p.title}") {
+                if (p.openId != null) AtlasXNav.pendingOpen.value = com.nuvio.app.features.home.MetaPreview(id = p.openId, type = p.openType ?: "movie", name = p.title, poster = p.poster)
+                else AtlasXHooks.findInLibrary?.invoke(p.title)
+            }.padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(p.title, color = X.Text, fontSize = 14.sp, maxLines = 1)
+                Text(p.why, color = X.Muted, fontSize = 12.sp)
+            }
+        }
+    }
+    if (picks.isNotEmpty()) Glass(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+        Text("Picked for you", color = X.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text("From your My List${if (showReading) " and Library" else ""}, not started yet, ranked by your genre shares.", color = X.Muted, fontSize = 11.sp)
+        picks.forEach { row(it) }
+    }
+    if (favourites.isNotEmpty()) Glass(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+        Text("Forgotten favourites", color = X.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text("Loved, then left for six months or more: your scores, rewatches and long runs. Finishing alone doesn't count.", color = X.Muted, fontSize = 11.sp)
+        favourites.forEach { row(it) }
     }
 }
 
