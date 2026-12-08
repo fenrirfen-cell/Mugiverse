@@ -1,5 +1,6 @@
 package com.nuvio.app.features.settings
 
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -900,9 +901,11 @@ private fun StreamingServicesRow() {
         }
     }
     val alerts by com.nuvio.app.features.notifications.MugiServiceAlerts.enabled.collectAsState()
+    val alertScope = androidx.compose.runtime.rememberCoroutineScope()
     Row(
         Modifier.fillMaxWidth().clickable(onClickLabel = "Now streaming alerts") {
-            com.nuvio.app.features.notifications.MugiServiceAlerts.setEnabled(!alerts)
+            if (alerts) com.nuvio.app.features.notifications.MugiServiceAlerts.setEnabled(false)
+            else alertScope.launch { com.nuvio.app.features.notifications.MugiServiceAlerts.enable() }
         }.padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -910,13 +913,16 @@ private fun StreamingServicesRow() {
         androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
             Text("Now streaming alerts", color = com.nuvio.app.mugi.MugiModern.Text, fontSize = 15.sp)
             Text(
-                "Tell me when a title in My List starts streaming on my services. Uses release notifications.",
+                "Tell me when a title in My List starts streaming on my services (all services if none picked). Its own setting.",
                 color = com.nuvio.app.mugi.MugiModern.Muted, fontSize = 12.sp,
             )
         }
         androidx.compose.material3.Switch(
             checked = alerts,
-            onCheckedChange = { com.nuvio.app.features.notifications.MugiServiceAlerts.setEnabled(it) },
+            onCheckedChange = { on ->
+                if (!on) com.nuvio.app.features.notifications.MugiServiceAlerts.setEnabled(false)
+                else alertScope.launch { com.nuvio.app.features.notifications.MugiServiceAlerts.enable() }
+            },
         )
     }
     if (open) com.nuvio.app.mugi.MugiServices.Sheet(onDismiss = { open = false })

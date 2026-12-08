@@ -215,6 +215,7 @@ private fun FranchiseCard(f: AtlasFranchise, open: (AtlasEntry) -> Unit, followe
                     if (f.optional.total > 0) add("Extras ${f.optional.done}/${f.optional.total}")
                 }
                 Text(parts.joinToString(" · "), color = MugiModern.Muted, fontSize = 12.sp, maxLines = 1)
+                f.communityOrdersLine?.let { Text(it, color = MugiModern.Muted, fontSize = 11.sp, maxLines = 2) }
                 TimeLeftLine(f)
             }
             FollowButton(f.key, followed)
@@ -312,6 +313,7 @@ private fun StoryPaths(state: AtlasRepository.State, open: (AtlasEntry) -> Unit,
                                 if (f.main.total > 0) add("Main story ${f.main.done}/${f.main.total}")
                                 if (f.optional.total > 0) add("Extras ${f.optional.done}/${f.optional.total}")
                                 if (f.gaps.isNotEmpty()) add("Incomplete timeline")
+                                if (f.tracks.any { it.outline.isNotEmpty() }) add("Community orders")
                             }.joinToString(" · "),
                             color = if (f.gaps.isNotEmpty()) Color(0xFFFFB547) else MugiModern.Muted, fontSize = 12.sp, maxLines = 1,
                         )
@@ -541,6 +543,7 @@ private fun Following(state: AtlasRepository.State, open: (AtlasEntry) -> Unit, 
                 Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(f.title, color = MugiModern.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        f.communityOrdersLine?.let { Text(it, color = MugiModern.Muted, fontSize = 11.sp, maxLines = 2) }
                         Text(
                             buildList {
                                 add(f.kind)

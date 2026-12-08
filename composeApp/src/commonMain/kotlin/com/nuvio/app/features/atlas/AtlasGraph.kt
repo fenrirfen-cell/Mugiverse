@@ -57,6 +57,12 @@ data class AtlasEntry(
     val altAnchors: List<String> = emptyList(),
 )
 
+/** Community episode orders (TV), named and labelled; never "verified". Empty = none known. */
+val AtlasFranchise.communityOrdersLine: String?
+    get() = tracks.filter { it.outline.isNotEmpty() }.takeIf { it.isNotEmpty() }?.let { t ->
+        "Community orders: " + t.joinToString(", ") { it.name } + " (TMDB, user-made, not verified)"
+    }
+
 /** The three ways to read a franchise. */
 enum class AtlasView(val label: String) { MAIN("Main story"), COMPLETE("Complete story"), RELEASE("Release order") }
 

@@ -145,7 +145,8 @@ fun SearchScreen(
     // MugiVerse Ani-Drama: search and Discover come from anime / K-, C-, J-drama sources only
     // Modern: one Search over all four Cinema categories (Movies, TV Shows, Anime, Asian Drama);
     // it opens on the category you're in and switching here doesn't change Home's category
-    val modernSearch = com.nuvio.app.mugi.mugiOn() && com.nuvio.app.mugi.MugiAppStyle.modern
+    // (both MugiVerse themes: Modern and Voyage share this one search; only the look differs)
+    val modernSearch = com.nuvio.app.mugi.mugiOn()
     var searchCat by rememberSaveable {
         mutableStateOf(
             when {
@@ -382,11 +383,13 @@ fun SearchScreen(
 
         if (modernSearch) {
             item(key = "mugi_search_category") {
+                val modernLook = com.nuvio.app.mugi.MugiAppStyle.modern
                 com.nuvio.app.mugi.MugiSegmentedSelector(
                     options = listOf("Movies", "TV Shows", "Anime", "Asian Drama"),
                     selectedIndex = searchCat,
-                    selectedColor = com.nuvio.app.mugi.MugiAether.Accent,
-                    surface = com.nuvio.app.mugi.MugiModern.Surface,
+                    // Modern: ice blue; Voyage keeps its own red / navy look
+                    selectedColor = if (modernLook) com.nuvio.app.mugi.MugiAether.Accent else com.nuvio.app.mugi.MugiScreenColors.Red,
+                    surface = if (modernLook) com.nuvio.app.mugi.MugiModern.Surface else com.nuvio.app.mugi.MugiScreenColors.WatchSurface,
                     onSelected = { i ->
                         searchCat = i
                         if (i < 2) SearchRepository.selectDiscoverType(if (i == 1) "series" else "movie")
