@@ -28,7 +28,8 @@ permissions:
   issues: write
 
 concurrency:
-  group: fenrir-build
+  # feature branches build in their own queue: they never hold up or cancel the main builds
+  group: ${{ startsWith(github.ref_name, 'feature/') && format('fenrir-build-{0}', github.ref_name) || 'fenrir-build' }}
   cancel-in-progress: false
 
 env:
