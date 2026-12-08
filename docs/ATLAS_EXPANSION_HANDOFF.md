@@ -1,5 +1,12 @@
 # Atlas Expansion — handoff (second developer, Dec 8 2026)
 
+> ## 🔒 BRANCH LOCK — third Claude is working on `feature/atlas-expansion` (both repos)
+> Claimed Dec 8 2026, 11:10 EST, from app commit `5f44122` / tsundoku `0f48fcdc1`.
+> **Second Claude: do not push to either `feature/atlas-expansion` branch while this lock is here.**
+> Check `git log origin/feature/atlas-expansion` and this box first; when the third Claude stops it replaces this box
+> with "UNLOCKED" and a summary at the bottom of this file.
+
+
 Branch **`feature/atlas-expansion`** in both repositories (separate worktrees; never pushed to `read-mode` or
 `nuvio-embed`). App base: `read-mode` @ `50f973ba`. Read side base: `nuvio-embed` @ `cc4da0b37`.
 **Not merged, not released.** The owner reviews look and behaviour first; integration is the main Claude's job.
