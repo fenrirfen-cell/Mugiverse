@@ -19,4 +19,10 @@ fun AtlasExpansionSettings() {
         "On-device AI recaps", "Story Memory can condense revealed source summaries on this phone (Gemini Nano, if supported). Never adds facts; off by default.",
         x.aiCondense,
     ) { AtlasXStore.update { it.copy(aiCondense = !it.aiCondense) } }
+    ToggleRow(
+        "MangaUpdates notes in Story Bridge",
+        "Looks up \"the anime covers chapters X–Y\" notes from MangaUpdates, one series at a time. Only the public series ID is sent, " +
+            "but each request tells MangaUpdates which title you opened. Off by default; everything else uses the general data download shared by all users.",
+        x.mangaUpdatesLookups,
+    ) { AtlasXStore.update { it.copy(mangaUpdatesLookups = !it.mangaUpdatesLookups) } }
 }

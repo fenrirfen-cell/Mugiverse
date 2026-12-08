@@ -1,5 +1,6 @@
 package com.nuvio.app.features.atlas.expansion
 
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -93,18 +94,25 @@ internal fun StoryBridge(seed: AtlasSeed, onBack: () -> Unit, onOpen: (MetaPrevi
     var corroborated by remember(seed) { mutableStateOf<Set<Int>>(emptySet()) }
     LaunchedEffect(seed) {
         universe = runCatching { AtlasUniverseRepository.universe(seed) }.getOrNull()
-        val u0 = universe
-        if (u0 != null) runCatching {
-            val reading = u0.nodes.values.filter { it.kind.reading && it.aniListId != null }
-            coverage = reading.mapNotNull { n -> KnowledgeBase.coverage(n.aniListId!!)?.let { n.aniListId to it } }.toMap()
-            // Wikidata "based on" agreeing with AniList's source link: a second, independent statement
-            corroborated = u0.nodes.values.filter { it.kind == MediaKind.ANIME && it.aniListId != null }
-                .flatMap { KnowledgeBase.basedOn(it.aniListId!!) }.toSet()
-        }
-        // stated continuation points (cited dataset only; one cached file)
-        points = universe?.nodes?.values?.filter { it.kind == MediaKind.ANIME && it.aniListId != null }
-            ?.flatMap { n -> runCatching { StoryIntel.continuations(n.aniListId!!) }.getOrDefault(emptyList()) }.orEmpty()
         loading = false
+        val u0 = universe ?: return@LaunchedEffect
+        // everything below fills in after the page is already showing (no extra wait to open Story Bridge)
+        launch {
+            // stated continuation points (cited dataset only; one cached file)
+            points = u0.nodes.values.filter { it.kind == MediaKind.ANIME && it.aniListId != null }
+                .flatMap { n -> runCatching { StoryIntel.continuations(n.aniListId!!) }.getOrDefault(emptyList()) }
+        }
+        launch {
+            // Wikidata "based on" agreeing with AniList's source link: a second, independent statement
+            corroborated = runCatching {
+                u0.nodes.values.filter { it.kind == MediaKind.ANIME && it.aniListId != null }.flatMap { KnowledgeBase.basedOn(it.aniListId!!) }.toSet()
+            }.getOrDefault(emptySet())
+        }
+        launch {
+            u0.nodes.values.filter { it.kind.reading && it.aniListId != null }.forEach { n ->
+                runCatching { KnowledgeBase.coverage(n.aniListId!!) }.getOrNull()?.let { coverage = coverage + (n.aniListId!! to it) }
+            }
+        }
     }
     XPage("Story Bridge", onBack, subtitle = universe?.title ?: seed.name) {
         val u = universe
@@ -228,7 +236,7 @@ private fun TargetCard(
                 )
                 if (coverage != null) Text(
                     "MangaUpdates notes the anime covers " + listOfNotNull(coverage.start, coverage.end).joinToString(" – ") +
-                        " (community-edited; which season isn't stated)",
+                        " (MangaUpdates, community-edited; which season isn't stated)",
                     color = X.Text, fontSize = 12.sp,
                 )
             }

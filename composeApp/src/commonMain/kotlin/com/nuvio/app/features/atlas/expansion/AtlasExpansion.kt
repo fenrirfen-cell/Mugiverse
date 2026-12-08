@@ -219,6 +219,8 @@ object AtlasXStore {
         val dnaHidden: Boolean = false,
         /** Optional on-device AI condensing of revealed recaps (off by default). */
         val aiCondense: Boolean = false,
+        /** Per-title MangaUpdates lookups in Story Bridge (off by default: each request names one series). */
+        val mangaUpdatesLookups: Boolean = false,
     )
 
     private val json = Json { ignoreUnknownKeys = true }

@@ -15,7 +15,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
- * Client for the MugiVerse Knowledge Base (github.com/fenrirfen-cell/mugiverse-knowledge): public, versioned
+ * Client for the MugiVerse Knowledge Base (github.com/fenrirfen-cell/mugiverse-kb): public, versioned
  * story metadata that improves Atlas, Story Bridge and Story Memory without an app update.
  *
  * - Downloads only public files; sends nothing about the user (no ids from history, no query parameters).
@@ -25,7 +25,7 @@ import kotlinx.serialization.json.jsonPrimitive
  * - A shard that fails verification is not used (the feature says "unknown" instead).
  */
 object KnowledgeBase {
-    const val BASE = "https://raw.githubusercontent.com/fenrirfen-cell/mugiverse-knowledge/main/dist/v1/"
+    const val BASE = "https://raw.githubusercontent.com/fenrirfen-cell/mugiverse-kb/main/dist/v1/"
     private val json = Json { ignoreUnknownKeys = true }
     private val lock = Mutex()
     private var read: ((String) -> String?)? = null
@@ -45,14 +45,18 @@ object KnowledgeBase {
 
     private suspend fun currentIndex(): JsonObject? {
         index?.let { return it }
-        val accepted = read?.invoke("kb_index")?.let { runCatching { json.parseToJsonElement(it).jsonObject }.getOrNull() }
+        val accepted = read?.invoke("kb2_index")?.let { runCatching { json.parseToJsonElement(it).jsonObject }.getOrNull() }
         val acceptedVersion = accepted?.get("version")?.jsonPrimitive?.intOrNull ?: 0
         val fresh = runCatching {
-            json.parseToJsonElement(AniDramaDiskCache.text("kb|index", 12 * AniDramaDiskCache.HOUR, survivesRefresh = true) { httpGetText(BASE + "index.json") }).jsonObject
+            json.parseToJsonElement(AniDramaDiskCache.text("kb2|index", 12 * AniDramaDiskCache.HOUR, survivesRefresh = true) { httpGetText(BASE + "index.json") }).jsonObject
         }.getOrNull()
         val freshVersion = fresh?.get("version")?.jsonPrimitive?.intOrNull ?: -1
-        val use = if (fresh != null && fresh["schema"]?.jsonPrimitive?.intOrNull == 1 && freshVersion >= acceptedVersion) {
-            if (freshVersion > acceptedVersion) write?.invoke("kb_index", fresh.toString())
+        // a new index is used only when it is the supported schema, not older than the last one accepted, and lists
+        // every shard with a sha256; otherwise the last known good index stays in use (and keeps working offline)
+        val wellFormed = fresh != null && fresh["schema"]?.jsonPrimitive?.intOrNull == 1 &&
+            (fresh["files"] as? JsonObject)?.values?.all { (it as? JsonObject)?.get("sha256")?.jsonPrimitive?.contentOrNull?.length == 64 } == true
+        val use = if (wellFormed && freshVersion >= acceptedVersion) {
+            if (freshVersion > acceptedVersion) write?.invoke("kb2_index", fresh.toString())
             fresh
         } else accepted
         index = use
@@ -67,12 +71,29 @@ object KnowledgeBase {
         val meta = (idx["files"] as? JsonObject)?.get(name) as? JsonObject ?: return@withLock null
         val sha = meta["sha256"]?.jsonPrimitive?.contentOrNull ?: return@withLock null
         val text = runCatching {
-            AniDramaDiskCache.text("kb|shard|$name|$sha", 365 * AniDramaDiskCache.DAY, survivesRefresh = true) { httpGetText(BASE + name) }
+            AniDramaDiskCache.text("kb2|shard|$name|$sha", 365 * AniDramaDiskCache.DAY, survivesRefresh = true) { httpGetText(BASE + name) }
         }.getOrNull() ?: return@withLock null
-        if (com.nuvio.app.features.profiles.ProfilePinCrypto.sha256Hex(text) != sha) return@withLock null
-        val el = runCatching { json.parseToJsonElement(text) }.getOrNull() ?: return@withLock null
-        parsed[name] = el
-        el
+        val el = text.takeIf { com.nuvio.app.features.profiles.ProfilePinCrypto.sha256Hex(it) == sha }
+            ?.let { runCatching { json.parseToJsonElement(it) }.getOrNull() }
+            ?.takeIf { shapeOk(name, it) }
+        if (el != null) {
+            write?.invoke("kb2_good_$name", sha)
+            parsed[name] = el
+            return@withLock el
+        }
+        // corrupted, mismatched or wrong-shaped: keep using the last verified copy of this shard, if any
+        val goodSha = read?.invoke("kb2_good_$name") ?: return@withLock null
+        val good = runCatching { AniDramaDiskCache.text("kb2|shard|$name|$goodSha", 365 * AniDramaDiskCache.DAY, survivesRefresh = true) { error("offline") } }.getOrNull()
+            ?.takeIf { com.nuvio.app.features.profiles.ProfilePinCrypto.sha256Hex(it) == goodSha }
+            ?.let { runCatching { json.parseToJsonElement(it) }.getOrNull() } ?: return@withLock null
+        parsed[name] = good
+        good
+    }
+
+    private fun shapeOk(name: String, el: JsonElement): Boolean = when (name) {
+        "ids.json" -> (el as? JsonObject)?.let { it["anime"] is JsonObject && it["manga"] is JsonObject } == true
+        "continuations.json", "episodes.json", "placements.json" -> el is JsonArray
+        else -> el is JsonObject
     }
 
     // ------------------------------------------------------------------ lookups
@@ -100,11 +121,27 @@ object KnowledgeBase {
 
     data class Coverage(val start: String?, val end: String?, val url: String?, val retrieved: String?)
 
-    /** MangaUpdates' community-edited "the anime covers start – end" note for a manga (AniList id). */
+    /** MangaUpdates series id of a manga (AniList id), as Wikidata states it (one value only). */
+    suspend fun mangaUpdatesId(mangaAniList: Int): Long? {
+        val e = ((shard("ids.json") as? JsonObject)?.get("manga") as? JsonObject)?.get(mangaAniList.toString()) as? JsonObject ?: return null
+        val v = e.strs("mu").singleOrNull()?.trim() ?: return null
+        return v.toLongOrNull() ?: runCatching { v.lowercase().toLong(36) }.getOrNull()
+    }
+
+    /**
+     * MangaUpdates' community-edited "the anime covers start – end" note, read from MangaUpdates itself (never
+     * republished by us): only when a Story screen asks, only the public series id is sent, cached 7 days, credited.
+     */
     suspend fun coverage(mangaAniList: Int): Coverage? {
-        val o = (shard("coverage.json") as? JsonObject)?.get(mangaAniList.toString()) as? JsonObject ?: return null
-        fun s(k: String) = o[k]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-        return Coverage(s("start"), s("end"), s("url"), s("retrieved")).takeIf { it.start != null || it.end != null }
+        if (!AtlasXStore.data.value.mangaUpdatesLookups) return null
+        val mu = mangaUpdatesId(mangaAniList) ?: return null
+        val text = runCatching {
+            AniDramaDiskCache.text("mu|series|$mu", 7 * AniDramaDiskCache.DAY, survivesRefresh = true) { httpGetText("https://api.mangaupdates.com/v1/series/$mu") }
+        }.getOrNull() ?: return null
+        val o = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return null
+        val a = o["anime"] as? JsonObject ?: return null
+        fun s(k: String) = (a[k] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
+        return Coverage(s("start"), s("end"), (o["url"] as? JsonPrimitive)?.contentOrNull, null).takeIf { it.start != null || it.end != null }
     }
 
     /** The volume a chapter is in, from Dango's volume → last chapter boundaries (community). */
