@@ -121,10 +121,16 @@ redesign, Movies/TV "Home ▾" + Filters row.
   High confidence, curated overrides file for Verified, "Sources disagree" UI.
 
 ## Remaining (priority order for the next account)
-1. Verify on device: header top-return on phone (slow short drags), Movies/TV calendar with data, Atlas with history.
-2. Atlas Phase 2b remainder (TV episode groups, High/Verified sources, conflicts); anime story order done (FEASIBILITY v3 R1–R3, R5); start with
-   TMDB episode groups (TV) and AniList chain (anime); Trakt lists behind a flag after terms check.
-3. Device-check r540 (calendar dates + TV coverage, Home ▾ grid, genre cards).
-4. Search / Discover redesign (4 categories, genre cards, View All sheet).
-5. Reading Atlas in tsundoku (inside unlocked regular Library only; never Secret).
-6. Comprehensive regression pass, then one release.
+Development requested on Dec 7 is DONE except where noted. NOT RELEASED (user: one release after full testing).
+- Done late Dec 7: Reading Atlas (tsundoku `MugiReadingAtlas.kt`, Read settings → "Reading Atlas"; regular
+  Library only via Vault.isPrivate filter; AniList-tracked books only; ≤25 per request; 1-day cache, offline copy).
+  Atlas TV community orders (`AtlasRepository.loadEpisodeGroups`, TMDB episode groups, Community, shown separately).
+- Atlas labels status: Community used everywhere real data exists. "High confidence" needs a second INDEPENDENT
+  source (AniList relations partly derive from MAL, so MAL/Jikan doesn't count; Trakt lists need a terms check).
+  "Verified" needs a curated override file (none written yet; would need citations). Neither is claimed anywhere.
+1. Full test pass (emulator done for layout; still needs a real device):
+   services pick / multi-select / clear; Browse + Genres + Services together; calendar filters; availability card;
+   now-streaming alert; Regular vs Secret notification privacy; Atlas (anime story order, TV community orders,
+   spoiler-safe); Reading Atlas; unified Search; header slow/short swipes on phone; Fold cover (emulator only
+   reaches the launch screen — known emulator issue).
+2. Then ONE release (`fenrir-build.yml`, force+beta) for real-device verification.
