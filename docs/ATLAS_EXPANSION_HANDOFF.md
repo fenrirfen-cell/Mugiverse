@@ -40,18 +40,29 @@ Modern compass — that entry point belongs to the main Claude). Expansion pages
   every name and number in it appears in the source summaries (`condensedIsGrounded`, unit-tested). ML Kit GenAI has
   Google's additional terms; no data leaves the phone. Not available on unsupported phones (says so).
 
-## MugiVerse Knowledge Base — github.com/fenrirfen-cell/mugiverse-knowledge
-**Currently PRIVATE** (this session can only create private repos). The app reads it from
-`raw.githubusercontent.com/.../main/dist/v1/`, which needs the repo to be **public** — until then every feature
-falls back to "unknown" exactly as before. Make it public in the repo's Settings → Danger Zone → Change visibility.
+## MugiVerse Knowledge Base — github.com/fenrirfen-cell/mugiverse-kb
+**PRIVATE until the owner approves publication.** The old `mugiverse-knowledge` repo stays private and unused: its
+history contains a personal email and its PR #1 held MangaUpdates text we may not republish. `mugiverse-kb` was
+rebuilt from approved files only (no old history, no old PR commits), commits use GitHub no-reply addresses.
+The app reads `raw.githubusercontent.com/fenrirfen-cell/mugiverse-kb/main/dist/v1/` (needs the repo public; until
+then every feature falls back to "unknown" exactly as before). Client keys were renamed (`kb2_*`, `mugi_kb2`) so
+nothing from the old repo is reused.
 - `tools/`: `wikidata.py` (SPARQL; properties found by label), `dango.py` (master YAML; ids + volume boundaries,
-  titles not imported), `mangaupdates.py` (anime start/end notes; only manga linked by Wikidata to both AniList and
-  MangaUpdates and that an anime is based on; incremental, ≤ 1 request / 1.5 s), `validate.py`, `build.py`.
-- `dist/v1/index.json`: `version` (moves only when content changes) + sha256/bytes/count per shard. App and Read side
-  download only changed shards, verify sha256, keep offline copies, and refuse a lower version (rollback protection).
-- Workflows: weekly `Refresh knowledge base` → **pull request** for your review (stats in the PR body); `Validate`
-  on every PR (citation rules, duplicates, dist matches sources). An AniList id found on two Wikidata items is left
-  out and listed in `reports/duplicates.json`.
+  titles not imported), `validate.py`, `build.py`, `quality.py` (measured coverage + Wikidata/Dango cross-check +
+  gate: schema, >10 % shrink, agreement < 95 % → no pull request).
+- **MangaUpdates text is never stored in the KB.** The app reads a series' "anime covers X–Y" note from MangaUpdates
+  itself, only when "MangaUpdates notes" is on (off by default, Settings on Cinema / Story Bridge page on Library),
+  sends only the public series id (from Wikidata), caches 7 days, loads after Story Bridge is already showing.
+- `dist/v1/index.json`: `schema`, `version` + sha256/bytes/count per shard. Clients accept a new index only when
+  well-formed and not older; a shard only when sha256 + shape check out; otherwise the **last verified copy** keeps
+  working (offline too).
+- Workflows (minimal permissions): weekly `Refresh knowledge base` → quality gate → **pull request** (never pushes to
+  main, never approves or merges); `Validate` on every PR/push (`contents: read`). `.github/CODEOWNERS` = owner.
+  Owner still needs to enable "Allow GitHub Actions to create … pull requests" and, once public, branch protection
+  (require Code Owner review) — Actions/branch settings can't be changed from this session.
+- First measured numbers (v4): 7,148 anime and 10,082 manga with ids; 2,435 anime with based-on links; 2,811 works
+  with volume boundaries; Wikidata vs Dango MAL ids agree on 5,647 of 5,651 manga (99.93 %), 4 listed in
+  `reports/disagreements.json`; 315 ambiguous Wikidata items left out.
 - Reviewed entries: `reviewed/continuations.json`, `episodes.json` (canon / filler / mixed / recap), `placements.json`.
   "High confidence"/"Verified" need two different citation sites.
 
@@ -59,7 +70,7 @@ falls back to "unknown" exactly as before. Make it public in the repo's Settings
 | Source | Status | Notes |
 |---|---|---|
 | Wikidata | Connected via KB | CC0. Coverage measured by the refresh PR (`stats.json`) |
-| MangaUpdates | Connected via KB | AUP: credit, spacing, caching. Linked only through Wikidata ids |
+| MangaUpdates | Ids via Wikidata (KB); notes fetched by the app, opt-in | AUP: credit, spacing, caching. Text never republished |
 | Dango community-mapping | Connected via KB | MIT; 22,996 works with one AniList id, 2,811 with volume boundaries (master YAML, Dec 6). Data is community-contributed; titles snapshot not used |
 | TVmaze | Connected (app) | CC BY-SA 4.0 |
 | AniBridge mappings | **Permission requested** | Repo is MIT, but releases merge upstream data under other terms: Anime-Lists/anime-lists has **no licence file**, the anime-offline-database fork is AGPL/ODbL-style, TVDB/MAL API metadata have their own terms. MIT on the repo can't relicense those. Draft below |
@@ -128,6 +139,8 @@ test `app/src/test/.../ReadRediscoverTest.kt`.
 - App `modern/glass2` (@ `ad6156fa`): only the `tsundoku` gitlink conflicts; Kotlin files merge cleanly.
 
 ## Unfinished / next
+- **Reading Assistant** (assigned Dec 8): plan sent, waiting for approval. Coordination with the main Claude:
+  the Library-header Assistant tile should call the Read-side entry point (to be added) — no header changes from me.
 - Episode-level anime mapping for later seasons (needs AniBridge or similar **after licence approval**).
 - Kitsu episode synopses (needs approval). Chapter summaries for reading (no licensed source found).
 - First dataset entries (each with citations) — none added to avoid unreviewed claims.
