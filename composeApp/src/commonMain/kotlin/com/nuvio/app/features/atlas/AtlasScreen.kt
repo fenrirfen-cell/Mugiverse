@@ -34,6 +34,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Radar
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.CircularProgressIndicator
@@ -194,50 +199,6 @@ private fun Unexplored(state: AtlasRepository.State, open: (AtlasEntry) -> Unit,
     }
 }
 
-@Composable
-private fun FranchiseCard(f: AtlasFranchise, open: (AtlasEntry) -> Unit, followed: Boolean) {
-    var showGaps by remember(f.key) { mutableStateOf(false) }
-    // featured franchise card: adaptive glass from its own (cached) poster, blurred and darkened
-    Box(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clip(RoundedCornerShape(14.dp))
-            .background(com.nuvio.app.mugi.MugiGlass.Smoke).border(1.dp, com.nuvio.app.mugi.MugiGlass.Edge, RoundedCornerShape(14.dp)),
-    ) {
-    if (f.poster != null) {
-        // shared adaptive Liquid Glass (same as Continue Reading / Watching)
-        com.nuvio.app.mugi.MugiGlass.ArtBackdrop(f.poster, Modifier.matchParentSize(), even = true)
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color(0x24FFFFFF), 0.3f to Color.Transparent)))
-    }
-    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-        Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(f.title, color = MugiModern.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val parts = buildList {
-                    add(f.kind)
-                    if (f.main.total > 0) add("Main story ${f.main.done}/${f.main.total}")
-                    if (f.optional.total > 0) add("Extras ${f.optional.done}/${f.optional.total}")
-                }
-                Text(parts.joinToString(" · "), color = MugiModern.Muted, fontSize = 12.sp, maxLines = 1)
-                f.communityOrdersLine?.let { Text(it, color = MugiModern.Muted, fontSize = 11.sp, maxLines = 2) }
-                TimeLeftLine(f)
-            }
-            FollowButton(f.key, followed)
-        }
-        com.nuvio.app.features.atlas.expansion.AtlasFranchiseActions(f)
-        if (f.gaps.isNotEmpty()) {
-            Text(
-                if (showGaps) f.gaps.joinToString("\n") { "• $it" } else "Timeline may be incomplete · details",
-                color = Color(0xFFFFB547), fontSize = 12.sp,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(6.dp))
-                    .clickable(onClickLabel = "Show what's missing") { showGaps = !showGaps },
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-        LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(f.unexplored, key = { it.key }) { e -> EntryCard(e) { open(e) } }
-        }
-    }
-    }
-}
 
 @Composable
 private fun EntryCard(e: AtlasEntry, onClick: () -> Unit) {
@@ -268,331 +229,11 @@ private fun EntryCard(e: AtlasEntry, onClick: () -> Unit) {
 }
 
 
-/**
- * Story Paths (Phase 2a): release order only — the one order every source states plainly. Main story
- * and extras are marked, undated entries are listed apart ("Not placed"), and nothing beyond the
- * titles is shown (spoiler-safe). Chronological / community orders come once the evidence engine
- * can label them (see docs/ATLAS_FEASIBILITY.md v3).
- */
-@Composable
-private fun StoryPaths(state: AtlasRepository.State, open: (AtlasEntry) -> Unit, store: AtlasStore.Data) {
-    var recaps by remember { mutableStateOf(false) }
-    var expanded by remember { mutableStateOf<String?>(null) }
-    var editing by remember { mutableStateOf<String?>(null) }
-    // per franchise: 0 Main story, 1 Complete story (default), 2 Release order, 3.. community episode orders
-    var viewPick by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
-    if (state.franchises.isEmpty()) {
-        Unexplored(state, open, store)
-        return
-    }
-    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-        item {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Main story, complete story, release or your own order", color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                Text(
-                    if (recaps) "✓ Recaps" else "Recaps",
-                    color = if (recaps) MugiAether.Accent else MugiModern.Text, fontSize = 13.sp,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, com.nuvio.app.mugi.MugiGlass.Edge, RoundedCornerShape(50))
-                        .clickable(role = Role.Switch, onClickLabel = "Show recaps") { recaps = !recaps }
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                )
-            }
-        }
-        items(state.franchises, key = { "path-" + it.key }) { f ->
-            val isOpen = expanded == f.key
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp).clip(RoundedCornerShape(14.dp))
-                    .background(com.nuvio.app.mugi.MugiGlass.Smoke).border(1.dp, com.nuvio.app.mugi.MugiGlass.Edge, RoundedCornerShape(14.dp)),
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().clickable(onClickLabel = if (isOpen) "Close path" else "Open path") { expanded = if (isOpen) null else f.key }
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(f.title, color = MugiModern.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            buildList {
-                                add(f.kind)
-                                if (f.main.total > 0) add("Main story ${f.main.done}/${f.main.total}")
-                                if (f.optional.total > 0) add("Extras ${f.optional.done}/${f.optional.total}")
-                                if (f.gaps.isNotEmpty()) add("Incomplete timeline")
-                                if (f.tracks.any { it.outline.isNotEmpty() }) add("Community orders")
-                            }.joinToString(" · "),
-                            color = if (f.gaps.isNotEmpty()) Color(0xFFFFB547) else MugiModern.Muted, fontSize = 12.sp, maxLines = 1,
-                        )
-                    }
-                    FollowButton(f.key, f.key in store.follows)
-                    Text(if (isOpen) "Hide" else "Path", color = MugiAether.Accent, fontSize = 13.sp)
-                }
-                if (isOpen) {
-                    LaunchedEffect(f.key) { AtlasRepository.expandAnime(f.key); AtlasRepository.loadEpisodeGroups(f.key) }
-                    com.nuvio.app.features.atlas.expansion.AtlasFranchiseActions(f)
-                    if (f.key in state.expanding) {
-                        Text("Loading the full story line…", color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, bottom = 6.dp))
-                    }
-                    val custom = store.orders[f.key]
-                    val shown = f.entries.filter { recaps || it.role != AtlasRole.SKIPPABLE }
-                    val outlines = f.tracks.filter { it.outline.isNotEmpty() }
-                    val pick = viewPick[f.key] ?: 1
-                    val view = AtlasView.entries.getOrElse(pick) { AtlasView.COMPLETE }
-                    val track = if (custom != null) null else outlines.getOrNull(pick - 3)
-                    // one shared order (the same Unexplored and Following use)
-                    val path = f.path(view, recaps)
-                    val ordered = if (custom != null) {
-                        // Custom: your order (entries it doesn't know yet go after it, by release date)
-                        val pos = custom.withIndex().associate { it.value to it.index }
-                        shown.sortedWith(compareBy<AtlasEntry>({ pos[it.key] ?: Int.MAX_VALUE }, { it.date ?: "9999" }))
-                    } else if (track != null) emptyList() else path.placed
-                    val unplaced = if (custom != null || track != null) emptyList() else path.unplaced
-                    val announced = if (custom != null || track != null) emptyList() else path.announced
-                    val titles = f.entries.associate { it.key to it.title }
-                    if (custom == null) {
-                        Row(
-                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            (AtlasView.entries.map { it.label } + outlines.map { it.name }).forEachIndexed { i, label ->
-                                val on = pick == i
-                                Text(
-                                    label, fontSize = 12.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (on) Color(0xFF06222E) else MugiModern.Text,
-                                    modifier = Modifier.clip(RoundedCornerShape(50))
-                                        .background(if (on) MugiAether.Accent else Color.Transparent)
-                                        .border(1.dp, if (on) MugiAether.Accent else MugiModern.Border, RoundedCornerShape(50))
-                                        .clickable(role = Role.Tab) { viewPick = viewPick + (f.key to i) }
-                                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                                )
-                            }
-                        }
-                    }
-                    // evidence: confidence + sources, never a stronger claim than the data allows
-                    val story = f.tracks.firstOrNull { it.keys.isNotEmpty() && it.outline.isEmpty() }
-                    val evidence = when {
-                        custom != null -> null
-                        track != null -> track.confidence.label + " · " + track.sources.joinToString(", ") + " (one source, not verified)"
-                        view == AtlasView.RELEASE -> "Release dates from " + f.entries.map { it.source.label }.distinct().joinToString(" and ")
-                        story != null -> buildString {
-                            append(story.confidence.label).append(" · ").append(story.sources.joinToString(", ")).append(" (one source, not verified)")
-                            if (view == AtlasView.COMPLETE) append(" · extras sit after the entry they're linked to")
-                            if (story.branched) append(" · the story branches; alternatives are listed")
-                        }
-                        else -> "Release dates only: no source gives a story order for this one yet"
-                    }
-                    if (evidence != null) Text(evidence, color = MugiModern.Muted, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp))
-                    if (track != null && track.outline.isNotEmpty()) {
-                        // episode-level community order: the source's sections, in its order (spoiler-safe: names only)
-                        track.outline.forEachIndexed { i, line ->
-                            Text("${i + 1}. $line", color = MugiModern.Text, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 3.dp))
-                        }
-                        if (f.tracks.count { it.outline.isNotEmpty() } > 1) Text(
-                            "Several community orders exist for this show; they're shown separately, never merged.",
-                            color = MugiModern.Muted, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                        )
-                    } else Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(if (custom != null) "Custom order" else track?.name ?: view.label, color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                        Text(
-                            if (editing == f.key) "Done" else "Edit order", color = MugiAether.Accent, fontSize = 12.sp,
-                            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button) {
-                                if (editing == f.key) editing = null else {
-                                    if (custom == null) AtlasStore.setOrder(f.key, ordered.map { it.key } + unplaced.map { it.key })
-                                    editing = f.key
-                                }
-                            },
-                        )
-                        if (custom != null) Text(
-                            "Reset", color = MugiModern.Muted, fontSize = 12.sp,
-                            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button) { AtlasStore.setOrder(f.key, null); editing = null },
-                        )
-                    }
-                    ordered.forEachIndexed { i, e ->
-                        if (editing == f.key) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.weight(1f)) { PathRow(e, i + 1, open, titles) }
-                                val keys = ordered.map { it.key }
-                                IconButton(onClick = { AtlasStore.setOrder(f.key, keys.toMutableList().apply { if (i > 0) add(i - 1, removeAt(i)) }) }, enabled = i > 0) {
-                                    Icon(androidx.compose.material.icons.Icons.Rounded.KeyboardArrowUp, contentDescription = "Move ${e.title} up", tint = MugiModern.Text)
-                                }
-                                IconButton(onClick = { AtlasStore.setOrder(f.key, keys.toMutableList().apply { if (i < size - 1) add(i + 1, removeAt(i)) }) }, enabled = i < ordered.size - 1) {
-                                    Icon(androidx.compose.material.icons.Icons.Rounded.KeyboardArrowDown, contentDescription = "Move ${e.title} down", tint = MugiModern.Text)
-                                }
-                            }
-                        } else PathRow(e, i + 1, open, titles)
-                    }
-                    if (unplaced.isNotEmpty()) {
-                        Text("Not placed (no reliable link or date)", color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 2.dp))
-                        unplaced.forEach { e -> PathRow(e, null, open, titles) }
-                    }
-                    if (announced.isNotEmpty()) {
-                        // announced without a confirmed day: the viewing order isn't known yet, so it isn't guessed
-                        Text("Announced · order not confirmed yet", color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 2.dp))
-                        announced.forEach { e -> PathRow(e, null, open, titles) }
-                    }
-                    if (f.basedOn.isNotEmpty()) {
-                        // Crossroads (Cinema side): public "based on" facts only — nothing from your Library
-                        Text(
-                            "Crossroads · Based on " + f.basedOn.joinToString("; ") + " (AniList)",
-                            color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp),
-                        )
-                    }
-                    if (f.gaps.isNotEmpty()) {
-                        Text(f.gaps.joinToString("\n") { "• $it" }, color = Color(0xFFFFB547), fontSize = 12.sp, modifier = Modifier.padding(12.dp))
-                    }
-                    Spacer(Modifier.height(8.dp))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PathRow(e: AtlasEntry, n: Int?, open: (AtlasEntry) -> Unit, titles: Map<String, String> = emptyMap()) {
-    val indent = if (e.role == AtlasRole.MAIN) 12.dp else 32.dp
-    val mark = when (e.status) {
-        AtlasStatus.WATCHED -> "✓"
-        AtlasStatus.STARTED -> "◐"
-        AtlasStatus.UPCOMING -> "◷"
-        else -> "○"
-    }
-    Row(
-        Modifier.fillMaxWidth().clickable(onClickLabel = "Open ${e.title}") { open(e) }.padding(start = indent, end = 12.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(mark, color = if (e.status == AtlasStatus.WATCHED) MugiAether.Accent else MugiModern.Muted, fontSize = 14.sp, modifier = Modifier.width(22.dp))
-        Column(Modifier.weight(1f)) {
-            Text((n?.let { "$it. " } ?: "") + e.title, color = MugiModern.Text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                listOfNotNull(
-                    when (e.role) {
-                        AtlasRole.MAIN -> e.relation.label
-                        AtlasRole.OPTIONAL -> "Optional · ${e.relation.label}"
-                        AtlasRole.SKIPPABLE -> "Skippable recap"
-                    },
-                    // a confirmed partial date stays partial ("2027"); nothing is made up
-                    e.date ?: e.dateText ?: "Date not announced",
-                    e.detail,
-                ).joinToString(" · "),
-                color = MugiModern.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            // where an extra belongs, and any other placement its links allow
-            val after = e.anchor?.let { titles[it] }
-            val also = e.altAnchors.mapNotNull { titles[it] }
-            if (e.role != AtlasRole.MAIN && (after != null || also.isNotEmpty())) Text(
-                listOfNotNull(after?.let { "After $it" }, also.takeIf { it.isNotEmpty() }?.let { "also fits after " + it.joinToString(", ") })
-                    .joinToString(" · ") + " (AniList links, Community)",
-                color = MugiModern.Muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
 
 
-@Composable
-private fun CategoryChips(labels: List<String>, selected: String, onSelect: (String) -> Unit) {
-    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(labels, key = { it }) { l ->
-            val on = l == selected
-            Text(
-                l, color = if (on) OnAccent else MugiModern.Text, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) MugiAether.Accent else MugiModern.Surface)
-                    .border(1.dp, if (on) Color.Transparent else MugiModern.Border, RoundedCornerShape(50))
-                    .clickable(role = Role.Tab, onClickLabel = l) { onSelect(l) }.semantics { this.selected = on }
-                    .padding(horizontal = 14.dp, vertical = 7.dp),
-            )
-        }
-    }
-}
 
-@Composable
-private fun FollowButton(key: String, followed: Boolean) {
-    Text(
-        if (followed) "✓ Following" else "Follow",
-        color = if (followed) OnAccent else MugiAether.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.padding(end = 8.dp).clip(RoundedCornerShape(50))
-            .background(if (followed) MugiAether.Accent else Color.Transparent)
-            .border(1.dp, MugiAether.Accent, RoundedCornerShape(50))
-            .clickable(role = Role.Switch, onClickLabel = if (followed) "Stop following" else "Follow") { AtlasStore.setFollowed(key, !followed) }
-            .padding(horizontal = 10.dp, vertical = 5.dp),
-    )
-}
 
-/**
- * Following: franchises you follow, with what's coming (dates from TMDB / AniList; none invented)
- * and what's out that you haven't watched; plus suggested follows (franchises you've finished at
- * least one entry of). Nothing is followed without your tap.
- */
-@Composable
-private fun Following(state: AtlasRepository.State, open: (AtlasEntry) -> Unit, store: AtlasStore.Data) {
-    val followed = state.franchises.filter { it.key in store.follows }
-    val suggested = state.franchises.filter {
-        it.key !in store.follows && it.key !in store.dismissed && it.entries.any { e -> e.status == AtlasStatus.WATCHED }
-    }.take(8)
-    if (state.loading && state.franchises.isEmpty()) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = MugiAether.Accent) }
-        return
-    }
-    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-        if (followed.isEmpty()) item {
-            Text("You're not following anything yet. Follow a franchise to keep its new and upcoming entries here.", color = MugiModern.Muted, fontSize = 14.sp, modifier = Modifier.padding(16.dp))
-        }
-        items(followed, key = { "f-" + it.key }) { f ->
-            // the same shared order as Story Paths (complete story), announced entries last
-            val p = f.path(AtlasView.COMPLETE, recaps = false)
-            val inOrder = p.placed + p.unplaced
-            val upcoming = inOrder.filter { it.status == AtlasStatus.UPCOMING } + p.announced
-            val out = inOrder.filter { it.status == AtlasStatus.NOT_STARTED || it.status == AtlasStatus.STARTED }
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp).clip(RoundedCornerShape(14.dp))
-                    .background(com.nuvio.app.mugi.MugiGlass.Smoke).border(1.dp, com.nuvio.app.mugi.MugiGlass.Edge, RoundedCornerShape(14.dp)).padding(vertical = 10.dp),
-            ) {
-                Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(f.title, color = MugiModern.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        f.communityOrdersLine?.let { Text(it, color = MugiModern.Muted, fontSize = 11.sp, maxLines = 2) }
-                        Text(
-                            buildList {
-                                add(f.kind)
-                                if (f.main.total > 0) add(if (f.main.complete) "Main story complete" else "Main story ${f.main.done}/${f.main.total}")
-                                if (f.optional.total > 0) add("Extras ${f.optional.done}/${f.optional.total}")
-                            }.joinToString(" · "),
-                            color = MugiModern.Muted, fontSize = 12.sp, maxLines = 1,
-                        )
-                    }
-                    FollowButton(f.key, true)
-                }
-                Box(Modifier.padding(horizontal = 12.dp)) { TimeLeftLine(f) }
-                com.nuvio.app.features.atlas.expansion.AtlasFranchiseActions(f, radar = true)
-                if (upcoming.isNotEmpty()) {
-                    Text("Coming", color = MugiAether.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 12.dp, top = 8.dp))
-                    upcoming.forEach { PathRow(it, null, open) }
-                }
-                if (out.isNotEmpty()) {
-                    Text("Out now, not watched", color = MugiModern.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 12.dp, top = 8.dp))
-                    out.take(4).forEach { PathRow(it, null, open) }
-                }
-                if (upcoming.isEmpty() && out.isEmpty()) {
-                    Text("All caught up. Nothing announced with a date yet.", color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
-                }
-            }
-        }
-        if (suggested.isNotEmpty()) {
-            item { Text("Suggested follows", color = MugiModern.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp)) }
-            items(suggested, key = { "s-" + it.key }) { f ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(f.title, color = MugiModern.Text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${f.kind} · you've watched part of it", color = MugiModern.Muted, fontSize = 11.sp, maxLines = 1)
-                    }
-                    FollowButton(f.key, false)
-                    Text(
-                        "Not now", color = MugiModern.Muted, fontSize = 12.sp,
-                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button) { AtlasStore.dismissSuggestion(f.key) }.padding(6.dp),
-                    )
-                }
-            }
-        }
-    }
-}
+
 
 
 /**
@@ -615,4 +256,620 @@ private fun TimeLeftLine(f: AtlasFranchise) {
         else -> null
     } ?: return
     Text(text, color = MugiAether.Accent, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+}
+
+// ───────────── Modern Atlas presentation (owner's mockup 01 + approved corrections) ─────────────
+// Layout and material only: every order, filter, follow, alert and expansion action is the same
+// data as before. Nothing here invents dates, numbers, episodes or confidence.
+
+private val AtlasCardShape = RoundedCornerShape(18.dp)
+
+private fun Modifier.atlasGlass(shape: androidx.compose.ui.graphics.Shape = AtlasCardShape): Modifier =
+    this.clip(shape).background(com.nuvio.app.mugi.MugiGlass.Smoke).border(1.dp, com.nuvio.app.mugi.MugiGlass.Edge, shape)
+
+/** The next entry to watch: the first released, unfinished main-story entry in story order. */
+private fun AtlasFranchise.nextEntry(): AtlasEntry? =
+    unexplored.firstOrNull { it.role == AtlasRole.MAIN && it.status != AtlasStatus.UPCOMING }
+        ?: unexplored.firstOrNull { it.status != AtlasStatus.UPCOMING }
+
+@Composable
+private fun FranchiseCard(f: AtlasFranchise, open: (AtlasEntry) -> Unit, followed: Boolean) {
+    var showGaps by remember(f.key) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp).atlasGlass()) {
+        // artwork band with the franchise name over it (the franchise's own poster; nothing generated)
+        Box(Modifier.fillMaxWidth().height(200.dp)) {
+            if (f.poster != null) {
+                AsyncImage(
+                    model = f.poster, contentDescription = null, contentScale = ContentScale.Crop,
+                    alignment = Alignment.TopCenter, modifier = Modifier.matchParentSize(),
+                )
+            } else Box(Modifier.matchParentSize().background(MugiModern.SurfaceHigh))
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color(0xF2101216))))
+            Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 14.dp, vertical = 10.dp)) {
+                Text(f.title, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 29.sp)
+                Text(f.kind, color = Color(0xFFD5D9E0), fontSize = 14.sp, maxLines = 1)
+            }
+        }
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            if (f.main.total > 0) {
+                val pct = (f.main.done * 100 / f.main.total)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${f.main.done} / ${f.main.total} completed", color = MugiModern.Text, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    Text("$pct%", color = MugiModern.Text, fontSize = 15.sp)
+                }
+                AtlasProgressBar(f.main.done.toFloat() / f.main.total, Modifier.padding(top = 6.dp))
+                if (f.optional.total > 0) Text("Extras ${f.optional.done} / ${f.optional.total}", color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+            }
+            TimeLeftLine(f)
+            f.communityOrdersLine?.let { Text(it, color = MugiModern.Muted, fontSize = 11.sp, maxLines = 2) }
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigFollowButton(f.key, followed, Modifier.weight(1f))
+                val next = f.nextEntry()
+                if (next != null) {
+                    Row(
+                        Modifier.weight(1f).height(52.dp).atlasGlass(RoundedCornerShape(14.dp))
+                            .clickable(role = Role.Button, onClickLabel = "Open next entry ${next.title}") { open(next) }
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(androidx.compose.material.icons.Icons.Rounded.PlayArrow, contentDescription = null, tint = MugiModern.Text, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Next entry", color = MugiModern.Muted, fontSize = 11.sp, maxLines = 1)
+                            Text(next.title, color = MugiModern.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+        com.nuvio.app.features.atlas.expansion.AtlasFranchiseActions(f)
+        if (f.gaps.isNotEmpty()) {
+            Text(
+                if (showGaps) f.gaps.joinToString("\n") { "• $it" } else "ⓘ Timeline incomplete · details",
+                color = Color(0xFFFFB547), fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp).clip(RoundedCornerShape(6.dp))
+                    .clickable(onClickLabel = "Show what's missing") { showGaps = !showGaps },
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(f.unexplored, key = { it.key }) { e -> EntryCard(e) { open(e) } }
+        }
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun AtlasProgressBar(fraction: Float, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(Color(0x26FFFFFF))) {
+        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).fillMaxHeight().clip(RoundedCornerShape(50)).background(MugiAether.Accent))
+    }
+}
+
+@Composable
+private fun BigFollowButton(key: String, followed: Boolean, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        modifier.height(52.dp).clip(shape)
+            .then(if (followed) Modifier.background(Color(0x297DD3FC)).border(1.dp, MugiAether.Accent, shape) else Modifier.background(MugiAether.Accent))
+            .clickable(role = Role.Switch, onClickLabel = if (followed) "Stop following" else "Follow") { AtlasStore.setFollowed(key, !followed) }
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            if (followed) androidx.compose.material.icons.Icons.Rounded.Check else androidx.compose.material.icons.Icons.Rounded.Add,
+            contentDescription = null, tint = if (followed) MugiAether.Accent else OnAccent, modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(if (followed) "Following" else "Follow", color = if (followed) MugiAether.Accent else OnAccent, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** The four confidence labels (owner's definitions); [None] = Unconfirmed. Never a percentage. */
+@Composable
+private fun ConfidenceChip(c: AtlasConfidence?) {
+    val (label, color) = when (c) {
+        AtlasConfidence.VERIFIED -> "Verified" to Color(0xFF4CD787)
+        AtlasConfidence.HIGH -> "High Confidence" to MugiAether.Accent
+        AtlasConfidence.COMMUNITY -> "Community" to Color(0xFFB9A4FF)
+        AtlasConfidence.CUSTOM -> "Your order" to MugiModern.Text
+        null -> "Unconfirmed" to MugiModern.Muted
+    }
+    Text(
+        label, color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+        modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, color.copy(alpha = 0.6f), RoundedCornerShape(50))
+            .background(color.copy(alpha = 0.12f)).padding(horizontal = 8.dp, vertical = 3.dp),
+    )
+}
+
+@Composable
+private fun ConfidenceLegend() {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp).atlasGlass(RoundedCornerShape(12.dp))
+            .horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Order confidence:", color = MugiAether.Accent, fontSize = 11.sp)
+        ConfidenceChip(AtlasConfidence.VERIFIED)
+        ConfidenceChip(AtlasConfidence.HIGH)
+        ConfidenceChip(AtlasConfidence.COMMUNITY)
+        ConfidenceChip(null)
+    }
+}
+
+/** Story order (+ extras switch = Main / Complete story), Release order, or a Community order. */
+private enum class PathOrder(val label: String) { STORY("Story order"), RELEASE("Release order"), COMMUNITY("Community orders") }
+private enum class RecapMode(val label: String) { HIDE("Hide recaps"), INCLUDE("Include recaps"), ONLY("Recaps only") }
+
+@Composable
+private fun StoryPaths(state: AtlasRepository.State, open: (AtlasEntry) -> Unit, store: AtlasStore.Data) {
+    var order by remember { mutableStateOf(PathOrder.STORY) }
+    var extras by remember { mutableStateOf(true) }
+    var recaps by remember { mutableStateOf(RecapMode.HIDE) }
+    var expanded by remember { mutableStateOf<String?>(null) }
+    var editing by remember { mutableStateOf<String?>(null) }
+    // which community order each franchise shows (several can exist; shown separately, never merged)
+    var communityPick by remember { mutableStateOf(mapOf<String, Int>()) }
+    val hasCommunity = state.franchises.any { f -> f.tracks.any { it.outline.isNotEmpty() } }
+    if (state.franchises.isEmpty()) {
+        Unexplored(state, open, store)
+        return
+    }
+    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+        item { PathControls(order, { order = it }, hasCommunity, extras, { extras = it }, recaps, { recaps = it }) }
+        items(state.franchises, key = { "path-" + it.key }) { f ->
+            val isOpen = expanded == f.key || (expanded == null && f == state.franchises.first())
+            val custom = store.orders[f.key]
+            val story = f.tracks.firstOrNull { it.keys.isNotEmpty() && it.outline.isEmpty() }
+            val outlines = f.tracks.filter { it.outline.isNotEmpty() }
+            val community = outlines.getOrNull(communityPick[f.key] ?: 0) ?: outlines.firstOrNull()
+            val confidence: AtlasConfidence? = when {
+                custom != null -> AtlasConfidence.CUSTOM
+                order == PathOrder.COMMUNITY && community != null -> community.confidence
+                order == PathOrder.STORY -> story?.confidence
+                else -> null
+            }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp).atlasGlass()) {
+                Row(
+                    Modifier.fillMaxWidth().clickable(onClickLabel = if (isOpen) "Close path" else "Open path") { expanded = if (isOpen) "" else f.key }
+                        .padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.width(64.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(MugiModern.SurfaceHigh)) {
+                        if (f.poster != null) AsyncImage(model = f.poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().mugiGlassCover(true, 10.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(f.title, color = MugiModern.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            buildList {
+                                add(f.kind)
+                                if (f.main.total > 0) add("Main ${f.main.done}/${f.main.total}")
+                                if (f.optional.total > 0) add("Extras ${f.optional.done}/${f.optional.total}")
+                            }.joinToString(" · "),
+                            color = MugiModern.Muted, fontSize = 12.sp, maxLines = 1,
+                        )
+                        if (order != PathOrder.RELEASE || custom != null) Box(Modifier.padding(top = 4.dp)) { ConfidenceChip(confidence) }
+                    }
+                    FollowButton(f.key, f.key in store.follows)
+                    Icon(
+                        if (isOpen) androidx.compose.material.icons.Icons.Rounded.KeyboardArrowUp else androidx.compose.material.icons.Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = null, tint = MugiModern.Muted,
+                    )
+                }
+                if (isOpen) {
+                    LaunchedEffect(f.key) { AtlasRepository.expandAnime(f.key); AtlasRepository.loadEpisodeGroups(f.key) }
+                    com.nuvio.app.features.atlas.expansion.AtlasFranchiseActions(f)
+                    if (f.key in state.expanding) {
+                        Text("Loading the full story line…", color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 14.dp, bottom = 6.dp))
+                    }
+                    val view = when {
+                        order == PathOrder.RELEASE -> AtlasView.RELEASE
+                        extras -> AtlasView.COMPLETE
+                        else -> AtlasView.MAIN
+                    }
+                    val path = f.path(view, recaps != RecapMode.HIDE)
+                    fun List<AtlasEntry>.shaped() = filter { e ->
+                        (extras || e.role != AtlasRole.OPTIONAL) && (recaps != RecapMode.ONLY || e.role == AtlasRole.SKIPPABLE)
+                    }
+                    val titles = f.entries.associate { it.key to it.title }
+                    // provenance: where the order comes from, never a stronger claim than the data allows
+                    val provenance = when {
+                        custom != null -> "Your own order"
+                        order == PathOrder.COMMUNITY && community != null -> community.name + " · " + community.sources.joinToString(", ") + " · user-made, not verified"
+                        order == PathOrder.COMMUNITY -> "No community order for this one — showing the story order"
+                        view == AtlasView.RELEASE -> "Release dates from " + f.entries.map { it.source.label }.distinct().joinToString(" and ")
+                        story != null -> buildString {
+                            append("Source: ").append(story.sources.joinToString(", ")).append(" (one source)")
+                            if (view == AtlasView.COMPLETE) append(" · extras sit after the entry they're linked to")
+                            if (story.branched) append(" · the story branches; alternatives are listed")
+                        }
+                        else -> "No source gives a story order yet — shown by release date"
+                    }
+                    Text(provenance, color = MugiModern.Muted, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp))
+                    if (custom == null && order == PathOrder.COMMUNITY && community != null) {
+                        if (outlines.size > 1) {
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                outlines.forEachIndexed { i, t ->
+                                    val on = t == community
+                                    Text(
+                                        t.name, fontSize = 12.sp, maxLines = 1, color = if (on) OnAccent else MugiModern.Text,
+                                        modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) MugiAether.Accent else Color.Transparent)
+                                            .border(1.dp, if (on) MugiAether.Accent else com.nuvio.app.mugi.MugiGlass.Edge, RoundedCornerShape(50))
+                                            .clickable(role = Role.Tab) { communityPick = communityPick + (f.key to i) }
+                                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                                    )
+                                }
+                            }
+                            Text("Several community orders exist for this show; they're shown separately, never merged.", color = MugiModern.Muted, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp))
+                        }
+                        // episode-level community order: the source's own sections, names only (spoiler-safe)
+                        community.outline.forEachIndexed { i, line -> TimelineRow(null, i + 1, line, null, open, titles, last = i == community.outline.lastIndex) }
+                    } else {
+                        val ordered = if (custom != null) {
+                            val pos = custom.withIndex().associate { it.value to it.index }
+                            f.entries.filter { recaps != RecapMode.HIDE || it.role != AtlasRole.SKIPPABLE }
+                                .sortedWith(compareBy<AtlasEntry>({ pos[it.key] ?: Int.MAX_VALUE }, { it.date ?: "9999" })).shaped()
+                        } else path.placed.shaped()
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                if (editing == f.key) "Done" else "Edit order", color = MugiAether.Accent, fontSize = 12.sp,
+                                modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button) {
+                                    if (editing == f.key) editing = null else {
+                                        if (custom == null) AtlasStore.setOrder(f.key, ordered.map { it.key } + path.unplaced.map { it.key })
+                                        editing = f.key
+                                    }
+                                }.padding(4.dp),
+                            )
+                            if (custom != null) Text(
+                                "Reset", color = MugiModern.Muted, fontSize = 12.sp,
+                                modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button) { AtlasStore.setOrder(f.key, null); editing = null }.padding(4.dp),
+                            )
+                        }
+                        if (ordered.isEmpty()) Text(
+                            if (recaps == RecapMode.ONLY) "No recaps in this story." else "Nothing to show with these settings.",
+                            color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.padding(14.dp),
+                        )
+                        ordered.forEachIndexed { i, e ->
+                            if (editing == f.key) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.weight(1f)) { TimelineRow(e, i + 1, e.title, null, open, titles, last = i == ordered.lastIndex) }
+                                    val keys = ordered.map { it.key }
+                                    IconButton(onClick = { AtlasStore.setOrder(f.key, keys.toMutableList().apply { if (i > 0) add(i - 1, removeAt(i)) }) }, enabled = i > 0) {
+                                        Icon(androidx.compose.material.icons.Icons.Rounded.KeyboardArrowUp, contentDescription = "Move ${e.title} up", tint = MugiModern.Text)
+                                    }
+                                    IconButton(onClick = { AtlasStore.setOrder(f.key, keys.toMutableList().apply { if (i < size - 1) add(i + 1, removeAt(i)) }) }, enabled = i < ordered.size - 1) {
+                                        Icon(androidx.compose.material.icons.Icons.Rounded.KeyboardArrowDown, contentDescription = "Move ${e.title} down", tint = MugiModern.Text)
+                                    }
+                                }
+                            } else TimelineRow(e, i + 1, e.title, null, open, titles, last = i == ordered.lastIndex)
+                        }
+                        if (custom == null) {
+                            val unplaced = path.unplaced.shaped()
+                            val announced = path.announced.shaped()
+                            if (unplaced.isNotEmpty()) {
+                                Text("Not placed (no reliable link or date)", color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 14.dp, top = 8.dp, bottom = 2.dp))
+                                unplaced.forEach { e -> TimelineRow(e, null, e.title, null, open, titles, last = true) }
+                            }
+                            if (announced.isNotEmpty()) {
+                                Text("Announced · order not confirmed yet", color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 14.dp, top = 8.dp, bottom = 2.dp))
+                                announced.forEach { e -> TimelineRow(e, null, e.title, null, open, titles, last = true) }
+                            }
+                        }
+                    }
+                    if (f.basedOn.isNotEmpty()) Text(
+                        "Crossroads · Based on " + f.basedOn.joinToString("; ") + " (AniList)",
+                        color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp),
+                    )
+                    if (f.gaps.isNotEmpty()) Text(f.gaps.joinToString("\n") { "• $it" }, color = Color(0xFFFFB547), fontSize = 12.sp, modifier = Modifier.padding(14.dp))
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+        }
+        item { ConfidenceLegend() }
+    }
+}
+
+@Composable
+private fun PathControls(
+    order: PathOrder, onOrder: (PathOrder) -> Unit, hasCommunity: Boolean,
+    extras: Boolean, onExtras: (Boolean) -> Unit,
+    recaps: RecapMode, onRecaps: (RecapMode) -> Unit,
+) {
+    var orderMenu by remember { mutableStateOf(false) }
+    var recapMenu by remember { mutableStateOf(false) }
+    val pill = RoundedCornerShape(12.dp)
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box {
+            Row(
+                Modifier.height(42.dp).atlasGlass(pill).clickable(role = Role.DropdownList, onClickLabel = "Choose order") { orderMenu = true }.padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(order.label, color = MugiModern.Text, fontSize = 14.sp, maxLines = 1)
+                Icon(androidx.compose.material.icons.Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = MugiModern.Text, modifier = Modifier.size(20.dp))
+            }
+            androidx.compose.material3.DropdownMenu(
+                expanded = orderMenu, onDismissRequest = { orderMenu = false },
+                shape = RoundedCornerShape(14.dp), containerColor = com.nuvio.app.mugi.MugiGlass.Panel,
+                border = androidx.compose.foundation.BorderStroke(1.dp, com.nuvio.app.mugi.MugiGlass.Edge),
+            ) {
+                PathOrder.entries.filter { it != PathOrder.COMMUNITY || hasCommunity }.forEach { o ->
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text((if (o == order) "✓ " else "    ") + o.label, color = if (o == order) MugiAether.Accent else MugiModern.Text) },
+                        onClick = { onOrder(o); orderMenu = false },
+                    )
+                }
+            }
+        }
+        // Optional extras: off = main story only; on = complete story (extras in their story positions)
+        Row(
+            Modifier.height(42.dp).padding(horizontal = 4.dp).clickable(role = Role.Switch, onClickLabel = "Optional extras") { onExtras(!extras) },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Optional extras", color = MugiModern.Text, fontSize = 14.sp, maxLines = 1)
+            Spacer(Modifier.width(8.dp))
+            androidx.compose.material3.Switch(
+                checked = extras, onCheckedChange = onExtras,
+                colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = MugiAether.Accent, checkedThumbColor = OnAccent),
+            )
+        }
+        Box {
+            Row(
+                Modifier.height(42.dp).atlasGlass(pill).clickable(role = Role.DropdownList, onClickLabel = "Recaps") { recapMenu = true }.padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(recaps.label, color = MugiModern.Text, fontSize = 14.sp, maxLines = 1)
+                Icon(androidx.compose.material.icons.Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = MugiModern.Text, modifier = Modifier.size(20.dp))
+            }
+            androidx.compose.material3.DropdownMenu(
+                expanded = recapMenu, onDismissRequest = { recapMenu = false },
+                shape = RoundedCornerShape(14.dp), containerColor = com.nuvio.app.mugi.MugiGlass.Panel,
+                border = androidx.compose.foundation.BorderStroke(1.dp, com.nuvio.app.mugi.MugiGlass.Edge),
+            ) {
+                RecapMode.entries.forEach { r ->
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text((if (r == recaps) "✓ " else "    ") + r.label, color = if (r == recaps) MugiAether.Accent else MugiModern.Text) },
+                        onClick = { onRecaps(r); recapMenu = false },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * One numbered stop on the visual timeline: number on a vertical line, the entry's own artwork, title,
+ * type facts, and its real status (completed / optional / recap / upcoming). Extras show where they belong.
+ */
+@Composable
+private fun TimelineRow(e: AtlasEntry?, n: Int?, title: String, sub: String?, open: (AtlasEntry) -> Unit, titles: Map<String, String>, last: Boolean) {
+    val done = e?.status == AtlasStatus.WATCHED
+    Row(
+        Modifier.fillMaxWidth().then(if (e != null) Modifier.clickable(onClickLabel = "Open ${e.title}") { open(e) } else Modifier)
+            .padding(start = 12.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // the line and the number
+        Box(Modifier.width(30.dp).height(78.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.width(2.dp).fillMaxHeight().background(Color(0x407DD3FC)))
+            Box(
+                Modifier.size(26.dp).clip(RoundedCornerShape(50))
+                    .background(if (done) MugiAether.Accent else Color(0xFF15181D))
+                    .border(1.5.dp, MugiAether.Accent, RoundedCornerShape(50)),
+                contentAlignment = Alignment.Center,
+            ) { Text(n?.toString() ?: "•", color = if (done) OnAccent else MugiModern.Text, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+        }
+        Spacer(Modifier.width(8.dp))
+        Row(
+            Modifier.weight(1f).padding(vertical = 4.dp).atlasGlass(RoundedCornerShape(12.dp)).padding(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (e != null) {
+                Box(Modifier.width(44.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)).background(MugiModern.SurfaceHigh)) {
+                    if (e.poster != null) AsyncImage(model = e.poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().mugiGlassCover(true, 8.dp))
+                }
+                Spacer(Modifier.width(10.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(title, color = MugiModern.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val facts = sub ?: e?.let {
+                    listOfNotNull(
+                        it.relation.label, it.detail,
+                        // a confirmed partial date stays partial; nothing is made up
+                        if (it.status == AtlasStatus.UPCOMING) (it.date ?: it.dateText ?: "TBA") else (it.date?.take(4) ?: it.dateText),
+                    ).joinToString(" · ")
+                }
+                if (!facts.isNullOrBlank()) Text(facts, color = MugiModern.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (e != null && e.role != AtlasRole.MAIN) {
+                    val after = e.anchor?.let { titles[it] }
+                    if (after != null) Text("After $after", color = MugiModern.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (e != null) {
+                val (label, color) = when {
+                    e.status == AtlasStatus.WATCHED -> "✓ Completed" to Color(0xFF4CD787)
+                    e.status == AtlasStatus.UPCOMING -> "Upcoming" to MugiModern.Muted
+                    e.role == AtlasRole.SKIPPABLE -> "Recap" to MugiModern.Muted
+                    e.role == AtlasRole.OPTIONAL -> "Optional" to MugiModern.Text
+                    e.status == AtlasStatus.STARTED -> "In progress" to MugiAether.Accent
+                    else -> null to MugiModern.Muted
+                }
+                if (label != null) Text(
+                    label, color = color, fontSize = 11.sp, maxLines = 1,
+                    modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(50)).border(1.dp, color.copy(alpha = 0.5f), RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoryChips(labels: List<String>, selected: String, onSelect: (String) -> Unit) {
+    LazyRow(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(labels, key = { it }) { l ->
+            val on = l == selected
+            Text(
+                l, color = if (on) OnAccent else MugiModern.Text, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1,
+                modifier = Modifier.clip(RoundedCornerShape(50))
+                    .then(if (on) Modifier.background(MugiAether.Accent) else Modifier.background(com.nuvio.app.mugi.MugiGlass.Smoke).border(1.dp, com.nuvio.app.mugi.MugiGlass.Edge, RoundedCornerShape(50)))
+                    .clickable(role = Role.Tab, onClickLabel = l) { onSelect(l) }.semantics { this.selected = on }
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun FollowButton(key: String, followed: Boolean) {
+    Text(
+        if (followed) "✓ Following" else "Follow",
+        color = if (followed) MugiAether.Accent else OnAccent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+        modifier = Modifier.padding(end = 6.dp).clip(RoundedCornerShape(50))
+            .then(if (followed) Modifier.background(Color(0x297DD3FC)).border(1.dp, MugiAether.Accent, RoundedCornerShape(50)) else Modifier.background(MugiAether.Accent))
+            .clickable(role = Role.Switch, onClickLabel = if (followed) "Stop following" else "Follow") { AtlasStore.setFollowed(key, !followed) }
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+    )
+}
+
+/**
+ * Following: your followed universes (progress, time left, actions incl. Radar), then everything
+ * Upcoming and everything Out now you haven't watched, across them. Upcoming entries never offer play.
+ */
+@Composable
+private fun Following(state: AtlasRepository.State, open: (AtlasEntry) -> Unit, store: AtlasStore.Data) {
+    val followed = state.franchises.filter { it.key in store.follows }
+    val suggested = state.franchises.filter {
+        it.key !in store.follows && it.key !in store.dismissed && it.entries.any { e -> e.status == AtlasStatus.WATCHED }
+    }.take(8)
+    if (state.loading && state.franchises.isEmpty()) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = MugiAether.Accent) }
+        return
+    }
+    val rows = followed.map { f ->
+        val p = f.path(AtlasView.COMPLETE, recaps = false)
+        val inOrder = p.placed + p.unplaced
+        Triple(f, inOrder.filter { it.status == AtlasStatus.UPCOMING } + p.announced, inOrder.filter { it.status == AtlasStatus.NOT_STARTED || it.status == AtlasStatus.STARTED }.take(4))
+    }
+    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+        if (followed.isEmpty()) item {
+            Text("You're not following anything yet. Follow a universe to keep its new and upcoming entries here.", color = MugiModern.Muted, fontSize = 14.sp, modifier = Modifier.padding(16.dp))
+        }
+        items(followed, key = { "f-" + it.key }) { f ->
+            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp).atlasGlass()) {
+                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.width(72.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(MugiModern.SurfaceHigh)) {
+                        if (f.poster != null) AsyncImage(model = f.poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().mugiGlassCover(true, 10.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(f.title, color = MugiModern.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(f.kind, color = MugiModern.Muted, fontSize = 12.sp)
+                        if (f.main.total > 0) {
+                            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.weight(1f)) { AtlasProgressBar(f.main.done.toFloat() / f.main.total) }
+                                Text("  ${f.main.done} / ${f.main.total}", color = MugiModern.Text, fontSize = 13.sp)
+                            }
+                        }
+                        TimeLeftLine(f)
+                        f.communityOrdersLine?.let { Text(it, color = MugiModern.Muted, fontSize = 11.sp, maxLines = 2) }
+                        Box(Modifier.padding(top = 6.dp)) { FollowButton(f.key, true) }
+                    }
+                }
+                com.nuvio.app.features.atlas.expansion.AtlasFranchiseActions(f, radar = true)
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+        val upcoming = rows.flatMap { (f, up, _) -> up.map { f to it } }
+        val out = rows.flatMap { (f, _, o) -> o.map { f to it } }
+        if (followed.isNotEmpty()) {
+            item { SectionTitle("Upcoming", "Followed entries that are on the way.") }
+            if (upcoming.isEmpty()) item { Text("Nothing announced with a date yet.", color = MugiModern.Muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+            items(upcoming, key = { "u-" + it.first.key + it.second.key }) { (f, e) -> FollowingEntryCard(f, e, upcoming = true, open = open) }
+            item { SectionTitle("Out now (not watched)", "Available entries from your followed universes.") }
+            if (out.isEmpty()) item { Text("All caught up.", color = MugiModern.Muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+            items(out, key = { "o-" + it.first.key + it.second.key }) { (f, e) -> FollowingEntryCard(f, e, upcoming = false, open = open) }
+            item {
+                // Release Radar: one tap from Following (all followed universes)
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp).atlasGlass()
+                        .clickable(role = Role.Button, onClickLabel = "Open Release Radar") {
+                            com.nuvio.app.features.atlas.expansion.AtlasXNav.open(com.nuvio.app.features.atlas.expansion.AtlasXScreen.Radar(null))
+                        }.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(androidx.compose.material.icons.Icons.Rounded.Radar, contentDescription = null, tint = MugiAether.Accent, modifier = Modifier.size(34.dp))
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Radar", color = MugiModern.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text("New entries and release updates from your followed universes.", color = MugiModern.Muted, fontSize = 13.sp)
+                    }
+                    Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MugiModern.Text)
+                }
+            }
+        }
+        if (suggested.isNotEmpty()) {
+            item { SectionTitle("Suggested follows", null) }
+            items(suggested, key = { "s-" + it.key }) { f ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(f.title, color = MugiModern.Text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${f.kind} · you've watched part of it", color = MugiModern.Muted, fontSize = 11.sp, maxLines = 1)
+                    }
+                    FollowButton(f.key, false)
+                    Text(
+                        "Not now", color = MugiModern.Muted, fontSize = 12.sp,
+                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button) { AtlasStore.dismissSuggestion(f.key) }.padding(6.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionTitle(title: String, sub: String?) {
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)) {
+        Text(title, color = MugiModern.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        if (sub != null) Text(sub, color = MugiModern.Muted, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun FollowingEntryCard(f: AtlasFranchise, e: AtlasEntry, upcoming: Boolean, open: (AtlasEntry) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp).atlasGlass(RoundedCornerShape(16.dp))
+            .clickable(onClickLabel = "Open ${e.title}") { open(e) }.padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(72.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(MugiModern.SurfaceHigh)) {
+            val art = e.poster ?: f.poster
+            if (art != null) AsyncImage(model = art, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().mugiGlassCover(true, 10.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(e.title, color = MugiModern.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(e.relation.label, e.detail, if (upcoming) "Upcoming" else "Now available").joinToString(" · "), color = MugiModern.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (upcoming) {
+                // only what the source states: a full date, a partial one, or TBA
+                Text("Release: " + (e.date ?: e.dateText ?: "TBA"), color = MugiModern.Text, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+            }
+            Text(f.title, color = MugiModern.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (!upcoming) {
+            // available now: opens the entry (its page has the real play options)
+            Box(
+                Modifier.size(44.dp).clip(RoundedCornerShape(50)).border(1.5.dp, MugiModern.Text, RoundedCornerShape(50))
+                    .clickable(role = Role.Button, onClickLabel = "Open ${e.title}") { open(e) },
+                contentAlignment = Alignment.Center,
+            ) { Icon(androidx.compose.material.icons.Icons.Rounded.PlayArrow, contentDescription = null, tint = MugiModern.Text) }
+        }
+    }
 }
