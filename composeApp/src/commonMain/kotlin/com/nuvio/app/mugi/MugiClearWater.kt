@@ -381,6 +381,18 @@ fun ClearWaterBar(
                 .widthIn(max = 560.dp)
                 .fillMaxWidth()
                 .height(lensSize + 4.dp)
+                // accessible direct switch (Modern): the same move as a swipe, without swiping
+                .then(
+                    if (MugiAether.on) Modifier.semantics {
+                        customActions = listOf(
+                            CustomAccessibilityAction(if (shown == MugiMode.READ) "Switch to Cinema" else "Switch to Library") {
+                                val d = if (shown == MugiMode.READ) -1 else 1
+                                val to = mugiNeighbour(shown, d)
+                                if (to != null && !busy && canEnter(to)) { step(d); true } else false
+                            },
+                        )
+                    } else Modifier,
+                )
                 // Swipe left / right anywhere on the island to switch mode. Only a clear sideways
                 // swipe that starts here counts; a tap that barely moves still opens its tab.
                 .pointerInput(Unit) {

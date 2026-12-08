@@ -201,7 +201,7 @@ object MugiServices {
                 val p = names[id] ?: Provider(id, "Service", null)
                 val shape = RoundedCornerShape(10.dp)
                 Row(
-                    Modifier.height(34.dp).clip(shape).background(MugiModern.Surface).border(1.dp, MugiModern.Border, shape)
+                    Modifier.height(34.dp).clip(shape).background(MugiGlass.Smoke).border(1.dp, MugiGlass.Edge, shape)
                         .clickable(role = Role.Button, onClickLabel = "Remove ${p.name}") { remove(id) }
                         .padding(start = 6.dp, end = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -230,7 +230,7 @@ object MugiServices {
         ModalBottomSheet(
             onDismissRequest = onDismiss,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MugiModern.Background,
+            containerColor = MugiGlass.Panel,
             contentColor = MugiModern.Text,
         ) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
@@ -247,7 +247,7 @@ object MugiServices {
                     Box {
                         val shape = RoundedCornerShape(12.dp)
                         Row(
-                            Modifier.fillMaxWidth().height(44.dp).clip(shape).background(MugiModern.Surface).border(1.dp, MugiModern.Border, shape)
+                            Modifier.fillMaxWidth().height(44.dp).clip(shape).background(MugiGlass.Smoke).border(1.dp, MugiGlass.Edge, shape)
                                 .clickable(role = Role.DropdownList) { countryMenu = true }.padding(horizontal = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -370,7 +370,7 @@ object MugiServices {
         // fixed-height body (loading, empty or tiles): the page below never moves when it finishes
         Column(
             modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(shape)
-                .background(MugiModern.Surface).border(1.dp, MugiModern.Border, shape).padding(14.dp),
+                .background(MugiGlass.Smoke).border(1.dp, MugiGlass.Edge, shape).padding(14.dp),
         ) {
             Text("Official streaming availability", color = MugiModern.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(10.dp))
@@ -384,7 +384,7 @@ object MugiServices {
                         list.forEach { o ->
                             val s = RoundedCornerShape(12.dp)
                             Column(
-                                Modifier.width(108.dp).height(96.dp).clip(s).background(MugiModern.Background).border(1.dp, MugiModern.Border, s).padding(10.dp),
+                                Modifier.width(108.dp).height(96.dp).clip(s).background(MugiModern.Background).border(1.dp, MugiGlass.Edge, s).padding(10.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 ProviderLogo(o.provider, 36.dp)

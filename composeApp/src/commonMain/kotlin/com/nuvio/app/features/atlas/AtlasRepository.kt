@@ -83,6 +83,11 @@ object AtlasRepository {
             result.franchises.filter { it.kind == "Anime" && DIRECT_ONLY in it.gaps }.map { it.key }.forEach { key ->
                 if (_state.value.franchises.any { it.key == key }) runCatching { expandAnime(key) }
             }
+            // TV: community episode orders (TMDB episode groups) for every show, in the background and
+            // cached (7 days), so Unexplored, Story Paths and Following all show the same orders
+            result.franchises.filter { it.key.startsWith("tmdb:tv:") }.map { it.key }.forEach { key ->
+                runCatching { loadEpisodeGroups(key) }
+            }
         } catch (e: CancellationException) {
             _state.value = _state.value.copy(loading = false)
             throw e

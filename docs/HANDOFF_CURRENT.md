@@ -120,6 +120,42 @@ redesign, Movies/TV "Home ▾" + Filters row.
   chips + evidence line. TODO: TMDB episode groups for TV (Community, named group), second independent source for
   High confidence, curated overrides file for Verified, "Sources disagree" UI.
 
+## Dec 8 — Modern Glass ZIP, second pass (branch modern/glass2; tsundoku ec74a3762)
+Status per item (IMPLEMENTED / INTEGRATED / AUTO-TESTED = compile+unit / DEVICE = user's Fold):
+| Item | Impl | Integr | Auto | Device |
+|---|---|---|---|---|
+| Library header: shared Cinema · Library tabs, READ ▾ pill removed (logo still opens the library menu) — `EmbeddedModeSwitch.kt` `MugiEnvironmentTabs` | yes | yes | build | no |
+| Accessible switch on both islands (TalkBack custom action "Switch to Cinema/Library") | yes | yes | build | no |
+| Two-dot mode indicator | NO — no free space under the compass lens without overlapping it; needs a design decision | — | — | — |
+| Glass tokens `MugiGlass` (Smoke / Edge / PosterEdge / Panel) on Cinema menus, sheets, filter bar, tool buttons, Atlas rows, Calendar, services, catalogs | yes | yes | build | no |
+| Clear poster/cover edges (Cinema discover/genre/Top 10; Library `MangaCover` in Modern) | yes | yes | build | no |
+| Adaptive glass (blurred cached artwork) on Continue Reading/Watching + featured cards | NO | — | — | — |
+| Smoked glass on reader/player controls, Captain's Log, settings | NO | — | — | — |
+| Library header collapse | EXISTING (header scrolls away, returns at the very top via `followBar`); Cinema keeps a slim bar, Library has none — not changed | | | |
+| Book-flip polish (ref 02) | NO | — | — | — |
+| Reading Atlas refresh (↻ asks AniList again) + AniList tracking status per book (from your tracker: status · chapter) | yes | yes | build | no |
+
+Four earlier items (behaviour confirmed by the user Dec 8 07:40) — IMPLEMENTED + INTEGRATED, build-checked:
+- Now-streaming alerts: own switch (Settings → Streaming services → Now streaming alerts; turning on asks for
+  Android's notification permission), independent of release notifications (`MugiServiceAlerts.runIfDue` from
+  EpisodeReleaseNotificationsRepository's Library collector). Country + picked services respected; all services if
+  none picked; first look only records (no flood); one alert per title+service; ≤ every 12 h; JustWatch credit.
+- Unified Search: Movies / TV Shows / Anime / Asian Drama in BOTH Modern and Voyage (same engine:
+  SearchRepository + AniDramaSearch; Voyage keeps red/navy). Library search untouched.
+- Accent contrast (Modern): reader accent `FenrirAccent` ice blue + `FenrirOnAccent` dark ink; Library Upcoming
+  calendar (`MugiUpcoming`, `MugiCalendarColors`) ice blue/near-black with dark ink, Voyage keeps gold/planks;
+  Cinema plugin pill/wide buttons use `mugiOnFill`. Semantic colours (errors, warnings, Secret red) untouched.
+  Sweep method: grep for filled accent backgrounds with white text nearby; remaining hits were false positives.
+- TV community orders: loaded for every TV franchise in the background after Atlas shows (cached 7 days);
+  `AtlasFranchise.communityOrdersLine` shown on Unexplored cards and Following; Story Paths chips as before.
+  Always "Community · TMDB, user-made, not verified".
+
+For the second Claude (separate branch/worktree, seven new features): this branch touched
+`EmbeddedModeSwitch.kt` (Modern header), `MugiReadClearWater.kt` + `MugiClearWater.kt` (island semantics),
+`MugiReadingAtlas.kt`, `MangaCover.kt`, `MugiVerseDesign.kt` (+MugiGlass), and glass replacements in MugiAether,
+MugiDiscover, MugiServices, MugiCatalogs, MugiGenreBrowse, AtlasScreen, CinemaCalendar, FenrirHomeParts.
+Rebase onto read-mode after this merges; use `MugiGlass` for new Modern surfaces instead of new colours.
+
 ## Dec 8 — Modern Glass handoff ZIP (first pass) + status vocabulary
 Status words used from now on: IMPLEMENTED (code exists) · INTEGRATED (reachable from the UI the user asked for) ·
 TESTED (emulator/unit check passed) · COMPLETE (tested on the user's device).

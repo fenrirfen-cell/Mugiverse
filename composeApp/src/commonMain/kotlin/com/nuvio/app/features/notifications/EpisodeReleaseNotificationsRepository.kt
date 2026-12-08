@@ -66,6 +66,9 @@ object EpisodeReleaseNotificationsRepository {
                 if (_uiState.value.isEnabled) {
                     refreshScheduledNotifications()
                 }
+                // "Now streaming" alerts have their own switch: they run whether or not
+                // release notifications are on (only Android's notification permission is needed)
+                MugiServiceAlerts.runIfDue()
             }
         }
     }
@@ -376,9 +379,6 @@ object EpisodeReleaseNotificationsRepository {
                 permissionGranted = true,
                 errorMessage = null,
             )
-
-            // "Now streaming" alerts for saved titles (optional, own setting; same permission)
-            runCatching { MugiServiceAlerts.check(EpisodeReleaseDatePlatform.nowEpochMs(), CurrentDateProvider.todayIsoDate()) }
 
             // Atlas: dated upcoming entries of franchises you follow (same setting and permission)
             val atlasRequests = runCatching {
