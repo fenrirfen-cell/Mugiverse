@@ -32,6 +32,8 @@ sealed interface AtlasXScreen {
     data class Bridge(val seed: AtlasSeed) : AtlasXScreen
     data class Memory(val seed: AtlasSeed) : AtlasXScreen
     data class Planner(val franchiseKey: String) : AtlasXScreen
+    /** From a details page: the planner for whichever Atlas franchise holds this title. */
+    data class PlannerFor(val seed: AtlasSeed) : AtlasXScreen
     data class Radar(val franchiseKey: String? = null) : AtlasXScreen
 }
 

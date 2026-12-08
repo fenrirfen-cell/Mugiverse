@@ -1410,7 +1410,7 @@ fun HomeScreen(
                         disintegrationRequest = continueWatchingDisintegrationRequest,
                     )
                     // Atlas expansion: optional Rediscover shelf (local data only, deduplicated against Continue Watching)
-                    if (mugiHome && com.nuvio.app.mugi.MugiAppStyle.modern) {
+                    if (mugiHome) {
                         item(key = "atlas_rediscover", contentType = "atlas_rediscover") {
                             com.nuvio.app.features.atlas.expansion.RediscoveryShelf(movies = mugiKind == com.nuvio.app.mugi.WatchKind.MOVIES, onOpen = onPosterClick)
                         }

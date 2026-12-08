@@ -7,7 +7,7 @@ import androidx.compose.runtime.getValue
 /** Settings rows (Modern, under Streaming services): bring back the Rediscover shelf or Media DNA. */
 @Composable
 fun AtlasExpansionSettings() {
-    if (!com.nuvio.app.mugi.mugiModern()) return
+    if (!com.nuvio.app.mugi.mugiOn()) return
     val x by AtlasXStore.data.collectAsState()
     ToggleRow("Rediscover shelf on Home", "Unfinished, saved-but-not-started and new-season picks from your history", !x.rediscoverShelfOff) {
         AtlasXStore.update { it.copy(rediscoverShelfOff = !it.rediscoverShelfOff) }

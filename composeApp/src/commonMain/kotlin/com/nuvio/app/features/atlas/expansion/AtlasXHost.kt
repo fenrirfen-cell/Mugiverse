@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,6 +47,7 @@ fun AtlasExpansionHost(onOpen: ((MetaPreview) -> Unit)?) {
         is AtlasXScreen.Bridge -> StoryBridge(s.seed, back, open)
         is AtlasXScreen.Memory -> StoryMemory(s.seed, back, open)
         is AtlasXScreen.Planner -> CatchUpPlanner(s.franchiseKey, back)
+        is AtlasXScreen.PlannerFor -> PlannerForSeed(s.seed, back)
         is AtlasXScreen.Radar -> ReleaseRadar(s.franchiseKey, back, open)
         null -> {}
     }
@@ -98,6 +100,40 @@ fun AtlasStoryTools(metaId: String, type: String, name: String, poster: String?)
             ActionChip("Universe") { AtlasXNav.open(AtlasXScreen.Universe(seed)) }
             ActionChip("Story Memory") { AtlasXNav.open(AtlasXScreen.Memory(seed)) }
             if (anime) ActionChip("Story Bridge") { AtlasXNav.open(AtlasXScreen.Bridge(seed)) }
+            ActionChip("Plan") { AtlasXNav.open(AtlasXScreen.PlannerFor(seed)) }
         }
+    }
+}
+
+/**
+ * Finds the Atlas franchise holding a title (by provider id: AniList entry, TMDB show, TMDB movie in a
+ * collection), loading Atlas if needed, then shows its planner. Atlas only knows titles from your history.
+ */
+@Composable
+private fun PlannerForSeed(seed: AtlasSeed, onBack: () -> Unit) {
+    val state by com.nuvio.app.features.atlas.AtlasRepository.state.collectAsState()
+    var keys by androidx.compose.runtime.remember(seed) { androidx.compose.runtime.mutableStateOf<Set<String>?>(null) }
+    LaunchedEffect(seed) {
+        val ani = runCatching { AtlasUniverseRepository.aniListIdOf(seed) }.getOrNull()
+        val tmdb = if (ani == null) runCatching {
+            com.nuvio.app.features.tmdb.TmdbService.ensureTmdbId(seed.id, if (seed.type == "movie") "movie" else "tv")
+        }.getOrNull() else null
+        keys = buildSet {
+            ani?.let { add("anilist:$it") }
+            tmdb?.let { if (seed.type == "movie") add("tmdb:movie:$it") else add("tmdb:tv:$it") }
+        }
+        if (state.franchises.isEmpty()) runCatching { com.nuvio.app.features.atlas.AtlasRepository.load() }
+    }
+    val k = keys
+    val found = k?.let { ks -> state.franchises.firstOrNull { f -> f.key in ks || f.entries.any { it.key in ks } } }
+    if (found != null) CatchUpPlanner(found.key, onBack)
+    else XPage("Catch-Up Planner", onBack, subtitle = seed.name) {
+        if (k == null || state.loading) androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+            androidx.compose.material3.CircularProgressIndicator(color = X.Accent)
+        } else Note(
+            "Atlas builds plans for franchises from your watch history, and this title isn't in it yet (or has no TMDB / AniList link). " +
+                "Watch an episode or movie and it shows up here.",
+            androidx.compose.ui.Modifier.padding(top = 16.dp),
+        )
     }
 }

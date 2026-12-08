@@ -400,7 +400,7 @@ private fun MugiBell(narrow: Boolean = false, compact: Boolean = false, width: a
                 )
             }
             // Atlas expansion: Release Radar (followed franchises; same alerts, no second system)
-            if (MugiAppStyle.modern) com.nuvio.app.features.atlas.expansion.RadarAlertsRow { open = false }
+            com.nuvio.app.features.atlas.expansion.RadarAlertsRow { open = false }
         }
     }
 }
