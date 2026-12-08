@@ -183,7 +183,7 @@ internal object StoryMemoryRepository {
      * (Japan dates) against TMDB's episode dates in the seasons around it. Used only when the match is verified, and
      * only up to the episode you last watched; otherwise the recap stays unavailable and says why.
      */
-    private suspend fun byAirDate(base: MemoryData, id: Int, tmdb: Int, lastEp: Int, ids: CrossIds, episodes: Int?, airing: Boolean): MemoryData {
+    private suspend fun byAirDate(base: MemoryData, id: Int, tmdb: Int, lastEp: Int, ids: CrossIds, episodes: Int?, stillAiring: Boolean): MemoryData {
         // AniList's count must agree with anime-offline-database's when both state one (otherwise no count to rely on)
         val aodEpisodes = runCatching { KnowledgeBase.aodFacts(id)?.first }.getOrNull()
         val expected = if (episodes != null && aodEpisodes != null && aodEpisodes != episodes) null else episodes
@@ -207,7 +207,7 @@ internal object StoryMemoryRepository {
                 .getOrNull()?.let { sr.number to it }
         }
         val tvEps = details.flatMap { (sn, d) -> d.episodes.map { AirDateMatch.TvEp(sn, it.episodeNumber, AirDateMatch.epochDay(it.airDate)) } }
-        val m = AirDateMatch.match(al, tvEps, expectedEpisodes = expected, airing = airing)
+        val m = AirDateMatch.match(al, tvEps, expectedEpisodes = expected, airing = stillAiring)
         if (!m.verified) return base.copy(unavailable = "Recap unavailable: ${m.note}.")
         val target = m.mapping[lastEp] ?: return base.copy(unavailable = "Recap unavailable: your last episode ($lastEp) couldn't be matched by air date (${m.note}).")
         val maze = StoryIntel.tvmazeSummaries(ids)
