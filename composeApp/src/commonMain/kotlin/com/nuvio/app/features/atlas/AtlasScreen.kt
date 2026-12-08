@@ -1,5 +1,7 @@
 package com.nuvio.app.features.atlas
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -250,7 +252,11 @@ private fun EntryCard(e: AtlasEntry, onClick: () -> Unit) {
         Text(chip, color = chipColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         Text(e.title, color = MugiModern.Text, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(
-            listOfNotNull(e.relation.label, e.date?.let { if (e.status == AtlasStatus.UPCOMING) it else it.take(4) } ?: "Date unknown", e.detail).joinToString(" · "),
+            listOfNotNull(
+                if (e.role == AtlasRole.MAIN) e.relation.label else "Optional · ${e.relation.label}",
+                e.date?.let { if (e.status == AtlasStatus.UPCOMING) it else it.take(4) } ?: e.dateText ?: "Date not announced",
+                e.detail,
+            ).joinToString(" · "),
             color = MugiModern.Muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
     }
@@ -265,11 +271,11 @@ private fun EntryCard(e: AtlasEntry, onClick: () -> Unit) {
  */
 @Composable
 private fun StoryPaths(state: AtlasRepository.State, open: (AtlasEntry) -> Unit, store: AtlasStore.Data) {
-    var mainOnly by remember { mutableStateOf(false) }
+    var recaps by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<String?>(null) }
-    // per franchise: 0 = release order, 1.. = a sourced track (story order, ...)
-    var trackPick by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    // per franchise: 0 Main story, 1 Complete story (default), 2 Release order, 3.. community episode orders
+    var viewPick by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     if (state.franchises.isEmpty()) {
         Unexplored(state, open, store)
         return
@@ -277,12 +283,12 @@ private fun StoryPaths(state: AtlasRepository.State, open: (AtlasEntry) -> Unit,
     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Release, story or your own order", color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                Text("Main story, complete story, release or your own order", color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
                 Text(
-                    if (mainOnly) "✓ Main story only" else "Main story only",
-                    color = if (mainOnly) MugiAether.Accent else MugiModern.Text, fontSize = 13.sp,
+                    if (recaps) "✓ Recaps" else "Recaps",
+                    color = if (recaps) MugiAether.Accent else MugiModern.Text, fontSize = 13.sp,
                     modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, MugiModern.Border, RoundedCornerShape(50))
-                        .clickable(role = Role.Switch, onClickLabel = "Main story only") { mainOnly = !mainOnly }
+                        .clickable(role = Role.Switch, onClickLabel = "Show recaps") { recaps = !recaps }
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }
@@ -319,52 +325,54 @@ private fun StoryPaths(state: AtlasRepository.State, open: (AtlasEntry) -> Unit,
                         Text("Loading the full story line…", color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, bottom = 6.dp))
                     }
                     val custom = store.orders[f.key]
-                    val shown = f.entries.filter { !mainOnly || it.role == AtlasRole.MAIN }
-                    // Custom: your order (entries it doesn't know yet go after it, by release date)
-                    val track = if (custom != null) null else f.tracks.getOrNull((trackPick[f.key] ?: 0) - 1)
+                    val shown = f.entries.filter { recaps || it.role != AtlasRole.SKIPPABLE }
+                    val outlines = f.tracks.filter { it.outline.isNotEmpty() }
+                    val pick = viewPick[f.key] ?: 1
+                    val view = AtlasView.entries.getOrElse(pick) { AtlasView.COMPLETE }
+                    val track = if (custom != null) null else outlines.getOrNull(pick - 3)
+                    // one shared order (the same Unexplored and Following use)
+                    val path = f.path(view, recaps)
                     val ordered = if (custom != null) {
+                        // Custom: your order (entries it doesn't know yet go after it, by release date)
                         val pos = custom.withIndex().associate { it.value to it.index }
                         shown.sortedWith(compareBy<AtlasEntry>({ pos[it.key] ?: Int.MAX_VALUE }, { it.date ?: "9999" }))
-                    } else if (track != null && track.outline.isNotEmpty()) {
-                        emptyList()
-                    } else if (track != null) {
-                        // the track places main entries; optional extras keep their release position after them
-                        val pos = track.keys.withIndex().associate { it.value to it.index }
-                        shown.filter { it.key in pos }.sortedBy { pos[it.key] } +
-                            shown.filter { it.key !in pos && it.key !in track.unplaced && it.date != null }.sortedBy { it.date }
-                    } else shown.filter { it.date != null }.sortedBy { it.date }
-                    val unplaced = if (custom != null) emptyList()
-                        else if (track != null && track.outline.isNotEmpty()) emptyList()
-                        else if (track != null) shown.filter { it.key in track.unplaced || (it.key !in track.keys && it.date == null) }
-                        else shown.filter { it.date == null }
-                    if (custom == null && f.tracks.isNotEmpty()) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            (listOf("Release order") + f.tracks.map { it.name }).forEachIndexed { i, label ->
-                                val on = (trackPick[f.key] ?: 0) == i
+                    } else if (track != null) emptyList() else path.placed
+                    val unplaced = if (custom != null || track != null) emptyList() else path.unplaced
+                    val announced = if (custom != null || track != null) emptyList() else path.announced
+                    val titles = f.entries.associate { it.key to it.title }
+                    if (custom == null) {
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            (AtlasView.entries.map { it.label } + outlines.map { it.name }).forEachIndexed { i, label ->
+                                val on = pick == i
                                 Text(
                                     label, fontSize = 12.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                                     color = if (on) Color(0xFF06222E) else MugiModern.Text,
                                     modifier = Modifier.clip(RoundedCornerShape(50))
                                         .background(if (on) MugiAether.Accent else Color.Transparent)
                                         .border(1.dp, if (on) MugiAether.Accent else MugiModern.Border, RoundedCornerShape(50))
-                                        .clickable(role = Role.Tab) { trackPick = trackPick + (f.key to i) }
+                                        .clickable(role = Role.Tab) { viewPick = viewPick + (f.key to i) }
                                         .padding(horizontal = 10.dp, vertical = 5.dp),
                                 )
                             }
                         }
                     }
-                    if (track != null) {
-                        // evidence: confidence label + sources, never a stronger claim than the data allows
-                        Text(
-                            buildString {
-                                append(track.confidence.label).append(" · ").append(track.sources.joinToString(", "))
-                                if (track.sources.size < 2) append(" (one source, not verified)")
-                                if (track.sameAsRelease) append(" · same as release order")
-                                if (track.branched) append(" · the story branches; the main line follows the earliest")
-                            },
-                            color = MugiModern.Muted, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
-                        )
+                    // evidence: confidence + sources, never a stronger claim than the data allows
+                    val story = f.tracks.firstOrNull { it.keys.isNotEmpty() && it.outline.isEmpty() }
+                    val evidence = when {
+                        custom != null -> null
+                        track != null -> track.confidence.label + " · " + track.sources.joinToString(", ") + " (one source, not verified)"
+                        view == AtlasView.RELEASE -> "Release dates from " + f.entries.map { it.source.label }.distinct().joinToString(" and ")
+                        story != null -> buildString {
+                            append(story.confidence.label).append(" · ").append(story.sources.joinToString(", ")).append(" (one source, not verified)")
+                            if (view == AtlasView.COMPLETE) append(" · extras sit after the entry they're linked to")
+                            if (story.branched) append(" · the story branches; alternatives are listed")
+                        }
+                        else -> "Release dates only: no source gives a story order for this one yet"
                     }
+                    if (evidence != null) Text(evidence, color = MugiModern.Muted, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp))
                     if (track != null && track.outline.isNotEmpty()) {
                         // episode-level community order: the source's sections, in its order (spoiler-safe: names only)
                         track.outline.forEachIndexed { i, line ->
@@ -375,7 +383,7 @@ private fun StoryPaths(state: AtlasRepository.State, open: (AtlasEntry) -> Unit,
                             color = MugiModern.Muted, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                         )
                     } else Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(if (custom != null) "Custom order" else track?.name ?: "Release order", color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        Text(if (custom != null) "Custom order" else track?.name ?: view.label, color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
                         Text(
                             if (editing == f.key) "Done" else "Edit order", color = MugiAether.Accent, fontSize = 12.sp,
                             modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button) {
@@ -393,7 +401,7 @@ private fun StoryPaths(state: AtlasRepository.State, open: (AtlasEntry) -> Unit,
                     ordered.forEachIndexed { i, e ->
                         if (editing == f.key) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.weight(1f)) { PathRow(e, i + 1, open) }
+                                Box(Modifier.weight(1f)) { PathRow(e, i + 1, open, titles) }
                                 val keys = ordered.map { it.key }
                                 IconButton(onClick = { AtlasStore.setOrder(f.key, keys.toMutableList().apply { if (i > 0) add(i - 1, removeAt(i)) }) }, enabled = i > 0) {
                                     Icon(androidx.compose.material.icons.Icons.Rounded.KeyboardArrowUp, contentDescription = "Move ${e.title} up", tint = MugiModern.Text)
@@ -402,11 +410,16 @@ private fun StoryPaths(state: AtlasRepository.State, open: (AtlasEntry) -> Unit,
                                     Icon(androidx.compose.material.icons.Icons.Rounded.KeyboardArrowDown, contentDescription = "Move ${e.title} down", tint = MugiModern.Text)
                                 }
                             }
-                        } else PathRow(e, i + 1, open)
+                        } else PathRow(e, i + 1, open, titles)
                     }
                     if (unplaced.isNotEmpty()) {
-                        Text("Not placed (no reliable date)", color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 2.dp))
-                        unplaced.forEach { e -> PathRow(e, null, open) }
+                        Text("Not placed (no reliable link or date)", color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 2.dp))
+                        unplaced.forEach { e -> PathRow(e, null, open, titles) }
+                    }
+                    if (announced.isNotEmpty()) {
+                        // announced without a confirmed day: the viewing order isn't known yet, so it isn't guessed
+                        Text("Announced · order not confirmed yet", color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 2.dp))
+                        announced.forEach { e -> PathRow(e, null, open, titles) }
                     }
                     if (f.basedOn.isNotEmpty()) {
                         // Crossroads (Cinema side): public "based on" facts only — nothing from your Library
@@ -426,7 +439,7 @@ private fun StoryPaths(state: AtlasRepository.State, open: (AtlasEntry) -> Unit,
 }
 
 @Composable
-private fun PathRow(e: AtlasEntry, n: Int?, open: (AtlasEntry) -> Unit) {
+private fun PathRow(e: AtlasEntry, n: Int?, open: (AtlasEntry) -> Unit, titles: Map<String, String> = emptyMap()) {
     val indent = if (e.role == AtlasRole.MAIN) 12.dp else 32.dp
     val mark = when (e.status) {
         AtlasStatus.WATCHED -> "✓"
@@ -443,11 +456,24 @@ private fun PathRow(e: AtlasEntry, n: Int?, open: (AtlasEntry) -> Unit) {
             Text((n?.let { "$it. " } ?: "") + e.title, color = MugiModern.Text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 listOfNotNull(
-                    when (e.role) { AtlasRole.MAIN -> e.relation.label; AtlasRole.OPTIONAL -> "Extra · ${e.relation.label}"; AtlasRole.SKIPPABLE -> "Skippable recap" },
-                    e.date ?: "Date unknown",
+                    when (e.role) {
+                        AtlasRole.MAIN -> e.relation.label
+                        AtlasRole.OPTIONAL -> "Optional · ${e.relation.label}"
+                        AtlasRole.SKIPPABLE -> "Skippable recap"
+                    },
+                    // a confirmed partial date stays partial ("2027"); nothing is made up
+                    e.date ?: e.dateText ?: "Date not announced",
                     e.detail,
                 ).joinToString(" · "),
                 color = MugiModern.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            // where an extra belongs, and any other placement its links allow
+            val after = e.anchor?.let { titles[it] }
+            val also = e.altAnchors.mapNotNull { titles[it] }
+            if (e.role != AtlasRole.MAIN && (after != null || also.isNotEmpty())) Text(
+                listOfNotNull(after?.let { "After $it" }, also.takeIf { it.isNotEmpty() }?.let { "also fits after " + it.joinToString(", ") })
+                    .joinToString(" · ") + " (AniList links, Community)",
+                color = MugiModern.Muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -503,8 +529,11 @@ private fun Following(state: AtlasRepository.State, open: (AtlasEntry) -> Unit, 
             Text("You're not following anything yet. Follow a franchise to keep its new and upcoming entries here.", color = MugiModern.Muted, fontSize = 14.sp, modifier = Modifier.padding(16.dp))
         }
         items(followed, key = { "f-" + it.key }) { f ->
-            val upcoming = f.entries.filter { it.status == AtlasStatus.UPCOMING }.sortedBy { it.date ?: "9999" }
-            val out = f.entries.filter { it.status == AtlasStatus.NOT_STARTED || it.status == AtlasStatus.STARTED }
+            // the same shared order as Story Paths (complete story), announced entries last
+            val p = f.path(AtlasView.COMPLETE, recaps = false)
+            val inOrder = p.placed + p.unplaced
+            val upcoming = inOrder.filter { it.status == AtlasStatus.UPCOMING } + p.announced
+            val out = inOrder.filter { it.status == AtlasStatus.NOT_STARTED || it.status == AtlasStatus.STARTED }
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp).clip(RoundedCornerShape(14.dp))
                     .background(MugiModern.Surface).border(1.dp, MugiModern.Border, RoundedCornerShape(14.dp)).padding(vertical = 10.dp),

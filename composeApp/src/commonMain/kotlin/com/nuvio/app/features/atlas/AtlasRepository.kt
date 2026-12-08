@@ -78,6 +78,11 @@ object AtlasRepository {
             val result = withContext(Dispatchers.Default) { build(watched.items) }
             lastSignature = signature
             _state.value = result
+            // then, without holding the list back, complete each anime's story (cached answers),
+            // so Unexplored, Story Paths and Following all show the same franchise and order
+            result.franchises.filter { it.kind == "Anime" && DIRECT_ONLY in it.gaps }.map { it.key }.forEach { key ->
+                if (_state.value.franchises.any { it.key == key }) runCatching { expandAnime(key) }
+            }
         } catch (e: CancellationException) {
             _state.value = _state.value.copy(loading = false)
             throw e
@@ -215,7 +220,9 @@ object AtlasRepository {
 
     /** TMDB's own facts only: animation genre -> Anime; East/Southeast Asian origin -> Asian Drama. */
     private fun tvKind(tv: TmdbTv): String = when {
-        tv.genres.any { it.id == 16 } -> "Anime"
+        // anime = Japanese animation; western animation (e.g. SpongeBob) stays a TV show
+        tv.genres.any { it.id == 16 } && ("JP" in tv.originCountry || tv.originalLanguage == "ja") -> "Anime"
+        tv.genres.any { it.id == 16 } -> "TV"
         tv.originCountry.any { it in setOf("KR", "CN", "TW", "HK", "TH", "JP", "PH", "VN", "SG", "MY", "ID") } -> "Asian Drama"
         else -> "TV"
     }
@@ -312,6 +319,9 @@ object AtlasRepository {
                 openId = "anilist:${n.id}", openType = if (n.format == "MOVIE") "movie" else "series",
                 aniListId = n.id, malId = n.idMal,
                 minutesLeft = if (n.episodes != null && n.duration != null) n.episodes * n.duration else null,
+                dateText = n.startDate?.partial(),
+                // side stories / recaps come after the entry they're linked from (the one you watched)
+                anchor = if (role != AtlasRole.MAIN) "anilist:${media.id}" else null,
             )
         }
         // Crossroads: what AniList says this anime adapts (manga / novels); facts only
@@ -395,18 +405,57 @@ object AtlasRepository {
                 else -> AtlasStatus.NOT_STARTED
             }
             val gaps = mutableListOf<String>()
+            // Story order first (AniList SEQUEL / PREQUEL links among the story entries): it decides
+            // where chain OVAs / specials sit and which entry each extra comes after
+            val next = HashMap<Int, MutableSet<Int>>()
+            val hasPrev = HashSet<Int>()
+            visited.values.forEach { m ->
+                m.relations?.edges.orEmpty().forEach { e ->
+                    val n = e.node?.id ?: return@forEach
+                    if (n !in visited) return@forEach
+                    val (a, b) = when (e.relationType) { "SEQUEL" -> m.id to n; "PREQUEL" -> n to m.id; else -> return@forEach }
+                    next.getOrPut(a) { mutableSetOf() }.add(b); hasPrev += b
+                }
+            }
+            val dateOf = visited.mapValues { it.value.startDate?.iso() ?: it.value.startDate?.year?.let { y -> "$y-99" } ?: "9999" }
+            val order = ArrayList<Int>(); val placed = HashSet<Int>(); var branched = false
+            val prevOf = HashMap<Int, Int>()
+            fun walk(id: Int, from: Int?) {
+                if (!placed.add(id)) return
+                order += id
+                if (from != null) prevOf[id] = from
+                val kids = next[id].orEmpty().filter { it !in placed }.sortedBy { dateOf[it] }
+                if (kids.size > 1) branched = true
+                kids.forEach { walk(it, id) }
+            }
+            visited.keys.filter { it !in hasPrev }.sortedBy { dateOf[it] }.forEach { walk(it, null) }
+            val position = order.withIndex().associate { it.value to it.index }
+            // OVAs / specials / music videos in the chain are optional, but keep their story position
+            val optionalFormats = setOf("OVA", "SPECIAL", "MUSIC")
             val main = visited.values.map { m ->
                 val date = m.startDate?.iso()
-                if (date == null && !watched(m.id, m.idMal)) gaps += "No start date for ${m.title?.best() ?: "an entry"}"
+                val optional = m.format in optionalFormats
+                if (date == null && m.startDate?.year == null && !watched(m.id, m.idMal)) gaps += "No start date for ${m.title?.best() ?: "an entry"}"
                 AtlasEntry(
                     key = "anilist:${m.id}", title = m.title?.best() ?: "Untitled", poster = m.coverImage?.large, date = date,
-                    relation = AtlasRelation.STORY, role = AtlasRole.MAIN, status = status(m, date), source = AtlasSource.ANILIST,
+                    relation = AtlasRelation.STORY, role = if (optional) AtlasRole.OPTIONAL else AtlasRole.MAIN,
+                    status = status(m, date), source = AtlasSource.ANILIST,
                     detail = listOfNotNull(m.format?.pretty(), m.episodes?.let { "$it ep" }).joinToString(" · ").ifBlank { null },
                     openId = "anilist:${m.id}", openType = if (m.format == "MOVIE") "movie" else "series", aniListId = m.id, malId = m.idMal,
                     minutesLeft = if (m.episodes != null && m.duration != null) m.episodes * m.duration else null,
+                    dateText = m.startDate?.partial(),
+                    anchor = if (optional) prevOf[m.id]?.let { "anilist:$it" } else null,
                 )
             }
             val mainIds = visited.keys
+            // every story entry an extra is linked from, earliest in the story first (alternatives kept)
+            val linkedFrom = HashMap<Int, MutableList<Int>>()
+            visited.values.forEach { m ->
+                m.relations?.edges.orEmpty().forEach { e ->
+                    val n = e.node?.id ?: return@forEach
+                    if (n !in mainIds) linkedFrom.getOrPut(n) { mutableListOf() }.add(m.id)
+                }
+            }
             val extras = visited.values.flatMap { m -> m.relations?.edges.orEmpty() }.mapNotNull { e ->
                 val n = e.node ?: return@mapNotNull null
                 if (n.type != "ANIME" || n.isAdult == true || n.id in mainIds) return@mapNotNull null
@@ -418,38 +467,21 @@ object AtlasRepository {
                     else -> return@mapNotNull null
                 }
                 val date = n.startDate?.iso()
+                val anchors = linkedFrom[n.id].orEmpty().distinct().sortedBy { position[it] ?: Int.MAX_VALUE }
                 AtlasEntry(
                     key = "anilist:${n.id}", title = n.title?.best() ?: "Untitled", poster = n.coverImage?.large, date = date,
                     relation = relation, role = role, status = status(n, date), source = AtlasSource.ANILIST,
                     detail = listOfNotNull(n.format?.pretty(), n.episodes?.let { "$it ep" }).joinToString(" · ").ifBlank { null },
                     openId = "anilist:${n.id}", openType = if (n.format == "MOVIE") "movie" else "series", aniListId = n.id, malId = n.idMal,
                     minutesLeft = if (n.episodes != null && n.duration != null) n.episodes * n.duration else null,
+                    dateText = n.startDate?.partial(),
+                    // placed after the story entry it's linked to; other links are alternative placements
+                    anchor = anchors.firstOrNull()?.let { "anilist:$it" },
+                    altAnchors = anchors.drop(1).map { "anilist:$it" },
                 )
             }.distinctBy { it.key }
             if (capped) gaps += "Stopped after $MAX_PATH story entries (more exist)"
             if (failed) gaps += "Some entries couldn't be loaded right now"
-            // Story order track: AniList SEQUEL/PREQUEL links among the story entries (one source →
-            // Community; never Verified/High without an independent second source)
-            val next = HashMap<Int, MutableSet<Int>>()
-            val hasPrev = HashSet<Int>()
-            visited.values.forEach { m ->
-                m.relations?.edges.orEmpty().forEach { e ->
-                    val n = e.node?.id ?: return@forEach
-                    if (n !in visited) return@forEach
-                    val (a, b) = when (e.relationType) { "SEQUEL" -> m.id to n; "PREQUEL" -> n to m.id; else -> return@forEach }
-                    next.getOrPut(a) { mutableSetOf() }.add(b); hasPrev += b
-                }
-            }
-            val dateOf = visited.mapValues { it.value.startDate?.iso() ?: "9999" }
-            val order = ArrayList<Int>(); val placed = HashSet<Int>(); var branched = false
-            fun walk(id: Int) {
-                if (!placed.add(id)) return
-                order += id
-                val kids = next[id].orEmpty().filter { it !in placed }.sortedBy { dateOf[it] }
-                if (kids.size > 1) branched = true
-                kids.forEach { walk(it) }
-            }
-            visited.keys.filter { it !in hasPrev }.sortedBy { dateOf[it] }.forEach { walk(it) }
             val storyKeys = order.map { "anilist:$it" }
             val releaseKeys = main.sortedWith(compareBy(nullsLast()) { it.date }).map { it.key }
             val tracks = if (storyKeys.size >= 2) listOf(
@@ -460,8 +492,19 @@ object AtlasRepository {
                     branched = branched, sameAsRelease = storyKeys == releaseKeys.filter { it in storyKeys },
                 ),
             ) else emptyList()
-            val updated = f.copy(entries = main + extras, gaps = gaps.distinct(), tracks = tracks)
-            _state.value = _state.value.copy(franchises = _state.value.franchises.map { if (it.key == franchiseKey) updated else it })
+            // the franchise is named after where its story starts (not the season you happened to watch)
+            val root = order.firstOrNull()?.let { visited[it] }
+            val updated = f.copy(
+                title = root?.title?.best() ?: f.title, poster = root?.coverImage?.large ?: f.poster,
+                entries = main + extras, gaps = gaps.distinct(), tracks = tracks,
+            )
+            // one franchise per story: other franchises found from another season of it are merged in
+            val keys = updated.entries.map { it.key }.toSet()
+            val merged = _state.value.franchises.filter { it.kind == "Anime" && it.key != franchiseKey && it.key in keys }
+            merged.forEach { m -> if (m.key in AtlasStore.data.value.follows) AtlasStore.setFollowed(franchiseKey, true) }
+            _state.value = _state.value.copy(
+                franchises = _state.value.franchises.filter { it !in merged }.map { if (it.key == franchiseKey) updated else it },
+            )
         } finally {
             _state.value = _state.value.copy(expanding = _state.value.expanding - franchiseKey)
         }
@@ -529,6 +572,7 @@ object AtlasRepository {
         val name: String? = null,
         val genres: List<TmdbGenre> = emptyList(),
         @SerialName("origin_country") val originCountry: List<String> = emptyList(),
+        @SerialName("original_language") val originalLanguage: String? = null,
         @SerialName("episode_run_time") val episodeRunTime: List<Int> = emptyList(),
         @SerialName("poster_path") val posterPath: String? = null,
         val seasons: List<TmdbSeason> = emptyList(),
@@ -569,6 +613,12 @@ object AtlasRepository {
         /** Full date only; partial dates aren't turned into made-up days. */
         fun iso(): String? = if (year != null && month != null && day != null)
             "$year-${month.toString().padStart(2, '0')}-${day.toString().padStart(2, '0')}" else null
+        /** A confirmed partial date as AniList states it ("2027", "Mar 2027"); null when full or none. */
+        fun partial(): String? = when {
+            iso() != null || year == null -> null
+            month != null -> "${listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec").getOrElse(month - 1) { "" }} $year".trim()
+            else -> year.toString()
+        }
     }
 
     private fun String.pretty(): String = when (this) {
