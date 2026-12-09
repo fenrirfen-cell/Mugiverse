@@ -45,6 +45,8 @@ internal fun MugiSecureDialog(
     confirmLabel: String,
     onConfirm: () -> Unit,
     dismissLabel: String = "Cancel",
+    confirmEnabled: Boolean = true,
+    destructive: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (!MugiLookChoice.isModern()) {
@@ -52,7 +54,7 @@ internal fun MugiSecureDialog(
             onDismissRequest = onDismiss,
             title = { Text(title) },
             text = { Column(content = content) },
-            confirmButton = { TextButton(onClick = onConfirm, modifier = Modifier.heightIn(min = 48.dp)) { Text(confirmLabel) } },
+            confirmButton = { TextButton(onClick = onConfirm, enabled = confirmEnabled, modifier = Modifier.heightIn(min = 48.dp)) { Text(confirmLabel) } },
             dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text(dismissLabel) } },
         )
         return
@@ -73,11 +75,17 @@ internal fun MugiSecureDialog(
                         .clickable(role = Role.Button, onClick = onDismiss).padding(horizontal = 18.dp, vertical = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) { Text(dismissLabel, color = MugiModern.Text, fontSize = 15.sp) }
+                // normal actions ice blue, destructive red; disabled clearly greyed out
+                val fill = when {
+                    !confirmEnabled -> Color(0xFF3A414B)
+                    destructive -> Color(0xFFFF6B6B)
+                    else -> ModernIce
+                }
                 Box(
-                    Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(ModernIce)
-                        .clickable(role = Role.Button, onClick = onConfirm).padding(horizontal = 18.dp, vertical = 12.dp),
+                    Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(fill)
+                        .clickable(role = Role.Button, enabled = confirmEnabled, onClick = onConfirm).padding(horizontal = 18.dp, vertical = 12.dp),
                     contentAlignment = Alignment.Center,
-                ) { Text(confirmLabel, color = Color(0xFF0D0F12), fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+                ) { Text(confirmLabel, color = if (confirmEnabled) Color(0xFF0D0F12) else Color(0xFF8B929C), fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
             }
         }
     }
@@ -116,3 +124,16 @@ internal fun MugiSecureField(
         ) else OutlinedTextFieldDefaults.colors(),
     )
 }
+
+/** PIN rules shared by every "new PIN" form (pure; unit-tested). 4–8 digits; both fields must match. */
+internal object MugiPinRules {
+    fun clean(input: String): String = input.filter(Char::isDigit).take(8)
+    fun valid(pin: String): Boolean = pin.length in 4..8 && pin.all(Char::isDigit)
+    fun canSet(pin: String, again: String): Boolean = valid(pin) && pin == again
+    /** Message for the New PIN field, shown once something was typed. */
+    fun newPinError(pin: String): String? = if (pin.isNotEmpty() && pin.length < 4) "New PIN: use 4–8 digits" else null
+    /** Message for the Repeat PIN field, once it is as long as the new PIN. */
+    fun repeatError(pin: String, again: String): String? =
+        if (again.isNotEmpty() && again.length >= pin.length && again != pin) "Repeat PIN doesn't match the new PIN" else null
+}
+

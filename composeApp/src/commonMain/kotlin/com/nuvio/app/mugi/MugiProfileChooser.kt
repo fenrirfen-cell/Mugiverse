@@ -267,7 +267,6 @@ fun MugiProfileChooser(onContinue: () -> Unit) {
             },
         )
     }
-    MugiRecoveryCodeHost()
     if (settingOwnerPin && owner != null) {
         NewPinDialog(
             title = "Set an owner PIN first",
@@ -303,6 +302,8 @@ fun MugiProfileChooser(onContinue: () -> Unit) {
             },
         )
     }
+    // last, so the one-time recovery code shows above any page opened right after setting the PIN
+    MugiRecoveryCodeHost()
 }
 
 @Composable
@@ -339,25 +340,20 @@ internal fun PinDialog(title: String, onDismiss: () -> Unit, canRecover: Boolean
 internal fun NewPinDialog(title: String, message: String, onDismiss: () -> Unit, onSet: (String) -> Unit) {
     var pin by remember { mutableStateOf("") }
     var again by remember { mutableStateOf("") }
-    // each message sits under the field it's about
-    var pinError by remember { mutableStateOf<String?>(null) }
-    var againError by remember { mutableStateOf<String?>(null) }
+    // Set PIN only when both fields hold the same 4–8 digits; each message sits under its own field
     MugiSecureDialog(
         title = title, onDismiss = onDismiss, confirmLabel = "Set PIN",
-        onConfirm = {
-            pinError = if (pin.length < 4) "New PIN: use 4–8 digits" else null
-            againError = if (pinError == null && pin != again) "Repeat PIN doesn't match the new PIN" else null
-            if (pinError == null && againError == null) onSet(pin)
-        },
+        confirmEnabled = MugiPinRules.canSet(pin, again),
+        onConfirm = { if (MugiPinRules.canSet(pin, again)) onSet(pin) },
     ) {
         Text(message, fontSize = 14.sp, color = if (MugiLookChoice.isModern()) MugiModern.Muted else Color.Unspecified)
-        MugiSecureField(pin, { pin = it.filter(Char::isDigit).take(8); pinError = null }, "New PIN (4–8 digits)", pinError)
-        MugiSecureField(again, { again = it.filter(Char::isDigit).take(8); againError = null }, "Repeat PIN", againError)
+        MugiSecureField(pin, { pin = MugiPinRules.clean(it) }, "New PIN (4–8 digits)", MugiPinRules.newPinError(pin))
+        MugiSecureField(again, { again = MugiPinRules.clean(it) }, "Repeat PIN", MugiPinRules.repeatError(pin, again))
     }
 }
 
 @Composable
-private fun AddProfileDialog(
+internal fun AddProfileDialog(
     profiles: List<MugiLocalProfiles.Profile>,
     onDismiss: () -> Unit,
     onAdd: (name: String, color: String, kids: Boolean, pin: String?) -> Unit,

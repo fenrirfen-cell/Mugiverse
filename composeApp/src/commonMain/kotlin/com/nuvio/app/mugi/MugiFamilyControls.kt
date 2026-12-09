@@ -303,7 +303,11 @@ fun MugiSafeBrowseSection(cardColor: Color, textColor: Color, secondaryColor: Co
     var askPin by remember { mutableStateOf(false) }
     var settingOwnerPin by remember { mutableStateOf(false) }
     var managing by remember { mutableStateOf(false) }
-    val owner = remember { MugiLocalProfiles.list?.invoke()?.firstOrNull { it.isOwner } }
+    // re-read after every change: a remembered copy kept hasPin = false after the owner PIN was set, so the
+    // section asked to "set an owner PIN first" again and again
+    var refresh by remember { mutableStateOf(0) }
+    val owner = remember(refresh) { MugiLocalProfiles.list?.invoke()?.firstOrNull { it.isOwner } }
+    var adding by remember { mutableStateOf(false) }
     val kids = MugiLocalProfiles.isKids
     @Suppress("UNUSED_VARIABLE") val adult = active?.let { MugiLocalProfiles.adultContent?.invoke(it.id) } == true
 
@@ -341,7 +345,6 @@ fun MugiSafeBrowseSection(cardColor: Color, textColor: Color, secondaryColor: Co
         }
     }
 
-    MugiRecoveryCodeHost()
     if (askPin && owner != null) {
         PinDialog(
             title = "Owner PIN",
@@ -362,11 +365,31 @@ fun MugiSafeBrowseSection(cardColor: Color, textColor: Color, secondaryColor: Co
             onSet = { pin ->
                 MugiLocalProfiles.setOwnerPin(owner.id, pin)
                 settingOwnerPin = false
+                refresh++
                 managing = true
             },
         )
     }
     if (managing) {
-        MugiManageProfilesDialog(activeId = active?.id, onChanged = {}, onDismiss = { managing = false })
+        MugiManageProfilesDialog(
+            activeId = active?.id, onChanged = { refresh++ }, onDismiss = { managing = false; refresh++ },
+            // the owner PIN was checked (or just set) to get here: Add profile is offered here too
+            onAdd = if (MugiLocalProfiles.create != null) ({ adding = true }) else null,
+            refresh = refresh,
+        )
     }
+    if (adding) {
+        AddProfileDialog(
+            profiles = MugiLocalProfiles.list?.invoke().orEmpty(),
+            onDismiss = { adding = false },
+            onAdd = { name, color, kids, pin ->
+                val id = MugiLocalProfiles.create?.invoke(name, color, kids)
+                if (id != null && !pin.isNullOrBlank()) MugiLocalProfiles.setPin?.invoke(id, pin)
+                adding = false
+                refresh++
+            },
+        )
+    }
+    // last, so the one-time recovery code shows above any page opened right after setting the PIN
+    MugiRecoveryCodeHost()
 }
