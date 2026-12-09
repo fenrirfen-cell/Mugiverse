@@ -36,10 +36,14 @@ object FenrirSourceFlags {
     private val _autoOff = MutableStateFlow<Map<String, Flags>>(emptyMap())
     val autoOff: StateFlow<Map<String, Flags>> = _autoOff.asStateFlow()
 
+    /** Where an automatically turned-off source sat in your pinned order, to put it back in the same place. */
+    private val autoPinIndex = HashMap<String, Int>()
+
     /** Checker: turn [key] off everywhere, remembering how it was. */
     fun autoTurnOff(key: String) {
         if (key in _autoOff.value) return
         val before = get(key)
+        _pinOrder.value.indexOf(key).takeIf { it >= 0 }?.let { autoPinIndex[key] = it }
         _autoOff.value = _autoOff.value + (key to before)
         set(key, Flags(home = false, pinned = false, search = false, streams = false), keepAuto = true)
     }
@@ -49,8 +53,40 @@ object FenrirSourceFlags {
         val before = _autoOff.value[key] ?: return false
         _autoOff.value = _autoOff.value - key
         set(key, before, keepAuto = true)
+        // back in its old place among your pins (not at the end)
+        autoPinIndex.remove(key)?.let { idx ->
+            val order = _pinOrder.value - key
+            if (before.pinned) {
+                _pinOrder.value = order.toMutableList().apply { add(idx.coerceIn(0, size), key) }
+                save()
+            }
+        }
         return true
     }
+
+    /**
+     * Sources that need a login / verification: held back from automatic searches and stream lookups until the time
+     * given (they are NOT turned off; their settings, pins and order are untouched). Released as soon as one works,
+     * or when you change the source yourself.
+     */
+    private val _loginHold = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val loginHold: StateFlow<Map<String, Long>> = _loginHold.asStateFlow()
+
+    fun holdForLogin(key: String, until: Long) {
+        _loginHold.value = _loginHold.value + (key to until)
+        save()
+    }
+
+    /** Returns true if it was held. */
+    fun releaseLogin(key: String): Boolean {
+        if (key !in _loginHold.value) return false
+        _loginHold.value = _loginHold.value - key
+        save()
+        return true
+    }
+
+    fun isHeldForLogin(key: String, now: Long = kotlin.time.Clock.System.now().toEpochMilliseconds()): Boolean =
+        (_loginHold.value[key] ?: 0L) > now
 
     fun key(hostId: String, sourceName: String) = "$hostId:$sourceName"
 
@@ -63,7 +99,8 @@ object FenrirSourceFlags {
 
     fun set(key: String, flags: Flags, keepAuto: Boolean = false) {
         // a change made by you (not the checker) ends automatic handling for this source
-        if (!keepAuto && key in _autoOff.value) _autoOff.value = _autoOff.value - key
+        if (!keepAuto && key in _autoOff.value) { _autoOff.value = _autoOff.value - key; autoPinIndex.remove(key) }
+        if (!keepAuto && key in _loginHold.value) _loginHold.value = _loginHold.value - key
         _flags.value = _flags.value + (key to flags)
         val order = _pinOrder.value
         _pinOrder.value = when {
@@ -94,8 +131,8 @@ object FenrirSourceFlags {
         )
     }
 
-    fun usedInSearch(hostId: String, sourceName: String) = get(hostId, sourceName).search
-    fun usedForStreams(hostId: String, sourceName: String) = get(hostId, sourceName).streams
+    fun usedInSearch(hostId: String, sourceName: String) = get(hostId, sourceName).search && !isHeldForLogin(key(hostId, sourceName))
+    fun usedForStreams(hostId: String, sourceName: String) = get(hostId, sourceName).streams && !isHeldForLogin(key(hostId, sourceName))
 
     // ---------------------------------------------------------------- saving
     // One line per source: key \t home \t pinned \t search \t streams; then "#order" \t keys...
@@ -106,10 +143,15 @@ object FenrirSourceFlags {
         val map = LinkedHashMap<String, Flags>()
         var order = emptyList<String>()
         val auto = LinkedHashMap<String, Flags>()
+        val login = LinkedHashMap<String, Long>()
         saved.lineSequence().forEach { line ->
             val parts = line.split('\t')
-            if (parts.firstOrNull() == "#order") {
+            if (parts.firstOrNull() == "#login" && parts.size >= 3) {
+                parts[2].toLongOrNull()?.let { login[parts[1]] = it }
+            } else if (parts.firstOrNull() == "#order") {
                 order = parts.drop(1).filter { it.isNotBlank() }
+            } else if (parts.firstOrNull() == "#autopin" && parts.size >= 3) {
+                parts[2].toIntOrNull()?.let { autoPinIndex[parts[1]] = it }
             } else if (parts.firstOrNull() == "#auto" && parts.size >= 6) {
                 auto[parts[1]] = Flags(parts[2] == "1", parts[3] == "1", parts[4] == "1", parts[5] == "1")
             } else if (parts.size >= 5) {
@@ -119,6 +161,7 @@ object FenrirSourceFlags {
         _flags.value = map
         _pinOrder.value = order
         _autoOff.value = auto
+        _loginHold.value = login
     }
 
     private fun save() {
@@ -137,6 +180,8 @@ object FenrirSourceFlags {
                     .append(if (f.search) "1" else "0").append('\t')
                     .append(if (f.streams) "1" else "0").append('\n')
             }
+            autoPinIndex.forEach { (k, i) -> append("#autopin").append('\t').append(k).append('\t').append(i).append('\n') }
+            _loginHold.value.forEach { (k, t) -> append("#login").append('\t').append(k).append('\t').append(t).append('\n') }
             append("#order")
             _pinOrder.value.forEach { append('\t').append(it) }
         }

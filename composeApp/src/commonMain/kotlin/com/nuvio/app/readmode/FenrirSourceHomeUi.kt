@@ -449,7 +449,7 @@ private fun FenrirSourcePickerPanel(
                     } else {
                     item {
                         // sources turned off earlier get a quiet recheck (at most every 6 hours)
-                        androidx.compose.runtime.LaunchedEffect(Unit) { FenrirSourceHealth.recheckTurnedOff() }
+                        androidx.compose.runtime.LaunchedEffect(Unit) { FenrirSourceHealth.recheckTurnedOff(); FenrirSourceHealth.refreshIfStale() }
                         val back by FenrirSourceHealth.turnedBackOn.collectAsStateWithLifecycle()
                         if (back.isNotEmpty()) {
                             Text(
@@ -509,8 +509,9 @@ private fun FenrirSourcePickerPanel(
                                     )
                                 }
                             }
+                            val prog by FenrirSourceHealth.progress.collectAsStateWithLifecycle()
                             Text(
-                                if (checking) "Checking…" else "Check sources",
+                                if (checking) (if (prog.total > 0) "Checking ${prog.done}/${prog.total}…" else "Checking…") else "Check sources",
                                 color = pc.accent,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -635,6 +636,8 @@ private fun MenuRow(
     health: FenrirSourceHealth.Status? = null,
     /** Modern: the checker's result as dot + label on the right ("Not checked" until a check ran). */
     statusRight: Boolean = false,
+    /** Full health (shared store): when given, the right-hand label shows it (incl. Timed out, stale, …). */
+    info: FenrirSourceHealth.Info? = null,
 ) {
     val pc = LocalPickerColors.current
     val rightStatus = statusRight && modernPicker()
@@ -681,7 +684,13 @@ private fun MenuRow(
                 fontFamily = if (pc.mugi) com.nuvio.app.mugi.MugiPlayfair else null,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            if (!rightStatus) Text(
+            // needs a login: say what to do (it isn't broken and comes back on its own)
+            if (info != null && info.health != FenrirSourceHealth.Health.MANUALLY_DISABLED &&
+                (info.health == FenrirSourceHealth.Health.AUTH_REQUIRED || info.needsLogin)
+            ) Text(
+                "Needs a login: open it in WebView · comes back on its own",
+                color = Color(0xFFFF9F43), fontSize = if (pc.mugi) 12.sp else 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            ) else if (!rightStatus) Text(
                 when (health) {
                     FenrirSourceHealth.Status.Broken -> "Not working right now"
                     FenrirSourceHealth.Status.Slow -> "$subtitle · slow"
@@ -696,7 +705,9 @@ private fun MenuRow(
             )
         }
         if (rightStatus) {
-            val (dot, label) = when (health) {
+            val (dot, label) = if (info != null) {
+                Color(FenrirSourceHealth.color(info.health)) to (info.health.label + if (info.stale && info.health != FenrirSourceHealth.Health.CHECKING) " · stale" else "")
+            } else when (health) {
                 FenrirSourceHealth.Status.Working -> Color(0xFF4CD787) to "Online"
                 FenrirSourceHealth.Status.Slow -> Color(0xFFFFB547) to "Slow"
                 FenrirSourceHealth.Status.Broken -> Color(0xFFFF4D57) to "Not working"
@@ -814,6 +825,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sourceGroup(
     val visible = if (q.isEmpty()) shown else shown.filter { it.source.name.lowercase().contains(q) }
     items(visible, key = { "$prefix-" + it.source.id }) { e ->
         val health by FenrirSourceHealth.status.collectAsStateWithLifecycle()
+        @Suppress("UNUSED_VARIABLE") val entriesNow by FenrirSourceHealth.entries.collectAsStateWithLifecycle()
+        @Suppress("UNUSED_VARIABLE") val checkingNow by FenrirSourceHealth.checkingIds.collectAsStateWithLifecycle()
         MenuRow(
             name = e.source.name,
             subtitle = if (e.pinned) "Pinned · $title" else title,
@@ -823,6 +836,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sourceGroup(
             onClick = { onPick(e.source.id) },
             health = health[e.source.id],
             statusRight = true,
+            info = FenrirSourceHealth.info(e.source.id, e.key),
             trailing = {
                 Icon(
                     Icons.Rounded.VisibilityOff,
