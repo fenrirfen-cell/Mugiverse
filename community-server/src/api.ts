@@ -145,7 +145,8 @@ async function route(request: Request, backend: Backend): Promise<Response> {
   }
   if (method === "POST" && at("me", "terms")) return json(await backend.dir("acceptTerms", session, (await readBody(request)).accepted));
   if (method === "DELETE" && at("me")) {
-    const rooms = await backend.dir("deleteAccount", session);
+    const { rooms, wipe } = await backend.dir("deleteAccount", session);
+    for (const roomId of wipe) await backend.room(roomId, "wipe");
     for (const roomId of rooms) {
       await backend.room(roomId, "purgeAuthor", session.publicId);
       await backend.closeLiveFor?.(roomId, session.publicId);
@@ -242,6 +243,59 @@ async function route(request: Request, backend: Backend): Promise<Response> {
   if ((method === "PUT" || method === "DELETE") && at("relations", "*", "*")) {
     await backend.dir("setBlock", session, path[1], path[2], method === "PUT");
     return json({ ok: true });
+  }
+
+  // ---------------------------------------------------------------- friends (private; checked on the server)
+  if (method === "GET" && at("friends")) return json(await backend.dir("friendsOverview", session));
+  if (method === "POST" && at("friends", "code")) return json(await backend.dir("rotateFriendCode", session));
+  if (method === "POST" && at("friends", "lookup")) return json(await backend.dir("lookupFriendCode", session, (await readBody(request)).code));
+  if (method === "POST" && at("friends", "requests")) return json(await backend.dir("sendFriendRequest", session, (await readBody(request)).code), 201);
+  if (method === "POST" && at("friends", "requests", "*", "accept")) return json(await backend.dir("answerFriendRequest", session, path[2], true));
+  if (method === "POST" && at("friends", "requests", "*", "decline")) return json(await backend.dir("answerFriendRequest", session, path[2], false));
+  if (method === "DELETE" && at("friends", "requests", "*")) {
+    await backend.dir("cancelFriendRequest", session, path[2]);
+    return json({ ok: true });
+  }
+  if (method === "DELETE" && at("friends", "*")) {
+    await backend.dir("removeFriend", session, path[1]);
+    return json({ ok: true });
+  }
+  if (method === "PUT" && at("me", "presence")) return json(await backend.dir("setPresence", session, (await readBody(request)).visible));
+  if (method === "GET" && at("unread")) return json(await backend.dir("socialUnread", session));
+
+  // ---------------------------------------------------------------- private conversations
+  if (method === "GET" && at("conversations")) return json({ conversations: await backend.dir("listConversations", session) });
+  if (method === "POST" && at("conversations")) return json(await backend.dir("createConversation", session, await readBody(request)), 201);
+  if (path[0] === "conversations" && path.length >= 2) {
+    const id = path[1];
+    if (method === "GET" && at("conversations", "*")) return json(await backend.dir("conversationInfo", session, id));
+    if (method === "PATCH" && at("conversations", "*")) return json(await backend.dir("updateConversation", session, id, await readBody(request)));
+    if ((method === "DELETE" && at("conversations", "*")) || (method === "POST" && at("conversations", "*", "leave"))) {
+      const result = method === "DELETE" ? await backend.dir("deleteConversation", session, id) : await backend.dir("leaveConversation", session, id);
+      if (result.deleted) await backend.room(id, "wipe");
+      return json({ ok: true, deleted: result.deleted });
+    }
+    if (method === "POST" && at("conversations", "*", "members")) return json(await backend.dir("addConversationMembers", session, id, (await readBody(request)).members));
+    if (method === "DELETE" && at("conversations", "*", "members", "*")) return json(await backend.dir("removeConversationMember", session, id, path[3]));
+    if (method === "PUT" && at("conversations", "*", "members", "*", "role")) return json(await backend.dir("setConversationRole", session, id, path[3], (await readBody(request)).role));
+    if (method === "PUT" && at("conversations", "*", "read")) {
+      await backend.dir("markConversationRead", session, id);
+      return json({ ok: true });
+    }
+    if (method === "PUT" && at("conversations", "*", "mute")) {
+      await backend.dir("muteConversation", session, id, (await readBody(request)).on);
+      return json({ ok: true });
+    }
+    if ((method === "PUT" || method === "DELETE") && at("conversations", "*", "pins", "*")) {
+      if (method === "PUT") {
+        const { viewer } = await backend.dir("roomContext", token, id);
+        const found = await backend.room(id, "pick", viewer, [path[3]]);
+        if (!found.length || found[0].removed) throw new ApiError(404, "post", "Message not found.");
+      }
+      return json({ pins: await backend.dir("setPin", session, id, path[3], method === "PUT") });
+    }
+    if (method === "PUT" && at("conversations", "*", "reading")) return json(await backend.dir("setReadingStatus", session, id, await readBody(request)));
+    if (method === "POST" && at("conversations", "*", "reading")) return json(await backend.dir("readingControl", session, id, (await readBody(request)).action));
   }
 
   // ---------------------------------------------------------------- staff security (passkeys verified by the server)
@@ -388,6 +442,8 @@ async function roomRoute(request: Request, backend: Backend, url: URL, path: str
   }
   const { session, room, viewer } = await backend.dir("roomContext", token, path[1]);
   if (method === "GET" && at("rooms", "*", "posts")) {
+    const ids = url.searchParams.get("ids");
+    if (ids) return json(await withAuthors(backend, await backend.room(room.id, "pick", viewer, ids.split(",").slice(0, 30))));
     const num = (k: string) => (url.searchParams.get(k) ? Number(url.searchParams.get(k)) : undefined);
     const posts = await backend.room(room.id, "list", viewer, { before: num("before"), after: num("after"), limit: num("limit") ?? config.limits.pageSize });
     return json(await withAuthors(backend, posts));
@@ -397,10 +453,14 @@ async function roomRoute(request: Request, backend: Backend, url: URL, path: str
     const sticker = body.sticker ?? null;
     if (sticker !== null && !(typeof sticker === "string" && config.stickers.includes(sticker))) throw new ApiError(400, "sticker", "That sticker isn't available.");
     const spoiler = parseSpoilerScope(body.spoiler, room.kind === "story");
-    const prepared = await backend.dir("preparePost", session, room, body.body, sticker !== null, body.tags ?? []);
+    // Title cards: private chats only, metadata only.
+    const card = body.card !== undefined && body.card !== null
+      ? (isPrivateChat(room.id) ? await backend.dir("titleCard", body.card) : (() => { throw new ApiError(400, "card", "Titles can be shared in private chats."); })())
+      : null;
+    const prepared = await backend.dir("preparePost", session, room, body.body, sticker !== null || card !== null, body.tags ?? []);
     const post: NewPost = {
       author: session.publicId, body: prepared.text, replyTo: typeof body.replyTo === "string" ? body.replyTo : null,
-      tags: prepared.tags, spoiler, sticker: sticker as string | null, review: prepared.review,
+      tags: prepared.tags, spoiler, sticker: sticker as string | null, review: prepared.review, card,
     };
     const created = await backend.room(room.id, "create", viewer, post);
     if (prepared.review) await backend.dir("systemReport", room.id, created.id, session.publicId, "filter term", prepared.text);

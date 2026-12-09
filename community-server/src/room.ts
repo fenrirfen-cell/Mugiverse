@@ -34,6 +34,14 @@ export interface PostView {
   removed: string | null;
   /** Held for moderator review: only the author and moderators see the text. */
   pendingReview: boolean;
+  /** Shared titles (metadata only: no links, files or sources). */
+  card: TitleCard | null;
+}
+
+/** A shared or recommended title (or several). Artwork is looked up by each app from public catalogs. */
+export interface TitleCard {
+  kind: "share" | "recommend";
+  titles: { format: string; title: string; author: string | null; year: number | null; mediaKey: string | null }[];
 }
 
 /** One message exactly as the reporter could see it, copied into a report. */
@@ -59,6 +67,7 @@ export interface NewPost {
   spoiler: SpoilerScope;
   sticker: string | null;
   review: boolean;
+  card?: TitleCard | null;
 }
 
 export class Room {
@@ -99,6 +108,7 @@ export class Room {
       mine,
       removed,
       pendingReview: pending,
+      card: removed || (pending && !canSeePending) || r.card == null ? null : (JSON.parse(r.card as string) as TitleCard),
     };
   }
 
@@ -123,6 +133,30 @@ export class Room {
     return rows.map((r) => this.view(r, viewer));
   }
 
+  /** Specific messages (pins, reply targets), with the same filters as the feed. */
+  pick(viewer: Viewer, ids: string[]): PostView[] {
+    const out: PostView[] = [];
+    for (const id of ids.slice(0, 30)) {
+      const r = this.get(id);
+      if (!r || viewer.hidden.includes(r.author as string)) continue;
+      if (Number(r.pending_review) === 1 && !viewer.moderator && r.author !== viewer.publicId) continue;
+      out.push(this.view(r, viewer));
+    }
+    return out;
+  }
+
+  /** Newest message time (null when empty). */
+  newest(): number | null {
+    const row = this.sql.exec<Row>(`select max(created_at) as t from posts`)[0];
+    return row && row.t != null ? Number(row.t) : null;
+  }
+
+  /** Deletes everything in this chat (chat deleted, or a Story Room idle for a year). */
+  wipe(): void {
+    this.sql.exec(`delete from reactions`);
+    this.sql.exec(`delete from posts`);
+  }
+
   get(postId: string): Row | undefined {
     return this.sql.exec<Row>(`select * from posts where id = ?`, postId)[0];
   }
@@ -135,9 +169,9 @@ export class Room {
     }
     const id = randomId();
     this.sql.exec(
-      `insert into posts(id, seq, author, body, reply_to, tags, spoiler, sticker, created_at, pending_review) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `insert into posts(id, seq, author, body, reply_to, tags, spoiler, sticker, created_at, pending_review, card) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       id, this.nextSeq(), post.author, post.body, post.replyTo, JSON.stringify(post.tags), JSON.stringify(post.spoiler), post.sticker,
-      this.clock.now(), post.review ? 1 : 0,
+      this.clock.now(), post.review ? 1 : 0, post.card ? JSON.stringify(post.card) : null,
     );
     return this.view(this.get(id)!, viewer);
   }
@@ -198,12 +232,12 @@ export class Room {
 
   /** The member's own messages and reactions in this room, for their data export. */
   exportAuthor(publicId: string): { posts: Record<string, unknown>[]; reactions: Record<string, unknown>[] } {
-    const posts = this.sql.exec<Row>(`select id, body, reply_to, tags, spoiler, sticker, created_at, removed from posts where author = ? order by seq asc limit 5000`, publicId);
+    const posts = this.sql.exec<Row>(`select id, body, reply_to, tags, spoiler, sticker, card, created_at, removed from posts where author = ? order by seq asc limit 5000`, publicId);
     const reactions = this.sql.exec<Row>(`select post_id, reaction from reactions where public_id = ? limit 5000`, publicId);
     return {
       posts: posts.map((r) => ({
         id: r.id, at: r.created_at, text: r.body ?? null, replyTo: r.reply_to ?? null, tags: JSON.parse(r.tags as string),
-        spoiler: JSON.parse(r.spoiler as string), sticker: r.sticker ?? null, removed: r.removed ?? null,
+        spoiler: JSON.parse(r.spoiler as string), sticker: r.sticker ?? null, card: r.card ? JSON.parse(r.card as string) : null, removed: r.removed ?? null,
       })),
       reactions: reactions.map((r) => ({ post: r.post_id, reaction: r.reaction })),
     };

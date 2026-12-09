@@ -61,6 +61,9 @@ export interface CommunityConfig {
     newAccountIntervalMs: number;
     newAccountAgeMs: number;
     postsPerDay: number;
+    /** Private chats with friends: minimum gap between messages and a daily cap. */
+    chatIntervalMs: number;
+    chatPerDay: number;
     reportsPerDay: number;
     renameEveryMs: number;
     oldHandleReservedMs: number;
@@ -156,6 +159,8 @@ export const DEFAULT_CONFIG: CommunityConfig = {
     newAccountIntervalMs: 30_000,
     newAccountAgeMs: DAY,
     postsPerDay: 300,
+    chatIntervalMs: 700,
+    chatPerDay: 800,
     reportsPerDay: 30,
     renameEveryMs: 30 * DAY,
     oldHandleReservedMs: 90 * DAY,

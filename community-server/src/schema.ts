@@ -204,7 +204,8 @@ export const ROOM_SCHEMA: string[] = [
     sticker text,
     created_at integer not null,
     removed text,
-    pending_review integer not null default 0
+    pending_review integer not null default 0,
+    card text
   )`,
   `create index if not exists posts_author on posts(author)`,
   `create index if not exists posts_created on posts(created_at)`,

@@ -1,0 +1,286 @@
+// MugiVerse Friends: codes, requests, presence, direct messages, groups, Story Rooms, Reading
+// Together, retention and privacy. Everything is checked on the server.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { DAY, makeOwner, makeWorld, register, relogin, stepUp } from "./harness.ts";
+
+async function befriend(w: any, a: any, b: any): Promise<void> {
+  const code = (await w.call("GET", "/v1/friends", undefined, b.token)).data.code;
+  const sent = await w.call("POST", "/v1/friends/requests", { code }, a.token);
+  assert.equal(sent.status, 201, JSON.stringify(sent.data));
+  const incoming = (await w.call("GET", "/v1/friends", undefined, b.token)).data.incoming;
+  const req = incoming.find((r: any) => r.from.id === a.publicId);
+  assert.equal((await w.call("POST", `/v1/friends/requests/${req.id}/accept`, undefined, b.token)).data.status, "friends");
+}
+
+async function chat(w: any, member: any, body: Record<string, unknown>) {
+  const res = await w.call("POST", "/v1/conversations", body, member.token);
+  assert.equal(res.status, 201, JSON.stringify(res.data));
+  return res.data;
+}
+
+async function say(w: any, member: any, roomId: string, body: string, extra: Record<string, unknown> = {}) {
+  w.clock.advance(1_000);
+  return w.call("POST", `/v1/rooms/${roomId}/posts`, { body, ...extra }, member.token);
+}
+
+test("friend codes: private, rate-limited lookups, two-step requests, mutual requests, rotation", async () => {
+  const w = await makeWorld({ privateOnly: true });
+  const a = await register(w, "Alpha");
+  const b = await register(w, "Bravo");
+  const c = await register(w, "Charlie");
+  const mine = await w.call("GET", "/v1/friends", undefined, b.token);
+  assert.match(mine.data.code, /^[A-Z2-9]{5}-[A-Z2-9]{5}-[A-Z2-9]{5}$/);
+  // Codes aren't public: nothing else exposes them.
+  assert.ok(!JSON.stringify((await w.call("GET", "/v1/me", undefined, b.token)).data).includes(mine.data.code));
+  // Lookup works with spaces, lowercase and the QR prefix; it shows username and avatar only.
+  const qr = `MUGIFRIEND:${mine.data.code}`;
+  const found = await w.call("POST", "/v1/friends/lookup", { code: qr.toLowerCase() }, a.token);
+  assert.equal(found.status, 200);
+  assert.deepEqual(Object.keys(found.data.profile).sort(), ["avatar", "handle", "id"]);
+  assert.equal(found.data.alreadyFriends, false);
+  assert.equal((await w.call("POST", "/v1/friends/lookup", { code: (await w.call("GET", "/v1/friends", undefined, a.token)).data.code }, a.token)).status, 400);
+  // Guessing is slow: 10 lookups an hour.
+  let limited = 0;
+  for (let i = 0; i < 12; i++) {
+    const r = await w.call("POST", "/v1/friends/lookup", { code: `AAAAA-AAAAA-AAAA${"BCDEFGHJKLMN"[i]}` }, c.token);
+    if (r.status === 429) limited++;
+    else assert.equal(r.status, 404);
+  }
+  assert.ok(limited >= 2);
+  // Request → accept; both sides are friends.
+  await befriend(w, a, b);
+  const aFriends = (await w.call("GET", "/v1/friends", undefined, a.token)).data.friends;
+  assert.deepEqual(aFriends.map((f: any) => f.id), [b.publicId]);
+  // Mutual requests become a friendship straight away.
+  const cCode = (await w.call("GET", "/v1/friends", undefined, c.token)).data.code;
+  w.clock.advance(3_600_000);
+  assert.equal((await w.call("POST", "/v1/friends/requests", { code: cCode }, b.token)).data.status, "sent");
+  assert.equal((await w.call("POST", "/v1/friends/requests", { code: (await w.call("GET", "/v1/friends", undefined, b.token)).data.code }, c.token)).data.status, "friends");
+  // Declining and cancelling.
+  const out = await w.call("POST", "/v1/friends/requests", { code: cCode }, a.token);
+  assert.equal(out.data.status, "sent");
+  const pending = (await w.call("GET", "/v1/friends", undefined, a.token)).data.outgoing[0];
+  await w.call("DELETE", `/v1/friends/requests/${pending.id}`, undefined, a.token);
+  assert.equal((await w.call("GET", "/v1/friends", undefined, c.token)).data.incoming.length, 0);
+  // Rotating a code stops the old one at once.
+  const rotated = await w.call("POST", "/v1/friends/code", undefined, b.token);
+  assert.notEqual(rotated.data.code, mine.data.code);
+  assert.equal((await w.call("POST", "/v1/friends/lookup", { code: mine.data.code }, c.token)).status, 404);
+  // Removing a friend.
+  await w.call("DELETE", `/v1/friends/${b.publicId}`, undefined, a.token);
+  assert.equal((await w.call("GET", "/v1/friends", undefined, b.token)).data.friends.some((f: any) => f.id === a.publicId), false);
+});
+
+test("blocking ends the friendship, hides your code from them, and stops direct messages", async () => {
+  const w = await makeWorld({ privateOnly: true });
+  const a = await register(w, "Alpha");
+  const b = await register(w, "Bravo");
+  await befriend(w, a, b);
+  const dm = await chat(w, a, { kind: "dm", with: b.publicId });
+  assert.equal((await say(w, b, dm.id, "hey")).status, 201);
+  await w.call("PUT", `/v1/relations/${a.publicId}/block`, undefined, b.token);
+  assert.equal((await w.call("GET", "/v1/friends", undefined, a.token)).data.friends.length, 0);
+  const bCode = (await w.call("GET", "/v1/friends", undefined, b.token)).data.code;
+  assert.equal((await w.call("POST", "/v1/friends/lookup", { code: bCode }, a.token)).status, 404);
+  assert.equal((await say(w, a, dm.id, "hello?")).status, 403);
+  assert.equal((await say(w, b, dm.id, "bye")).status, 403);
+  assert.equal((await w.call("POST", "/v1/conversations", { kind: "dm", with: b.publicId }, a.token)).status, 403);
+});
+
+test("presence is hidden by default and only ever 'active recently' for friends", async () => {
+  const w = await makeWorld({ privateOnly: true });
+  const a = await register(w, "Alpha");
+  const b = await register(w, "Bravo");
+  await befriend(w, a, b);
+  const seen = async () => (await w.call("GET", "/v1/friends", undefined, a.token)).data.friends[0];
+  assert.equal((await seen()).activeRecently, false);
+  assert.equal((await w.call("PUT", "/v1/me/presence", { visible: true }, b.token)).data.showActivity, true);
+  const f = await seen();
+  assert.equal(f.activeRecently, true);
+  assert.ok(!("seenAt" in f) && !("lastSeen" in f));
+  w.clock.advance(11 * 60_000);
+  assert.equal((await seen()).activeRecently, false);
+  await w.call("PUT", "/v1/me/presence", { visible: false }, b.token);
+  await w.call("GET", "/v1/friends", undefined, b.token);
+  assert.equal((await seen()).activeRecently, false);
+});
+
+test("direct messages: friends only, one per pair, members only (staff included), unread and leaving", async () => {
+  const w = await makeWorld({ privateOnly: true });
+  const owner = await register(w, "Captain");
+  await makeOwner(w, owner);
+  const a = await register(w, "Alpha");
+  const b = await register(w, "Bravo");
+  const stranger = await register(w, "Stranger");
+  assert.equal((await w.call("POST", "/v1/conversations", { kind: "dm", with: b.publicId }, a.token)).status, 403);
+  await befriend(w, a, b);
+  const dm = await chat(w, a, { kind: "dm", with: b.publicId });
+  assert.match(dm.id, /^conv:d-/);
+  assert.equal((await chat(w, b, { kind: "dm", with: a.publicId })).id, dm.id);
+  assert.equal((await say(w, a, dm.id, "hi there, what are you watching")).status, 201);
+  // Nobody else can read it, list it or report from it: not strangers, not the owner.
+  for (const outsider of [stranger, owner]) {
+    assert.equal((await w.call("GET", `/v1/rooms/${dm.id}/posts`, undefined, outsider.token)).status, 404);
+    assert.equal((await w.call("GET", `/v1/conversations/${dm.id}`, undefined, outsider.token)).status, 404);
+    assert.equal((await w.call("GET", "/v1/conversations", undefined, outsider.token)).data.conversations.length, 0);
+  }
+  // Unread counts carry no names or text.
+  const unread = await w.call("GET", "/v1/unread", undefined, b.token);
+  assert.deepEqual(unread.data, { requests: 0, chats: 1 });
+  await w.call("PUT", `/v1/conversations/${dm.id}/read`, undefined, b.token);
+  assert.equal((await w.call("GET", "/v1/unread", undefined, b.token)).data.chats, 0);
+  // Muted chats don't count.
+  await say(w, a, dm.id, "ping");
+  await w.call("PUT", `/v1/conversations/${dm.id}/mute`, { on: true }, b.token);
+  assert.equal((await w.call("GET", "/v1/unread", undefined, b.token)).data.chats, 0);
+  // Ordinary cursing is fine; slurs are blocked privately.
+  assert.equal((await say(w, a, dm.id, "this episode is damn good")).status, 201);
+  assert.equal((await say(w, a, dm.id, "canaryslurtest")).status, 422);
+  // Leaving: the other person keeps the chat; when both have left it's deleted and wiped.
+  await w.call("POST", `/v1/conversations/${dm.id}/leave`, undefined, a.token);
+  assert.equal((await w.call("GET", `/v1/rooms/${dm.id}/posts`, undefined, a.token)).status, 404);
+  assert.equal((await w.call("GET", `/v1/rooms/${dm.id}/posts`, undefined, b.token)).data.posts.length, 3);
+  const left = await w.call("POST", `/v1/conversations/${dm.id}/leave`, undefined, b.token);
+  assert.equal(left.data.deleted, true);
+  assert.equal(w.rooms.get(dm.id)!.sql.exec(`select * from posts`).length, 0);
+});
+
+test("groups: friends only, size limit, roles, removal, ownership hand-over, delete for everyone, feature switch", async () => {
+  const w = await makeWorld({ privateOnly: true });
+  const owner = await register(w, "Captain");
+  const key = await makeOwner(w, owner);
+  const a = await register(w, "Alpha");
+  const b = await register(w, "Bravo");
+  const c = await register(w, "Charlie");
+  const d = await register(w, "Delta");
+  await befriend(w, a, b);
+  await befriend(w, a, c);
+  assert.equal((await w.call("POST", "/v1/conversations", { kind: "group", title: "Weekend", members: [d.publicId] }, a.token)).status, 403);
+  assert.equal((await w.call("POST", "/v1/conversations", { kind: "group", members: [b.publicId] }, a.token)).status, 400); // needs a name
+  const many = Array.from({ length: 20 }, (_, i) => `x${i}`);
+  assert.equal((await w.call("POST", "/v1/conversations", { kind: "group", title: "Huge", members: many }, a.token)).status, 400);
+  const g = await chat(w, a, { kind: "group", title: "Weekend", members: [b.publicId, c.publicId] });
+  assert.equal(g.myRole, "owner");
+  assert.equal(g.members.length, 3);
+  // Members can't manage; the owner makes an admin, who can remove ordinary members.
+  assert.equal((await w.call("DELETE", `/v1/conversations/${g.id}/members/${c.publicId}`, undefined, b.token)).status, 403);
+  await w.call("PUT", `/v1/conversations/${g.id}/members/${b.publicId}/role`, { role: "admin" }, a.token);
+  assert.equal((await w.call("DELETE", `/v1/conversations/${g.id}/members/${c.publicId}`, undefined, b.token)).status, 200);
+  assert.equal((await w.call("GET", `/v1/rooms/${g.id}/posts`, undefined, c.token)).status, 404);
+  // The owner leaving hands over to the admin.
+  assert.equal((await say(w, a, g.id, "see you")).status, 201);
+  await w.call("POST", `/v1/conversations/${g.id}/leave`, undefined, a.token);
+  assert.equal((await w.call("GET", `/v1/conversations/${g.id}`, undefined, b.token)).data.myRole, "owner");
+  // The owner can switch groups off; direct messages keep working.
+  await stepUp(w, owner, key);
+  await w.call("PUT", "/v1/mod/features", { groups: false }, owner.token);
+  assert.equal((await say(w, b, g.id, "hello?")).status, 503);
+  const dm = await chat(w, a, { kind: "dm", with: b.publicId });
+  assert.equal((await say(w, a, dm.id, "still here")).status, 201);
+  await w.call("PUT", "/v1/mod/features", { groups: true }, owner.token);
+  // Deleting for everyone wipes the messages; a report already filed keeps its copy.
+  const postId = (await w.call("GET", `/v1/rooms/${g.id}/posts`, undefined, b.token)).data.posts[0].id;
+  assert.equal((await w.call("POST", "/v1/reports", { roomId: g.id, postId, category: "spam" }, b.token)).status, 201);
+  assert.equal((await w.call("DELETE", `/v1/conversations/${g.id}`, undefined, b.token)).data.deleted, true);
+  assert.equal(w.rooms.get(g.id)!.sql.exec(`select * from posts`).length, 0);
+  assert.ok(w.directory.sql.exec<any>(`select evidence from reports`)[0].evidence.includes("see you"));
+});
+
+test("Story Rooms: any story (original web novels too), no URLs, pins, spoiler scopes, goals, Reading Together", async () => {
+  const w = await makeWorld({ privateOnly: true });
+  const a = await register(w, "Alpha");
+  const b = await register(w, "Bravo");
+  await befriend(w, a, b);
+  // Original web novel: no catalog match needed.
+  const story = { format: "original_web_novel", title: "The Lantern Road", author: "Some Author" };
+  assert.equal((await w.call("POST", "/v1/conversations", { kind: "story", story: { ...story, mediaKey: "https://example.com/novel" } }, a.token)).status, 400);
+  assert.equal((await w.call("POST", "/v1/conversations", { kind: "story", story: { ...story, title: "read at example.com" } }, a.token)).status, 422);
+  const room = await chat(w, a, { kind: "story", story, members: [b.publicId], goal: { unit: "chapter", target: 12 } });
+  assert.match(room.id, /^conv:s-/);
+  assert.equal(room.title, "The Lantern Road");
+  assert.equal(room.story.mediaKey, null);
+  // Several rooms for the same story are fine.
+  assert.notEqual((await chat(w, b, { kind: "story", story })).id, room.id);
+  // Chapter-level spoiler marks work like story rooms always did.
+  const spoiler = await say(w, b, room.id, "the twist!", { spoiler: { kind: "chapter", chapter: 11 } });
+  assert.equal(spoiler.status, 201, JSON.stringify(spoiler.data));
+  // Pins: owners/admins only, real messages only.
+  const postId = spoiler.data.posts[0].id;
+  assert.equal((await w.call("PUT", `/v1/conversations/${room.id}/pins/${postId}`, undefined, b.token)).status, 403);
+  assert.equal((await w.call("PUT", `/v1/conversations/${room.id}/pins/nope`, undefined, a.token)).status, 404);
+  assert.deepEqual((await w.call("PUT", `/v1/conversations/${room.id}/pins/${postId}`, undefined, a.token)).data.pins, [postId]);
+  const pinned = await w.call("GET", `/v1/rooms/${room.id}/posts?ids=${postId}`, undefined, b.token);
+  assert.equal(pinned.data.posts[0].id, postId);
+  // Progress is shared only by choice; unshared progress isn't stored at all.
+  await w.call("PUT", `/v1/conversations/${room.id}/reading`, { progress: 9 }, b.token);
+  assert.equal(w.directory.sql.exec<any>(`select progress from conversation_members where account_id = (select id from accounts where public_id = ?)`, b.publicId)[0].progress, null);
+  const shared = await w.call("PUT", `/v1/conversations/${room.id}/reading`, { share: true, progress: 9 }, b.token);
+  assert.equal(shared.data.members.find((m: any) => m.id === b.publicId).progress, 9);
+  // Ready check and moving on to the next chapter.
+  assert.equal((await w.call("POST", `/v1/conversations/${room.id}/reading`, { action: "ready_check" }, b.token)).status, 403);
+  await w.call("POST", `/v1/conversations/${room.id}/reading`, { action: "ready_check" }, a.token);
+  const ready = await w.call("PUT", `/v1/conversations/${room.id}/reading`, { ready: true }, b.token);
+  assert.equal(ready.data.members.find((m: any) => m.id === b.publicId).ready, true);
+  const next = await w.call("POST", `/v1/conversations/${room.id}/reading`, { action: "next" }, a.token);
+  assert.equal(next.data.goal.target, 13);
+  assert.equal(next.data.readyCheck, false);
+  // Reading Together sessions.
+  const reading = await chat(w, a, { kind: "reading", story: { format: "manga", title: "A Manga", mediaKey: "anilist:30013" }, members: [b.publicId], goal: { unit: "volume", target: 2 } });
+  assert.match(reading.id, /^conv:r-/);
+});
+
+test("retention: idle Story Rooms get a month's notice and go at a year; account deletion removes friends and leaves chats", async () => {
+  const w = await makeWorld({ privateOnly: true });
+  const a = await register(w, "Alpha");
+  const b = await register(w, "Bravo");
+  await befriend(w, a, b);
+  const room = await chat(w, a, { kind: "story", story: { format: "novel", title: "Quiet Book" }, members: [b.publicId] });
+  const g = await chat(w, a, { kind: "group", title: "Pals", members: [b.publicId] });
+  await say(w, b, g.id, "hello pals");
+  w.clock.advance(336 * DAY);
+  await relogin(w, a, b);
+  w.directory.socialRetention();
+  const info = await w.call("GET", `/v1/conversations/${room.id}`, undefined, b.token);
+  assert.ok(info.data.deletionNoticeAt);
+  assert.ok(info.data.deletesAt > w.clock.now());
+  w.clock.advance(30 * DAY);
+  await relogin(w, a, b);
+  w.directory.socialRetention();
+  assert.equal((await w.call("GET", `/v1/conversations/${room.id}`, undefined, b.token)).status, 404);
+  // Data export lists friends and chats; deletion removes friendships and memberships.
+  const exported = await w.call("GET", "/v1/me/export", undefined, a.token);
+  assert.equal(exported.data.friends[0].username, "Bravo");
+  assert.ok(exported.data.conversations.some((c: any) => c.id === g.id));
+  assert.equal((await w.call("DELETE", "/v1/me", undefined, a.token)).status, 200);
+  assert.equal((await w.call("GET", "/v1/friends", undefined, b.token)).data.friends.length, 0);
+  const still = await w.call("GET", `/v1/conversations/${g.id}`, undefined, b.token);
+  assert.equal(still.data.myRole, "owner");
+  assert.equal(still.data.members.length, 1);
+});
+
+test("sharing titles: metadata-only cards in private chats; no links, files or extra fields", async () => {
+  const w = await makeWorld({ privateOnly: true });
+  const a = await register(w, "Alpha");
+  const b = await register(w, "Bravo");
+  await befriend(w, a, b);
+  const dm = await chat(w, a, { kind: "dm", with: b.publicId });
+  const card = { kind: "recommend", titles: [{ format: "anime", title: "A Show", mediaKey: "anilist:21", year: 1999 }, { format: "original_web_novel", title: "My Friend's Novel" }] };
+  const sent = await say(w, a, dm.id, "", { card });
+  assert.equal(sent.status, 201, JSON.stringify(sent.data));
+  assert.equal(sent.data.posts[0].card.titles.length, 2);
+  assert.equal(sent.data.posts[0].card.titles[1].mediaKey, null); // placeholder cover in the app
+  const seen = (await w.call("GET", `/v1/rooms/${dm.id}/posts`, undefined, b.token)).data.posts[0];
+  assert.equal(seen.card.kind, "recommend");
+  for (const bad of [
+    { kind: "share", titles: [{ format: "movie", title: "X", url: "https://example.com/x.mkv" }] },
+    { kind: "share", titles: [{ format: "movie", title: "X", mediaKey: "file:///sdcard/x.mkv" }] },
+    { kind: "share", titles: [{ format: "movie", title: "watch at example.com" }] },
+    { kind: "share", titles: [{ format: "movie", title: "X", stream: "magnet:?xt=urn:btih:abc" }] },
+    { kind: "share", titles: [] },
+    { kind: "party", titles: [{ format: "movie", title: "X" }] },
+  ]) {
+    const r = await say(w, a, dm.id, "", { card: bad });
+    assert.ok(r.status === 400 || r.status === 422, JSON.stringify(bad));
+  }
+});

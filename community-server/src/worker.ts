@@ -7,6 +7,7 @@ import { auditKeysFromEnv, type Checkpoint, type CheckpointStore } from "./audit
 import { Directory, type DirectorySecrets } from "./directory.ts";
 import { ApiError, DAY, DEFAULT_CONFIG, type Sql, systemClock } from "./lib/core.ts";
 import { Room } from "./room.ts";
+import { keepsMessages, SOCIAL_LIMITS } from "./social.ts";
 import { PartyHub, PartyRoom, type PartySocket, type SocketStore } from "./party.ts";
 
 export interface Env {
@@ -225,6 +226,14 @@ export class CommunityRoom extends DurableObject<Env> {
   async alarm(): Promise<void> {
     const now = Date.now();
     if (this.name === "unknown") this.name = (await this.ctx.storage.get<string>("name")) ?? "unknown";
+    if (keepsMessages(this.name)) {
+      // Story Rooms keep their messages while active; a year with no messages deletes them all
+      // (the Directory gives members a month's notice and removes the room on the same schedule).
+      const newest = this.room.newest();
+      if (newest !== null && newest < now - SOCIAL_LIMITS.storyIdleMs) this.room.wipe();
+      else if (newest !== null) await this.ctx.storage.setAlarm(nextCleanup(now));
+      return;
+    }
     const result = this.room.prune(now - DEFAULT_CONFIG.retention.messagesMs);
     const usage = this.usage;
     this.usage = {};
@@ -360,7 +369,7 @@ export class CommunityParty extends DurableObject<Env> {
       return result;
     }
     const fn = (this.party as unknown as Record<string, unknown>)[method];
-    const allowed = ["list", "get", "create", "react", "deleteOwn", "remove", "holdForReview", "approve", "purgeAuthor", "excerpt", "evidence", "exportAuthor"];
+    const allowed = ["list", "get", "create", "react", "deleteOwn", "remove", "holdForReview", "approve", "purgeAuthor", "excerpt", "evidence", "pick", "exportAuthor"];
     if (typeof fn !== "function" || !allowed.includes(method)) return { ok: false, error: { status: 404, code: "not_found", message: "Not found." } };
     const result = await wrap(() => (fn as (...a: unknown[]) => unknown).apply(this.party, args));
     // New or changed chat: a tiny ping; clients re-read through the API with their own filters.

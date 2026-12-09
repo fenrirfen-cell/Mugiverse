@@ -26,6 +26,7 @@ import { MEDIA_TYPES, validMediaKey } from "./lib/media.ts";
 import { newRecoveryPhrase, phraseToEntropy, recoveryHash } from "./lib/recovery.ts";
 import { checkText, cleanText, type FilterTerms, TextRuleError } from "./lib/text.ts";
 import { DIRECTORY_SCHEMA } from "./schema.ts";
+import { SOCIAL, SOCIAL_SCHEMA, type SocialMethods } from "./social.ts";
 import { AuditLog, type AuditKeys, type CheckpointStore } from "./audit.ts";
 
 export type Role = "member" | "moderator" | "owner";
@@ -114,6 +115,12 @@ function num(row: Row, key: string): number {
   return Number(row[key] ?? 0);
 }
 
+type WithoutThis<T> = { [K in keyof T]: T[K] extends (this: never, ...args: infer A) => infer R ? (...args: A) => R : T[K] };
+// Friends and private conversations (src/social.ts) are Directory methods too.
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type, @typescript-eslint/no-unsafe-declaration-merging
+export interface Directory extends WithoutThis<SocialMethods> {}
+
+// eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging
 export class Directory {
   readonly sql: Sql;
   readonly clock: Clock;
@@ -132,7 +139,7 @@ export class Directory {
     this.secrets = secrets;
     this.config = config;
     this.hooks = hooks;
-    for (const statement of DIRECTORY_SCHEMA) this.sql.exec(statement);
+    for (const statement of [...DIRECTORY_SCHEMA, ...SOCIAL_SCHEMA]) this.sql.exec(statement);
     this.auditLog = new AuditLog(sql, clock, secrets.auditKeys, checkpoints);
     const now = this.clock.now();
     for (const r of SYSTEM_ROOMS) {
@@ -517,7 +524,7 @@ export class Directory {
    * is removed; records of serious cases are kept (without handle or keys) only as the retention
    * policy allows, so a deletion can't erase evidence of exploitation or threats.
    */
-  async deleteAccount(session: Session): Promise<string[]> {
+  async deleteAccount(session: Session): Promise<{ rooms: string[]; wipe: string[] }> {
     const id = session.accountId;
     const now = this.clock.now();
     const row = this.sql.exec<Row>(`select status, status_until, device_key_hash, role from accounts where id = ?`, id)[0];
@@ -557,7 +564,8 @@ export class Directory {
       // Ban/suspension records stay only as the marker above; ordinary history goes.
       this.sql.exec(`delete from actions where account_id = ?`, id);
     }
-    return rooms;
+    const wipe = this.forgetSocial(id);
+    return { rooms: rooms.filter((r) => !wipe.includes(r)), wipe };
   }
 
   /** The only member data other people ever receive. */
@@ -575,7 +583,7 @@ export class Directory {
     );
   }
 
-  private accountIdFor(publicId: unknown): string {
+  accountIdFor(publicId: unknown): string {
     if (typeof publicId !== "string") throw new ApiError(400, "member", "Member not found.");
     const row = this.sql.exec<Row>(`select id from accounts where public_id = ? and status != 'deleted'`, publicId)[0];
     if (!row) throw new ApiError(404, "member", "Member not found.");
@@ -619,19 +627,21 @@ export class Directory {
     const now = this.clock.now();
     const row = this.sql.exec<Row>(`select last_post_at, day_key, day_posts from accounts where id = ?`, session.accountId)[0];
     const isNew = now - session.createdAt < this.config.limits.newAccountAgeMs;
-    const interval = Math.max(isNew ? this.config.limits.newAccountIntervalMs : this.config.limits.postIntervalMs, room.slowModeMs);
+    // Private chats with friends: conversational pace (people you added yourself).
+    const chat = isPrivateChat(room.id);
+    const interval = chat ? this.config.limits.chatIntervalMs : Math.max(isNew ? this.config.limits.newAccountIntervalMs : this.config.limits.postIntervalMs, room.slowModeMs);
     if (session.role === "member" && now - num(row, "last_post_at") < interval) {
       throw new ApiError(429, "slow_down", "Slow down a little before posting again.", { retryAfterMs: interval - (now - num(row, "last_post_at")) });
     }
     const dayKey = new Date(now).toISOString().slice(0, 10);
     const dayPosts = str(row, "day_key") === dayKey ? num(row, "day_posts") : 0;
-    if (dayPosts >= this.config.limits.postsPerDay) throw new ApiError(429, "daily_limit", "You've reached today's posting limit.");
+    if (dayPosts >= (chat ? this.config.limits.chatPerDay : this.config.limits.postsPerDay)) throw new ApiError(429, "daily_limit", "You've reached today's posting limit.");
     this.sql.exec(
       `update accounts set last_post_at = ?, day_key = ?, day_posts = ?, day_reports = case when day_key = ? then day_reports else 0 end where id = ?`,
       now, dayKey, dayPosts + 1, dayKey, session.accountId,
     );
     this.sql.exec(`insert or ignore into account_rooms(account_id, room_id) values (?, ?)`, session.accountId, room.id);
-    if (room.kind !== "party") this.sql.exec(`update rooms set last_activity = ? where id = ?`, now, room.id);
+    if (!chat) this.sql.exec(`update rooms set last_activity = ? where id = ?`, now, room.id);
   }
 
   /**
@@ -698,7 +708,9 @@ export class Directory {
     const text = stickerOnly && (body === undefined || body === "")
       ? { text: "", review: false }
       : this.checkUserText(body, room.area, this.config.limits.postChars);
+    if (room.id.startsWith("conv:")) this.requireCanPost(session, room.id);
     this.notePost(session, room);
+    if (room.id.startsWith("conv:")) this.noteConversationActivity(session, room.id);
     // Nothing in a private chat is ever held for staff review.
     const review = isPrivateChat(room.id) ? false : text.review;
     return { text: text.text, review, me: this.publicProfiles([session.publicId])[0], tags: chosen as string[] };
@@ -793,8 +805,11 @@ export class Directory {
     if (kind !== "block" && kind !== "mute") throw new ApiError(400, "kind", "Choose block or mute.");
     this.accountIdFor(targetPublicId);
     if (targetPublicId === session.publicId) throw new ApiError(400, "self", "You can't do that to yourself.");
-    if (on) this.sql.exec(`insert or ignore into blocks(account_id, target_public_id, kind, created_at) values (?, ?, ?, ?)`, session.accountId, targetPublicId, kind, this.clock.now());
-    else this.sql.exec(`delete from blocks where account_id = ? and target_public_id = ? and kind = ?`, session.accountId, targetPublicId, kind);
+    if (on) {
+      this.sql.exec(`insert or ignore into blocks(account_id, target_public_id, kind, created_at) values (?, ?, ?, ?)`, session.accountId, targetPublicId, kind, this.clock.now());
+      // Blocking also ends the friendship and any friend requests between you.
+      if (kind === "block") this.onBlocked(session.accountId, targetPublicId as string);
+    } else this.sql.exec(`delete from blocks where account_id = ? and target_public_id = ? and kind = ?`, session.accountId, targetPublicId, kind);
   }
 
   /** What this viewer hides, plus (server-side only) who has blocked them. */
@@ -958,7 +973,7 @@ export class Directory {
     return actionId;
   }
 
-  private publicIdOf(accountId: string): string {
+  publicIdOf(accountId: string): string {
     const row = this.sql.exec<Row>(`select public_id from accounts where id = ?`, accountId)[0];
     return row ? str(row, "public_id") : "unknown";
   }
@@ -1028,7 +1043,7 @@ export class Directory {
   }
 
   /** A short, non-secret code shown once (owner recovery, moderator enrollment, invites). */
-  private newCode(groups = 4): string {
+  newCode(groups = 4): string {
     const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     const bytes = randomBytes(groups * 5);
     const chars = Array.from(bytes, (b) => alphabet[b % 32]);
@@ -1737,6 +1752,7 @@ export class Directory {
 
   /** Rooms and party chats share the same chat rules. A party's chat id is "party:<id>". */
   roomFor(session: Session, roomId: string): RoomInfo {
+    if (roomId.startsWith("conv:")) return this.conversationRoom(session, roomId);
     if (!roomId.startsWith("party:")) return this.room(roomId);
     const party = this.partyRow(roomId.slice(6));
     // Members only (staff reach party messages through reports, never by browsing).
@@ -2497,6 +2513,8 @@ export class Directory {
 
     this.putSetting("last_retention", String(now));
     this.flushUsage();
+    const social = this.socialRetention();
+    removed.storyRoomsDeleted = social.deleted.length;
     return { more, removed, auditProblem: audit.problem };
   }
 
@@ -2530,6 +2548,7 @@ export class Directory {
       moderation: this.myActions(session),
       appeals: this.sql.exec<Row>(`select text, status, created_at, decided_at from appeals where account_id = ?`, id).map((r) => ({ text: r.text, status: r.status, at: r.created_at, decidedAt: r.decided_at ?? null })),
       roomsPostedIn: this.sql.exec<Row>(`select room_id from account_rooms where account_id = ?`, id).map((r) => str(r, "room_id")),
+      ...this.socialExport(id),
       notStored: "Community doesn't store your email, real name, birth date, IP address, location, contacts, viewing or reading history, or Spoiler Shield progress.",
     };
   }
@@ -2552,6 +2571,8 @@ export class Directory {
     return { ...(await this.auditLog.verify(fromSeq, limit)) };
   }
 }
+
+Object.assign(Directory.prototype, SOCIAL);
 
 // Re-exported for tests.
 export { b64Decode };
