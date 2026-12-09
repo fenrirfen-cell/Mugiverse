@@ -1,48 +1,108 @@
-# MugiVerse Community: phase 1 handoff (feature/community)
+# MugiVerse Community and Watch Party: handoff (feature/community)
 
-Owner: third Claude. Branch `feature/community`, based on `read-mode` c1e5995d. Separate worktree.
-Nothing is merged, deployed, released or paid for. Community is not linked into the app yet.
-Tsundoku (submodule) and its pointer are untouched.
+> **PAUSED on 9 December 2026 by Jose** (only one person uses MugiVerse right now). Resume when
+> MugiVerse has more users and the core app is stable. Nothing is merged, deployed, released or
+> paid for; no Cloudflare or other external account exists. Community is **off by default** and
+> **not linked into the app**. Keep all of this code and its assets; don't delete or merge without
+> Jose's approval.
 
-## Status
+Branch `feature/community` (head 3ae26f8a before this update), based on `read-mode` c1e5995d.
+Only Community paths changed: `community/`, `community-server/`, `community-site/`,
+`community-legal/`, `docs/COMMUNITY_*.md`, `.github/workflows/community-checks.yml`, and one line
+in `settings.gradle.kts` (`include(":community")`). Tsundoku and its pointer are untouched.
 
-| Area | Built | Tested | Where |
-|---|---|---|---|
-| Anonymous accounts: device key (Android Keystore P-256), 12-hour sessions, sign-out, sign-out everywhere | yes | server: local tests | `community-server/src/directory.ts`, `community/.../keys` |
-| Recovery phrase (BIP-0039, 12 words, shown once, peppered hash stored) | yes | server: local tests | `src/lib/recovery.ts` |
-| Terms / Guidelines / Privacy acceptance (versioned, re-acceptance on change) | yes | server: local tests | `register`, `acceptTerms` |
-| Neutral age question (18+; birth year/month never stored; no retry on that device) | yes | server: local tests | `isAdult`, `age_locks` |
-| Unique usernames (case + look-alikes), reserved names, availability, 30-day renames, old names never shown | yes | server: local tests | `src/lib/handles.ts` |
-| Preset anonymous avatars (placeholder art until the owner's artwork arrives; ids stable) | yes | — | `config.avatars`, `PresetAvatar` |
-| Rooms: Lounge, Cinema, Library, Recommendations, Feedback, Story Rooms by public catalog id | yes | server: local tests | `listRooms`, `ensureStoryRoom` |
-| Posts, replies, reactions, approved tags, own-post deletion, pagination | yes | server: local tests | `src/room.ts` |
-| Spoiler Shield (structured scopes on the server, local-only progress and filtering, placeholders everywhere) | yes | Kotlin unit tests written, not yet run | `community/.../spoiler/SpoilerShield.kt` |
-| Text rules: links (incl. disguised), contact details, owner filter terms (block / review) | yes | server: local tests | `src/lib/text.ts` |
-| Reports (server captures the text), block, mute, strike ladder, urgent protective suspension, appeals | yes | server: local tests | `fileReport`, `decideReport`, `fileAppeal` |
-| Owner claim (one-time code hash in secrets) + per-use screen-lock confirmation key; moderator role | yes | server: local tests | `claimOwner`, `stepUp` |
-| Moderation Center (overview, queue, review, members, appeals, filters, audit, emergency) | yes | UI not compiled yet | `community/.../ui/ModerationCenter.kt` |
-| Audit trail: HMAC-SHA-256 chain, key rotation, independent signed checkpoints, paged verification | yes | 14 tampering tests | `community-server/src/audit.ts` |
-| Emergency switch (owner, confirmed; signs others out, stops posting; app unaffected) | yes | server: local tests | `setEmergency` |
-| Mature Community | locked by design | access refusal tested | rooms with `area = mature` return 404 unless eligible |
-| Watch Party | phase 2 | — | — |
+## Where to resume (in this order)
 
-Evidence: `cd community-server && npm test` → 55 tests, 55 passing (run locally with Node 22's built-in
-test runner and SQLite; no packages needed). The Kotlin module (`:community`) has NOT been compiled yet:
-Gradle can't download dependencies in this workspace. `.github/workflows/community-checks.yml` compiles
-and tests it on GitHub Actions when `feature/community` is pushed (push needs Jose's approval).
-No visual or device checks have been done.
+There is **no half-finished work**: every item below is complete and tested as far as possible
+without a deployment or a phone. The next steps are new work that needs Jose's approval.
+
+1. **Re-check the world first:** Cloudflare free-plan limits and the Durable Object WebSocket rules
+   (`docs/COMMUNITY_TEST_SETUP.md` has the figures used, from December 2026), the US state
+   age-verification and social media laws (see "Legal status" below), and rebase or merge
+   `read-mode` changes into this branch (expect a conflict only in `settings.gradle.kts`).
+2. **Private test deployment (needs approval, free):** follow `docs/COMMUNITY_TEST_SETUP.md`
+   (Jose creates the free Cloudflare account; neutral subdomain and project names; test-build
+   signing fingerprint; fictional users first; smoke test).
+3. **Main-app integration (main Claude, needs approval):** `docs/COMMUNITY_INTEGRATION.md`
+   (host adapter, player adapter, entry points, build flags, hide the legacy Nuvio Watch Party).
+4. **Before real testers:** real (free) Turnstile widget, approved US tester locations, contact
+   email, legal review of the drafts, owner passkeys and recovery code on real devices.
+5. **Later phases:** party chat messages pushed over the live connection (cuts requests 5–8×),
+   keyboard GIFs via GIPHY ids (G/PG only), original animated stickers (Jose's art), polls and
+   suggestions.
+
+## Status (everything built; device testing not done)
+
+| Area | Status | Tests |
+|---|---|---|
+| Anonymous, pseudonymous accounts (Keystore device key, 12-hour sessions, sign out everywhere) | done | server |
+| Recovery phrase (12 words, shown once, only a peppered hash stored) | done | server |
+| Neutral age question (birth year/month checked once, never stored; under-18 lock per device key) | done | server |
+| Mature Community (18+ confirmation, 7-day-old account, no active restriction; owner can require stronger checks) | done | server |
+| Invite-only sign-up (single/multi-use codes; staff confirm adult tester in approved location; public sign-up also needs `ALLOW_PUBLIC_SIGNUP=1`; owner's first invite = claim code) | done | server |
+| Usernames (unique incl. look-alikes, reserved names, slurs refused), preset avatars (placeholder art) | done | server |
+| Rooms, Story Rooms (public catalog ids only), posts, replies, reactions, approved hashtags (owner-managed) | done | server |
+| Spoiler Shield (server scopes, local-only progress, placeholders) | done | app unit tests |
+| Text rules: links, contact details, owner filter terms | done | server |
+| **Hate-speech filter** (English + Spanish words and phrases; numbers, symbols, spaces, invisible and look-alike characters, stretched letters; censor with asterisks before storage; names refused; owner terms; built-ins can't be disabled; harmless test word `canaryslurtest`) | done | server (made-up words only) |
+| Reports, blocking, muting, strike ladder (warn → 24 h mute → 7 d suspension → ban after review), urgent protective restriction, appeals | done | server |
+| Owner security: server-verified passkeys, backup passkeys, offline owner recovery code with 72-hour wait, fresh passkey for sensitive actions, staff aliases (no owner badge), security alerts | done | server (simulated authenticator) |
+| Moderation Center (queue, hate-speech flags, members, appeals, invites, hashtags, filters, staff, age assurance, legal holds, audit check, emergency, alerts, free infrastructure) | done | compiles; UI not seen on a device |
+| Tamper-evident audit (HMAC-SHA-256 chain, key rotation, signed checkpoints, retention anchor) | done | server (tampering tests) |
+| Retention (messages 90 d, closed reports 6 mo, serious cases and audit 2 y, inactive accounts 24 mo, legal holds) | done | server |
+| Data export, account deletion (works while restricted; restriction marker so deletion can't evade a ban) | done | server |
+| Live updates and automatic reconnection (rooms, staff alerts) | done | compiles |
+| Free-plan protection (usage counting, conserve 80%, rest 95%, owner dashboard) | done | server |
+| **Watch Party** (private, up to 8, invitation code, server-authoritative play/pause/seek, ready checks, episodes, host controls, host-away pause, reconnection, chat with all Community rules, never shares sources/URLs/headers/files/profiles; capacity limits) | done | server + app sync tests |
+| Private test setup (Worker test env, Pages site + assetlinks builder, secrets script, smoke test) | prepared, **not deployed** | dry-run bundle + site build in CI |
+| Legal drafts v2 + incident response | drafts only | — |
+
+**Evidence (last CI run before the pause, run 48275306960, success):** server 79/79 tests,
+typecheck clean, test Worker bundles in a dry run (258 KiB), Pages site builds; app module
+`:community` compiles and its 19 tests pass (Spoiler Shield 8, API client 6, Watch Party sync 7 —
+counts include the conserve/passkey API tests). Local: `cd community-server && npm test`.
+No device, emulator or visual checks have been done.
+
+## Remaining limitations
+
+- Not deployed; passkeys, Turnstile, live chat and Watch Party sync haven't run on real devices.
+- Not wired into the app (see the integration guide); legacy Nuvio Watch Party still exists in the app.
+- Turnstile test keys in the test environment pass everything (fictional users only).
+- Hate filter matches whole words and listed phrases; novel phrasing can slip through and goes to
+  reports. Ambiguous words are only flagged for review.
+- Usage figures are Community's own estimates; Cloudflare's dashboard is authoritative.
+- Party chat refreshes by request (≈40 two-hour 8-person parties/day with normal chat before new
+  parties stop).
+- Placeholder art: avatars, stickers, discovery art (Jose provides originals).
+- Legal: drafts only; contact email, copyright agent (not registered, costs money) and the
+  liability cap are pending; operator "MugiVerse Project" and Pennsylvania law pending review.
+
+## Legal status to re-check on resume
+
+As of December 2026: no Pennsylvania social media age law found; Mississippi and Tennessee social
+media laws in effect (others in litigation) and may treat Community as social media; app-store
+age laws don't apply (GitHub-only distribution). Closed testing plan: invite-only adults in approved
+US locations, avoiding states with such laws until a lawyer confirms.
+
+## Deployment requirements (summary; details in `docs/COMMUNITY_TEST_SETUP.md`)
+
+Free Cloudflare account (no card) created by Jose · Node 22 + Wrangler · Pages project (draft
+legal site + `assetlinks.json`) · Worker secrets via `scripts/setup-test-secrets.sh` ·
+`WEBAUTHN_RP_ID` / `WEBAUTHN_ORIGINS` / `RULES_URL` · test build with the server URL and the
+signing key in `assetlinks.json` · owner: claim, two passkeys, offline recovery code · security
+checklist in the setup guide.
 
 ## Server (community-server/)
 
 Cloudflare Workers Free plan only: Workers + SQLite-backed Durable Objects + Turnstile. No billing,
-no paid APIs. Objects: `CommunityDirectory` (one; accounts, rooms index, moderation, audit),
-`CommunityRoom` (one per room; posts, live pings), `CommunityAuditCheckpoints` (one; latest signed
-checkpoint only). Over the free limits Cloudflare refuses requests (no charge); the app shows
+no paid APIs. Objects: `CommunityDirectory` (one; accounts, rooms index, parties, moderation,
+audit, retention), `CommunityRoom` (one per room; posts, live pings), `CommunityParty` (one per
+Watch Party; chat + playback hub), `CommunityAuditCheckpoints` (one; latest signed checkpoint only). Over the free limits Cloudflare refuses requests (no charge); the app shows
 "Community is resting" and the rest of MugiVerse is unaffected. Limits reset daily (00:00 UTC).
 
 Request economy: a typical room read costs 3 object calls, a post 3, sign-in 2. Live updates are
-tiny "changed" pings over hibernating WebSockets (idle sockets cost nothing); phase 1 screens
-refresh on demand rather than polling.
+tiny "changed" pings over hibernating WebSockets (idle sockets cost nothing); screens refresh at
+most every 3 seconds.
 
 Secrets (never in the repo, app, database or logs): `RECOVERY_PEPPER`, `AUDIT_KEYS` (JSON
 `{"k1":"…"}`), `AUDIT_KEY_ID`, `OWNER_CLAIM_HASH` (SHA-256 of the one-time owner code),
@@ -61,10 +121,17 @@ Rooms: `GET rooms?kind&q&area`, `GET rooms/mine`, `POST rooms/story`, `GET rooms
 `PUT/DELETE rooms/:id/follow`, `GET/POST rooms/:id/posts`, `PUT/DELETE rooms/:id/posts/:pid/reactions/:r`,
 `DELETE rooms/:id/posts/:pid`, `GET rooms/:id/live` (WebSocket).
 Safety: `POST reports`, `GET relations`, `PUT/DELETE relations/:publicId/:block|mute`.
-Owner/moderators (404 for members; 401 until confirmed): `POST owner/claim`, `POST mod/key`,
+Watch Party: `POST parties`, `POST parties/join`, `GET parties`, `GET parties/:id`,
+`POST parties/:id/leave`, `POST parties/:id/host`, `GET parties/:id/live` (WebSocket); chat via
+`rooms/party:<id>/posts`. Account extras: `GET me/export`, `POST/DELETE me/mature`.
+Staff security: `POST staff/passkey/options`, `POST owner/claim`, `POST staff/enroll`,
+`GET/POST/DELETE staff/passkeys`, `GET staff/inbox`, `POST staff/inbox/read`, `PUT staff/inbox/prefs`,
+`GET staff/live`, `POST/GET/DELETE owner/recovery`, `POST owner/recovery/complete`, `POST owner/recovery-code`.
+Owner/moderators (404 for members; 401 until confirmed with a passkey; the full list also includes
+invites, tags, hate-terms, holds, staff, infrastructure, capacity, age-assurance, party end):
 `POST mod/step-up`, `GET mod/overview`, `GET mod/reports`, `GET mod/reports/:id`,
 `POST mod/reports/:id/decision`, `GET mod/members?q`, `GET mod/members/:id`, `POST mod/members/:id/action`,
-`PUT mod/members/:id/role`, `DELETE mod/members/:id/key`, `GET mod/appeals`, `POST mod/appeals/:id/decision`,
+`PUT mod/members/:id/role`, `DELETE mod/members/:id/passkeys`, `GET mod/appeals`, `POST mod/appeals/:id/decision`,
 `GET mod/filters`, `PUT mod/filters/:area`, `PUT mod/rooms/:id`, `POST mod/rooms/:id/posts/:pid/approve|remove`,
 `POST mod/emergency`, `GET mod/audit`, `GET mod/audit/verify?from&limit`.
 
@@ -82,23 +149,9 @@ Kotlin Multiplatform, Android target, Compose. Package `com.mugiverse.community`
 `composeApp` or `androidApp`. Session tokens are memory-only; the only thing stored on the phone is
 the per-profile Keystore key (and the local spoiler-progress picker values, via the host's store).
 
-### Integration contract for the main Claude (after Jose approves; not done)
+### Integration
 
-1. `implementation(project(":community"))` in `androidApp` (or `composeApp` androidMain).
-2. Implement `CommunityHost` (≈80 lines):
-   - `enabled`: a settings flag, **default false**.
-   - `serverUrl`: null until a server exists (keeps Community hidden).
-   - `localProfileKey`: an opaque per-profile string (not the profile name).
-   - `privateContextActive`: true while the Secret Library is unlocked/open.
-   - `confirmedProgress(mediaKey)`: Cinema progress for public ids; **null for anything private**.
-   - `publicTitle`, `openTitle`, `localStore(profileKey)`.
-   - `turnstileToken(siteKey)`: call `AndroidTurnstile.token(activity, siteKey, RULES_URL)` (androidMain).
-   - `saveExport(fileName, json)`: hand the member's data export to the share sheet / file picker.
-3. Create one `CommunityController(host, AndroidCommunityKeysFactory { currentActivity }, httpClient, appScope)`.
-4. Entry points (no island button, no compass change):
-   - Profile → "Community": `CommunityRoot(controller, CommunityEntry.Home, onExit = back)`.
-   - Public title details and Atlas → "Story Room": `CommunityEntry.StoryRoom(mediaKey, mediaType, title)`.
-5. Rollback: set `enabled` false (or remove the two entry points). The server has its own emergency switch.
+See `docs/COMMUNITY_INTEGRATION.md` (host adapter, player adapter, entry points, build flags).
 
 Glass parity: `CommunityGlass` copies the Modern glass values (`MugiGlass` in composeApp). If those
 change, update `community/.../ui/Glass.kt` too (or extend `.github/scripts/glass_parity.py`).
@@ -174,12 +227,4 @@ until the Community Watch Party replaces it (phase 2). Reusable parts: `PartySyn
 - Private test setup (prepared, not deployed): `docs/COMMUNITY_TEST_SETUP.md`.
 - Exact adapters for the main app: `docs/COMMUNITY_INTEGRATION.md`.
 
-## Known gaps
-
-- Nothing is deployed; passkeys, Turnstile and live chat need the free Cloudflare Pages domain and
-  Worker (approval needed). Passkeys also need `/.well-known/assetlinks.json` with the app's signing
-  certificate fingerprint on that domain.
-- Module not wired into the app; no device or visual checks yet.
-- Contact email, copyright agent and liability cap are placeholders pending Jose and legal review.
-- Avatar, sticker and discovery art are placeholders.
-- Watch Party isn't wired into the player yet (contract above) and hasn't run on devices.
+Known gaps: see "Remaining limitations" at the top.
