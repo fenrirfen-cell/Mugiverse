@@ -17,6 +17,10 @@ on:
         description: "Optional: run one short flow only (catalogs)"
         type: string
         default: ""
+      gpu:
+        description: "Emulator renderer (diagnostics): swiftshader_indirect (default), swangle_indirect, guest"
+        type: string
+        default: "swiftshader_indirect"
 
 permissions:
   contents: write
@@ -67,6 +71,7 @@ jobs:
           ram-size: 6144M
           heap-size: 1024M
           disable-animations: false
+          emulator-options: -no-window -gpu ${{ inputs.gpu || 'swiftshader_indirect' }} -no-snapshot -noaudio -no-boot-anim
           script: |
             for i in 1 2 3; do timeout 240 adb install -r -g app.apk && break; echo "install retry $i"; sleep 10; done
             # crash diagnostics: device logcat on the host disk, host memory and emulator process every 15 s
