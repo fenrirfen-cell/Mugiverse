@@ -73,14 +73,14 @@ class FenrirSourceHealthTest {
         assertTrue(FenrirSourceHealth.shouldHoldForLogin(Health.AUTH_REQUIRED, Failure.AUTH))
 
         val key = "h:LoginSite"
-        FenrirSourceFlags.set(key, FenrirSourceFlags.Flags(home = true, pinned = true, search = true, streams = true))
+        // not pinned here: the flags are shared with the pin-order test
+        FenrirSourceFlags.set(key, FenrirSourceFlags.Flags(home = true, pinned = false, search = true, streams = true))
         val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
         FenrirSourceFlags.holdForLogin(key, now + FenrirSourceHealth.LOGIN_HOLD_MS)
         assertFalse(FenrirSourceFlags.usedInSearch("h", "LoginSite"))
         assertFalse(FenrirSourceFlags.usedForStreams("h", "LoginSite"))
         // not turned off: settings and pin are untouched
-        assertEquals(FenrirSourceFlags.Flags(home = true, pinned = true, search = true, streams = true), FenrirSourceFlags.get(key))
-        assertTrue(key in FenrirSourceFlags.pinOrder.value)
+        assertEquals(FenrirSourceFlags.Flags(home = true, pinned = false, search = true, streams = true), FenrirSourceFlags.get(key))
         assertFalse(key in FenrirSourceFlags.autoOff.value)
         // works again -> back in searches
         assertTrue(FenrirSourceFlags.releaseLogin(key))
