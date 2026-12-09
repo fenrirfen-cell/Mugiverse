@@ -43,9 +43,12 @@ source-health, plugin settings, Smart Sort, Voyage, the island, compass, logo an
 
 ### App module (`community/`)
 - `SourceEligibility` (on device): source type + plugin adult flag + catalog id and adult flag +
-  requested/resolved hosts + mirror paths; fails closed; no pass for plugin names.
-- `WatchPartySession`: `attachPlayer(player, eligibility)`, `updateEligibility` on every source
-  switch (stops sync for that person only), six statuses, manual timing ±60 s, resync, reactions.
+  requested/resolved hosts + mirror paths + dedicated-storage-plugin signals; fails closed; no pass
+  for plugin names. Mixed plugins keep their eligible streams.
+- `WatchPartySession`: `attachPlayer(player, checkSource(key, facts))`, `updateSource` on every
+  source change. Sync runs only while the player's `sourceKey` matches the checked key, so a stale
+  "supported" result can't sync a newly selected source; no position is sent meanwhile. Six
+  statuses, manual timing ±60 s, resync, reactions.
 - Friends UI: Friends home (Chats / Friends / Watch Party), codes, QR (ZXing; camera only on Scan),
   manual entry, requests, presence toggle, chats list without previews, conversation screen (shared
   with rooms) with pins, reading bar, title cards, strict spoilers, evidence report flow; chat details;
@@ -63,6 +66,20 @@ source-health, plugin settings, Smart Sort, Voyage, the island, compass, logo an
 - `community-legal/*`: rewritten for Friends (draft3): no end-to-end encryption disclosed, retention,
   reporting, no external sharing, Watch Party limits.
 
+## Guarantees covered by automated tests (`test/moderation-privacy.test.ts` and others)
+- The owner, fully confirmed, can't open, list, lock or join any unreported conversation; there is
+  no staff conversation route; staff views contain no chat text.
+- A report holds only the selected message, picked messages (never from another chat) and an
+  explicitly authorized range; the reporter can't supply text.
+- Reporting (and deciding a report) never opens the chat or later messages.
+- Blocked slurs (including disguised and spaced forms) aren't stored in any table, aren't printed
+  to logs, create no report or strike; ordinary cursing is delivered.
+- Every staff view of report evidence is audited with the staff alias, without the text.
+- Original web novels: share, recommend, Story Room and Reading Together without a catalog id;
+  only metadata accepted.
+- Watch Party: stale results can't sync a new source; source details, keys and plugin data never
+  appear in outgoing messages.
+
 ## Tests
 - Server: `npm test` in `community-server/` (Node 22). Private mode, switches, invitations, staff
   limits, evidence reports, friends, presence, DMs, groups, Story Rooms, Reading Together, cards,
@@ -73,8 +90,14 @@ source-health, plugin settings, Smart Sort, Voyage, the island, compass, logo an
 - No emulator testing (as asked).
 
 ## Coordination with the main Claude
-- **Legacy Nuvio Watch Party** (`features/party`): hide in builds with Friends on, then remove in a
-  separate reviewed change. Not touched from this branch.
+- **Everything the app needs is in `docs/FRIENDS_MAIN_APP_CHANGES.md`** (recommendations; nothing
+  app-wide was changed from this branch).
+- **Legacy Nuvio Watch Party** (`features/party`): disable in **all** builds (constant, guards before
+  any network call, entry points and deep link inert, shared-link playback inert); keep the code
+  until Friends' Watch Party is verified. Not touched from this branch.
+- **Drive/personal storage:** stream-level policy using the shared classifier; dedicated storage
+  plugins excluded; policy exclusions never count as plugin failures, never touch source-health,
+  auto-disable, recovery or Smart Sort.
 - **Player and source adapters:** `docs/COMMUNITY_INTEGRATION.md` §4 (RuntimePartyPlayer, SourceFacts
   from `StreamItem`, plugin manifests and catalog metadata).
 - **Entry points:** Profile → Friends on Cinema and Library; "Share/Discuss with friends" and "Watch

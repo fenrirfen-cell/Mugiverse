@@ -27,7 +27,7 @@ is collected (keyboard GIFs, Watch Party, public sign-up), update these document
 | Contact email | Configurable (server setting `CONTACT_EMAIL`) | `{{CONTACT_EMAIL}}` until a dedicated address exists |
 | Legal website | Free Cloudflare Pages (server setting `RULES_URL`) | Not deployed (needs approval) |
 | Copyright agent | Not registered (costs money) | `{{COPYRIGHT_AGENT}}`; DMCA safe harbor may not apply until registered |
-| Age assurance | 18+ by declaration (no IDs, selfies, biometrics, real names or birth dates) | Stronger checks configurable on the server |
+| Age assurance | 18+ by declaration through the approved neutral age question (birth month/year checked once, not stored; no IDs, selfies, biometrics or real names) | Stronger checks configurable on the server |
 | Encryption | Not end-to-end encrypted; disclosed in Terms and Privacy | Messages processed server-side for slur blocking and retention |
 | Retention (Friends) | DMs and groups 90 days; Story Rooms kept while active, deleted after 12 months idle with notice; party chat 24 h after the end; Reading Together 90 days | Implemented on the server |
 | External sharing | None: no social media, share sheet, links, contact import; export saved as a local file | Section 15 of the requirements |

@@ -10,12 +10,14 @@ MugiVerse Project ({{CONTACT_EMAIL}}), a free, noncommercial project distributed
 ## The short version
 
 - Accounts are pseudonymous: a username and a preset avatar. We don't ask for your email, phone
-  number, real name, birth date, ID, photo or biometrics.
+  number, real name, ID, photo or biometrics. Your birth month and year are checked once at sign-up
+  to confirm you're 18 or older, and aren't stored.
 - There are no public profiles, public rooms or public parties. Only people you add as friends can
   message you, and only members of a chat can read it.
 - **Messages are not end-to-end encrypted.** They're stored and processed on our server so the rules
-  (such as blocking slurs) can be applied. Staff can't browse your chats. They see a message only if
-  a member of that chat reports it, and only what the reporter chose to send.
+  (such as blocking slurs) can be applied. Our app and server give staff no way to browse your chats:
+  staff see a message only if a member of that chat reports it, and only what the reporter chose to
+  send. That's enforced by software, not encryption (see "Limits" below).
 - Your MugiVerse profiles, libraries, history, sources, plugins, Debrid accounts and Secret Library
   never reach Friends. Spoiler Shield progress stays on your phone.
 - No ads, no selling information, no trackers, no Firebase, no social media connections.
@@ -35,11 +37,12 @@ MugiVerse Project ({{CONTACT_EMAIL}}), a free, noncommercial project distributed
 | Story identity for Story Rooms and shared titles (format, title, optional author, year, public catalog id) | To show the story | With the chat or message |
 | Reading goals; your chapter or volume number only if you choose to share it; ready answers | Reading Together | With the chat; unshared progress isn't stored |
 | Watch Parties: title id, host, members, invitations, schedule, a hash of the invitation code, and shared play/pause/position/episode state | To run the party | Until a day after the party ends |
-| Watch Party sync: your playback status, position and video length | Keeping the party in step | Not stored; others see only a status, a rounded "behind by" and "same/different version" |
+| Watch Party sync: your playback status, position and video length (rounded) | Keeping the party in step | Held only while you're connected to the party; others see only a status, a rounded "behind by" and "same/different version" |
 | Reports: category, note, and a sealed copy of the messages the reporter chose to send | Safety | Closed reports 6 months; serious cases up to 2 years where justified |
 | Moderation decisions, strikes and appeals | Fairness and appeals | Strikes count 90 days; ordinary history 6 months; serious cases up to 2 years |
 | Audit trail of staff actions, including each time staff open a report | Accountability | 2 years where justified |
 | Sign-in sessions (protected fingerprints) | Keeping you signed in | 12 hours |
+| Fingerprint of a phone key whose age answer was under 18 | Stop repeated guessing | 1 year |
 | Counters (rate limits, free-plan usage) | Spam and free-limit protection | Daily totals 35 days, without account details |
 | If you delete your account while restricted: the restriction and your phone key's fingerprint | Deletion can't be used to evade a restriction | Until the restriction would have ended (bans: 2 years) |
 
@@ -50,11 +53,11 @@ legal hold, and are deleted when it ends.
 
 Messages containing clear slurs are refused by the server before anyone receives them. Only you are
 told, so you can edit the message. Blocked messages are **not** stored, logged, reported or shown to
-staff, and don't count against you.
+staff. Automatic blocking doesn't create a moderation strike.
 
 ## What we don't collect
 
-Real names, emails, phone numbers, addresses, birth dates, government IDs, selfies or other
+Real names, emails, phone numbers, addresses, stored birth dates, government IDs, selfies or other
 biometrics, contacts or address books, social media accounts, precise location, advertising or device
 identifiers. No viewing, reading or library history, sources, plugins, add-ons, extensions, Debrid
 accounts or tokens, stream links, request headers, torrent hashes, file names or Secret Library
@@ -79,6 +82,19 @@ learns "can't be synced".
 When you report a message, only that message is sent by default. You can add other messages you
 pick, or (with your explicit agreement) a run of messages from the chat. You see exactly what will be
 sent before sending. Staff get nothing else from the chat, then or later.
+
+## Limits
+
+- **Message privacy:** messages aren't end-to-end encrypted. Anyone with direct access to the stored
+  data (the operator, Cloudflare as our host, or authorities with a lawful order) could technically
+  read stored messages. We've built no tool for browsing chats, keep logs off and delete messages on
+  the schedule above, but we can't promise more than that.
+- **Automatic filtering:** the slur, link and contact filters are automatic. They can miss disguised
+  or new wording and languages they don't cover, and can occasionally block an innocent word.
+- **Watch Party source checks:** whether a source can be synced is decided on your phone from what the
+  plugin, the catalog and the stream address show. Plugins describe themselves (some have no adult
+  flag), file-sharing services can be reached through other addresses, and a modified app can skip
+  the checks. They reduce misuse; they aren't complete protection.
 
 ## Service providers and network information
 

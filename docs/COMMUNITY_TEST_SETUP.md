@@ -1,4 +1,7 @@
-# MugiVerse Community: private test setup (prepared, NOT deployed)
+# MugiVerse Friends: private test setup (prepared, NOT deployed)
+
+> Branch `feature/private-social`. The server runs **private-only** (public Community off). Use
+> **fictional accounts only** until every item in "Before real testers" is done.
 
 Everything here runs on Cloudflare's free plan (Workers Free, SQLite Durable Objects, Pages,
 Turnstile). No card, no paid features. Nothing is deployed until Jose approves.
@@ -10,7 +13,7 @@ Turnstile). No card, no paid features. Nothing is deployed until Jose approves.
 | Test Worker | `community-server/wrangler.toml` → `[env.test]` | Name `mugiverse-community-test`, free `workers.dev` address, request logs off, Turnstile **test** keys (always pass; fictional users only) |
 | Secrets script | `community-server/scripts/setup-test-secrets.sh` | Generates and uploads secrets directly to Cloudflare; writes nothing to disk; shows the owner claim code once |
 | Pages site | `community-site/build.ts` → `community-site/dist/` | Draft legal pages (marked DRAFT, `noindex`), security headers, `/.well-known/assetlinks.json` for passkeys |
-| Smoke test | `community-server/scripts/smoke-test.ts` | 3 fictional accounts: post, report, link filter, Watch Party create/join/live, then deletes them |
+| Smoke test | `community-server/scripts/smoke-test.ts` | 3 fictional accounts: public rooms off, friend codes, DM and group, cursing allowed, test slur blocked, link refused, non-member can't read, report preview and report, friends-only Watch Party with invitation and live connection, then deletes everything. Passed against a local in-memory server (live step skipped there) |
 | CI checks | `.github/workflows/community-checks.yml` | Server tests, typecheck, **dry-run** bundle of the test Worker (no deploy), site build with fictional values |
 
 ## Setup steps (after approval)
@@ -41,6 +44,7 @@ or by Claude in a session he approves for it.
 9. `npx wrangler deploy --env test` → `https://mugiverse-community-test.<subdomain>.workers.dev`.
 10. Check:
     - `curl -s <worker>/v1/status` shows `inviteOnly: true`.
+    - `curl -s <worker>/v1/config` shows `"privateOnly":true` and all `features` on.
     - `curl -sI https://<project>.pages.dev/.well-known/assetlinks.json` shows
       `content-type: application/json` and status 200, with no redirect.
 11. **(Jose)** In a test build pointing at the Worker:
@@ -48,7 +52,7 @@ or by Claude in a session he approves for it.
     - Claim the owner role and create the owner passkey.
     - Add a backup passkey.
     - Save the owner recovery code offline.
-12. **(Jose)** Moderation Center → Invites: create one multi-use invite for testing.
+12. **(Jose)** Moderation Center → Invites: create one multi-use invite **for fictional test accounts**.
 13. Run the fictional-user smoke test:
     `node --experimental-strip-types scripts/smoke-test.ts <worker-url> <invite>`.
 
@@ -82,7 +86,7 @@ refresh, at most once every 3 seconds.
   parties a day. Running parties carry on.
 - At 80%, new rooms and exports pause.
 - At 95%, posting pauses. Reading, reports, appeals, sign-in and deletion keep working.
-- If Cloudflare refuses anyway, the app shows "Community is resting". The rest of MugiVerse is
+- If Cloudflare refuses anyway, the app shows "Friends is resting". The rest of MugiVerse is
   never affected.
 - The owner's Free infrastructure page shows usage, parties open, parties started today and party
   messages, with a manual Conserve/Rest switch.
@@ -105,6 +109,30 @@ changes how chat rules are applied on the phone; it needs its own review.
 - Synchronization hasn't been tested on real phones. The app still needs the adapters in
   `docs/COMMUNITY_INTEGRATION.md`.
 
+## Fictional-accounts phase (first)
+
+1. Run the smoke test (step 13). It must pass completely.
+2. On two test phones (or one phone with two MugiVerse profiles, each with its own Friends
+   account), with fictional usernames only:
+   - add each other by code and by QR; check the camera is asked for only on Scan;
+   - DM, group, Story Room for an original web novel (no catalog id), Reading Together;
+   - send "canaryslurtest" (blocked, only the sender told) and ordinary cursing (delivered);
+   - report a message with preview; open it in the Moderation Center; check the audit entry;
+   - check the owner can't open any chat (Moderation Center has no chat view);
+   - Watch Party: invite, schedule, play/pause/seek, reactions, a Drive/personal source on one
+     phone (shows "Unsupported source", keeps chatting), switch back to a normal stream;
+   - owner switches: pause groups, then Watch Party, then all; turn back on;
+   - export data (saved as a file, no share sheet); delete the fictional accounts.
+3. Watch the Free infrastructure page during the test.
+
+## Before real testers
+
+- Real (free) Turnstile widget instead of the test keys.
+- Approved US tester locations; contact email; legal drafts reviewed (still drafts with placeholders).
+- The legacy Nuvio Watch Party disabled in all builds (`FRIENDS_MAIN_APP_CHANGES.md` §A).
+- Main-app adapters done and reviewed (`COMMUNITY_INTEGRATION.md`).
+- Owner passkeys (2) and the offline owner recovery code on real devices.
+
 ## Security checklist (before deploying)
 
 - [ ] Branch scan: no credentials, keys, recovery phrases or personal data in the repository.
@@ -115,10 +143,11 @@ changes how chat rules are applied on the phone; it needs its own review.
 - [ ] `assetlinks.json` lists only the test build's package and certificate fingerprint.
 - [ ] Owner claim code used once, then gone. Owner has 2 passkeys and the offline recovery code.
 - [ ] Audit check passes (Moderation Center → Enforcement history → check).
-- [ ] Hate-speech filter check: the phrase test in the Moderation Center catches `canaryslurtest`.
+- [ ] Hate-speech filter check: the phrase test in the Moderation Center says `canaryslurtest` would be blocked.
+- [ ] `/v1/config` shows `privateOnly: true`; `/v1/rooms/lounge/posts` returns 404.
 - [ ] Emergency switch tested (on, then off).
 - [ ] Only fictional accounts until the approved US tester locations are decided.
-- [ ] Community stays off in public builds: the server URL is only in the test build.
+- [ ] Friends stays off in public builds: the server URL is only in the test build.
 - [ ] `workers.dev` subdomain and Pages project name contain no real name.
 - [ ] Rollback commands written down.
 

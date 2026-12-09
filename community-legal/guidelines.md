@@ -52,8 +52,8 @@ Safe GIFs may come later.
 ## Spoilers
 
 Mark spoilers in Story Rooms. Spoiler Shield hides marked messages, and works on your phone without
-sending your progress anywhere. Owners can turn on strict spoiler protection, which hides every
-message until you tap it.
+sending your progress anywhere. A chat's owner or admins can turn on strict spoiler protection,
+which hides every message until you tap it.
 
 ## Watch Party
 
@@ -61,11 +61,14 @@ Parties are friends-only, up to 8 people, and never public. Each person uses the
 Personal files, downloads, links, cloud storage, media servers and file-sharing services can't be
 synced; you can still chat. Hosts can lock the party, remove people and hand over hosting.
 
-## Blocked messages (not a violation)
+## Automatic blocking
 
-Messages with clear slurs are blocked before delivery. Only you are told, and you can edit and send
-again. Blocked messages aren't stored or reported and never count against you. Words that are only
-sometimes offensive are allowed; members can report anything that gets through.
+Messages with clear slurs (and messages with links or contact details) are blocked before delivery.
+Only you are told, and you can edit before sending again. Blocked messages aren't stored or reported,
+and automatic blocking doesn't create a moderation strike. The rules above still apply to what you
+write: the filter can miss disguised or new wording, so members can report anything that gets
+through, and moderators act on those reports. Words that are only sometimes offensive aren't blocked
+automatically.
 
 ## Reporting, blocking and muting
 

@@ -14,8 +14,8 @@ switched off by default.
 
 ## 1. Who can use Friends
 
-1.1 You must be 18 or older. When you sign up you declare your age; we rely on your declaration and
-don't verify it with documents. Giving a false age breaks these Terms. If we learn an account belongs
+1.1 You must be 18 or older. When you sign up you answer an age question (birth month and year,
+checked once and not stored); we rely on your answer and don't verify it with documents. Giving a false age breaks these Terms. If we learn an account belongs
 to someone under 18, we close it.
 
 1.2 During testing, Friends is invite-only and limited to adult testers in approved United States
@@ -45,9 +45,13 @@ your friends, and only members of a chat can read it.
 3.2 Friends doesn't connect to social media: no account linking, no sharing to other apps, no contact
 import and no friend discovery outside MugiVerse. Your data export is saved as a file on your phone.
 
-3.3 **Messages are not end-to-end encrypted.** They're stored and processed on our server, for
-example to block slurs before delivery and to keep chats for the periods in the Privacy Policy.
-Staff can't browse chats; they see only messages a member of the chat reports to them.
+3.3 **Messages are not end-to-end encrypted.** They're stored and processed on our server (run on
+Cloudflare), for example to block slurs before delivery and to keep chats for the periods in the
+Privacy Policy. The app and server give staff no way to browse chats; staff see only messages a
+member of the chat reports to them. This is a rule enforced by our software, not encryption: anyone
+with direct access to the server's stored data (the operator, our hosting provider, or authorities
+with a lawful order) could technically read stored messages. Don't send anything you wouldn't want
+stored on a server.
 
 ## 4. Free service
 
@@ -75,8 +79,11 @@ the party ends).
 6.1 You must follow the Friends Guidelines. Ordinary cursing is allowed.
 
 6.2 Messages containing clear slurs, links or contact details are refused by the server before
-delivery. Only you are told, so you can edit. A refused message isn't a violation, isn't reported and
-isn't stored.
+delivery. Only you are told, so you can edit. Automatic blocking doesn't create a moderation strike,
+and blocked messages aren't reported to staff or stored. The filter is automatic and limited: it can
+miss disguised or new wording and words in languages it doesn't cover, and it can occasionally block
+an innocent word. It doesn't replace reports, and messages that get through can still be reported
+and acted on.
 
 6.3 Moderators act on reports. For ordinary violations: a warning, then a 24-hour messaging
 restriction, then a 7-day suspension from Friends, then a permanent ban after a person reviews the
@@ -101,8 +108,10 @@ hosting and end the party.
 shares video, audio, links, sources, file names, torrent hashes, request headers, plugin details,
 accounts or credentials, and doesn't give access to any content. Each person uses their own lawful
 way to watch. Personal files, downloads, links, cloud storage, media servers, file-sharing services,
-adult titles and sources that can't be checked are never synced. These checks happen on your phone and
-are not complete protection.
+adult titles and sources that can't be checked are never synced. These checks happen on your phone and are
+not complete protection: plugins describe themselves (some don't say whether they're adult at all),
+file-sharing services can be reached through other addresses, and a modified app could skip the
+checks. Breaking these rules on purpose is still a violation.
 
 7.3 Reading Together coordinates goals and readiness; everyone reads in their own app at their own
 pace. No content is shared.

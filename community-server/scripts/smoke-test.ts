@@ -2,13 +2,16 @@
 //   node --experimental-strip-types scripts/smoke-test.ts https://mugiverse-community-test.<account>.workers.dev <INVITE-CODE>
 // The invite code is a multi-use invite created by the owner in the Moderation Center.
 // Keys and recovery phrases live in memory only and are thrown away at the end.
-// It creates 3 fictional accounts, posts, reports, starts a Watch Party, joins it and checks
-// the live connection. It never sends anything about real people, sources or devices.
+// MugiVerse Friends (private-only): it creates 3 fictional accounts, makes them friends with
+// codes, checks public rooms are off, sends direct and group messages (cursing allowed, a test
+// slur blocked, a link refused), previews and files a report with chosen evidence, starts a
+// friends-only Watch Party with an invitation, checks the live connection, then deletes
+// everything it made. It never sends anything about real people, sources or devices.
 
 import { webcrypto as crypto } from "node:crypto";
 
 const [base, invite] = process.argv.slice(2);
-if (!base?.startsWith("https://") || !invite) {
+if (!(base?.startsWith("https://") || (process.env.SMOKE_LOCAL === "1" && base?.startsWith("http://127.0.0.1"))) || !invite) {
   console.error("usage: smoke-test.ts <https worker url> <invite code>");
   process.exit(2);
 }
@@ -43,6 +46,7 @@ async function fictional(name: string, config: any): Promise<{ token: string; pu
 }
 
 const step = (label: string) => console.log(`✓ ${label}`);
+const pause = () => new Promise((r) => setTimeout(r, 1_100)); // chat pacing on the server
 const suffix = Math.floor(Math.random() * 9000 + 1000);
 const config = await api("GET", "/v1/config");
 step(`config (invite-only: ${config.inviteOnly}, load: ${config.load})`);
@@ -50,16 +54,38 @@ const a = await fictional(`TestFox${suffix}`, config);
 const b = await fictional(`TestOwl${suffix}`, config);
 const c = await fictional(`TestElk${suffix}`, config);
 step("3 fictional accounts");
-const posted = await api("POST", "/v1/rooms/lounge/posts", { body: "Hello from a fictional test account" }, a.token);
-step("post in the Lounge");
-await api("POST", "/v1/reports", { roomId: "lounge", postId: posted.posts[0].id, category: "other", note: "smoke test" }, b.token);
-step("report filed");
-const refused = await fetch(base + "/v1/rooms/lounge/posts", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${b.token}` }, body: JSON.stringify({ body: "see example.com" }) });
-if (refused.status !== 422) throw new Error("link filter didn't refuse a link");
-step("link filter");
-const party = await api("POST", "/v1/parties", { mediaKey: "tmdb:movie:603", mediaType: "movie", title: "Smoke Test Film" }, a.token);
-await api("POST", "/v1/parties/join", { code: party.code }, b.token);
-step("Watch Party created and joined");
+const status = async (method: string, path: string, body: unknown, token: string) =>
+  (await fetch(base + path, { method, headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify(body) })).status;
+if (!config.privateOnly) throw new Error("server isn't in private-only mode");
+if ((await status("GET", "/v1/rooms/lounge/posts", undefined, a.token)) !== 404) throw new Error("public rooms are reachable");
+step("public rooms are off");
+const befriend = async (x: { token: string }, y: { token: string }) => {
+  const code = (await api("GET", "/v1/friends", undefined, y.token)).code;
+  await api("POST", "/v1/friends/requests", { code }, x.token);
+  const req = (await api("GET", "/v1/friends", undefined, y.token)).incoming[0];
+  await api("POST", `/v1/friends/requests/${req.id}/accept`, {}, y.token);
+};
+await befriend(a, b);
+await befriend(a, c);
+step("friends via codes");
+const dm = await api("POST", "/v1/conversations", { kind: "dm", with: b.publicId }, a.token);
+const sent = await api("POST", `/v1/rooms/${dm.id}/posts`, { body: "Hello from a fictional test account, damn this is fun" }, a.token);
+if ((await status("POST", `/v1/rooms/${dm.id}/posts`, { body: "canaryslurtest" }, a.token)) !== 422) throw new Error("test slur wasn't blocked");
+if ((await status("POST", `/v1/rooms/${dm.id}/posts`, { body: "see example.com" }, a.token)) !== 422) throw new Error("link filter didn't refuse a link");
+step("direct message, cursing allowed, test slur blocked, link refused");
+if ((await status("GET", `/v1/rooms/${dm.id}/posts`, undefined, c.token)) !== 404) throw new Error("a non-member could read a direct message");
+step("non-members can't read the chat");
+const group = await api("POST", "/v1/conversations", { kind: "group", title: "Smoke test group", members: [b.publicId, c.publicId] }, a.token);
+await pause();
+await api("POST", `/v1/rooms/${group.id}/posts`, { body: "group hello" }, a.token);
+const preview = await api("POST", "/v1/reports/preview", { roomId: dm.id, postId: sent.posts[0].id }, b.token);
+if (preview.evidence.length !== 1) throw new Error("report preview included more than the selected message");
+await api("POST", "/v1/reports", { roomId: dm.id, postId: sent.posts[0].id, category: "other", note: "smoke test" }, b.token);
+step("group chat, report preview and report");
+const party = await api("POST", "/v1/parties", { mediaKey: "tmdb:movie:603", mediaType: "movie", title: "Smoke Test Film", invite: [b.publicId] }, a.token);
+await api("POST", `/v1/parties/${party.party.id}/accept`, {}, b.token);
+step("friends-only Watch Party created and invitation accepted");
+if (process.env.SMOKE_LOCAL === "1") { console.log("(local check: live connection skipped)"); } else {
 const ws = new WebSocket(base.replace("https://", "wss://") + `/v1/parties/${party.party.id}/live`, { headers: { authorization: `Bearer ${b.token}` } } as any);
 const hello = await new Promise<any>((resolve, reject) => {
   const timer = setTimeout(() => reject(new Error("no hello within 10 s")), 10_000);
@@ -68,7 +94,9 @@ const hello = await new Promise<any>((resolve, reject) => {
 });
 step(`live party connection (state seq ${hello.state.seq})`);
 ws.close();
+}
 await api("POST", `/v1/parties/${party.party.id}/host`, { action: "end" }, a.token);
+await api("DELETE", `/v1/conversations/${group.id}`, undefined, a.token);
 for (const user of [a, b, c]) await api("DELETE", "/v1/me", undefined, user.token);
-step("party ended and fictional accounts deleted");
-console.log("Smoke test passed.");
+step("party ended, chats and fictional accounts deleted");
+console.log("Smoke test passed. (The report stays in the Moderation Center until its retention ends; dismiss it there.)");

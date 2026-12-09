@@ -19,6 +19,8 @@ only after Jose approves. Public Community is paused; the module now ships **Mug
   social accounts, no contacts. The data export is saved as a local file (`ACTION_CREATE_DOCUMENT`).
 - Don't touch the island, compass, logo or gestures. Entry points live in Profile and title pages.
 - Don't change source-health checks, auto-disable/recovery, plugin settings or Smart Sort.
+- Disable the legacy Nuvio Watch Party in **all** builds (see `FRIENDS_MAIN_APP_CHANGES.md` §A).
+- Drive/personal-storage policy and its source-health rules: `FRIENDS_MAIN_APP_CHANGES.md` §B.
 
 ## 1. Gradle
 
@@ -84,7 +86,11 @@ downloads or Secret Library items. Hide all entries while `community.state` is `
 
 ```kotlin
 class RuntimePartyPlayer(private val runtime: PlayerScreenRuntime) : WatchPartyPlayer {
-    override fun snapshot() = runtime.playbackSnapshot.let { PlayerSnapshot(it.positionMs, it.isPlaying, it.isLoading, it.durationMs, it.playbackSpeed) }
+    // sourceKey: opaque local id of the exact stream playing now (e.g. hash of addonId + final URL).
+    // Computed on the device, never sent. Sync only runs while it matches the checked source.
+    override fun snapshot() = runtime.playbackSnapshot.let {
+        PlayerSnapshot(it.positionMs, it.isPlaying, it.isLoading, it.durationMs, it.playbackSpeed, sourceKey = runtime.currentSourceKey)
+    }
     override fun apply(command: PlayerCommand) {
         val c = runtime.playerController ?: return
         when (command) {
@@ -99,16 +105,20 @@ class RuntimePartyPlayer(private val runtime: PlayerScreenRuntime) : WatchPartyP
 
 ### 4b. SourceFacts (checked on the device, never sent)
 
-Build `SourceFacts` when playback starts **and every time the source changes** (another stream,
-plugin, quality or episode), then:
+Build `SourceFacts` before synchronization starts **and every time the source changes** (another
+stream, plugin, quality, mirror or episode), then:
 
 ```kotlin
-val eligibility = SourceEligibility.check(facts)
-party?.attachPlayer(RuntimePartyPlayer(runtime), eligibility)   // first time
-party?.updateEligibility(eligibility)                            // on every source switch
+val checked = SourceEligibility.checkSource(sourceKey, facts)
+party?.attachPlayer(RuntimePartyPlayer(runtime), checked)   // first time
+party?.updateSource(checked)                                 // on every source change
 ```
 
-`attachPlayer(player)` without an eligibility syncs nothing (fails closed).
+Safety rules built into the session (tested):
+- `attachPlayer(player, null)` syncs nothing (fails closed).
+- A result only applies to the source key it was made for. If the player reports another key (or
+  none), sync stops at once, the person shows "Unsupported source" and no position is sent, until a
+  check for the new key arrives. A late result for an old source can't re-enable sync.
 
 Mapping from what the app already has (names from `read-mode`):
 
@@ -122,6 +132,7 @@ Mapping from what the app already has (names from `read-mode`):
 | `debridResolved` | `StreamItem.debridResolved` |
 | `personalLibrary` | true for Debrid/cloud "my files", torrent-cloud folders and any source marked as the user's own library |
 | `externalPlayer` | playback handed to another app |
+| `dedicatedStoragePlugin` | `SourceEligibility.isDedicatedStoragePlugin(signals)` for the plugin (`FRIENDS_MAIN_APP_CHANGES.md` §B) |
 
 Unsupported (sync stops for that person only; they stay in the party and chat): personal files,
 downloads, custom links, playlists, personal cloud and Debrid cloud libraries, media servers,
@@ -135,10 +146,11 @@ supported. A plugin calling itself Nuvio, Stremio or Aniyomi gets no pass.
 ```kotlin
 val party by community.activeParty.collectAsState()
 val matches = party != null && currentPublicMediaKey == partyInfo?.mediaKey && currentEpisode == partyEpisode
-DisposableEffect(party, matches, sourceFacts) {
-    party?.attachPlayer(if (matches) RuntimePartyPlayer(runtime) else null, SourceEligibility.check(sourceFacts))
-    onDispose { party?.attachPlayer(null) }
+DisposableEffect(party, matches) {
+    party?.attachPlayer(if (matches) RuntimePartyPlayer(runtime) else null, SourceEligibility.checkSource(sourceKey, sourceFacts))
+    onDispose { party?.attachPlayer(null, null) }
 }
+LaunchedEffect(sourceKey) { party?.updateSource(SourceEligibility.checkSource(sourceKey, sourceFacts)) }
 party?.onLocalPlay(positionMs); party?.onLocalPause(positionMs); party?.onLocalSeek(positionMs)
 party?.let { WatchPartyOverlay(it, onOpenChat = { /* phones: collapsible chat */ }) }
 // Tablets, unfolded Folds, landscape: video and chat side by side
@@ -149,13 +161,13 @@ Statuses shown to each person: In sync, Buffering, Synchronizing, Different vers
 compares video lengths, never sources), Timing uncertain, Unsupported source. Manual timing (±60 s)
 and Resync are in the party screen; automatic sync is the default.
 
-## 5. Legacy Nuvio Watch Party: remove or disable (coordination)
+## 5. Legacy Nuvio Watch Party: disabled in all builds (coordination)
 
-`features/party` (`PartyRoute`, `PartyRepository`, `PartySourceMatch`, `PlayerScreenRuntimeParty`)
-sends profile names and device ids to `api.nuvio.tv` and can share stream addresses. In builds
-with Friends on, hide its entry points and don't start `PartyRepository`; delete it later in a
-separate, reviewed change. **This is the main Claude's area**: nothing in `composeApp` was changed
-from `feature/private-social`.
+`features/party` sends device ids, profile links and (when sharing) stream URLs, request headers,
+add-on names and file names. Disable it in **every** build, whether or not Friends is on, and keep
+the code until Friends' Watch Party is verified. Exact steps and tests:
+`FRIENDS_MAIN_APP_CHANGES.md` §A. **This is the main Claude's area**: nothing in `composeApp` was
+changed from `feature/private-social`.
 
 ## 6. Build configuration
 
