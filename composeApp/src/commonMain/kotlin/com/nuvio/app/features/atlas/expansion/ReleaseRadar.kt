@@ -1,5 +1,9 @@
 package com.nuvio.app.features.atlas.expansion
 
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -207,7 +211,7 @@ internal fun ReleaseRadar(onlyFranchise: String?, onBack: () -> Unit, onOpen: (M
     val scope = rememberCoroutineScope()
     var extra by remember { mutableStateOf<List<RadarEntry>>(emptyList()) }
     var loadingExtra by remember { mutableStateOf(false) }
-    var category by remember { mutableStateOf<RadarCategory?>(null) }
+    var group by remember { mutableStateOf<RadarGroup?>(null) }
     var only by remember { mutableStateOf(onlyFranchise) }
     LaunchedEffect(Unit) {
         AtlasStore.ensureProfile(com.nuvio.app.features.profiles.ProfileRepository.activeProfileId)
@@ -227,8 +231,11 @@ internal fun ReleaseRadar(onlyFranchise: String?, onBack: () -> Unit, onOpen: (M
     val all = remember(state.franchises, store.follows, extra, x.radarHidden) {
         (radarFromAtlas(state.franchises, store.follows, today) + extra).distinctBy { it.key }.filter { it.key !in x.radarHidden }
     }
+    // three groups (Release Radar 2.0): upcoming releases, new episodes, streaming now
+    var lastHidden by remember { mutableStateOf<RadarEntry?>(null) }
+    LaunchedEffect(lastHidden) { if (lastHidden != null) { kotlinx.coroutines.delay(6000); lastHidden = null } }
     XPage(
-        "Release Radar", onBack, subtitle = "Franchises you follow",
+        "Release Radar", onBack, subtitle = "Your followed franchises",
         onRefresh = { scope.launch { runCatching { AtlasRepository.load(force = true) } } }, refreshing = state.loading || loadingExtra,
     ) {
         when {
@@ -238,39 +245,71 @@ internal fun ReleaseRadar(onlyFranchise: String?, onBack: () -> Unit, onOpen: (M
                     "streaming news show up here.",
                 Modifier.padding(top = 16.dp),
             )
-            else -> {
-                val shown = all.filter { (category == null || it.category == category) && (only == null || it.franchiseKey == only) }
-                LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+            else -> Box(Modifier.fillMaxSize()) {
+                val scoped = all.filter { only == null || it.franchiseKey == only }
+                val shown = scoped.filter { group == null || it.group() == group }
+                LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
                     item(key = "chips") {
-                        ChipRow {
-                            XChip("All", category == null) { category = null }
-                            RadarCategory.entries.forEach { c ->
-                                val n = all.count { it.category == c && (only == null || it.franchiseKey == only) }
-                                if (n > 0) XChip("${c.label} ($n)", category == c) { category = if (category == c) null else c }
+                        // compact, scrollable filters; counts only for groups that have entries
+                        androidx.compose.foundation.lazy.LazyRow(
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                        ) {
+                            item { XChip("All ${scoped.size}", group == null) { group = null } }
+                            RadarGroup.entries.forEach { g ->
+                                val n = scoped.count { it.group() == g }
+                                if (n > 0) item { XChip("${g.chip} $n", group == g) { group = if (group == g) null else g } }
                             }
                         }
                         if (only != null) Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text("Only ${followed.firstOrNull { it.key == only }?.title ?: "one franchise"}", color = X.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
                             GhostButton("Show all") { only = null }
                         }
-                        Note("Reminders use your release notification setting and permission. Only exact dates can remind; month, year and announced dates are never turned into a day.")
                     }
+                    // next exact release (never a partial date)
+                    val next = scoped.filter { it.whenKind == RadarWhen.EXACT && it.dateText != null && it.dateText >= today }.minByOrNull { it.dateText!! }
+                    if (group == null && next != null) item(key = "next") { NextReleaseCard(today, next) { openRadar(next, onOpen, onBack) } }
                     if (shown.isEmpty()) item(key = "empty") {
                         Note(if (loadingExtra) "Looking for news…" else "Nothing new or announced right now.", Modifier.padding(top = 8.dp))
                     }
-                    RadarCategory.entries.forEach { c ->
-                        val list = shown.filter { it.category == c }
+                    RadarGroup.entries.forEach { g ->
+                        val list = shown.filter { it.group() == g }
                         if (list.isNotEmpty()) {
-                            item(key = "h-$c") { SectionTitle("${c.label} (${list.size})") }
-                            items(list, key = { "r-" + it.key }) { e -> RadarRow(e, today, x, onOpen, onBack) }
+                            item(key = "h-$g") { SectionTitle("${g.title} (${list.size})") }
+                            items(list, key = { "r-" + it.key }) { e ->
+                                RadarRow(e, today, x, onOpen, onBack) {
+                                    AtlasXStore.update { d -> d.copy(radarHidden = d.radarHidden + e.key) }
+                                    AtlasAlerts.publish()
+                                    lastHidden = e
+                                }
+                            }
                         }
                     }
                     item(key = "foot") {
                         Note(
                             "Dates: TMDB and AniList (release dates, not streaming dates). Streaming now: JustWatch via TMDB for " +
                                 "${com.nuvio.app.mugi.MugiServices.region()}${if (com.nuvio.app.mugi.MugiServices.selected.value.isNotEmpty()) " on your services" else ""}; " +
-                                "that's official availability, separate from your add-on sources.",
+                                "that's official availability, separate from your add-on sources. Reminders use your release notification setting; " +
+                                "only exact dates can remind.",
                             Modifier.padding(top = 8.dp),
+                        )
+                    }
+                }
+                // Undo for "Hide from Radar"
+                lastHidden?.let { h ->
+                    Row(
+                        Modifier.align(Alignment.BottomCenter).padding(12.dp).fillMaxWidth().xGlass(XGlass.Frosted, 16.dp).padding(horizontal = 14.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Hidden: ${h.title}", color = X.Text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text(
+                            "Undo", color = X.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).clip(RoundedCornerShape(8.dp))
+                                .clickable(role = Role.Button, onClickLabel = "Undo hiding ${h.title}") {
+                                    AtlasXStore.update { d -> d.copy(radarHidden = d.radarHidden - h.key) }
+                                    AtlasAlerts.publish()
+                                    lastHidden = null
+                                }.padding(horizontal = 12.dp, vertical = 14.dp),
                         )
                     }
                 }
@@ -279,67 +318,116 @@ internal fun ReleaseRadar(onlyFranchise: String?, onBack: () -> Unit, onOpen: (M
     }
 }
 
+/** Radar 2.0 groups over the existing categories (data unchanged). */
+internal enum class RadarGroup(val title: String, val chip: String) {
+    UPCOMING("Upcoming releases", "Upcoming"), EPISODES("New episodes", "Episodes"), STREAMING("Streaming now", "Streaming")
+}
+
+internal fun RadarEntry.group(): RadarGroup = when (category) {
+    RadarCategory.STREAMING -> RadarGroup.STREAMING
+    RadarCategory.RETURNS -> RadarGroup.EPISODES
+    else -> RadarGroup.UPCOMING
+}
+
+private fun openRadar(e: RadarEntry, onOpen: (MetaPreview) -> Unit, close: () -> Unit) {
+    val p = when {
+        e.aniListId != null -> com.nuvio.app.features.anidrama.atlasAniListPreview(e.aniListId, e.malId, e.openType == "movie", e.title, e.poster)
+        e.openId != null -> MetaPreview(id = e.openId, type = e.openType ?: "series", name = e.title, poster = e.poster)
+        else -> null
+    } ?: return
+    AtlasXNav.close(); close()
+    com.nuvio.app.features.atlas.AtlasNav.open.value = false
+    onOpen(p)
+}
+
 @Composable
-private fun RadarRow(e: RadarEntry, today: String, x: AtlasXStore.Data, onOpen: (MetaPreview) -> Unit, close: () -> Unit) {
+private fun NextReleaseCard(today: String, e: RadarEntry, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).xGlass(XGlass.Frosted, 18.dp)
+            .clickable(role = Role.Button, onClickLabel = "Open ${e.title}", onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.CalendarMonth, contentDescription = null, tint = X.Text, modifier = Modifier.size(26.dp))
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text("Today", color = X.Muted, fontSize = 12.sp)
+            Text(prettyDate(today).substringAfter(", "), color = X.Accent, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Box(Modifier.padding(horizontal = 12.dp).width(1.dp).size(width = 1.dp, height = 40.dp).background(X.Border))
+        Column(Modifier.weight(1f)) {
+            Text(if (e.dateText == today) "Releasing today" else "Next release · ${prettyDate(e.dateText)}", color = X.Muted, fontSize = 12.sp, maxLines = 1)
+            Text(e.franchiseTitle, color = X.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!e.title.equals(e.franchiseTitle, ignoreCase = true)) Text(e.title, color = X.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text("›", color = X.Text, fontSize = 22.sp)
+    }
+}
+
+@Composable
+private fun RadarRow(e: RadarEntry, today: String, x: AtlasXStore.Data, onOpen: (MetaPreview) -> Unit, close: () -> Unit, onHide: () -> Unit) {
     val remindable = e.whenKind == RadarWhen.EXACT && e.dateText != null && e.dateText > today && !e.key.startsWith("stream:") &&
         !e.key.contains(":next:") && e.category != RadarCategory.ADAPTATIONS
     val muted = e.key in x.radarMuted
+    var menu by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp).clip(RoundedCornerShape(14.dp)).background(X.Glass)
-            .clickable(onClickLabel = "Open ${e.title}") {
-                val p = when {
-                    e.aniListId != null -> com.nuvio.app.features.anidrama.atlasAniListPreview(e.aniListId, e.malId, e.openType == "movie", e.title, e.poster)
-                    e.openId != null -> MetaPreview(id = e.openId, type = e.openType ?: "series", name = e.title, poster = e.poster)
-                    else -> null
-                }
-                if (p != null) {
-                    AtlasXNav.close(); close()
-                    com.nuvio.app.features.atlas.AtlasNav.open.value = false
-                    onOpen(p)
-                }
-            }
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp).xGlass(radius = 18.dp)
+            .clickable(onClickLabel = "Open ${e.title}") { openRadar(e, onOpen, close) }
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(width = 54.dp, height = 78.dp).clip(RoundedCornerShape(8.dp)).background(X.Glass)) {
-            if (e.poster != null) AsyncImage(model = e.poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        }
-        Spacer(Modifier.width(10.dp))
+        XArt(e.poster, Modifier.size(width = 76.dp, height = 108.dp), radius = 12.dp)
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(e.franchiseTitle, color = X.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(e.title, color = X.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(e.detail, color = X.Muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // franchise line only when it adds something (no "The Rookie / The Rookie")
+            if (!e.franchiseTitle.equals(e.title, ignoreCase = true)) {
+                Text(e.franchiseTitle, color = X.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Text(e.title, color = X.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp)
+            Text(e.detail, color = X.Muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.size(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Tag(
+                val c = if (e.whenKind == RadarWhen.AVAILABLE) X.Good else X.Accent
+                Text(
                     when (e.whenKind) {
                         RadarWhen.EXACT -> prettyDate(e.dateText)
-                        RadarWhen.MONTH, RadarWhen.YEAR -> "${e.dateText} · ${e.whenKind.label.lowercase()}"
+                        RadarWhen.MONTH, RadarWhen.YEAR -> "${e.dateText} · ${e.whenKind.label}"
                         else -> e.whenKind.label
                     },
-                    if (e.whenKind == RadarWhen.AVAILABLE) X.Good else X.Accent,
+                    color = c, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, c.copy(alpha = 0.8f), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp),
                 )
-                Spacer(Modifier.width(6.dp))
-                Text(e.source, color = X.Muted, fontSize = 10.sp)
+                Spacer(Modifier.width(8.dp))
+                Text(e.source, color = X.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        Column(horizontalAlignment = Alignment.End) {
-            if (remindable) Switch(
-                checked = !muted,
-                onCheckedChange = { on ->
-                    AtlasXStore.update { d -> d.copy(radarMuted = if (on) d.radarMuted - e.key else d.radarMuted + e.key) }
-                    AtlasAlerts.publish()
-                },
-                colors = SwitchDefaults.colors(checkedThumbColor = X.OnAccent, checkedTrackColor = X.Accent, uncheckedTrackColor = X.Border),
-                modifier = Modifier.semantics { contentDescription = if (muted) "Reminder off for ${e.title}" else "Reminder on for ${e.title}" },
-            )
-            Text(
-                "Dismiss", color = X.Muted, fontSize = 12.sp,
-                modifier = Modifier.defaultMinSize(minHeight = 40.dp).clip(RoundedCornerShape(8.dp))
-                    .clickable(role = Role.Button, onClickLabel = "Dismiss ${e.title}") {
-                        AtlasXStore.update { d -> d.copy(radarHidden = d.radarHidden + e.key) }
-                        AtlasAlerts.publish()
-                    }.padding(10.dp),
-            )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box {
+                Box(
+                    Modifier.size(44.dp).clip(RoundedCornerShape(50)).clickable(role = Role.Button, onClickLabel = "More for ${e.title}") { menu = true },
+                    contentAlignment = Alignment.Center,
+                ) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.MoreVert, contentDescription = "More options for ${e.title}", tint = X.Text) }
+                androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    androidx.compose.material3.DropdownMenuItem(text = { Text("Open") }, onClick = { menu = false; openRadar(e, onOpen, close) })
+                    androidx.compose.material3.DropdownMenuItem(text = { Text("Hide from Radar") }, onClick = { menu = false; onHide() })
+                }
+            }
+            if (remindable) {
+                Spacer(Modifier.size(8.dp))
+                Box(
+                    Modifier.size(44.dp).xGlass(if (muted) XGlass.Smoked else XGlass.Frosted, 14.dp)
+                        .clickable(role = Role.Switch, onClickLabel = if (muted) "Turn reminder on" else "Turn reminder off") {
+                            AtlasXStore.update { d -> d.copy(radarMuted = if (muted) d.radarMuted - e.key else d.radarMuted + e.key) }
+                            AtlasAlerts.publish()
+                        }
+                        .semantics { contentDescription = if (muted) "Reminder off for ${e.title}" else "Reminder on for ${e.title}" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    androidx.compose.material3.Icon(
+                        androidx.compose.material.icons.Icons.Rounded.NotificationsNone, contentDescription = null,
+                        tint = if (muted) X.Muted else X.Accent,
+                    )
+                }
+            }
         }
     }
 }
