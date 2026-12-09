@@ -138,7 +138,7 @@ export interface CommunityConfig {
 
 export const DEFAULT_CONFIG: CommunityConfig = {
   contact: { email: null, rulesUrl: null },
-  versions: { terms: "2026-12-draft2", guidelines: "2026-12-draft2", privacy: "2026-12-draft2", ageQuestion: "1" },
+  versions: { terms: "2026-12-draft3", guidelines: "2026-12-draft3", privacy: "2026-12-draft3", ageQuestion: "1" },
   // Placeholders until the owner's original avatar art arrives (ids stay stable).
   avatars: Array.from({ length: 24 }, (_, i) => `avatar_${String(i + 1).padStart(2, "0")}`),
   reactions: ["like", "love", "laugh", "wow", "sad", "fire", "clap", "think"],

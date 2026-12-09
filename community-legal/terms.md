@@ -1,171 +1,161 @@
-# MugiVerse Community Terms of Service
+# MugiVerse Friends Terms of Service
 
-Version 2026-12-draft2 · Effective {{EFFECTIVE_DATE}} (the public launch date) · DRAFT, not in force, not legal advice
+Version 2026-12-draft3 · Effective {{EFFECTIVE_DATE}} (the public launch date) · DRAFT, not in force, not legal advice
 
 These Terms are an agreement between you and MugiVerse Project ("we", "us"), the operator of
-MugiVerse Community and Watch Party ("Community"). [Legal review: how "MugiVerse Project" is
-identified as a legal party, without publishing the operator's personal details.] By creating a
-Community account you agree to these Terms, the Community Guidelines and the Privacy Policy. If you
-don't agree, don't create an account; the rest of MugiVerse works without one.
+MugiVerse Friends ("Friends"): friends, private messages, group chats, Story Rooms, Reading Together
+and Watch Party inside the MugiVerse app. [Legal review: how "MugiVerse Project" is identified as a
+legal party, without publishing the operator's personal details.] By creating a Friends account you
+agree to these Terms, the Friends Guidelines and the Privacy Policy. If you don't agree, don't create
+an account; Cinema, Library and the rest of MugiVerse work without one.
 
-MugiVerse is a free, noncommercial app distributed only through GitHub. Community is part of it,
+MugiVerse is a free, noncommercial app distributed only through GitHub. Friends is optional and
 switched off by default.
 
-## 1. Who can use Community
+## 1. Who can use Friends
 
-1.1 You must be 18 or older. When you sign up you answer an age question; we rely on your answer and
-don't verify it with documents. Giving a false age breaks these Terms. If we learn an account
-belongs to someone under 18, we close it.
+1.1 You must be 18 or older. When you sign up you declare your age; we rely on your declaration and
+don't verify it with documents. Giving a false age breaks these Terms. If we learn an account belongs
+to someone under 18, we close it.
 
-1.2 During testing, Community is invite-only and limited to adult testers in approved United States
-locations. Public sign-up is not available.
+1.2 During testing, Friends is invite-only and limited to adult testers in approved United States
+locations. Invitations come from the owner (and later, if the owner allows it, a few from members).
 
-1.3 The separate Mature Community is for non-explicit discussion of mature-rated stories. To enter it
-you confirm again that you are 18 or older and agree to its rules; your account must be at least
-7 days old and have no active restriction. This is a declaration, not age verification. We may
-require a stronger age check, or close Mature Community, where the law requires it.
-
-1.4 You may not use Community if we have banned you, or if the law where you live prohibits it.
+1.3 You may not use Friends if we have banned you, or if the law where you live prohibits it.
 
 ## 2. Your account
 
-2.1 Community accounts are pseudonymous: you choose an anonymous public username and a preset
-avatar. Don't use your real name, email, phone number or anything that identifies you or someone
-else, in your username or anywhere in Community.
+2.1 Accounts are pseudonymous: you choose a username and a preset avatar. Don't use your real name,
+email, phone number or anything that identifies you or someone else.
 
-2.2 Your account is tied to a key stored securely on your phone. Your 12-word recovery phrase is the
-only way to move your account to another phone. Keep it private. We never ask for it, we can't see
-it and we can't recover it for you.
+2.2 Each MugiVerse profile on your phone has its own Friends account and session. Your account is
+tied to a key stored securely on your phone; your 12-word recovery phrase is the only way to move it
+to another phone. Keep it private. We never ask for it and can't recover it for you.
 
-2.3 You are responsible for activity on your account. You can sign out all phones from your
-Community profile.
+2.3 You are responsible for activity on your account.
 
-2.4 Usernames must follow the Guidelines. We may refuse, change or remove a username that
-impersonates someone, contains slurs, misleads people or breaks the rules.
+2.4 Your friend code lets people send you friend requests. Share it only with people you know. You
+can change it at any time.
 
-## 3. Free service
+## 3. Private, not public
 
-Community is free. There are no fees, subscriptions, paid features or ads. It runs on free
-infrastructure with daily limits, so some features may pause ("conserving") or Community may rest
-until the next day when those limits are near. We never charge you or upgrade to a paid plan.
+3.1 There are no public profiles, public rooms, public parties, links or search. You can message only
+your friends, and only members of a chat can read it.
 
-## 4. Your content
+3.2 Friends doesn't connect to social media: no account linking, no sharing to other apps, no contact
+import and no friend discovery outside MugiVerse. Your data export is saved as a file on your phone.
 
-4.1 You keep ownership of what you post.
+3.3 **Messages are not end-to-end encrypted.** They're stored and processed on our server, for
+example to block slurs before delivery and to keep chats for the periods in the Privacy Policy.
+Staff can't browse chats; they see only messages a member of the chat reports to them.
 
-4.2 You give us a worldwide, non-exclusive, royalty-free licence to store, display and distribute
-your content within Community, and to keep copies as needed to run, moderate and protect Community
-and comply with the law. The licence ends when your content is deleted, except for copies kept for
-safety or legal reasons as described in the Privacy Policy.
+## 4. Free service
 
-4.3 You are responsible for what you post. Only post what you have the right to share. Anything you
-choose to post, including personal information, can be seen by other members.
+Friends is free: no fees, subscriptions, paid features or ads. It runs on free infrastructure with
+daily limits, so some features may pause until the next day. The owner can also pause features. We
+never charge you or upgrade to a paid plan.
 
-4.4 Community is text-based. You can't upload images, video, audio or files, or post links.
-Reactions and stickers come only from lists we provide. Keyboard GIFs are not available yet.
+## 5. Your content
 
-4.5 Messages are deleted automatically after 90 days (see the Privacy Policy).
+5.1 You keep ownership of what you post. You give us a worldwide, non-exclusive, royalty-free licence
+to store and deliver it to the members of the chat, and to keep copies as needed to run and protect
+Friends and comply with the law. The licence ends when your content is deleted, except for copies
+kept for safety or legal reasons (for example report evidence) as described in the Privacy Policy.
 
-## 5. Rules, automatic filters and enforcement
+5.2 Friends is text-based. No uploads (images, video, audio or files) and no links. Emojis and
+approved stickers only. Shared titles are cards with metadata (title, format, author, year, public
+catalog id), never links, files or sources.
 
-5.1 You must follow the Community Guidelines.
+5.3 Messages are deleted automatically as described in the Privacy Policy (90 days for direct
+messages and groups; Story Rooms after 12 months without messages; Watch Party chat 24 hours after
+the party ends).
 
-5.2 Automatic filters run on our server:
-- Messages with links or contact details are refused before they are posted.
-- Slurs and other hate-speech terms are replaced with asterisks before anyone sees them, and
-  usernames, room names or hashtags containing them are refused. A filtered message is flagged for a
-  moderator to look at.
+## 6. Rules, blocked messages and enforcement
 
-A refused or censored message is **not** a confirmed violation and doesn't count as a strike by
-itself. Only a moderator's decision does.
+6.1 You must follow the Friends Guidelines. Ordinary cursing is allowed.
 
-5.3 Moderators may remove content, warn, mute, suspend or ban accounts, lock rooms and slow down
-conversations. For ordinary violations we use these steps: a warning, then a 24-hour mute, then a
-7-day suspension, then a permanent ban after a moderator reviews the account. Serious cases (such
-as child exploitation, grooming, credible threats or sharing someone's private details) can lead to
-an immediate protective restriction while a moderator reviews them, and to a permanent ban. We
-report them to the authorities where the law requires.
+6.2 Messages containing clear slurs, links or contact details are refused by the server before
+delivery. Only you are told, so you can edit. A refused message isn't a violation, isn't reported and
+isn't stored.
 
-5.4 We never ban anyone permanently because of an automatic keyword match or the number of reports
-alone. Restrictions placed for urgent safety reasons stay until a moderator reviews them.
+6.3 Moderators act on reports. For ordinary violations: a warning, then a 24-hour messaging
+restriction, then a 7-day suspension from Friends, then a permanent ban after a person reviews the
+account. Strikes stop counting after 90 days. Serious cases (such as child exploitation, grooming,
+credible threats or doxxing) can lead to an immediate protective restriction that stays until a
+person reviews it, and to a ban. We report them to the authorities where the law requires.
 
-5.5 You can appeal a decision from your Community profile, even while restricted. A person reviews
-it.
+6.4 We never ban anyone because of an automatic match or the number of reports alone.
 
-5.6 A Community restriction only affects Community, never the rest of MugiVerse.
+6.5 You can appeal a decision from your Friends profile, even while restricted. A person reviews it.
 
-## 6. Watch Party
+6.6 A Friends restriction never affects Cinema, Library or the rest of MugiVerse. Deleting your
+account doesn't end a restriction or delete report evidence.
 
-6.1 Watch Parties are private: up to 8 members, joined with an invitation code from the host, and
-only for titles from the public catalog. The host can lock the party, remove members, hand over
-hosting, change the code and end the party.
+## 7. Watch Party and Reading Together
 
-6.2 A party keeps play, pause, position, episode and a ready check in step, and has a chat. It never
-shares video, audio, links, sources, file names, torrent hashes, request headers, accounts or
-credentials, and doesn't give access to any content. Each participant uses their own authorized way
-to watch.
+7.1 Watch Parties are for friends only (up to 8 people) and only for titles from the public catalog.
+The host can schedule, invite friends, lock the party, remove members, share controls, hand over
+hosting and end the party.
 
-6.3 Party chat follows the same rules, filters, reporting and enforcement as the rest of Community.
+7.2 A party keeps play, pause, position, episode and ready checks in step, and has a chat. It never
+shares video, audio, links, sources, file names, torrent hashes, request headers, plugin details,
+accounts or credentials, and doesn't give access to any content. Each person uses their own lawful
+way to watch. Personal files, downloads, links, cloud storage, media servers, file-sharing services,
+adult titles and sources that can't be checked are never synced. These checks happen on your phone and
+are not complete protection.
 
-## 7. Copyright
+7.3 Reading Together coordinates goals and readiness; everyone reads in their own app at their own
+pace. No content is shared.
 
-7.1 Don't post anything that infringes someone else's rights, and don't share or ask for links,
-sources or ways to access content.
+## 8. Copyright
 
-7.2 To report infringement in Community, send to {{CONTACT_EMAIL}}:
-(a) your physical or electronic signature; (b) the work you say is infringed; (c) where the material
-is in Community (room and message), enough for us to find it; (d) your contact details; (e) a
-statement that you believe in good faith the use isn't authorized by the owner, its agent or the
-law; and (f) a statement that the notice is accurate and, under penalty of perjury, that you are the
-owner or authorized to act for the owner.
+8.1 Don't post anything that infringes someone's rights, and don't share or ask for links, sources or
+ways to access content.
 
-7.3 We remove material that a valid notice identifies and tell the member who posted it. The member
-may send a counter-notice to the same address. We close the accounts of repeat infringers.
+8.2 To report infringement, send to {{CONTACT_EMAIL}}: (a) your signature; (b) the work; (c) where
+the material is (enough for us to find it; for a private chat, a member of it needs to report the
+message); (d) your contact details; (e) a good-faith statement that the use isn't authorized; and
+(f) a statement, under penalty of perjury, that the notice is accurate and you're authorized.
 
-7.4 Designated copyright agent: {{COPYRIGHT_AGENT}}. [Not registered yet. Until an agent is
-registered with the US Copyright Office, the DMCA safe harbor may not apply; the procedure above is
-still followed.]
+8.3 We remove material a valid notice identifies and tell the member who posted it, who may send a
+counter-notice. We close the accounts of repeat infringers.
 
-## 8. Privacy
-
-How we handle information is explained in the Privacy Policy.
+8.4 Designated copyright agent: {{COPYRIGHT_AGENT}}. [Not registered yet; until then the DMCA safe
+harbor may not apply.]
 
 ## 9. Ending your account
 
-9.1 You can download your data and delete your Community account at any time from your Community
-profile. See the Account Deletion page for what is removed and what is kept.
+9.1 You can export your data and delete your Friends account at any time. See Account Deletion.
 
 9.2 We may suspend or close accounts that break these Terms or the Guidelines, or when the law
-requires. We may pause or end Community at any time; the rest of MugiVerse is not affected.
+requires. We may pause or end Friends at any time; the rest of MugiVerse is not affected.
 
 ## 10. Disclaimers
 
-To the extent the law allows, Community is provided "as is" and "as available", without warranties
-of any kind, whether express or implied. We don't promise that Community will always be available,
-error-free or secure, or that every spoiler, slur or rule-breaking message will be caught. Members'
-posts are their own, not ours, and we don't endorse them. See also the Liability Disclaimer.
+To the extent the law allows, Friends is provided "as is" and "as available", without warranties of
+any kind. We don't promise that Friends will always be available, error-free or secure, or that every
+spoiler, slur, adult title or unsupported source will be caught. Members' messages are their own.
+See also the Liability Disclaimer.
 
 ## 11. Limitation of liability
 
 To the extent the law allows, we are not liable for indirect, incidental, special, consequential or
-punitive damages, or for lost data, arising from your use of Community. Because Community is free,
-our total liability for any claim relating to Community is limited to US $50. These limits don't
-apply where the law doesn't allow them. That can include, for example, liability for gross
-negligence, wilful misconduct, fraud, or death or personal injury caused by negligence. They also
-don't reduce consumer rights that can't be waived where you live. [Legal review: amount and
-enforceability under Pennsylvania law and testers' states.]
+punitive damages, or lost data, arising from your use of Friends. Because Friends is free, our total
+liability for any claim is limited to US $50. These limits don't apply where the law doesn't allow
+them (for example gross negligence, wilful misconduct, fraud, or death or personal injury caused by
+negligence) and don't reduce consumer rights that can't be waived. [Legal review: amount and
+enforceability.]
 
 ## 12. Changes
 
-We may update these Terms. Each version has a number. When we make a material change, you'll be asked
-to accept the new version before posting again; you can still read, export your data and delete
-your account without accepting.
+Each version has a number. When we make a material change, you'll be asked to accept the new version
+before sending messages; you can still read, export your data and delete your account without
+accepting.
 
 ## 13. General
 
 These Terms are governed by the laws of the Commonwealth of Pennsylvania, United States, except where
-the law where you live gives you rights that can't be waived. [Legal review: governing law, venue,
-and whether to name a forum.] If part of these Terms can't be enforced, the rest still applies.
-These Terms, the Guidelines and the Privacy Policy are the whole agreement about Community.
+the law where you live gives you rights that can't be waived. [Legal review: governing law and venue.]
+If part of these Terms can't be enforced, the rest still applies.
 
 Contact: {{CONTACT_EMAIL}}

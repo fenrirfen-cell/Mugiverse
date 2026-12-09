@@ -1,6 +1,6 @@
 # MugiVerse Community: Security Incident Response Procedure
 
-Version 2026-12-draft2 · DRAFT, internal, not legal advice
+Version 2026-12-draft3 · DRAFT, internal, not legal advice
 
 For the owner (and any moderator the owner involves). Use it if the Community backend, a staff
 account, the Cloudflare account, a server secret or the repository may be compromised.
@@ -42,7 +42,7 @@ account, the Cloudflare account, a server secret or the repository may be compro
   sign-in, recovery and passkey notices.
 - **Owner recovery:** check for pending recovery requests; cancel any you didn't start.
 - **Scope:** what could have been reached? The server holds usernames, public keys, protected
-  fingerprints, messages (≤90 days), reports, moderation records and staff passkey public keys. It
+  fingerprints, friend lists and codes, private chat messages (not end-to-end encrypted: DMs and groups ≤90 days, Story Rooms while active), reports with their evidence copies, moderation records and staff passkey public keys. It
   holds no emails, names, birth dates, IP addresses, passwords or payment data.
 
 ## 4. Notify

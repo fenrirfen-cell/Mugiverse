@@ -1,5 +1,9 @@
 # MugiVerse Community and Watch Party: handoff (feature/community)
 
+> **Current direction:** public Community is on hold. Private social work (MugiVerse Friends)
+> continues on `feature/private-social`; see `docs/FRIENDS_HANDOFF.md`. This file describes the
+> public Community snapshot kept on `feature/community`.
+
 > **PAUSED on 9 December 2026 by Jose** (only one person uses MugiVerse right now). Resume when
 > MugiVerse has more users and the core app is stable. Nothing is merged, deployed, released or
 > paid for; no Cloudflare or other external account exists. Community is **off by default** and

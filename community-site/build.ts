@@ -18,7 +18,7 @@ const legal = join(here, "..", "community-legal");
 
 const PAGES: Array<[string, string]> = [
   ["terms", "Terms of Service"],
-  ["guidelines", "Community Guidelines"],
+  ["guidelines", "Friends Guidelines"],
   ["privacy", "Privacy Policy"],
   ["disclaimer", "Liability Disclaimer"],
   ["account-deletion", "Deleting your account"],
@@ -96,8 +96,8 @@ code{background:var(--card);padding:1px 5px;border-radius:6px}p,li{color:var(--t
 function page(title: string, body: string): string {
   const nav = PAGES.map(([slug, label]) => `<a href="/${slug}">${escape(label)}</a>`).join("");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow"><title>${escape(title)} · MugiVerse Community (draft)</title><style>${STYLE}</style></head>
-<body><main><p><a href="/">MugiVerse Community</a></p><nav>${nav}</nav>
+<meta name="robots" content="noindex,nofollow"><title>${escape(title)} · MugiVerse Friends (draft)</title><style>${STYLE}</style></head>
+<body><main><p><a href="/">MugiVerse Friends</a></p><nav>${nav}</nav>
 <div class="draft"><strong>Draft for private testing.</strong> Not in force, not legal advice, and not reviewed by a lawyer yet.</div>
 ${body}</main></body></html>`;
 }
@@ -121,8 +121,8 @@ function build(): void {
     const md = fill(readFileSync(join(legal, `${slug}.md`), "utf8"));
     writeFileSync(join(out, `${slug}.html`), page(title, markdown(md)));
   }
-  writeFileSync(join(out, "index.html"), page("MugiVerse Community", `<h1>MugiVerse Community</h1>
-<p>Community and Watch Party for MugiVerse, a free, noncommercial app distributed only through GitHub. Private testing, invite-only.</p>
+  writeFileSync(join(out, "index.html"), page("MugiVerse Friends", `<h1>MugiVerse Friends</h1>
+<p>Private friends, chats, Story Rooms, Reading Together and Watch Party for MugiVerse, a free, noncommercial app distributed only through GitHub. Private testing, invite-only.</p>
 <ul>${PAGES.map(([slug, label]) => `<li><a href="/${slug}">${escape(label)}</a></li>`).join("")}</ul>`));
   // Test site: keep it out of search engines.
   writeFileSync(join(out, "robots.txt"), "User-agent: *\nDisallow: /\n");

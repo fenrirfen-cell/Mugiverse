@@ -1,80 +1,90 @@
-# MugiVerse Community: integration guide for the main app (for the main Claude)
+# MugiVerse Friends: integration guide for the main app (for the main Claude)
 
-Written from `read-mode` at c1e5995d (read only; nothing on that branch was changed). Names of
-app classes may have moved since: adapt them, keep the rules. Do this only after Jose approves.
+Branch `feature/private-social`. Written from `read-mode` at c1e5995d (read only; nothing on that
+branch was changed). App class names may have moved since: adapt them, keep the rules. Do this
+only after Jose approves. Public Community is paused; the module now ships **MugiVerse Friends**
+(private social only) with the same `:community` module and `CommunityHost` contract.
 
 ## Rules
 
-- Community stays **off in public builds**: no server URL, setting default `false`. Turn it on only
-  in a private test build (for example a `communityTest` build type signed with the test key).
-- Community never receives stream URLs, request headers, file names, torrent hashes, add-on or
-  source names, accounts, Secret Library content or private profile data. Only public catalog
-  ids (`tmdb:movie:603`, `imdb:tt…`, `anilist:…` and so on), public titles and episode numbers.
-- Hide Community completely while the Secret Library is open (`privateContextActive`).
-- Keep the legacy Nuvio Watch Party (`PartyRoute`, `PartyRepository`) hidden in builds where
-  Community is on. It sends profile names and device ids to `api.nuvio.tv` and can share stream
-  addresses.
+- Friends stays **off in public builds**: no server URL, setting default `false`. Turn it on only
+  in a private test build. A Friends account is fully optional; Cinema and Library work the same
+  without it, and restrictions never affect them.
+- Friends never receives stream URLs, hosts, request headers, file names, torrent hashes, plugin or
+  add-on names or settings, Debrid accounts or tokens, Secret Library content or local profile
+  data. Only public catalog ids (`tmdb:movie:603`, `anilist:21`…), titles, formats and episode or
+  chapter numbers.
+- Hide Friends completely while the Secret Library is open (`privateContextActive`).
+- **No external sharing** for Friends content (section 15): no Android share sheet, no links, no
+  social accounts, no contacts. The data export is saved as a local file (`ACTION_CREATE_DOCUMENT`).
+- Don't touch the island, compass, logo or gestures. Entry points live in Profile and title pages.
+- Don't change source-health checks, auto-disable/recovery, plugin settings or Smart Sort.
 
 ## 1. Gradle
 
 ```kotlin
-// settings.gradle.kts (already on feature/community): include(":community")
-// composeApp androidMain dependencies (or androidApp):
+// settings.gradle.kts: include(":community")
 implementation(project(":community"))
 ```
 
-## 2. CommunityHost (about 100 lines, androidMain)
+`:community` adds ZXing (`com.google.zxing:core`, `com.journeyapps:zxing-android-embedded`,
+Apache-2.0) for friend QR codes. The scanner's manifest merges the `CAMERA` permission, which is
+requested only when the member taps "Scan"; typing the code always works without it. Optional, for
+a portrait scanner, add to the app manifest:
+
+```xml
+<activity android:name="com.journeyapps.barcodescanner.CaptureActivity"
+    android:screenOrientation="fullSensor" tools:replace="screenOrientation" />
+```
+
+## 2. CommunityHost (androidMain)
 
 ```kotlin
-class MugiCommunityHost(
-    private val settings: Settings,               // the app's settings store
-    private val activity: () -> Activity?,
-    private val nav: AppNavigator,                // whatever opens app routes
-) : CommunityHost {
-    override val enabled = settings.communityEnabled            // StateFlow<Boolean>, default false
-    override val serverUrl = BuildConfig.COMMUNITY_SERVER_URL.ifBlank { null } // "" in public builds
-    override val localProfileKey = settings.activeProfileOpaqueKey // per-profile opaque id, not the name
-    override val privateContextActive = secretLibrary.isOpen      // StateFlow<Boolean>
+class MugiCommunityHost(...) : CommunityHost {
+    override val enabled = settings.friendsEnabled                 // StateFlow<Boolean>, default false
+    override val serverUrl = BuildConfig.COMMUNITY_SERVER_URL.ifBlank { null }
+    override val localProfileKey = settings.activeProfileOpaqueKey // per-profile accounts and sessions
+    override val privateContextActive = secretLibrary.isOpen
     override suspend fun confirmedProgress(mediaKey: String) = cinema.progressForPublicId(mediaKey) // null if private
-    override fun publicTitle(mediaKey: String) = catalog.publicTitle(mediaKey)
+    override suspend fun publicTitle(mediaKey: String) = catalog.publicTitle(mediaKey)
     override fun localStore(profileKey: String) = CommunityLocalStore(settings, profileKey)
     override fun openTitle(mediaKey: String) = nav.openDetails(mediaKey)
-    override suspend fun turnstileToken(siteKey: String): String? =
-        activity()?.let { AndroidTurnstile.token(it, siteKey, BuildConfig.COMMUNITY_RULES_URL) }
-    override fun saveExport(fileName: String, json: String) = shareAsFile(activity(), fileName, json)
+    override suspend fun turnstileToken(siteKey: String) = activity()?.let { AndroidTurnstile.token(it, siteKey, BuildConfig.COMMUNITY_RULES_URL) }
+    // Local file only (Storage Access Framework). Never ACTION_SEND.
+    override fun saveExport(fileName: String, json: String) = createDocument(activity(), fileName, "application/json", json)
     override fun watchTogether(mediaKey: String, mediaType: String, title: String, episode: PartyEpisode?) =
-        nav.openStreamsForParty(mediaKey, episode)   // the normal source picker, viewer's own sources
+        nav.openStreamsForParty(mediaKey, episode)       // the normal source picker, the viewer's own sources
+    // Friends extras (all optional):
+    override fun saveTitle(story: StoryIdentity) = library.saveToMyList(story)          // catalog titles; originals by title/format
+    override fun findInMySources(story: StoryIdentity) = nav.searchMySources(story.title, story.mediaKey)
+    override fun readTogether(story: StoryIdentity) = nav.openReaderFor(story)
+    override fun scheduleReminder(id: String, atMs: Long, text: String) = reminders.schedule(id, atMs, text) // AlarmManager/WorkManager, no Firebase
+    override fun cancelReminder(id: String) = reminders.cancel(id)
 }
 ```
 
-Create one controller for the app:
-
-```kotlin
-val community = CommunityController(host, AndroidCommunityKeysFactory { currentActivity() }, httpClient, appScope)
-```
-
-## 3. Navigation entry points (no new island button, no compass change)
+## 3. Entry points (Profile on Cinema and Library; title pages)
 
 | Where | Call |
 |---|---|
-| Profile → "Community" | `CommunityRoot(community, CommunityEntry.Home, onExit = back)` |
-| Public title details → "Story Room" | `CommunityEntry.StoryRoom(mediaKey, mediaType, title)` |
-| Public title details → "Watch together" | `CommunityEntry.StartWatchParty(mediaKey, mediaType, title, season, episode)` |
+| Profile → "Friends" (Cinema and Library) | `CommunityRoot(community, CommunityEntry.Home, onExit = back)` |
+| Title page → "Share with friends" / "Discuss with friends" | `CommunityEntry.ShareTitle(StoryIdentity(format, title, author, year, mediaKey), mediaType)` |
+| Title page → "Watch together" (movies, TV, anime, Asian dramas) | `CommunityEntry.StartWatchParty(mediaKey, mediaType, title, season, episode)` |
+| Reader → "Read together" | `CommunityEntry.ShareTitle(story)` (the member picks "Start Reading Together") |
 
-Only show the title-details entries for public catalog titles, never for local files or Secret
-Library items. Hide all entries while `community.state` is `Hidden`.
+`StoryIdentity.mediaKey` is the public catalog id when there is one and `null` for originals
+(original web novels get a placeholder cover). Never offer these entries for local files,
+downloads or Secret Library items. Hide all entries while `community.state` is `Hidden`.
 
-## 4. Player adapter (Watch Party)
+`CommunityEntry.StoryRoom` (public rooms) now opens sharing instead; public rooms are off on the server.
 
-On `read-mode`, the player exposes `PlayerEngineController` (`play`, `pause`, `seekTo`,
-`setPlaybackSpeed`) and `PlayerScreenRuntime.playbackSnapshot` (`PlayerPlaybackSnapshot`:
-`positionMs`, `isPlaying`, `isLoading`, `durationMs`, `playbackSpeed`).
+## 4. Watch Party player adapter and source eligibility
+
+### 4a. Player
 
 ```kotlin
 class RuntimePartyPlayer(private val runtime: PlayerScreenRuntime) : WatchPartyPlayer {
-    override fun snapshot() = runtime.playbackSnapshot.let {
-        PlayerSnapshot(it.positionMs, it.isPlaying, it.isLoading, it.durationMs, it.playbackSpeed)
-    }
+    override fun snapshot() = runtime.playbackSnapshot.let { PlayerSnapshot(it.positionMs, it.isPlaying, it.isLoading, it.durationMs, it.playbackSpeed) }
     override fun apply(command: PlayerCommand) {
         val c = runtime.playerController ?: return
         when (command) {
@@ -87,52 +97,84 @@ class RuntimePartyPlayer(private val runtime: PlayerScreenRuntime) : WatchPartyP
 }
 ```
 
-In the player screen:
+### 4b. SourceFacts (checked on the device, never sent)
+
+Build `SourceFacts` when playback starts **and every time the source changes** (another stream,
+plugin, quality or episode), then:
+
+```kotlin
+val eligibility = SourceEligibility.check(facts)
+party?.attachPlayer(RuntimePartyPlayer(runtime), eligibility)   // first time
+party?.updateEligibility(eligibility)                            // on every source switch
+```
+
+`attachPlayer(player)` without an eligibility syncs nothing (fails closed).
+
+Mapping from what the app already has (names from `read-mode`):
+
+| SourceFacts | From |
+|---|---|
+| `kind` | `StreamItem`: plugin/add-on result → `PluginStream`; `infoHash` with built-in engine → `PluginTorrent`; `serverTarget` (Plex/Jellyfin/Emby, `features/servers`) → `MediaServer`; `features/cloud` items (Premiumize/TorBox cloud, Debrid "my files") → `PersonalCloud`; downloads → `Download`; local files → `LocalFile`; typed/imported links → `CustomUrl`; playlists → `Playlist`; anything else → `Unknown` |
+| `providerAdult` | Stremio `manifest.behaviorHints.adult`; Aniyomi `ext.nsfw`; CloudStream `nsfw`; Fenrir `nsfw`; Nuvio → `null` (no flag) |
+| `catalogId` | the public id the playback was opened for (`tmdb:movie:603`, `anilist:21`…), `null` if none |
+| `catalogAdult` | TMDB `adult`, AniList `isAdult` for that id; `null` if it couldn't be fetched |
+| `requestedHost` / `resolvedHost` / `resolvedPath` | host of the URL the plugin returned; host and path after redirects (player's final URL). Lower-case path only |
+| `debridResolved` | `StreamItem.debridResolved` |
+| `personalLibrary` | true for Debrid/cloud "my files", torrent-cloud folders and any source marked as the user's own library |
+| `externalPlayer` | playback handed to another app |
+
+Unsupported (sync stops for that person only; they stay in the party and chat): personal files,
+downloads, custom links, playlists, personal cloud and Debrid cloud libraries, media servers,
+file-sharing hosts (Drive, OneDrive, Dropbox, MEGA… and Drive index mirrors), external players,
+titles without a public catalog id, titles the catalog marks adult, plugins that flag themselves
+adult, and anything that can't be checked. Ordinary plugin and Debrid-resolved streams stay
+supported. A plugin calling itself Nuvio, Stremio or Aniyomi gets no pass.
+
+### 4c. Player screen
 
 ```kotlin
 val party by community.activeParty.collectAsState()
-// Attach only when this playback is the party's public title (and episode). Compare public ids
-// the app already knows for the current playback; never pass anything about the stream.
 val matches = party != null && currentPublicMediaKey == partyInfo?.mediaKey && currentEpisode == partyEpisode
-DisposableEffect(party, matches) {
-    party?.attachPlayer(if (matches) RuntimePartyPlayer(runtime) else null)
+DisposableEffect(party, matches, sourceFacts) {
+    party?.attachPlayer(if (matches) RuntimePartyPlayer(runtime) else null, SourceEligibility.check(sourceFacts))
     onDispose { party?.attachPlayer(null) }
 }
+party?.onLocalPlay(positionMs); party?.onLocalPause(positionMs); party?.onLocalSeek(positionMs)
+party?.let { WatchPartyOverlay(it, onOpenChat = { /* phones: collapsible chat */ }) }
+// Tablets, unfolded Folds, landscape: video and chat side by side
+Row { Box(Modifier.weight(1f)) { /* player */ }; WatchPartySideChat({ /* party chat */ }) }
 ```
 
-Forward the viewer's own controls (play/pause button, seek bar, double-tap seek):
+Statuses shown to each person: In sync, Buffering, Synchronizing, Different version (the server
+compares video lengths, never sources), Timing uncertain, Unsupported source. Manual timing (±60 s)
+and Resync are in the party screen; automatic sync is the default.
+
+## 5. Legacy Nuvio Watch Party: remove or disable (coordination)
+
+`features/party` (`PartyRoute`, `PartyRepository`, `PartySourceMatch`, `PlayerScreenRuntimeParty`)
+sends profile names and device ids to `api.nuvio.tv` and can share stream addresses. In builds
+with Friends on, hide its entry points and don't start `PartyRepository`; delete it later in a
+separate, reviewed change. **This is the main Claude's area**: nothing in `composeApp` was changed
+from `feature/private-social`.
+
+## 6. Build configuration
 
 ```kotlin
-party?.onLocalPlay(positionMs)   // host: plays for everyone; others: rejoin
-party?.onLocalPause(positionMs)  // host: pauses everyone; others: fall behind (can rejoin)
-party?.onLocalSeek(positionMs)   // host: seeks everyone; others: fall behind
-```
-
-Draw the overlay inside the player's `Box`:
-
-```kotlin
-party?.let { WatchPartyOverlay(it, onOpenChat = { /* open CommunityRoot on the party */ }) }
-```
-
-The session handles everything else: the clock, drift (speed nudge ±5%, seek beyond 1.5 s),
-reconnection, ready checks, host away and episodes.
-
-## 5. Build configuration
-
-```kotlin
-// androidApp/build.gradle.kts
-buildConfigField("String", "COMMUNITY_SERVER_URL", "\"\"")          // public builds
+buildConfigField("String", "COMMUNITY_SERVER_URL", "\"\"")   // public builds: Friends stays hidden
 buildConfigField("String", "COMMUNITY_RULES_URL", "\"\"")
-// private test build type only:
-buildConfigField("String", "COMMUNITY_SERVER_URL", "\"https://mugiverse-community-test.<sub>.workers.dev\"")
-buildConfigField("String", "COMMUNITY_RULES_URL", "\"https://<project>.pages.dev\"")
 ```
 
-No permissions are needed beyond `INTERNET` (already present). Passkeys use Credential Manager
-(`androidx.credentials`, already a dependency of `:community`), and work only in builds signed with
-the key listed in the site's `assetlinks.json`.
+Permissions: `INTERNET` (present); `CAMERA` (merged by the scanner, requested only on "Scan").
+Passkeys (owner and moderators only) use Credential Manager and need the `assetlinks.json` key.
 
-## 6. Rollback
+## 7. Notifications without Firebase
 
-Set `enabled` to false, or remove the entry points. The server has its own emergency switch.
-Removing `implementation(project(":community"))` removes everything.
+- While Friends is open: live updates (WebSocket pings with no content) and a 60-second unread poll.
+- Optional light background check (WorkManager, ≥15 min, Wi-Fi/unmetered if the member wants):
+  `GET /v1/unread` returns counts only. Show "You have new messages" with no names, titles or text.
+- Scheduled Watch Parties: `scheduleReminder` with Friends' fixed text.
+
+## 8. Rollback
+
+Set `enabled` to false or remove the entry points. The owner can pause any feature on the server
+(Moderation Center → Feature switches). Removing `implementation(project(":community"))` removes everything.
