@@ -55,8 +55,11 @@ the optional report; Reading Atlas itself is unchanged (it reads the same `match
 - `MugiCatalogs`: the public catalog clients (+ `paced`, `cached`, `anilistText` shared with Smart Sort).
 
 ## For the main Claude
-- Library side merged with your `integrate/atlas` (cfbc372e): one conflict in `MugiBookMatches.kt` (Modern), resolved by
-  keeping your `MugiDataSourcesSection` and adding `IdentityReport` under it. Your Atlas tiles keep working
+- Library side: tsundoku `feature/book-identity` = 79a03e99 (my work, built and tested: run 48277670959, 2,259 /
+  704 tests, 0 failures) + a merge commit with your `integrate/atlas` cfbc372e (one conflict in `MugiBookMatches.kt`,
+  Modern: kept your `MugiDataSourcesSection`, added `IdentityReport` under it). The app pointer stays at 79a03e99:
+  your new Library island glass has no Cinema half in `read-mode` yet, so the glass-parity check stops any build that
+  combines them (run 48282650282). Merge either commit; the merge one saves you the conflict. Your Atlas tiles keep working
   (`matched` now includes automatic identifications and source-only stories; `toCheck` = genuine ambiguity only).
 - Your "Data sources & licences" subtitle still says "AniList and the MugiVerse Knowledge Base": the catalogs are now
   AniList, MangaUpdates, MangaBaka, MangaDex, MyAnimeList, Kitsu, Shikimori, Bangumi, RanobeDB — `MugiCatalogs.CREDIT`
