@@ -91,3 +91,7 @@ decision). Claude 3 owns this round only; no engine code of Claude 2 touched (Sm
   mugiIslandBottomInset(), fallback 104 dp + navigation bar before the first measurement.
 - Not verified on device / not done: scrolling glitch at the very top (needs the r634 recording, not attached);
   the approved Fold mockup (not attached) — compared against code only; no build run locally (no Android SDK here).
+- Checkpoint (paused by owner 13:59): build run 48373141023 PASSED (tsundoku 715 tests, composeApp 2263 tests,
+  0 failures; APK kept with the run, nothing published). One visual capture started (mugi-screens run 48376893248,
+  only=visual, gpu=swangle_indirect; results go to branch mugi-screens-library-r634) — not yet reviewed.
+  No book-identification code was changed by Claude 3 (that work stays with Claude 2).
