@@ -78,6 +78,7 @@ private sealed interface ModPage {
     data object Invites : ModPage
     data object Infrastructure : ModPage
     data object Settings : ModPage
+    data object Features : ModPage
 }
 
 /**
@@ -153,6 +154,7 @@ internal fun ModerationCenter(controller: CommunityController, me: Me, back: () 
             ModPage.Invites -> InvitesPage(controller, act = ::act)
             ModPage.Infrastructure -> InfrastructurePage(controller, act = ::act)
             ModPage.Settings -> SettingsPage(controller, owner, act = ::act)
+            ModPage.Features -> FeaturesPage(controller, act = ::act)
         }
     }
 }
@@ -223,7 +225,8 @@ private fun Overview(controller: CommunityController, owner: Boolean, onOpen: (M
         }
         SectionTitle("Tools")
         NavRow("Alerts", "Urgent reports, appeals and security notices (${inbox?.unread ?: 0} new)") { onOpen(ModPage.Inbox) }
-        NavRow("Hate speech & discrimination", "Flagged messages, censorship attempts and the prohibited-words list") { onOpen(ModPage.HateSpeech) }
+        if (owner) NavRow("Feature switches", "Pause sign-ups, messages, groups, Story Rooms, Watch Party or Reading Together (no app update)") { onOpen(ModPage.Features) }
+        NavRow("Hate speech & discrimination", "Member reports and the blocked-words list") { onOpen(ModPage.HateSpeech) }
         NavRow("Manage members", "Find members, see enforcement history, take action") { onOpen(ModPage.Members) }
         NavRow("Appeals", "Review and decide member appeals") { onOpen(ModPage.Appeals) }
         NavRow("Content filters", "Blocked and review words for each area") { onOpen(ModPage.Filters) }
@@ -275,16 +278,29 @@ private fun ReportReview(controller: CommunityController, id: String, act: (susp
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text((if (d.urgent) "Urgent · " else "") + "Report ${d.id.take(6)}", color = if (d.urgent) CommunityGlass.Danger else CommunityGlass.Text, fontWeight = FontWeight.Bold)
         d.target?.let { Row(verticalAlignment = Alignment.CenterVertically) { PresetAvatar(it.avatar, 36.dp); Text("  @${it.handle}", color = CommunityGlass.Text) } }
-        Column(Modifier.fillMaxWidth().smokedGlass().padding(12.dp)) {
-            Text("Reported message", color = CommunityGlass.TextMuted, fontSize = 13.sp)
-            Text(d.excerpt ?: "(no message text)", color = CommunityGlass.Text)
+        // Only what the reporter chose to send (opening this report is recorded in the audit log).
+        Column(Modifier.fillMaxWidth().smokedGlass().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(if (d.evidence.size > 1) "Messages the reporter sent (${d.evidence.size})" else "Reported message", color = CommunityGlass.TextMuted, fontSize = 13.sp)
+            if (d.evidence.isEmpty()) {
+                Text(d.excerpt ?: "(no message text)", color = CommunityGlass.Text)
+            } else {
+                val names = d.evidenceAuthors.associateBy { it.id }
+                d.evidence.forEach { e ->
+                    Text(
+                        "${if (e.reported) "▶ " else ""}@${names[e.author]?.handle ?: "member"}: ${e.text ?: e.removed?.let { "(removed)" } ?: e.sticker?.let { "(sticker)" } ?: "(shared title)"}",
+                        color = if (e.reported) CommunityGlass.Text else CommunityGlass.TextMuted,
+                    )
+                }
+            }
+            when (d.evidenceIntact) {
+                false -> Text("Warning: this evidence was changed after the report was filed.", color = CommunityGlass.Danger, fontSize = 13.sp)
+                true -> Text("Evidence seal checked.", color = CommunityGlass.TextMuted, fontSize = 12.sp)
+                null -> Unit
+            }
         }
         Column(Modifier.fillMaxWidth().smokedGlass().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Context", color = CommunityGlass.TextMuted, fontSize = 13.sp)
             Text("Reason: ${CATEGORY_LABELS[d.category] ?: d.category.replace('_', ' ')}", color = CommunityGlass.Text)
-            if (d.category == "hate" && d.note?.startsWith("Automatic filter") == true) {
-                Text("Flagged automatically. The member saw their words censored; no strike is given unless you decide one.", color = CommunityGlass.TextMuted, fontSize = 13.sp)
-            }
             d.note?.let { Text("Reporter's note: $it", color = CommunityGlass.Text) }
             Text("Active strikes: ${d.targetActiveStrikes} · Other reports: ${d.targetOtherReports}", color = CommunityGlass.Text)
             d.suggestion?.let { Text("Policy ladder suggests: ${it.action.replace('_', ' ')} (strike ${it.strikes})", color = CommunityGlass.IceBlue) }
@@ -375,7 +391,6 @@ private fun MemberEnforcement(controller: CommunityController, publicId: String,
             Text("Strikes: ${m.activeStrikes}", color = if (m.activeStrikes > 0) CommunityGlass.Warning else CommunityGlass.TextMuted)
         }
         if (escalatedNote) Notice("Sent to the owner for review.")
-        if (m.hateFlags > 0) Text("Hate-speech flags in the last 90 days: ${m.hateFlags}", color = CommunityGlass.Warning, fontSize = 13.sp)
         m.invite?.let {
             Text(
                 "Joined with an invite also used by ${it.othersJoined} other${if (it.othersJoined == 1) "" else "s"}" +
@@ -622,7 +637,7 @@ private fun HateSpeechPage(controller: CommunityController, owner: Boolean, onOp
     var sampleResult by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         act {
-            flags = controller.call { it.reports() }.filter { it.category == "hate" }
+            flags = controller.call { it.reports() }.filter { it.category == "hate" } // member reports only
             if (owner) {
                 val current = controller.call { it.hateTerms() }
                 builtIn = current["builtIn"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0
@@ -635,9 +650,9 @@ private fun HateSpeechPage(controller: CommunityController, owner: Boolean, onOp
         }
     }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-        Notice("Slurs are censored on the server before anyone sees them, in every area, usernames, room names and hashtags. Members can't turn this off. An automatic match never adds a strike or a ban by itself.")
-        SectionTitle("Flagged messages (${flags.size})")
-        if (flags.isEmpty()) Notice("Nothing flagged right now.")
+        Notice("Messages with clear slurs are blocked on the server before delivery; only the sender is told, and can edit. Blocked messages aren't reported, stored or shown to staff, and never add a strike. Usernames, chat names and hashtags are covered too. Members can't turn this off. Ambiguous words are allowed; members can report anything that gets through.")
+        SectionTitle("Member reports: hate & discrimination (${flags.size})")
+        if (flags.isEmpty()) Notice("No reports right now.")
         flags.take(50).forEach { r ->
             NavRow(
                 if (r.status == "open") "Hate speech & discrimination" else r.status,
@@ -651,7 +666,8 @@ private fun HateSpeechPage(controller: CommunityController, owner: Boolean, onOp
             GlassButton("Check", Modifier.fillMaxWidth(), enabled = sample.isNotBlank()) {
                 act {
                     val r = controller.call { it.testHate(sample) }
-                    sampleResult = "Shown as: ${r["censored"]?.jsonPrimitive?.content}\nCensored: ${r["censoredCount"]?.jsonPrimitive?.content} · Flag only: ${r["reviewCount"]?.jsonPrimitive?.content}"
+                    val blocked = (r["censoredCount"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0) > 0
+                    sampleResult = if (blocked) "Would be blocked (the sender is asked to edit)." else "Would be delivered."
                 }
             }
             sampleResult?.let { Text(it, color = CommunityGlass.Text, fontSize = 13.sp) }
@@ -661,7 +677,7 @@ private fun HateSpeechPage(controller: CommunityController, owner: Boolean, onOp
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     "$builtIn built-in English and Spanish terms are always on (kept on the server as hashes). Add your own below, one per line: " +
-                        "word | censor or review | language code (en, es, …). Changes apply immediately, without an app update.",
+                        "word | censor (blocked) or review (allowed, often innocent) | language code (en, es, …). Changes apply immediately, without an app update.",
                     color = CommunityGlass.TextMuted, fontSize = 13.sp,
                 )
                 OutlinedTextField(value = terms, onValueChange = { terms = it }, label = { Text("Your terms") }, minLines = 5, colors = glassFieldColors(), modifier = Modifier.fillMaxWidth())
@@ -721,6 +737,36 @@ private fun InvitesPage(controller: CommunityController, act: (suspend () -> Uni
 }
 
 // ---------------------------------------------------------------- free infrastructure (owner)
+
+/** Owner only: each social feature can be paused on the server at once (a fresh passkey is asked for). */
+@Composable
+private fun FeaturesPage(controller: CommunityController, act: (suspend () -> Unit) -> Unit) {
+    val config by remember { mutableStateOf(controller.currentConfig()) }
+    var features by remember { mutableStateOf(config?.features ?: com.mugiverse.community.model.FeatureSwitches()) }
+    var memberInvites by remember { mutableStateOf(config?.memberInvites ?: 0) }
+    val rows = listOf(
+        "all" to "All Friends features", "registration" to "New sign-ups and invitations", "messages" to "Friends and direct messages",
+        "groups" to "Group chats", "storyRooms" to "Story Rooms", "watchParty" to "Watch Party", "readingTogether" to "Reading Together",
+    )
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+        Notice("Switching something off pauses it for everyone right away, on the server. Cinema and Library aren't affected.")
+        rows.forEach { (key, label) ->
+            val on = when (key) {
+                "all" -> features.all; "registration" -> features.registration; "messages" -> features.messages; "groups" -> features.groups
+                "storyRooms" -> features.storyRooms; "watchParty" -> features.watchParty; else -> features.readingTogether
+            }
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(label, color = CommunityGlass.Text, modifier = Modifier.weight(1f))
+                Switch(on, { value -> act { features = controller.call { it.setFeatures(mapOf(key to value)) } } }, colors = SwitchDefaults.colors(checkedTrackColor = CommunityGlass.IceBlue))
+            }
+        }
+        SectionTitle("Member invitations")
+        Notice("Owner-only by default. Allow each member a few invitations per 30 days (one person each).")
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(0, 1, 2, 3, 5).forEach { n -> GlassPill(if (n == 0) "Owner only" else "$n", memberInvites == n) { act { memberInvites = controller.call { it.setMemberInvites(n) } } } }
+        }
+    }
+}
 
 @Composable
 private fun InfrastructurePage(controller: CommunityController, act: (suspend () -> Unit) -> Unit) {

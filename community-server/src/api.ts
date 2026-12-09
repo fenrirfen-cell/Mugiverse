@@ -277,10 +277,15 @@ async function route(request: Request, backend: Backend): Promise<Response> {
     if ((method === "DELETE" && at("conversations", "*")) || (method === "POST" && at("conversations", "*", "leave"))) {
       const result = method === "DELETE" ? await backend.dir("deleteConversation", session, id) : await backend.dir("leaveConversation", session, id);
       if (result.deleted) await backend.room(id, "wipe");
+      else await backend.closeLiveFor?.(id, session.publicId);
       return json({ ok: true, deleted: result.deleted });
     }
     if (method === "POST" && at("conversations", "*", "members")) return json(await backend.dir("addConversationMembers", session, id, (await readBody(request)).members));
-    if (method === "DELETE" && at("conversations", "*", "members", "*")) return json(await backend.dir("removeConversationMember", session, id, path[3]));
+    if (method === "DELETE" && at("conversations", "*", "members", "*")) {
+      const info = await backend.dir("removeConversationMember", session, id, path[3]);
+      await backend.closeLiveFor?.(id, path[3]); // their live updates stop at once
+      return json(info);
+    }
     if (method === "PUT" && at("conversations", "*", "members", "*", "role")) return json(await backend.dir("setConversationRole", session, id, path[3], (await readBody(request)).role));
     if (method === "PUT" && at("conversations", "*", "read")) {
       await backend.dir("markConversationRead", session, id);

@@ -28,12 +28,17 @@ class CommunityException(
     val readyAt: Long? = null,
     val missing: List<String> = emptyList(),
     val level: String? = null,
+    val spans: List<List<Int>> = emptyList(),
+    val feature: String? = null,
 ) : Exception(message) {
+    /** The message wasn't sent because it includes a slur (only the sender is told). */
+    val blockedHate: Boolean get() = code == "blocked_hate"
+    val featurePaused: Boolean get() = code == "feature_paused"
     /**
      * Cloudflare's free daily limit was reached (or the server is otherwise unavailable): show
      * "Community is resting". A "conserve" refusal only pauses that one feature, not all of Community.
      */
-    val resting: Boolean get() = status == 429 && code == "quota" || status == 502 || status == 503 && code != "paused" && level != "conserve" || status == 0
+    val resting: Boolean get() = status == 429 && code == "quota" || status == 502 || status == 503 && code != "paused" && code != "feature_paused" && level != "conserve" || status == 0
     val paused: Boolean get() = code == "paused"
     val signedOut: Boolean get() = status == 401 && code == "signed_out"
 }
@@ -58,6 +63,14 @@ private val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encod
 @Serializable private data class RecoveryCode(val ownerRecoveryCode: String)
 @Serializable private data class Relations(val hidden: List<PublicProfile>, val blocked: List<String> = emptyList())
 @Serializable data class Filters(val general: FilterTerms, val mature: FilterTerms)
+@Serializable private data class ConversationList(val conversations: List<ConversationSummary>)
+@Serializable private data class Pins(val pins: List<String>)
+@Serializable private data class Invitations(val invitations: List<PartyInvitation>)
+@Serializable private data class FeaturesResult(val features: FeatureSwitches)
+@Serializable private data class MemberInvitesResult(val memberInvites: Int)
+@Serializable private data class Deleted(val ok: Boolean = true, val deleted: Boolean = false)
+@Serializable private data class Presence(val showActivity: Boolean)
+@Serializable private data class FriendCodeResult(val code: String)
 
 class CommunityApi(baseUrl: String, private val http: HttpClient) {
     private val base = baseUrl.trimEnd('/')
@@ -85,6 +98,7 @@ class CommunityApi(baseUrl: String, private val http: HttpClient) {
             throw CommunityException(
                 if (info == null && status == 503) 429 else status, code, info?.message ?: "Community is resting. Please try again later.",
                 info?.until, info?.retryAfterMs, info?.readyAt, info?.missing ?: emptyList(), info?.level,
+                info?.spans ?: emptyList(), info?.feature,
             )
         }
         return json.decodeFromString(out, text)
@@ -93,6 +107,56 @@ class CommunityApi(baseUrl: String, private val http: HttpClient) {
     private fun obj(build: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit) = buildJsonObject(build)
     private inline fun <reified T> enc(value: T): JsonObject = json.encodeToJsonElement(kotlinx.serialization.serializer<T>(), value) as JsonObject
     private fun seg(value: String) = value.encodeURLPathPart()
+
+    // -------------------------------------------------------------- friends (private; checked on the server)
+
+    suspend fun friends(): FriendsOverview = call(HttpMethod.Get, "/v1/friends", out = FriendsOverview.serializer())
+    suspend fun rotateFriendCode(): String = call(HttpMethod.Post, "/v1/friends/code", obj {}, FriendCodeResult.serializer()).code
+    suspend fun lookupFriend(code: String): FriendLookup = call(HttpMethod.Post, "/v1/friends/lookup", obj { put("code", code) }, FriendLookup.serializer())
+    suspend fun sendFriendRequest(code: String): String = call(HttpMethod.Post, "/v1/friends/requests", obj { put("code", code) }, FriendStatus.serializer()).status
+    suspend fun answerFriendRequest(id: String, accept: Boolean): String =
+        call(HttpMethod.Post, "/v1/friends/requests/${seg(id)}/${if (accept) "accept" else "decline"}", obj {}, FriendStatus.serializer()).status
+    suspend fun cancelFriendRequest(id: String) { call(HttpMethod.Delete, "/v1/friends/requests/${seg(id)}", out = Ok.serializer()) }
+    suspend fun removeFriend(publicId: String) { call(HttpMethod.Delete, "/v1/friends/${seg(publicId)}", out = Ok.serializer()) }
+    suspend fun setPresence(visible: Boolean): Boolean = call(HttpMethod.Put, "/v1/me/presence", obj { put("visible", visible) }, Presence.serializer()).showActivity
+    suspend fun unread(): SocialUnread = call(HttpMethod.Get, "/v1/unread", out = SocialUnread.serializer())
+
+    // -------------------------------------------------------------- private conversations
+
+    suspend fun conversations(): List<ConversationSummary> = call(HttpMethod.Get, "/v1/conversations", out = ConversationList.serializer()).conversations
+    suspend fun createConversation(request: NewConversation): ConversationInfo = call(HttpMethod.Post, "/v1/conversations", enc(request), ConversationInfo.serializer())
+    suspend fun conversation(id: String): ConversationInfo = call(HttpMethod.Get, "/v1/conversations/${seg(id)}", out = ConversationInfo.serializer())
+    suspend fun updateConversation(id: String, body: JsonObject): ConversationInfo = call(HttpMethod.Patch, "/v1/conversations/${seg(id)}", body, ConversationInfo.serializer())
+    suspend fun leaveConversation(id: String): Boolean = call(HttpMethod.Post, "/v1/conversations/${seg(id)}/leave", obj {}, Deleted.serializer()).deleted
+    suspend fun deleteConversation(id: String) { call(HttpMethod.Delete, "/v1/conversations/${seg(id)}", out = Deleted.serializer()) }
+    suspend fun addMembers(id: String, members: List<String>): ConversationInfo =
+        call(HttpMethod.Post, "/v1/conversations/${seg(id)}/members", obj { put("members", kotlinx.serialization.json.JsonArray(members.map { kotlinx.serialization.json.JsonPrimitive(it) })) }, ConversationInfo.serializer())
+    suspend fun removeMember(id: String, publicId: String): ConversationInfo = call(HttpMethod.Delete, "/v1/conversations/${seg(id)}/members/${seg(publicId)}", out = ConversationInfo.serializer())
+    suspend fun setMemberRole(id: String, publicId: String, role: String): ConversationInfo =
+        call(HttpMethod.Put, "/v1/conversations/${seg(id)}/members/${seg(publicId)}/role", obj { put("role", role) }, ConversationInfo.serializer())
+    suspend fun markRead(id: String) { call(HttpMethod.Put, "/v1/conversations/${seg(id)}/read", obj {}, Ok.serializer()) }
+    suspend fun muteConversation(id: String, on: Boolean) { call(HttpMethod.Put, "/v1/conversations/${seg(id)}/mute", obj { put("on", on) }, Ok.serializer()) }
+    suspend fun pin(id: String, postId: String, on: Boolean): List<String> =
+        call(if (on) HttpMethod.Put else HttpMethod.Delete, "/v1/conversations/${seg(id)}/pins/${seg(postId)}", if (on) obj {} else null, Pins.serializer()).pins
+    suspend fun setReading(id: String, body: JsonObject): ConversationInfo = call(HttpMethod.Put, "/v1/conversations/${seg(id)}/reading", body, ConversationInfo.serializer())
+    suspend fun readingControl(id: String, action: String): ConversationInfo = call(HttpMethod.Post, "/v1/conversations/${seg(id)}/reading", obj { put("action", action) }, ConversationInfo.serializer())
+    suspend fun postsById(roomId: String, ids: List<String>): PostPage =
+        call(HttpMethod.Get, "/v1/rooms/${seg(roomId)}/posts?ids=${ids.joinToString(",") { it.encodeURLParameter() }}", out = PostPage.serializer())
+    suspend fun reportPreview(request: ReportRequest): EvidencePreview = call(HttpMethod.Post, "/v1/reports/preview", enc(request), EvidencePreview.serializer())
+
+    // -------------------------------------------------------------- Watch Party invitations
+
+    suspend fun partyInvitations(): List<PartyInvitation> = call(HttpMethod.Get, "/v1/parties/invitations", out = Invitations.serializer()).invitations
+    suspend fun inviteToParty(partyId: String, members: List<String>): PartyInfo =
+        call(HttpMethod.Post, "/v1/parties/${seg(partyId)}/invite", obj { put("members", kotlinx.serialization.json.JsonArray(members.map { kotlinx.serialization.json.JsonPrimitive(it) })) }, PartyJoined.serializer()).party
+    suspend fun acceptPartyInvite(partyId: String): PartyInfo = call(HttpMethod.Post, "/v1/parties/${seg(partyId)}/accept", obj {}, PartyJoined.serializer()).party
+    suspend fun declinePartyInvite(partyId: String) { call(HttpMethod.Post, "/v1/parties/${seg(partyId)}/decline", obj {}, Ok.serializer()) }
+
+    // -------------------------------------------------------------- owner switches
+
+    suspend fun setFeatures(changes: Map<String, Boolean>): FeatureSwitches =
+        call(HttpMethod.Put, "/v1/mod/features", obj { changes.forEach { (k, v) -> put(k, v) } }, FeaturesResult.serializer()).features
+    suspend fun setMemberInvites(count: Int): Int = call(HttpMethod.Put, "/v1/mod/member-invites", obj { put("count", count) }, MemberInvitesResult.serializer()).memberInvites
 
     // -------------------------------------------------------------- public
     suspend fun status(): Status = call(HttpMethod.Get, "/v1/status", out = Status.serializer())
@@ -172,10 +236,15 @@ class CommunityApi(baseUrl: String, private val http: HttpClient) {
 
     // -------------------------------------------------------------- Watch Party (private, invite-only)
     /** Starts a party for a public catalog title. The returned code is shown once. */
-    suspend fun createParty(mediaKey: String, mediaType: String, title: String, area: String, episode: PartyEpisode?): PartyCreated =
+    suspend fun createParty(
+        mediaKey: String, mediaType: String, title: String, area: String, episode: PartyEpisode?,
+        invite: List<String> = emptyList(), scheduledAt: Long? = null,
+    ): PartyCreated =
         call(HttpMethod.Post, "/v1/parties", obj {
             put("mediaKey", mediaKey); put("mediaType", mediaType); put("title", title); put("area", area)
             episode?.let { put("season", it.season); put("episode", it.episode) }
+            if (invite.isNotEmpty()) put("invite", kotlinx.serialization.json.JsonArray(invite.map { kotlinx.serialization.json.JsonPrimitive(it) }))
+            scheduledAt?.let { put("scheduledAt", it) }
         }, PartyCreated.serializer())
     suspend fun joinParty(code: String): PartyInfo = call(HttpMethod.Post, "/v1/parties/join", obj { put("code", code) }, PartyJoined.serializer()).party
     suspend fun myParties(): List<PartyInfo> = call(HttpMethod.Get, "/v1/parties", out = PartyList.serializer()).parties

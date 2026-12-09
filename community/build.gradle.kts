@@ -47,6 +47,11 @@ kotlin {
             // Passkeys for the owner and moderators (server-verified WebAuthn). Free, no account needed.
             implementation("androidx.credentials:credentials:1.5.0")
             implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+            // Friend codes as QR: ZXing (Apache-2.0). The scanner asks for the camera only when the
+            // member taps "Scan"; typing the code is always available instead.
+            implementation("com.google.zxing:core:3.5.3")
+            implementation("com.journeyapps:zxing-android-embedded:4.3.0") { isTransitive = false }
+            implementation(libs.androidx.activity.compose)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

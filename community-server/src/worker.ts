@@ -492,9 +492,10 @@ async function upgrade(request: Request, env: Env, backend: Backend, url: URL): 
   const live = url.pathname.match(/^\/v1\/rooms\/([^/]+)\/live$/);
   if (live) {
     const roomId = decodeURIComponent(live[1]);
+    if (roomId.startsWith("party:")) return new Response("Not found", { status: 404 }); // parties use /v1/parties/<id>/live
     const session = await backend.dir("authenticate", token);
-    const info = await backend.dir("room", roomId);
-    await backend.dir("requireRoomAccess", session, info);
+    // Members only for private chats (checked on the server), public rooms as before.
+    const info = await backend.dir("openRoom", session, roomId);
     return env.ROOMS.get(env.ROOMS.idFromName(info.id)).fetch(new Request("https://room/live", { headers: { upgrade: "websocket", "x-member": session.publicId } }));
   }
   // Watch Party live connection: membership checked here, then handed to the party object.

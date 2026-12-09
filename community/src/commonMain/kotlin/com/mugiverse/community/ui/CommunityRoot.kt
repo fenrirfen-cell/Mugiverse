@@ -30,6 +30,12 @@ sealed interface CommunityEntry {
 
     /** "Watch together" from a public title's details (never from the Secret Library or local files). */
     data class StartWatchParty(val mediaKey: String, val mediaType: String, val title: String, val season: Int? = null, val episode: Int? = null) : CommunityEntry
+
+    /**
+     * "Share with friends" / "Discuss with friends" from a title page on Cinema or Library (any
+     * story, including original web novels). Metadata only; never from the Secret Library.
+     */
+    data class ShareTitle(val story: com.mugiverse.community.model.StoryIdentity, val mediaType: String? = null) : CommunityEntry
 }
 
 internal sealed interface Screen {
@@ -40,6 +46,9 @@ internal sealed interface Screen {
     data object Moderation : Screen
     data class Party(val partyId: String, val code: String? = null) : Screen
     data class StartParty(val entry: CommunityEntry.StartWatchParty) : Screen
+    data class Conversation(val id: String) : Screen
+    data class ConversationDetails(val id: String) : Screen
+    data class ShareTitle(val story: com.mugiverse.community.model.StoryIdentity, val mediaType: String?) : Screen
 }
 
 /**
@@ -55,6 +64,7 @@ fun CommunityRoot(controller: CommunityController, entry: CommunityEntry, onExit
                 CommunityEntry.Home -> Screen.Home
                 is CommunityEntry.StoryRoom -> Screen.OpenStory(entry.mediaKey, entry.mediaType, entry.title)
                 is CommunityEntry.StartWatchParty -> Screen.StartParty(entry)
+                is CommunityEntry.ShareTitle -> Screen.ShareTitle(entry.story, entry.mediaType)
             },
         )
     }
@@ -79,9 +89,21 @@ fun CommunityRoot(controller: CommunityController, entry: CommunityEntry, onExit
                     RecoveryPhraseScreen(p) { controller.recoveryPhraseSaved() }
                 } else {
                     when (val top = stack.last()) {
-                        Screen.Home -> HomeScreen(controller, s.me, s.config, open, back)
+                        // MugiVerse Friends (private-only): Friends replaces public Community.
+                        Screen.Home -> if (s.config.privateOnly) FriendsHome(controller, s.me, s.config, open, back) else HomeScreen(controller, s.me, s.config, open, back)
                         is Screen.Room -> RoomScreen(controller, top.room, s.me, s.config, open, back)
-                        is Screen.OpenStory -> OpenStoryRoom(controller, top, onOpened = { room -> stack[stack.lastIndex] = Screen.Room(room) }, back = back)
+                        // Public story rooms are off: "Discuss with friends" opens sharing instead.
+                        is Screen.OpenStory -> if (s.config.privateOnly) {
+                            ShareTitleScreen(controller, com.mugiverse.community.model.StoryIdentity(format = top.mediaType, title = top.title, mediaKey = top.mediaKey), top.mediaType, open, back)
+                        } else {
+                            OpenStoryRoom(controller, top, onOpened = { room -> stack[stack.lastIndex] = Screen.Room(room) }, back = back)
+                        }
+                        is Screen.Conversation -> ConversationScreen(controller, top.id, s.me, s.config, open, back)
+                        is Screen.ConversationDetails -> ConversationDetails(controller, top.id, s.me, open, back, onGone = {
+                            // Leaving or deleting: back past the chat itself.
+                            while (stack.size > 1 && (stack.last() is Screen.ConversationDetails || stack.last() is Screen.Conversation)) stack.removeAt(stack.lastIndex)
+                        })
+                        is Screen.ShareTitle -> ShareTitleScreen(controller, top.story, top.mediaType, open, back)
                         Screen.Account -> AccountScreen(controller, s.me, s.config, open, back)
                         Screen.Moderation -> ModerationCenter(controller, s.me, back)
                         is Screen.Party -> WatchPartyScreen(controller, top.partyId, top.code, s.me, open, back)

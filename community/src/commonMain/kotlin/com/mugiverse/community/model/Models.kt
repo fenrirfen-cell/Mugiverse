@@ -29,6 +29,11 @@ data class CommunityConfig(
     val ageAssurance: AgeAssurance = AgeAssurance(),
     /** Public Turnstile site key; null until configured on the server. */
     val turnstileSiteKey: String? = null,
+    /** MugiVerse Friends: public rooms are off; only private social features. */
+    val privateOnly: Boolean = true,
+    /** Owner switches: a paused feature shows "paused" instead of failing. */
+    val features: FeatureSwitches = FeatureSwitches(),
+    val memberInvites: Int = 0,
 ) {
     @Serializable
     data class Limits(val postChars: Int = 2000, val noteChars: Int = 500, val appealChars: Int = 1000)
@@ -127,6 +132,7 @@ data class Post(
     val mine: List<String> = emptyList(),
     val removed: String? = null,
     val pendingReview: Boolean = false,
+    val card: TitleCard? = null,
 )
 
 @Serializable
@@ -139,6 +145,7 @@ data class NewPost(
     val tags: List<String> = emptyList(),
     val spoiler: SpoilerScope? = null,
     val sticker: String? = null,
+    val card: TitleCard? = null,
 )
 
 @Serializable
@@ -148,6 +155,10 @@ data class ReportRequest(
     val postId: String? = null,
     val targetPublicId: String? = null,
     val note: String? = null,
+    /** Other messages the reporter picked (up to 9). */
+    val extra: List<String> = emptyList(),
+    /** A run of messages, only when the reporter explicitly authorized it. */
+    val snapshot: ReportSnapshot? = null,
 )
 
 @Serializable
@@ -174,6 +185,9 @@ data class ApiErrorInfo(
     val readyAt: Long? = null,
     val missing: List<String> = emptyList(),
     val level: String? = null,
+    /** Blocked message: where the slur is in the sender's own text (start, end), so it can be highlighted. */
+    val spans: List<List<Int>> = emptyList(),
+    val feature: String? = null,
 )
 
 // ---------------------------------------------------------------- moderation
@@ -216,6 +230,11 @@ data class ReportDetail(
     val excerpt: String? = null,
     val note: String? = null,
     val resolution: String? = null,
+    /** Messages the reporter chose to send, exactly as they saw them. */
+    val evidence: List<EvidenceItem> = emptyList(),
+    val evidenceAuthors: List<PublicProfile> = emptyList(),
+    /** False if stored evidence was changed after the report (null when there is none). */
+    val evidenceIntact: Boolean? = null,
     val target: PublicProfile? = null,
     val targetActiveStrikes: Int = 0,
     val targetOtherReports: Int = 0,
@@ -260,7 +279,6 @@ data class MemberDetail(
     val history: List<HistoryEntry>,
     val invite: InviteSummary? = null,
     /** Hate Speech & Discrimination flags (automatic and member reports) in the last 90 days. */
-    val hateFlags: Int = 0,
     /** True when the request was sent to the owner (staff accounts are reviewed by the owner). */
     val escalated: Boolean = false,
 )
@@ -386,6 +404,8 @@ data class PartyInfo(
     val locked: Boolean = false,
     val maxMembers: Int = 8,
     val youAreHost: Boolean = false,
+    val scheduledAt: Long? = null,
+    val invited: List<PublicProfile> = emptyList(),
 )
 
 @Serializable

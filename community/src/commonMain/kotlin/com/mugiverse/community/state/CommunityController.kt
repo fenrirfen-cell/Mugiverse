@@ -382,6 +382,36 @@ class CommunityController(
 
     fun roomUpdates(roomId: String): Flow<Unit> = live("/v1/rooms/${roomId.encodePath()}/live")
 
+    // ------------------------------------------------------------ MugiVerse Friends
+
+    /** Private social only (public Community switched off on the server). */
+    fun privateOnly(): Boolean = config?.privateOnly ?: true
+
+    fun currentConfig(): CommunityConfig? = config
+
+    private val _unread = MutableStateFlow(com.mugiverse.community.model.SocialUnread())
+
+    /** Badge counts only (no names, titles or text), refreshed when Friends opens and while it's open. */
+    val unread: StateFlow<com.mugiverse.community.model.SocialUnread> = _unread.asStateFlow()
+
+    suspend fun refreshUnread() {
+        runCatching { call { it.unread() } }.onSuccess { _unread.value = it }
+    }
+
+    /** Recommendations accepted or dismissed: stored on this device only. */
+    fun recommendationState(postId: String): String? = host.localStore(profileKey).get("rec:$postId")
+
+    fun setRecommendationState(postId: String, state: String?) = host.localStore(profileKey).put("rec:$postId", state)
+
+    /** Local reminder for a scheduled party: fixed text, no title, names or spoilers. */
+    fun remindParty(partyId: String, atMs: Long) = host.scheduleReminder("party:$partyId", atMs - 5 * 60_000, "A Watch Party with your friends starts soon.")
+
+    fun saveTitle(story: com.mugiverse.community.model.StoryIdentity) = host.saveTitle(story)
+    fun findInMySources(story: com.mugiverse.community.model.StoryIdentity) = host.findInMySources(story)
+    fun readTogether(story: com.mugiverse.community.model.StoryIdentity) = host.readTogether(story)
+    fun openTitle(mediaKey: String) = host.openTitle(mediaKey)
+    suspend fun publicTitle(mediaKey: String) = host.publicTitle(mediaKey)
+
     /** Staff inbox pings (no content). */
     fun staffUpdates(): Flow<Unit> = live("/v1/staff/live")
 

@@ -61,8 +61,31 @@ interface CommunityHost {
      */
     suspend fun turnstileToken(siteKey: String): String?
 
-    /** Lets the member save their data export (JSON text) where they choose, e.g. the share sheet. */
+    /**
+     * Saves the member's data export (JSON text) as a local file where they choose (Android
+     * "Create document" / Storage Access Framework). Never the share sheet or another app:
+     * Friends content isn't shared outside MugiVerse.
+     */
     fun saveExport(fileName: String, json: String)
+
+    // ---------------------------------------------------------------- MugiVerse Friends (optional; defaults do nothing)
+
+    /** "Save to Library / My List" for a shared title (catalog titles; originals by title and format). */
+    fun saveTitle(story: com.mugiverse.community.model.StoryIdentity) {}
+
+    /** "Find in my sources": the app's own search for this title, with the member's own sources. */
+    fun findInMySources(story: com.mugiverse.community.model.StoryIdentity) {}
+
+    /** Reading Together: opens the member's own reader for this story (nothing is shared). */
+    fun readTogether(story: com.mugiverse.community.model.StoryIdentity) {}
+
+    /**
+     * Local reminder for a scheduled Watch Party (no Firebase). The text is fixed by Community and
+     * never includes titles, names, messages or spoilers.
+     */
+    fun scheduleReminder(id: String, atMs: Long, text: String) {}
+
+    fun cancelReminder(id: String) {}
 }
 
 /** Where a reader or watcher has confirmed they are, for one title. Device-only. */
