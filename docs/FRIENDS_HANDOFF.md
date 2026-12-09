@@ -111,3 +111,43 @@ source-health, plugin settings, Smart Sort, Voyage, the island, compass, logo an
 - Messages are not end-to-end encrypted (disclosed).
 - `CAMERA` permission is merged by the scanner library (requested only on Scan).
 - Not yet done: device testing, deployment, real Turnstile key, legal review, avatar art.
+
+## Checkpoint (9 December 2026, paused for usage limits)
+
+**Latest tested commits** (CI `community-checks` green on each):
+- `feature/private-social` @ `43a05aa9`: server 101 tests, typecheck, Worker dry-run, site build,
+  `:community` compile and host tests (incl. FriendsTest, SourceEligibilityTest).
+- `feature/community` @ `7ac89e9a`: public Community snapshot, preserved unchanged.
+- Base: `read-mode` @ `c1e5995d` (read-only reference for app class names).
+- Local tag `community-paused-2026-12-09` exists only locally (push was refused by policy; not retried).
+
+**Done, no need to re-investigate:**
+- Legacy party data flows confirmed (`PartyApi` sends `p_device_id`, `linkProfile`; `PartyStream`
+  carries url, headers, response_headers, addon name/id, filename). Fix plan: `FRIENDS_MAIN_APP_CHANGES.md` §A.
+- No Drive-specific code in the app; Drive arrives via ordinary plugins. `FenrirSourceHealth` checks
+  plugin home/search only, not streams. Stream policy plan: `FRIENDS_MAIN_APP_CHANGES.md` §B.
+- Sign-up uses the approved neutral age question (month/year checked once, not stored); legal
+  drafts match. Switching to a checkbox is Jose's decision (not changed).
+- Smoke test passed against a local in-memory server (live WebSocket step skipped locally).
+
+**Remaining integration requirements (main Claude, after Jose approves):**
+1. Disable the legacy Nuvio Watch Party in all builds; keep code; add the zero-request tests (§A).
+2. `CommunityHost` adapter, entry points (Profile → Friends on Cinema and Library; title pages),
+   `saveExport` via Storage Access Framework only (`COMMUNITY_INTEGRATION.md` §2–3).
+3. `RuntimePartyPlayer` with `sourceKey`; `SourceFacts` mapping; `checkSource` before sync and
+   `updateSource` on every source change (`COMMUNITY_INTEGRATION.md` §4).
+4. Stream-level storage policy shared with Friends; policy exclusions never counted as plugin
+   failures; source-health, auto-disable, recovery and Smart Sort unchanged (§B).
+5. Friends off by default; server URL only in the private test build; public Community stays off.
+
+**Remaining security requirements before real testers:**
+- Real free Turnstile widget; approved US tester locations; contact email; legal review
+  (drafts keep their placeholders until approved).
+- Owner: 2 passkeys + offline recovery code; audit check passes; emergency switch tested.
+- Device test of eligibility (Drive/personal source shows "Unsupported source"; switching back resyncs).
+- Confirm on device: camera requested only on Scan; export never opens the share sheet;
+  Friends hidden while the Secret Library is open.
+
+**Resume here:** wait for Jose's approval to (a) hand `FRIENDS_MAIN_APP_CHANGES.md` to the main
+Claude, and (b) start the free private test (`COMMUNITY_TEST_SETUP.md`, fictional accounts first).
+No half-finished work on either branch.
