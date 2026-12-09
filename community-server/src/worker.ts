@@ -302,10 +302,25 @@ export class CommunityParty extends DurableObject<Env> {
   private party: PartyRoom;
   private hub: PartyHub;
   private name = "unknown";
+  /** Counted in memory and sent to the Directory every 200 messages (estimate, like rooms). */
+  private usage: Record<string, number> = {};
+  private messages = 0;
+
+  private async countUsage(metric: string, amount = 1): Promise<void> {
+    this.usage[metric] = (this.usage[metric] ?? 0) + amount;
+    if (++this.messages % 200 !== 0) return;
+    // 20 incoming WebSocket messages count as one request on the free plan.
+    const usage = { ...this.usage, object_requests: (this.usage.object_requests ?? 0) + Math.ceil((this.usage.party_messages ?? 0) / 20) };
+    this.usage = {};
+    await this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory")).call("noteUsage", [usage]);
+  }
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.party = new PartyRoom(sqlOf(ctx.storage, () => undefined), systemClock);
+    this.party = new PartyRoom(sqlOf(ctx.storage, (read, written) => {
+      this.usage.rows_read = (this.usage.rows_read ?? 0) + read;
+      this.usage.rows_written = (this.usage.rows_written ?? 0) + written;
+    }), systemClock);
     const wrap = (ws: WebSocket): PartySocket => {
       const a = (ws.deserializeAttachment() ?? { publicId: "unknown", presence: { status: "loading", behindS: 0 }, windowStart: 0, count: 0 }) as SocketAttachment;
       const socket: PartySocket = {
@@ -336,6 +351,7 @@ export class CommunityParty extends DurableObject<Env> {
       this.name = roomId;
       await this.ctx.storage.put("name", roomId);
     }
+    await this.countUsage("object_requests");
     if (method.startsWith("party")) {
       const fn = (this.hub as unknown as Record<string, unknown>)[method];
       if (typeof fn !== "function") return { ok: false, error: { status: 404, code: "not_found", message: "Not found." } };
@@ -378,6 +394,7 @@ export class CommunityParty extends DurableObject<Env> {
       save: () => ws.serializeAttachment({ publicId: socket.publicId, presence: socket.presence, windowStart: socket.windowStart, count: socket.count }),
     };
     this.hub.message(socket, message);
+    await this.countUsage("party_messages");
   }
 
   async webSocketClose(ws: WebSocket, code: number): Promise<void> {

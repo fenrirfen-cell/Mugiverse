@@ -24,6 +24,13 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm test
       - run: npm run typecheck
+      # Bundles the test Worker without deploying (no Cloudflare account or secrets involved).
+      - run: npx wrangler deploy --dry-run --env test --outdir .wrangler-dry-run
+      - name: Pages site builder tests and a build with fictional values (not published)
+        working-directory: community-site
+        run: |
+          node --experimental-strip-types --no-warnings --test build.test.ts
+          PACKAGE_NAME=com.example.fictional CERT_SHA256=00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF node --experimental-strip-types --no-warnings build.ts
 
   app-module:
     runs-on: ubuntu-latest

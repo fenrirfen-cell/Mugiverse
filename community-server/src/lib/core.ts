@@ -104,6 +104,12 @@ export interface CommunityConfig {
     chatKeepMs: number;
     /** Playback pauses when the host has been disconnected this long. */
     hostAwayMs: number;
+    /** At most this many parties at once (all of Community). */
+    maxActive: number;
+    /** At most this many new parties per UTC day (all of Community). */
+    startsPerDay: number;
+    /** New parties stop when any free limit reaches this share (running parties carry on). */
+    stopNewAt: number;
   };
   /** Public sign-up stays off (invite-only) unless the server operator sets ALLOW_PUBLIC_SIGNUP=1. */
   allowPublicSignup: boolean;
@@ -175,7 +181,7 @@ export const DEFAULT_CONFIG: CommunityConfig = {
   turnstileSiteKey: null,
   freshAuthMs: 5 * 60_000,
   matureMinAccountAgeMs: 7 * DAY,
-  party: { maxMembers: 8, perDay: 6, idleEndMs: 12 * HOUR, chatKeepMs: DAY, hostAwayMs: 60_000 },
+  party: { maxMembers: 8, perDay: 6, idleEndMs: 12 * HOUR, chatKeepMs: DAY, hostAwayMs: 60_000, maxActive: 20, startsPerDay: 40, stopNewAt: 0.7 },
   allowPublicSignup: false,
   ownerRecoveryDelayMs: 72 * HOUR,
   urgentCategories: ["exploitation", "grooming", "threat", "doxxing"],

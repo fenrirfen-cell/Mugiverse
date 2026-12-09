@@ -121,7 +121,11 @@ internal fun RoomScreen(controller: CommunityController, room: RoomInfo, me: Me,
 
     // Live updates: each ping (and each reconnect) re-reads the newest messages through the API.
     LaunchedEffect(room.id) {
-        controller.roomUpdates(room.id).collect { load(older = false) }
+        // At most one refresh every 3 seconds, however busy the room is (free-plan requests).
+        controller.roomUpdates(room.id).collect {
+            load(older = false)
+            kotlinx.coroutines.delay(3_000)
+        }
     }
 
     Column(Modifier.fillMaxSize().imePadding()) {

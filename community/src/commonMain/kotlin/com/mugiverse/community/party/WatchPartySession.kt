@@ -202,7 +202,8 @@ class WatchPartySession(
                     _view.update { it.copy(connected = true, notice = null) }
                     val sender = launch { for (text in this@WatchPartySession.sendQueue) send(Frame.Text(text)) }
                     val keepAlive = launch {
-                        // Clock samples: a quick burst, then one a minute.
+                        // Clock samples: a quick burst, then one every two minutes. Keep-alive pings are
+                        // answered by Cloudflare without waking the party (no billed duration).
                         for (n in 1..5) {
                             sample(n)
                             delay(300)
@@ -211,7 +212,7 @@ class WatchPartySession(
                         while (isActive) {
                             delay(PING_MS)
                             send(Frame.Text("ping")) // answered by the server without waking the party
-                            if (n % 2 == 0) sample(n)
+                            if (n % 4 == 0) sample(n)
                             n++
                         }
                     }
@@ -292,7 +293,7 @@ class WatchPartySession(
 
     companion object {
         const val TICK_MS = 500L
-        const val HEARTBEAT_MS = 60_000L
+        const val HEARTBEAT_MS = 120_000L
         const val PING_MS = 30_000L
     }
 }

@@ -303,3 +303,12 @@ test("free-plan limits: Community conserves, then rests, but reading, reports an
   assert.equal((await w.call("DELETE", "/v1/me", undefined, m.token)).status, 200);
   void newDevice;
 });
+
+test("first start: the owner registers with the claim code as invite; after the claim it's no longer an invite", async () => {
+  const w = await makeWorld({ inviteOnly: true });
+  const { OWNER_CODE } = await import("./harness.ts");
+  await assert.rejects(register(w, "NoInvite"), /invite/);
+  const owner = await register(w, "Captain", { invite: OWNER_CODE });
+  await makeOwner(w, owner);
+  await assert.rejects(register(w, "Copycat", { invite: OWNER_CODE }), /invite/);
+});

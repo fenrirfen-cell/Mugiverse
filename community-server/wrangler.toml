@@ -43,3 +43,40 @@ class_name = "CommunityAuditCheckpoints"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["CommunityDirectory", "CommunityRoom", "CommunityParty", "CommunityAuditCheckpoints"]
+
+# ---------------------------------------------------------------------------------------------
+# Private test environment (NOT DEPLOYED; needs Jose's approval):
+#   npx wrangler deploy --env test
+# Runs on the free workers.dev subdomain. Uses Cloudflare's public Turnstile TEST keys, which
+# always pass (fine for fictional test users, never for real users). Secrets: see
+# scripts/setup-test-secrets.sh. Public sign-up stays off (ALLOW_PUBLIC_SIGNUP unset).
+[env.test]
+name = "mugiverse-community-test"
+workers_dev = true
+
+[env.test.observability]
+enabled = false
+
+[env.test.vars]
+TURNSTILE_SITE_KEY = "1x00000000000000000000AA"
+# Fill in after the Pages site exists (community-site/build.ts prints WEBAUTHN_ORIGINS):
+# RULES_URL = "https://<project>.pages.dev"
+# WEBAUTHN_RP_ID = "<project>.pages.dev"
+# WEBAUTHN_ORIGINS = "https://<project>.pages.dev,android:apk-key-hash:<hash>"
+# CONTACT_EMAIL: left unset until the dedicated address exists.
+
+[[env.test.durable_objects.bindings]]
+name = "DIRECTORY"
+class_name = "CommunityDirectory"
+
+[[env.test.durable_objects.bindings]]
+name = "ROOMS"
+class_name = "CommunityRoom"
+
+[[env.test.durable_objects.bindings]]
+name = "PARTIES"
+class_name = "CommunityParty"
+
+[[env.test.durable_objects.bindings]]
+name = "AUDIT_CHECKPOINTS"
+class_name = "CommunityAuditCheckpoints"

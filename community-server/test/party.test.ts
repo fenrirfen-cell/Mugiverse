@@ -222,3 +222,30 @@ test("ending: host, staff and idle; chat is wiped a day later", async () => {
   await w.directory.runRetention();
   assert.equal(w.directory.sql.exec<any>(`select count(*) as n from parties where id = ?`, one.party.id)[0].n, 0);
 });
+
+test("capacity: new parties stop before free limits run out; running parties and the rest of Community carry on", async () => {
+  const w = await makeWorld();
+  const host = await register(w, "Host");
+  const guest = await register(w, "Guest");
+  const running = await party(w, host);
+  await w.call("POST", "/v1/parties/join", { code: running.code }, guest.token);
+  // 40 new parties a day across Community.
+  w.directory.noteUsage({ party_starts: 40 });
+  w.clock.advance(61_000);
+  await relogin(w, host, guest);
+  const refused = await w.call("POST", "/v1/parties", MOVIE, guest.token);
+  assert.equal(refused.status, 503);
+  assert.equal(refused.data.error.code, "party_capacity");
+  // At 70% of a free limit, too (before the 80% "conserve" and 95% "rest" levels).
+  const w2 = await makeWorld();
+  const h2 = await register(w2, "Host");
+  w2.directory.noteUsage({ object_requests: 71_000 });
+  w2.clock.advance(61_000);
+  await relogin(w2, h2);
+  assert.equal((await w2.call("POST", "/v1/parties", MOVIE, h2.token)).data.error.code, "party_capacity");
+  // Chat in rooms still works at that level.
+  assert.equal((await w2.call("POST", "/v1/rooms/lounge/posts", { body: "still here" }, h2.token)).status, 201);
+  // The running party is unaffected.
+  const g = connect(w, running.party.roomId, guest.publicId);
+  assert.equal(g.last("hello").t, "hello");
+});

@@ -1708,6 +1708,12 @@ export class Directory {
     const title = this.checkUserText(input.title, area, 120).text.replace(/\n/g, " ");
     if (!this.rate(`parties:${session.accountId}`, DAY, this.config.party.perDay)) throw new ApiError(429, "slow_down", "You've started a lot of parties today.");
     const now = this.clock.now();
+    // Free-plan safeguards: new parties stop early (running parties carry on, and nothing else in
+    // MugiVerse depends on Community).
+    const full = new ApiError(503, "party_capacity", "Watch Party is full for today to stay within its free limits. Try again tomorrow.", { level: "conserve" });
+    if (this.loadLevel().ratio >= this.config.party.stopNewAt) throw full;
+    if (this.activePartyCount() >= this.config.party.maxActive) throw full;
+    if ((this.usageToday().party_starts ?? 0) >= this.config.party.startsPerDay) throw full;
     // One active party per host keeps things simple (and cheap).
     for (const old of this.sql.exec<Row>(`select id from parties where host_account_id = ? and ended_at is null`, session.accountId)) {
       this.sql.exec(`update parties set ended_at = ? where id = ?`, now, str(old, "id"));
@@ -1719,6 +1725,7 @@ export class Directory {
       id, session.accountId, await this.codeHash(code), area, mediaKey, mediaType, title, now,
     );
     this.sql.exec(`insert into party_members(party_id, account_id, joined_at) values (?, ?, ?)`, id, session.accountId, now);
+    this.count("party_starts");
     const season = Number.isInteger(input.season) ? (input.season as number) : null;
     const ep = Number.isInteger(input.episode) ? (input.episode as number) : null;
     const episode = season !== null && ep !== null && season >= 0 && season <= 200 && ep >= 0 && ep <= 5000 ? { season, episode: ep } : null;
@@ -1753,6 +1760,11 @@ export class Directory {
       id, session.accountId, this.clock.now(),
     );
     return this.partyInfo(session, id);
+  }
+
+  /** Parties still open (an idle party ends itself after 12 hours; anything older is stale). */
+  activePartyCount(): number {
+    return num(this.sql.exec<Row>(`select count(*) as n from parties where ended_at is null and created_at > ?`, this.clock.now() - DAY)[0], "n");
   }
 
   myParties(session: Session): Record<string, unknown>[] {
@@ -1917,6 +1929,11 @@ export class Directory {
     if (!this.inviteOnly()) return null;
     if (typeof code !== "string" || !code.trim()) throw new ApiError(403, "invite", "Community is invite-only right now. Enter your invite code.");
     if (!this.rate("invite_attempts", 60_000, 30)) throw new ApiError(429, "slow_down", "Too many attempts. Try again in a minute.");
+    // First start: before anyone holds the owner role, the one-time owner claim code also works
+    // as the owner's own invite (otherwise nobody could join an invite-only Community).
+    if (this.setting("owner_claimed") !== "1" && this.secrets.ownerClaimHash && safeEqual(await sha256Hex(code.trim()), this.secrets.ownerClaimHash)) {
+      return "owner-bootstrap";
+    }
     const row = this.sql.exec<Row>(`select id, uses_left, expires_at, revoked from invites where code_hash = ?`, await this.codeHash(code))[0];
     if (!row || num(row, "revoked") === 1 || num(row, "uses_left") < 1 || num(row, "expires_at") < this.clock.now()) {
       throw new ApiError(403, "invite", "That invite code isn't valid.");
@@ -2212,6 +2229,14 @@ export class Directory {
         metric("storage_bytes", "Storage used (total)", this.storageBytes(), l.storageBytes),
       ],
       liveConnections: live,
+      parties: {
+        active: this.activePartyCount(),
+        maxActive: this.config.party.maxActive,
+        startedToday: u.party_starts ?? 0,
+        startsPerDay: this.config.party.startsPerDay,
+        partyMessagesToday: u.party_messages ?? 0,
+        stopNewAt: this.config.party.stopNewAt,
+      },
       errorsToday: u.errors ?? 0,
       load: this.loadLevel(),
       thresholds: { conserveAt: l.conserveAt, restAt: l.restAt },
@@ -2221,7 +2246,8 @@ export class Directory {
       history: history.map((r) => ({ day: r.day, metric: r.metric, value: r.value })),
       notes: [
         "Counts are kept by Community itself and can be slightly behind; Cloudflare's own dashboard is authoritative.",
-        "Duration (GB-seconds) isn't measured here.",
+        "Duration (GB-seconds) isn't measured here. Parties use WebSocket hibernation, so idle connections aren't billed for duration.",
+        "New Watch Parties stop at 70% of any free limit, 20 at once or 40 a day; running parties carry on.",
         "Community never upgrades the plan or enables billing. If a limit is reached, Community rests until 00:00 UTC.",
       ],
     };
