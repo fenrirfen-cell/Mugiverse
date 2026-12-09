@@ -344,6 +344,8 @@ class NuvioReadApplication : App() {
         com.nuvio.app.readmode.FenrirSourceHealth.install(aniDramaPrefs.getString("fenrir_source_health", null)) { text ->
             aniDramaPrefs.edit().putString("fenrir_source_health", text).apply()
         }
+        // automatically turned-off plugin sources recover without opening Sources (every 6 h, never during playback)
+        com.nuvio.app.readmode.FenrirSourceHealth.startRecovery()
         // Profiles whose Home lists were already set to Fenrir's picks (then the user decides).
         com.nuvio.app.readmode.FenrirHomeFilter.installCurated(aniDramaPrefs.getString(KEY_CURATED_PROFILES, null)) { text ->
             aniDramaPrefs.edit().putString(KEY_CURATED_PROFILES, text).apply()

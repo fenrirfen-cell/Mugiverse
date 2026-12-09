@@ -1,31 +1,52 @@
 package com.nuvio.app.readmode
 
 import com.nuvio.app.readmode.FenrirSourceHealth.Failure
+import com.nuvio.app.readmode.FenrirSourceHealth.Health
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class FenrirSourceHealthTest {
     @Test
-    fun mostSourcesFailingAtOnceIsAnOutage() {
-        assertTrue(FenrirSourceHealth.looksLikeOutage(List(9) { Failure.NETWORK } + Failure.NONE))
-        assertFalse(FenrirSourceHealth.looksLikeOutage(List(3) { Failure.SOURCE } + List(7) { Failure.NONE }))
-        assertFalse(FenrirSourceHealth.looksLikeOutage(listOf(Failure.SOURCE, Failure.SOURCE)))
+    fun mostSourcesUnreachableAtOnceIsAnOutage() {
+        assertTrue(FenrirSourceHealth.looksLikeOutage(List(5) { Failure.NETWORK } + List(4) { Failure.TIMEOUT } + Failure.NONE))
+        assertFalse(FenrirSourceHealth.looksLikeOutage(List(9) { Failure.SOURCE } + Failure.NONE)) // real failures aren't an outage
+        assertFalse(FenrirSourceHealth.looksLikeOutage(listOf(Failure.NETWORK, Failure.NETWORK)))
     }
 
     @Test
-    fun onlyRealSourceFailuresCount() {
-        assertEquals(Failure.NETWORK, FenrirSourceHealth.failureOf(null, timedOut = true, gotNothing = true))
+    fun eachKindOfProblemHasItsOwnStatusAndOnlyRealFailuresCount() {
+        assertEquals(Failure.TIMEOUT, FenrirSourceHealth.failureOf(null, timedOut = true, gotNothing = true))
         assertEquals(Failure.RATE_LIMIT, FenrirSourceHealth.failureOf(Exception("HTTP 429 Too Many Requests"), false, true))
         assertEquals(Failure.NETWORK, FenrirSourceHealth.failureOf(Exception("Unable to resolve host example.com"), false, true))
+        assertEquals(Failure.AUTH, FenrirSourceHealth.failureOf(Exception("HTTP 401 Unauthorized"), false, true))
         assertEquals(Failure.SOURCE, FenrirSourceHealth.failureOf(IllegalStateException("parse error"), false, true))
         assertEquals(Failure.SOURCE, FenrirSourceHealth.failureOf(null, false, gotNothing = true))
         assertEquals(Failure.NONE, FenrirSourceHealth.failureOf(null, false, gotNothing = false))
+        assertEquals(Health.TIMED_OUT, FenrirSourceHealth.healthOf(Failure.TIMEOUT, 20_000))
+        assertEquals(Health.NO_CONNECTION, FenrirSourceHealth.healthOf(Failure.NETWORK, 100))
+        assertEquals(Health.AUTH_REQUIRED, FenrirSourceHealth.healthOf(Failure.AUTH, 100))
+        assertEquals(Health.SLOW, FenrirSourceHealth.healthOf(Failure.NONE, 9_000))
         assertEquals(1, FenrirSourceHealth.strikesAfter(0, Failure.SOURCE))
-        assertEquals(1, FenrirSourceHealth.strikesAfter(1, Failure.NETWORK))
-        assertEquals(1, FenrirSourceHealth.strikesAfter(1, Failure.RATE_LIMIT))
+        listOf(Failure.NETWORK, Failure.TIMEOUT, Failure.RATE_LIMIT, Failure.AUTH).forEach { assertEquals(1, FenrirSourceHealth.strikesAfter(1, it)) }
         assertEquals(0, FenrirSourceHealth.strikesAfter(1, Failure.NONE))
+    }
+
+    @Test
+    fun oldResultsStayVisibleAndManualOffWins() {
+        val day = 24 * 60 * 60 * 1000L
+        val e = FenrirSourceHealth.Entry(Health.ONLINE, 1_000, 0, 300, 1_000, 0)
+        val i = FenrirSourceHealth.infoFrom("s", e, manual = false, checking = false, auto = false, now = 1_000 + 2 * day)
+        assertEquals(Health.ONLINE, i.health)
+        assertTrue(i.stale)
+        assertEquals(1_000L, i.lastSuccessAt)
+        assertEquals(Health.MANUALLY_DISABLED, FenrirSourceHealth.infoFrom("s", e, manual = true, checking = true, auto = false, now = 2_000).health)
+        assertEquals(Health.CHECKING, FenrirSourceHealth.infoFrom("s", e, manual = false, checking = true, auto = false, now = 2_000).health)
+        val never = FenrirSourceHealth.infoFrom("t", null, false, false, false, 2_000)
+        assertEquals(Health.NEVER_CHECKED, never.health)
+        assertNull(never.lastAttemptAt)
     }
 
     @Test
@@ -36,7 +57,6 @@ class FenrirSourceHealthTest {
         FenrirSourceFlags.autoTurnOff("h:B")
         assertTrue(FenrirSourceFlags.autoTurnBackOn("h:B"))
         assertEquals(listOf("h:A", "h:B", "h:C"), FenrirSourceFlags.pinOrder.value)
-        // your own change ends automatic handling: it's never turned back on by a check
         FenrirSourceFlags.autoTurnOff("h:C")
         FenrirSourceFlags.set("h:C", FenrirSourceFlags.Flags(home = false, pinned = false, search = false, streams = false))
         assertFalse(FenrirSourceFlags.autoTurnBackOn("h:C"))

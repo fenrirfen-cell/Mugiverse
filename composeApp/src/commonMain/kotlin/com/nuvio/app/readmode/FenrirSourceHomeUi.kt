@@ -636,6 +636,8 @@ private fun MenuRow(
     health: FenrirSourceHealth.Status? = null,
     /** Modern: the checker's result as dot + label on the right ("Not checked" until a check ran). */
     statusRight: Boolean = false,
+    /** Full health (shared store): when given, the right-hand label shows it (incl. Timed out, stale, …). */
+    info: FenrirSourceHealth.Info? = null,
 ) {
     val pc = LocalPickerColors.current
     val rightStatus = statusRight && modernPicker()
@@ -697,7 +699,9 @@ private fun MenuRow(
             )
         }
         if (rightStatus) {
-            val (dot, label) = when (health) {
+            val (dot, label) = if (info != null) {
+                Color(FenrirSourceHealth.color(info.health)) to (info.health.label + if (info.stale && info.health != FenrirSourceHealth.Health.CHECKING) " · stale" else "")
+            } else when (health) {
                 FenrirSourceHealth.Status.Working -> Color(0xFF4CD787) to "Online"
                 FenrirSourceHealth.Status.Slow -> Color(0xFFFFB547) to "Slow"
                 FenrirSourceHealth.Status.Broken -> Color(0xFFFF4D57) to "Not working"
@@ -815,6 +819,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sourceGroup(
     val visible = if (q.isEmpty()) shown else shown.filter { it.source.name.lowercase().contains(q) }
     items(visible, key = { "$prefix-" + it.source.id }) { e ->
         val health by FenrirSourceHealth.status.collectAsStateWithLifecycle()
+        @Suppress("UNUSED_VARIABLE") val entriesNow by FenrirSourceHealth.entries.collectAsStateWithLifecycle()
+        @Suppress("UNUSED_VARIABLE") val checkingNow by FenrirSourceHealth.checkingIds.collectAsStateWithLifecycle()
         MenuRow(
             name = e.source.name,
             subtitle = if (e.pinned) "Pinned · $title" else title,
@@ -824,6 +830,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sourceGroup(
             onClick = { onPick(e.source.id) },
             health = health[e.source.id],
             statusRight = true,
+            info = FenrirSourceHealth.info(e.source.id, e.key),
             trailing = {
                 Icon(
                     Icons.Rounded.VisibilityOff,

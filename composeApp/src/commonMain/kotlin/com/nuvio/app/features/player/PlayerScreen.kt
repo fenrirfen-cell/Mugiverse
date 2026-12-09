@@ -50,6 +50,11 @@ fun PlayerScreen(
     sourceFromLinkCache: Boolean = false,
     sourceAutoSelected: Boolean = false,
 ) {
+    // source-health recovery checks wait while the player is open
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        com.nuvio.app.readmode.FenrirSourceHealth.playerOpened()
+        onDispose { com.nuvio.app.readmode.FenrirSourceHealth.playerClosed() }
+    }
     PlayerScreenContent(
         PlayerScreenArgs(
             profileId = profileId,

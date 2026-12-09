@@ -19,8 +19,13 @@ import kotlin.time.TimeSource
  * Checks whether plugin sources (CloudStream, Aniyomi) actually work: loads the site's home page, and if that gives
  * nothing, tries a search. Working / Slow / Not working, per source — ONE store for every Cinema screen.
  *
- * - Kept on this phone ([install]): each source's status, when it was last checked, failed checks in a row, and when
- *   the last full check finished. Results older than a day show as not checked.
+ * - Kept on this phone ([install]): per source the most recent ATTEMPT (status, time, how long) and, separately, the
+ *   last SUCCESS; real failures in a row; temporary problems in a row; and when the last full check finished. Old
+ *   results are never hidden: [info] marks them stale and keeps their real time.
+ * - Statuses ([Health]) match the Library's: Online · Slow · Checking · Timed out · No connection · Rate limited ·
+ *   Authentication required · Unavailable · Manually disabled · Never checked.
+ * - Recovery without opening Sources: [startRecovery] (from the app) re-checks automatically turned-off sources at
+ *   most every 6 hours, never while the player is open ([playerOpened]/[playerClosed]), one at a time.
  * - Manual: [checkAll] with [progress]. Background: [refreshIfStale] (when the Sources sheet opens; at most every
  *   6 hours; only old results), plus [recheckTurnedOff].
  * - Temporary problems aren't failures: a run where most sources fail (3+ sources, 80 %+) looks like your internet
@@ -31,12 +36,45 @@ import kotlin.time.TimeSource
  *   automatic mark on any change you make).
  */
 object FenrirSourceHealth {
+    /** Older, simpler view still read by some rows: Checking / Working / Slow / Broken. Prefer [info]. */
     enum class Status { Checking, Working, Slow, Broken }
 
-    /** Kind of failure for one source in one check. */
-    enum class Failure { NONE, SOURCE, NETWORK, RATE_LIMIT }
+    enum class Health(val label: String, val temporary: Boolean = false) {
+        ONLINE("Online"), SLOW("Slow"), CHECKING("Checking"),
+        TIMED_OUT("Timed out", true), NO_CONNECTION("No connection", true), RATE_LIMITED("Rate limited", true),
+        AUTH_REQUIRED("Authentication required"), UNAVAILABLE("Unavailable"),
+        MANUALLY_DISABLED("Manually disabled"), NEVER_CHECKED("Never checked"),
+    }
 
-    data class Entry(val status: Status, val at: Long, val strikes: Int)
+    /** Kind of failure for one source in one check. */
+    enum class Failure { NONE, SOURCE, NETWORK, TIMEOUT, RATE_LIMIT, AUTH }
+
+    /**
+     * Saved per source. [health]/[at]/[ms] = most recent attempt; [lastOk] = last success (0 = never); [strikes] = real
+     * failures in a row; [temp] = temporary problems in a row.
+     */
+    data class Entry(val health: Health, val at: Long, val strikes: Int, val ms: Long = 0, val lastOk: Long = 0, val temp: Int = 0) {
+        val status: Status get() = when (health) {
+            Health.ONLINE -> Status.Working
+            Health.SLOW -> Status.Slow
+            else -> Status.Broken
+        }
+    }
+
+    /** What every screen shows for a source (same fields as the Library's MugiSourceHealth.Info). */
+    data class Info(
+        val id: String,
+        val health: Health,
+        val stale: Boolean,
+        val lastAttemptAt: Long?,
+        val lastSuccessAt: Long?,
+        val ms: Long?,
+        val failuresInARow: Int,
+        val temporaryInARow: Int,
+        /** turned off automatically after real failures (comes back on by itself when it works) */
+        val autoDisabled: Boolean,
+        val lastStatus: Health?,
+    )
     data class Progress(val running: Boolean, val done: Int, val total: Int, val background: Boolean)
 
     private const val STALE_MS = 24 * 60 * 60 * 1000L
@@ -70,7 +108,7 @@ object FenrirSourceHealth {
     private fun now() = kotlin.time.Clock.System.now().toEpochMilliseconds()
 
     // ---------------------------------------------------------------- saving
-    // One line per source: id \t status \t at \t strikes; "#last" \t epoch; "#bg" \t epoch
+    // One line per source: id \t health \t at \t strikes \t ms \t lastOk \t temp; "#last" \t epoch; "#bg" \t epoch
 
     fun install(saved: String?, persist: (String) -> Unit) {
         this.persist = persist
@@ -81,8 +119,19 @@ object FenrirSourceHealth {
                 p.firstOrNull() == "#last" -> _lastChecked.value = p.getOrNull(1)?.toLongOrNull()
                 p.firstOrNull() == "#bg" -> lastBackground = p.getOrNull(1)?.toLongOrNull() ?: 0
                 p.size >= 4 -> {
-                    val st = runCatching { Status.valueOf(p[1]) }.getOrNull() ?: return@forEach
-                    if (st != Status.Checking) map[p[0]] = Entry(st, p[2].toLongOrNull() ?: 0, p[3].toIntOrNull() ?: 0)
+                    // older saves used Working / Slow / Broken
+                    val h = when (p[1]) {
+                        "Working" -> Health.ONLINE
+                        "Slow" -> Health.SLOW
+                        "Broken" -> Health.UNAVAILABLE
+                        "Checking" -> null
+                        else -> runCatching { Health.valueOf(p[1]) }.getOrNull()
+                    } ?: return@forEach
+                    val at = p[2].toLongOrNull() ?: 0
+                    map[p[0]] = Entry(
+                        h, at, p[3].toIntOrNull() ?: 0, p.getOrNull(4)?.toLongOrNull() ?: 0,
+                        p.getOrNull(5)?.toLongOrNull() ?: (if (h == Health.ONLINE || h == Health.SLOW) at else 0), p.getOrNull(6)?.toIntOrNull() ?: 0,
+                    )
                 }
             }
         }
@@ -92,17 +141,57 @@ object FenrirSourceHealth {
 
     private fun save() {
         val text = buildString {
-            _entries.value.forEach { (k, e) -> append(k).append('\t').append(e.status.name).append('\t').append(e.at).append('\t').append(e.strikes).append('\n') }
+            _entries.value.forEach { (k, e) ->
+                append(k).append('\t').append(e.health.name).append('\t').append(e.at).append('\t').append(e.strikes)
+                    .append('\t').append(e.ms).append('\t').append(e.lastOk).append('\t').append(e.temp).append('\n')
+            }
             _lastChecked.value?.let { append("#last\t").append(it).append('\n') }
             append("#bg\t").append(lastBackground).append('\n')
         }
         persist?.invoke(text)
     }
 
+    private val _checkingIds = MutableStateFlow<Set<String>>(emptySet())
+    val checkingIds: StateFlow<Set<String>> = _checkingIds.asStateFlow()
+
     private fun publish(checking: Set<String> = emptySet()) {
-        val t = now()
-        _status.value = _entries.value.filterValues { t - it.at < STALE_MS }.mapValues { it.value.status } + checking.associateWith { Status.Checking }
+        _checkingIds.value = checking
+        // old results are not hidden; temporary problems aren't shown as "broken" in this older view
+        _status.value = _entries.value.filterValues { !it.health.temporary }.mapValues { it.value.status } + checking.associateWith { Status.Checking }
     }
+
+    /** Colour for a status (ARGB), same as the Library's. */
+    fun color(h: Health): Long = when (h) {
+        Health.ONLINE -> 0xFF4CD787
+        Health.SLOW -> 0xFFFFB547
+        Health.CHECKING -> 0xFF8E8E99
+        Health.TIMED_OUT, Health.NO_CONNECTION, Health.RATE_LIMITED -> 0xFFB39DDB
+        Health.AUTH_REQUIRED -> 0xFFFF9F43
+        Health.UNAVAILABLE -> 0xFFFF4D57
+        Health.MANUALLY_DISABLED, Health.NEVER_CHECKED -> 0xFF6E6E78
+    }
+
+    /** Everything a screen needs for one source. [flagKey] = FenrirSourceFlags key (for "Manually disabled"). */
+    fun info(sourceId: String, flagKey: String?): Info {
+        val f = flagKey?.let { FenrirSourceFlags.get(it) }
+        val auto = flagKey != null && flagKey in FenrirSourceFlags.autoOff.value
+        val manual = f != null && !auto && !f.home && !f.search && !f.streams
+        return infoFrom(sourceId, _entries.value[sourceId], manual, sourceId in _checkingIds.value, auto, now())
+    }
+
+    /** Pure (tested): manual off wins, then Checking, then the last attempt; old results stay with [Info.stale]. */
+    internal fun infoFrom(id: String, e: Entry?, manual: Boolean, checking: Boolean, auto: Boolean, now: Long): Info = Info(
+        id,
+        when {
+            manual -> Health.MANUALLY_DISABLED
+            checking -> Health.CHECKING
+            e == null -> Health.NEVER_CHECKED
+            else -> e.health
+        },
+        stale = e != null && now - e.at >= STALE_MS,
+        lastAttemptAt = e?.at, lastSuccessAt = e?.lastOk?.takeIf { it > 0 }, ms = e?.ms,
+        failuresInARow = e?.strikes ?: 0, temporaryInARow = e?.temp ?: 0, autoDisabled = auto, lastStatus = e?.health,
+    )
 
     /** What the last check turned off: flag key, name, and its settings before (for Undo). */
     data class TurnedOff(val key: String, val name: String, val before: FenrirSourceFlags.Flags)
@@ -128,27 +217,38 @@ object FenrirSourceHealth {
 
     /** A run where most sources failed looks like your internet, not the sources. */
     internal fun looksLikeOutage(failures: List<Failure>): Boolean =
-        failures.size >= 3 && failures.count { it != Failure.NONE } * 10 >= failures.size * 8
+        failures.size >= 3 && failures.count { it == Failure.NETWORK || it == Failure.TIMEOUT || it == Failure.RATE_LIMIT } * 10 >= failures.size * 8
 
-    /** Kind of failure from what went wrong (null = it answered with something). */
+    /** Kind of failure from what went wrong (null error and something came back = it answered). */
     internal fun failureOf(error: Throwable?, timedOut: Boolean, gotNothing: Boolean): Failure {
-        if (timedOut) return Failure.NETWORK
+        if (timedOut) return Failure.TIMEOUT
         val name = error?.let { it::class.simpleName.orEmpty() }.orEmpty().lowercase()
         val msg = error?.message.orEmpty().lowercase()
         return when {
             error == null && !gotNothing -> Failure.NONE
+            "timeout" in name || "timed out" in msg -> Failure.TIMEOUT
             "429" in msg || "too many requests" in msg -> Failure.RATE_LIMIT
-            "unknownhost" in name || "connect" in name || "timeout" in name || "socket" in name || "unresolved" in msg ||
-                "unable to resolve host" in msg || "timed out" in msg || "network" in msg -> Failure.NETWORK
+            "401" in msg || "unauthorized" in msg || "login" in msg || "cloudflare" in msg -> Failure.AUTH
+            "unknownhost" in name || "connect" in name || "socket" in name || "unresolved" in msg ||
+                "unable to resolve host" in msg || "network" in msg -> Failure.NETWORK
             else -> Failure.SOURCE
         }
+    }
+
+    internal fun healthOf(failure: Failure, ms: Long): Health = when (failure) {
+        Failure.NONE -> if (ms > 8_000) Health.SLOW else Health.ONLINE
+        Failure.TIMEOUT -> Health.TIMED_OUT
+        Failure.NETWORK -> Health.NO_CONNECTION
+        Failure.RATE_LIMIT -> Health.RATE_LIMITED
+        Failure.AUTH -> Health.AUTH_REQUIRED
+        Failure.SOURCE -> Health.UNAVAILABLE
     }
 
     /** Strikes after a check: only real source failures count; two in a row turn a source off. */
     internal fun strikesAfter(previous: Int, failure: Failure): Int = when (failure) {
         Failure.NONE -> 0
         Failure.SOURCE -> previous + 1
-        else -> previous
+        else -> previous // timeouts, no connection, rate limits and log-in prompts never count
     }
 
     // ---------------------------------------------------------------- checks
@@ -203,7 +303,7 @@ object FenrirSourceHealth {
         val ids = targets.map { it.second.id }.toSet()
         publish(ids)
         _progress.value = Progress(true, 0, targets.size, background)
-        val permits = Semaphore(if (background) 2 else 4)
+        val permits = Semaphore(if (background) 1 else 4)
         val outcomes = kotlinx.coroutines.coroutineScope {
             targets.map { (host, source) ->
                 async {
@@ -225,13 +325,14 @@ object FenrirSourceHealth {
         val prev = _entries.value
         val next = prev.toMutableMap()
         outcomes.forEach { (_, source, r) ->
-            val (st, failure) = r
-            val strikes = strikesAfter(prev[source.id]?.strikes ?: 0, failure)
-            // network problems and rate limits: keep the last real result, only its strikes stay as they were
-            next[source.id] = when (failure) {
-                Failure.NETWORK, Failure.RATE_LIMIT -> prev[source.id]?.copy(strikes = strikes) ?: return@forEach
-                else -> Entry(st, t, strikes)
-            }
+            val (ms, failure) = r
+            val p = prev[source.id]
+            val h = healthOf(failure, ms)
+            next[source.id] = Entry(
+                health = h, at = t, strikes = strikesAfter(p?.strikes ?: 0, failure), ms = ms,
+                lastOk = if (failure == Failure.NONE) t else p?.lastOk ?: 0,
+                temp = if (h.temporary) (p?.temp ?: 0) + 1 else 0,
+            )
         }
         _entries.value = next
         // turned off only after two real failures in a row; back on as soon as it works (never your own choices)
@@ -254,7 +355,7 @@ object FenrirSourceHealth {
         save()
     }
 
-    private suspend fun check(host: FenrirPluginHost, source: FenrirHomeSource): Pair<Status, Failure> {
+    private suspend fun check(host: FenrirPluginHost, source: FenrirHomeSource): Pair<Long, Failure> {
         val started = TimeSource.Monotonic.markNow()
         var error: Throwable? = null
         val works = withTimeoutOrNull(20_000) {
@@ -265,13 +366,38 @@ object FenrirSourceHealth {
                 runCatching { host.searchSource(source.id, "the") }.onFailure { error = it }.getOrNull().orEmpty().isNotEmpty()
             }
         }
-        val failure = failureOf(error, timedOut = works == null, gotNothing = works != true)
-        val seconds = started.elapsedNow().inWholeMilliseconds / 1000.0
-        val result = when {
-            works != true -> Status.Broken
-            seconds > 8 -> Status.Slow
-            else -> Status.Working
-        }
-        return result to failure
+        return started.elapsedNow().inWholeMilliseconds to failureOf(error, timedOut = works == null, gotNothing = works != true)
     }
+
+    // ---------------------------------------------------------------- recovery without opening Sources
+
+    private var players = 0
+    fun playerOpened() { players++ }
+    fun playerClosed() { players = maxOf(0, players - 1) }
+    private var recoveryStarted = false
+
+    /**
+     * Called once by the app: every 6 hours (first after a few minutes), automatically turned-off sources get a quiet
+     * recovery check, one at a time, never while the player is open. Sources you turned off yourself aren't in
+     * [FenrirSourceFlags.autoOff], so they're never touched.
+     */
+    fun startRecovery() {
+        if (recoveryStarted) return
+        recoveryStarted = true
+        scope.launch {
+            kotlinx.coroutines.delay(3 * 60_000L)
+            while (true) {
+                var waited = 0
+                while ((players > 0 || _running.value) && waited < 30) { kotlinx.coroutines.delay(60_000L); waited++ }
+                if (players == 0 && !_running.value) {
+                    val off = FenrirSourceFlags.autoOff.value.keys
+                    val targets = runCatching { FenrirPlugins.all.flatMap { host -> host.homeSources().map { host to it } } }.getOrDefault(emptyList())
+                        .filter { (host, source) -> FenrirSourceFlags.key(host.id, source.name) in off }
+                    if (targets.isNotEmpty()) launchRun(targets, background = true, full = false)
+                }
+                kotlinx.coroutines.delay(6 * 60 * 60_000L)
+            }
+        }
+    }
+
 }
