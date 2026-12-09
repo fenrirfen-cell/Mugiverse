@@ -105,3 +105,12 @@ decision). Claude 3 owns this round only; no engine code of Claude 2 touched (Sm
 - To release after approval: fast-forward tsundoku nuvio-embed and app read-mode to integrate/atlas, then
   `gh workflow run fenrir-build.yml --ref read-mode -f force=true -f beta=true`.
 - Visual checks (Rediscover, island insets, Continue Reading, Radar, Atlas) left to the owner's Fold and tablet.
+
+## RELEASED r645 (2026-12-09 19:35 UTC) — read-mode @ 48edc5eb4; development PAUSED until the owner finishes testing
+Included: Library fixes after r634, compact Continue Reading, Rediscover row (shown whenever eligible), island bottom
+inset, Release Radar 2.0, Library Atlas kit layouts, source-only, original-language titles, progress labels, legacy
+Watch Party off, book identification (multi-catalog, live-verified), novel plugins (Novel Updates / Webnovel /
+Royal Road, background + cached), story information without AniList, doujinshi safeguard.
+OUTSTANDING (Claude 2, awaiting owner approval; not implemented): Knowledge Base PRs #1–#4 bundle; read-only tracker
+list matching (optional sign-in). Accuracy on the real library still to be measured.
+Infuse test: intermittent, unresolved (diagnostics in place). Voyage locked; Friends/Community paused (Claude 3).
