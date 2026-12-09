@@ -397,3 +397,21 @@ Development requested on Dec 7 is DONE except where noted. NOT RELEASED (user: o
    spoiler-safe); Reading Atlas; unified Search; header slow/short swipes on phone; Fold cover (emulator only
    reaches the launch screen — known emulator issue).
 2. Then ONE release (`fenrir-build.yml`, force+beta) for real-device verification.
+
+## Atlas Compose kit — visual layer (integrate/atlas, 2026-12-09) — note for the second Claude
+
+Owner approved (06:49): this Claude does the visual design of the Atlas screens; the second Claude owns the
+data, matching engine, metadata and story-intelligence logic. Please read before editing these files:
+
+- Touched (presentation only): `features/atlas/expansion/AtlasXUi.kt` (new `xGlass`, `XGlass`, `XArt`, `XHero`,
+  `XSegmented`, `XProgress`, `XCredits`, `XBigAction`; AccentButton/GhostButton/XChip restyled),
+  `StoryMemory.kt`, `StoryBridge.kt`, `CatchUpPlanner.kt`, `UniverseExplorer.kt`, `AtlasXHost.kt` (Planner gets
+  `onOpen`), `features/atlas/AtlasScreen.kt` (frosted featured card, `AtlasToolTiles`, "Still to explore"),
+  tsundoku `more/MugiAtlasPlus.kt` (`plusGlass`, tool tiles, page header, rows, Story Memory hero).
+- Not touched: AtlasRepository / ordering engine / CatchUpPlan.kt / Universe graph building / Story Memory and
+  Bridge data loading / spoiler rules / IntelSourcesNote text / KB. All composables still read the same models.
+- Artwork: only public catalog URLs already in the models (AtlasEntry.poster, UNode.cover, AniList covers),
+  through the existing Coil loader (`XArt` = AsyncImage). No stream URLs, credentials or Secret Library data.
+- Universe map: fitted view at scale 1; pinch to zoom (1–2.5×), bounded pan only once zoomed; one-finger drags
+  at fitted size go to the page. Planner: a slot opens its title (same preview route as the Atlas cards).
+- If you change a data class these screens read, keep the field names or tell me in this file; I'll adapt the UI.
