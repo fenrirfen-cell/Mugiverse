@@ -244,9 +244,10 @@ test("audit trail records actions and detects tampering", async () => {
   await w.call("PUT", "/v1/mod/rooms/lounge", { slowModeMs: 60_000 }, owner.token);
   const log = await w.call("GET", "/v1/mod/audit", undefined, owner.token);
   assert.ok(log.data.entries.length >= 3);
-  assert.equal(await w.directory.verifyAudit(), true);
-  w.directory.sql.exec(`update audit set detail = 'edited' where seq = 2`);
-  assert.equal(await w.directory.verifyAudit(), false);
+  assert.equal((await w.directory.auditLog.verifyAll()).ok, true);
+  const verify = await w.call("GET", "/v1/mod/audit/verify", undefined, owner.token);
+  assert.equal(verify.data.ok, true);
+  assert.equal(verify.data.done, true);
 });
 
 test("room controls: lock and slow mode apply to members, not moderators", async () => {

@@ -3,6 +3,7 @@
 
 import { DatabaseSync } from "node:sqlite";
 import { type Backend, handleApi } from "../src/api.ts";
+import { MemoryCheckpointStore } from "../src/audit.ts";
 import { Directory } from "../src/directory.ts";
 import { ApiError, type Clock, DEFAULT_CONFIG, type Sql } from "../src/lib/core.ts";
 import { b64urlEncode, challengeMessage, sha256Hex, utf8 } from "../src/lib/crypto.ts";
@@ -39,14 +40,16 @@ export interface World {
 }
 
 export const OWNER_CODE = "claim-code-for-tests-only";
+export const TEST_AUDIT_KEY = "test-audit-key-test-audit-key-test-audit-key";
 
 export async function makeWorld(): Promise<World> {
   const clock = new TestClock();
+  const checkpoints = new MemoryCheckpointStore();
   const directory = new Directory(memorySql(), clock, {
     recoveryPepper: "test-pepper",
-    auditKey: "test-audit-key",
+    auditKeys: { keys: { k1: TEST_AUDIT_KEY }, currentId: "k1" },
     ownerClaimHash: await sha256Hex(OWNER_CODE),
-  });
+  }, checkpoints);
   const rooms = new Map<string, Room>();
   const roomFor = (id: string) => {
     let r = rooms.get(id);

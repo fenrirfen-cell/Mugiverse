@@ -112,16 +112,6 @@ export const DIRECTORY_SCHEMA: string[] = [
     decision text,
     decided_by text
   )`,
-  `create table if not exists audit(
-    seq integer primary key autoincrement,
-    at integer not null,
-    actor text not null,
-    action text not null,
-    target text,
-    detail text,
-    prev_hash text not null,
-    hash text not null
-  )`,
   `create table if not exists settings(key text primary key, value text not null)`,
   `create table if not exists step_up_keys(account_id text primary key, spki text not null, created_at integer not null)`,
   `create table if not exists rate(key text primary key, window_start integer not null, count integer not null)`,

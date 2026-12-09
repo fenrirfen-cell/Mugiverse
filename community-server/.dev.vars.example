@@ -1,6 +1,7 @@
 # Copy to .dev.vars for `npm run dev` (local only; .dev.vars is git-ignored). Fictional values.
 RECOVERY_PEPPER=local-dev-pepper-change-me
-AUDIT_KEY=local-dev-audit-key-change-me
+AUDIT_KEYS={"k1":"local-dev-audit-key-change-me-local-dev-audit-key"}
+AUDIT_KEY_ID=k1
 # sha256 of "local-owner-claim" (local testing only)
 OWNER_CLAIM_HASH=
 DEV_SKIP_TURNSTILE=1

@@ -1,7 +1,8 @@
 # MugiVerse Community: Cloudflare Workers Free only. NOT DEPLOYED.
 # Deploying needs Jose's approval, a free Cloudflare account (no card) and these secrets:
 #   wrangler secret put RECOVERY_PEPPER   (long random string)
-#   wrangler secret put AUDIT_KEY         (long random string)
+#   wrangler secret put AUDIT_KEYS        (JSON {"k1":"<64+ random chars>"}; add "k2" to rotate)
+#   wrangler secret put AUDIT_KEY_ID      ("k1"; switch to "k2" after adding it; keep k1 for old records)
 #   wrangler secret put OWNER_CLAIM_HASH  (SHA-256 hex of the one-time owner claim code)
 #   wrangler secret put TURNSTILE_SECRET  (free Turnstile widget secret)
 # Never set DEV_SKIP_TURNSTILE on a deployed Worker.
@@ -23,6 +24,10 @@ class_name = "CommunityDirectory"
 name = "ROOMS"
 class_name = "CommunityRoom"
 
+[[durable_objects.bindings]]
+name = "AUDIT_CHECKPOINTS"
+class_name = "CommunityAuditCheckpoints"
+
 [[migrations]]
 tag = "v1"
-new_sqlite_classes = ["CommunityDirectory", "CommunityRoom"]
+new_sqlite_classes = ["CommunityDirectory", "CommunityRoom", "CommunityAuditCheckpoints"]

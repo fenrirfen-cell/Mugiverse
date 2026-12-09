@@ -3,6 +3,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 import { type Backend, handleApi } from "./api.ts";
+import { auditKeysFromEnv, type Checkpoint, type CheckpointStore } from "./audit.ts";
 import { Directory, type DirectorySecrets } from "./directory.ts";
 import { ApiError, DEFAULT_CONFIG, type Sql, systemClock } from "./lib/core.ts";
 import { Room } from "./room.ts";
@@ -10,9 +11,16 @@ import { Room } from "./room.ts";
 export interface Env {
   DIRECTORY: DurableObjectNamespace<CommunityDirectory>;
   ROOMS: DurableObjectNamespace<CommunityRoom>;
-  /** Secrets (wrangler secret put). Never committed. */
+  /** Independent store for signed audit checkpoints (detects removed records). */
+  AUDIT_CHECKPOINTS: DurableObjectNamespace<CommunityAuditCheckpoints>;
+  /** Secrets (wrangler secret put). Never committed, never logged, never sent to the app. */
   RECOVERY_PEPPER: string;
-  AUDIT_KEY: string;
+  /** JSON {"k1": "<secret>", "k2": "<secret>"}: current and retired audit signing keys. */
+  AUDIT_KEYS?: string;
+  /** Which key in AUDIT_KEYS signs new records. */
+  AUDIT_KEY_ID?: string;
+  /** Single-key shorthand (treated as "k1"). */
+  AUDIT_KEY?: string;
   OWNER_CLAIM_HASH?: string;
   TURNSTILE_SECRET?: string;
   /** Local development only: "1" skips Turnstile. Must never be set on a deployed Worker. */
@@ -45,9 +53,14 @@ export class CommunityDirectory extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    const secrets: DirectorySecrets = { recoveryPepper: env.RECOVERY_PEPPER, auditKey: env.AUDIT_KEY, ownerClaimHash: env.OWNER_CLAIM_HASH };
-    if (!secrets.recoveryPepper || !secrets.auditKey) throw new Error("missing secrets");
-    this.directory = new Directory(sqlOf(ctx.storage), systemClock, secrets, DEFAULT_CONFIG);
+    if (!env.RECOVERY_PEPPER) throw new Error("missing secrets");
+    const secrets: DirectorySecrets = { recoveryPepper: env.RECOVERY_PEPPER, auditKeys: auditKeysFromEnv(env), ownerClaimHash: env.OWNER_CLAIM_HASH };
+    const store = env.AUDIT_CHECKPOINTS.get(env.AUDIT_CHECKPOINTS.idFromName("checkpoints"));
+    const checkpoints: CheckpointStore = {
+      record: (checkpoint) => store.record(checkpoint),
+      latest: () => store.latest(),
+    };
+    this.directory = new Directory(sqlOf(ctx.storage), systemClock, secrets, checkpoints, DEFAULT_CONFIG);
   }
 
   async call(method: string, args: unknown[]): Promise<Wire> {
@@ -56,6 +69,19 @@ export class CommunityDirectory extends DurableObject<Env> {
       return { ok: false, error: { status: 404, code: "not_found", message: "Not found." } };
     }
     return wrap(() => (fn as (...a: unknown[]) => unknown).apply(this.directory, args));
+  }
+}
+
+/** Holds only the newest signed checkpoint (sequence number, MAC, time, key id): no personal data. */
+export class CommunityAuditCheckpoints extends DurableObject<Env> {
+  async record(checkpoint: Checkpoint): Promise<void> {
+    const current = await this.ctx.storage.get<Checkpoint>("latest");
+    // Never move backwards: an older checkpoint can't overwrite a newer one.
+    if (!current || checkpoint.seq > current.seq) await this.ctx.storage.put("latest", checkpoint);
+  }
+
+  async latest(): Promise<Checkpoint | null> {
+    return (await this.ctx.storage.get<Checkpoint>("latest")) ?? null;
   }
 }
 

@@ -9,13 +9,14 @@
 
 import { ApiError, type Clock, type CommunityConfig, DAY, DEFAULT_CONFIG, isAdult, type Sql } from "./lib/core.ts";
 import {
-  b64Decode, challengeMessage, hmacHex, importDeviceKey, randomId, randomToken, safeEqual, sha256Hex, verifyDeviceSignature,
+  b64Decode, challengeMessage, importDeviceKey, randomId, randomToken, safeEqual, sha256Hex, verifyDeviceSignature,
 } from "./lib/crypto.ts";
 import { handleKey, handleProblem } from "./lib/handles.ts";
 import { MEDIA_TYPES, validMediaKey } from "./lib/media.ts";
 import { newRecoveryPhrase, phraseToEntropy, recoveryHash } from "./lib/recovery.ts";
 import { checkText, cleanText, type FilterTerms, TextRuleError } from "./lib/text.ts";
 import { DIRECTORY_SCHEMA } from "./schema.ts";
+import { AuditLog, type AuditKeys, type CheckpointStore } from "./audit.ts";
 
 export type Role = "member" | "moderator" | "owner";
 export type Status = "active" | "muted" | "suspended" | "protective" | "banned" | "deleted";
@@ -44,8 +45,8 @@ export interface DirectorySecrets {
   recoveryPepper: string;
   /** SHA-256 hex of the one-time owner claim code (Cloudflare secret). Unset = no claim possible. */
   ownerClaimHash?: string;
-  /** Key for the audit chain's HMAC (Cloudflare secret), so records can't be silently rewritten. */
-  auditKey: string;
+  /** Audit chain signing keys (Cloudflare secrets; see audit.ts). */
+  auditKeys: AuditKeys;
 }
 
 export interface RoomInfo {
@@ -94,12 +95,15 @@ export class Directory {
   readonly secrets: DirectorySecrets;
   readonly config: CommunityConfig;
 
-  constructor(sql: Sql, clock: Clock, secrets: DirectorySecrets, config: CommunityConfig = DEFAULT_CONFIG) {
+  readonly auditLog: AuditLog;
+
+  constructor(sql: Sql, clock: Clock, secrets: DirectorySecrets, checkpoints: CheckpointStore, config: CommunityConfig = DEFAULT_CONFIG) {
     this.sql = sql;
     this.clock = clock;
     this.secrets = secrets;
     this.config = config;
     for (const statement of DIRECTORY_SCHEMA) this.sql.exec(statement);
+    this.auditLog = new AuditLog(sql, clock, secrets.auditKeys, checkpoints);
     const now = this.clock.now();
     for (const r of SYSTEM_ROOMS) {
       this.sql.exec(
@@ -732,7 +736,7 @@ export class Directory {
       }
       if (next === "suspended" || next === "protective" || next === "banned") this.revokeAll(accountId);
     }
-    await this.audit(actorPublicId, `action:${kind}`, this.publicIdOf(accountId), JSON.stringify({ actionId, reason, rule, until, reportId }));
+    await this.audit(actorPublicId, `action:${kind}`, this.publicIdOf(accountId), reason, { actionId, rule, until, reportId });
     return actionId;
   }
 
@@ -780,7 +784,7 @@ export class Directory {
     this.sql.exec(`update accounts set role = 'owner' where id = ?`, session.accountId);
     this.sql.exec(`insert or replace into step_up_keys(account_id, spki, created_at) values (?, ?, ?)`, session.accountId, input.stepUpKey, this.clock.now());
     this.putSetting("owner_claimed", "1");
-    await this.audit(session.publicId, "owner:claimed", session.publicId, null);
+    await this.audit(session.publicId, "owner:claimed", session.publicId, "Owner claimed with the one-time code");
     return this.me(session.accountId);
   }
 
@@ -792,7 +796,7 @@ export class Directory {
     }
     await this.requireSignature(input.challengeId, "step_up_key", input.stepUpKey, input.signature);
     this.sql.exec(`insert into step_up_keys(account_id, spki, created_at) values (?, ?, ?)`, session.accountId, input.stepUpKey, this.clock.now());
-    await this.audit(session.publicId, "moderator:key_registered", session.publicId, null);
+    await this.audit(session.publicId, "moderator:key_registered", session.publicId, "Confirmation key registered");
   }
 
   /** Strong re-authentication: a fresh signature from the user-authentication-bound key. */
@@ -909,7 +913,7 @@ export class Directory {
         decision === "dismiss" ? "dismissed" : "actioned", now, `${decision} (same incident)`, session.publicId, report.post_id,
       );
     }
-    await this.audit(session.publicId, `report:${decision}`, reportId, JSON.stringify({ rule, severity }));
+    await this.audit(session.publicId, `report:${decision}`, reportId, reason, { rule, severity });
     return { ...result, roomId: report.room_id, postId: report.post_id };
   }
 
@@ -949,7 +953,7 @@ export class Directory {
     const kind = input.action;
     if (kind === "lift") {
       this.sql.exec(`update accounts set status = 'active', status_until = null, status_reason = null where id = ?`, id);
-      await this.audit(session.publicId, "action:lift", publicId, typeof input.reason === "string" ? input.reason.slice(0, 300) : null);
+      await this.audit(session.publicId, "action:lift", publicId, typeof input.reason === "string" ? input.reason : "Restriction lifted");
       return this.memberDetail(session, publicId);
     }
     if (typeof kind !== "string" || !["warn", "mute", "suspend", "protective", "ban"].includes(kind)) throw new ApiError(400, "decision", "Choose an action.");
@@ -1025,12 +1029,12 @@ export class Directory {
         this.sql.exec(`update accounts set status = 'active', status_until = null, status_reason = null where id = ?`, action.account_id);
       }
     }
-    await this.audit(session.publicId, `appeal:${reverse ? "reverse" : "uphold"}`, appealId, null);
+    await this.audit(session.publicId, `appeal:${reverse ? "reverse" : "uphold"}`, appealId, typeof input.note === "string" && input.note.trim() ? input.note : reverse ? "Appeal accepted" : "Appeal declined");
   }
 
   // ------------------------------------------------------------------ owner tools
 
-  async setRole(session: Session, publicId: string, role: unknown): Promise<void> {
+  async setRole(session: Session, publicId: string, role: unknown, reason?: string): Promise<void> {
     this.requireModerator(session, true);
     if (role !== "member" && role !== "moderator") throw new ApiError(400, "role", "Choose member or moderator.");
     const id = this.accountIdFor(publicId);
@@ -1038,14 +1042,14 @@ export class Directory {
     this.sql.exec(`update accounts set role = ? where id = ? and role != 'owner'`, role, id);
     if (role === "member") this.sql.exec(`delete from step_up_keys where account_id = ?`, id);
     this.sql.exec(`update sessions set elevated_until = 0 where account_id = ?`, id);
-    await this.audit(session.publicId, `role:${role}`, publicId, null);
+    await this.audit(session.publicId, `role:${role}`, publicId, reason ?? "Role changed by the owner");
   }
 
   /** Owner resets a moderator's confirmation key (e.g. new phone). */
   async resetStepUpKey(session: Session, publicId: string): Promise<void> {
     this.requireModerator(session, true);
     this.sql.exec(`delete from step_up_keys where account_id = ? and account_id != ?`, this.accountIdFor(publicId), session.accountId);
-    await this.audit(session.publicId, "moderator:key_reset", publicId, null);
+    await this.audit(session.publicId, "moderator:key_reset", publicId, "Confirmation key reset by the owner");
   }
 
   getFilters(session: Session): Record<Area, FilterTerms> {
@@ -1059,7 +1063,7 @@ export class Directory {
     const t = (terms ?? {}) as Record<string, unknown>;
     const clean = (list: unknown) => (Array.isArray(list) ? list : []).filter((x) => typeof x === "string" && x.trim()).map((x) => (x as string).trim().slice(0, 60)).slice(0, 2000);
     this.putSetting(`filters:${area}`, JSON.stringify({ block: clean(t.block), review: clean(t.review) }));
-    await this.audit(session.publicId, "filters:update", area, null);
+    await this.audit(session.publicId, "filters:update", area, "Filter lists updated", { block: (t.block as unknown[] | undefined)?.length ?? 0, review: (t.review as unknown[] | undefined)?.length ?? 0 });
   }
 
   async setRoomControls(session: Session, roomId: string, input: Record<string, unknown>): Promise<RoomInfo> {
@@ -1069,55 +1073,35 @@ export class Directory {
     if (typeof input.slowModeMs === "number") {
       this.sql.exec(`update rooms set slow_mode_ms = ? where id = ?`, Math.max(0, Math.min(input.slowModeMs, 10 * 60_000)), roomId);
     }
-    await this.audit(session.publicId, "room:controls", roomId, JSON.stringify({ locked: input.locked, slowModeMs: input.slowModeMs }));
+    await this.audit(session.publicId, "room:controls", roomId, typeof input.reason === "string" ? input.reason : "Room controls changed", { locked: typeof input.locked === "boolean" ? input.locked : null, slowModeMs: typeof input.slowModeMs === "number" ? input.slowModeMs : null });
     return this.room(roomId);
   }
 
   /** Emergency switch: owner only, confirmed. Signs everyone else out; the rest of MugiVerse is unaffected. */
-  async setEmergency(session: Session, on: unknown, confirm: unknown): Promise<void> {
+  async setEmergency(session: Session, on: unknown, confirm: unknown, reason?: string): Promise<void> {
     this.requireModerator(session, true);
     if (typeof on !== "boolean" || confirm !== true) throw new ApiError(400, "confirm", "Confirm this action.");
     this.putSetting("emergency", on ? "1" : "0");
     if (on) this.sql.exec(`delete from sessions where account_id != ?`, session.accountId);
-    await this.audit(session.publicId, on ? "emergency:on" : "emergency:off", null, null);
+    await this.audit(session.publicId, on ? "emergency:on" : "emergency:off", null, reason ?? "Emergency switch");
   }
 
-  // ------------------------------------------------------------------ audit (tamper-evident hash chain)
+  // ------------------------------------------------------------------ audit (HMAC-SHA-256 chain, see audit.ts)
 
-  private auditQueue: Promise<unknown> = Promise.resolve();
-
-  /** Appends to the audit chain. Serialized so two actions can't fork the chain. */
-  audit(actor: string, action: string, target: string | null, detail: string | null): Promise<void> {
-    const run = async () => {
-      const last = this.sql.exec<Row>(`select hash from audit order by seq desc limit 1`)[0];
-      const prev = last ? str(last, "hash") : "genesis";
-      const at = this.clock.now();
-      const hash = await hmacHex(this.secrets.auditKey, `${prev}|${at}|${actor}|${action}|${target ?? ""}|${detail ?? ""}`);
-      this.sql.exec(`insert into audit(at, actor, action, target, detail, prev_hash, hash) values (?, ?, ?, ?, ?, ?, ?)`, at, actor, action, target, detail, prev, hash);
-    };
-    const next = this.auditQueue.then(run, run);
-    this.auditQueue = next.catch(() => undefined);
-    return next;
+  /** Every moderation action: who (public id), what, on what, why, when (timestamp added by the log). */
+  async audit(actor: string, action: string, target: string | null, reason: string, detail?: Record<string, string | number | boolean | null>): Promise<void> {
+    await this.auditLog.append({ actor, action, target, reason, detail });
   }
 
-  auditLog(session: Session, target?: string): Record<string, unknown>[] {
+  auditEntries(session: Session, target?: string): Record<string, unknown>[] {
     this.requireModerator(session);
-    const rows = target
-      ? this.sql.exec<Row>(`select * from audit where target = ? order by seq desc limit 200`, target)
-      : this.sql.exec<Row>(`select * from audit order by seq desc limit 200`);
-    return rows.map((r) => ({ seq: r.seq, at: r.at, actor: r.actor, action: r.action, target: r.target, detail: r.detail }));
+    return this.auditLog.list(target);
   }
 
-  /** True when no audit row was edited, removed or reordered (checked with the secret key). */
-  async verifyAudit(): Promise<boolean> {
-    let prev = "genesis";
-    for (const r of this.sql.exec<Row>(`select * from audit order by seq asc`)) {
-      if (str(r, "prev_hash") !== prev) return false;
-      const expect = await hmacHex(this.secrets.auditKey, `${prev}|${r.at}|${r.actor}|${r.action}|${r.target ?? ""}|${r.detail ?? ""}`);
-      if (!safeEqual(str(r, "hash"), expect)) return false;
-      prev = expect;
-    }
-    return true;
+  /** Owner-only, paged so each request stays small. */
+  async verifyAudit(session: Session, fromSeq: number, limit: number): Promise<Record<string, unknown>> {
+    this.requireModerator(session, true);
+    return { ...(await this.auditLog.verify(fromSeq, limit)) };
   }
 }
 

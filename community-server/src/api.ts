@@ -206,7 +206,8 @@ async function route(request: Request, backend: Backend): Promise<Response> {
     if (method === "GET" && at("mod", "members", "*")) return json(await backend.dir("memberDetail", session, path[2]));
     if (method === "POST" && at("mod", "members", "*", "action")) return json(await backend.dir("actOnMember", session, path[2], await readBody(request)));
     if (method === "PUT" && at("mod", "members", "*", "role")) {
-      await backend.dir("setRole", session, path[2], (await readBody(request)).role);
+      const body = await readBody(request);
+      await backend.dir("setRole", session, path[2], body.role, typeof body.reason === "string" ? body.reason : undefined);
       return json({ ok: true });
     }
     if (method === "DELETE" && at("mod", "members", "*", "key")) {
@@ -227,23 +228,29 @@ async function route(request: Request, backend: Backend): Promise<Response> {
     if (method === "POST" && at("mod", "rooms", "*", "posts", "*", "approve")) {
       await backend.dir("requireModerator", session);
       await backend.room(path[2], "approve", path[4]);
+      await backend.dir("audit", session.publicId, "post:approve", `${path[2]}/${path[4]}`, "Held post approved");
       return json({ ok: true });
     }
     if (method === "POST" && at("mod", "rooms", "*", "posts", "*", "remove")) {
       await backend.dir("requireModerator", session);
       const body = await readBody(request);
       await backend.room(path[2], "remove", path[4], typeof body.reason === "string" ? body.reason : "Community rules");
-      await backend.dir("audit", session.publicId, "post:remove", `${path[2]}/${path[4]}`, null);
+      await backend.dir("audit", session.publicId, "post:remove", `${path[2]}/${path[4]}`, typeof body.reason === "string" ? body.reason : "Community rules");
       return json({ ok: true });
     }
     if (method === "POST" && at("mod", "emergency")) {
       const body = await readBody(request);
       const rooms = body.on === true ? await backend.dir("recentRoomIds") : [];
-      await backend.dir("setEmergency", session, body.on, body.confirm);
+      await backend.dir("setEmergency", session, body.on, body.confirm, typeof body.reason === "string" ? body.reason : undefined);
       for (const roomId of rooms) await backend.closeLive(roomId);
       return json({ ok: true });
     }
-    if (method === "GET" && at("mod", "audit")) return json({ entries: await backend.dir("auditLog", session, url.searchParams.get("target") ?? undefined) });
+    if (method === "GET" && at("mod", "audit")) return json({ entries: await backend.dir("auditEntries", session, url.searchParams.get("target") ?? undefined) });
+    if (method === "GET" && at("mod", "audit", "verify")) {
+      const from = Number(url.searchParams.get("from") ?? "1");
+      const limit = Number(url.searchParams.get("limit") ?? "300");
+      return json(await backend.dir("verifyAudit", session, Number.isFinite(from) ? from : 1, Number.isFinite(limit) ? limit : 300));
+    }
   }
   throw new ApiError(404, "not_found", "Not found.");
 }
