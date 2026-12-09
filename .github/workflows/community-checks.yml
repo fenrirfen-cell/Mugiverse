@@ -1,0 +1,44 @@
+# MugiVerse Community checks: runs only for the feature/community branch. Builds nothing for
+# release, publishes nothing, deploys nothing, needs no secrets.
+name: community-checks
+
+on:
+  push:
+    branches: [feature/community]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: community-server
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - run: npm run typecheck
+
+  app-module:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: false
+      - name: Read side submodule (needed to configure the build)
+        run: git submodule update --init tsundoku
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Compile and test the Community module only
+        run: |
+          chmod +x gradlew
+          ./gradlew :community:compileAndroidMain :community:testAndroidHostTest --stacktrace

@@ -3,8 +3,11 @@
 
 const encoder = new TextEncoder();
 
-export function utf8(text: string): Uint8Array {
-  return encoder.encode(text);
+/** Bytes backed by a plain ArrayBuffer (what WebCrypto accepts). */
+export type Bytes = Uint8Array<ArrayBuffer>;
+
+export function utf8(text: string): Bytes {
+  return new Uint8Array(encoder.encode(text));
 }
 
 export function b64urlEncode(bytes: Uint8Array): string {
@@ -14,7 +17,7 @@ export function b64urlEncode(bytes: Uint8Array): string {
 }
 
 /** Accepts standard or URL-safe base64, with or without padding. Throws on bad input. */
-export function b64Decode(text: string): Uint8Array {
+export function b64Decode(text: string): Bytes {
   const clean = text.trim().replace(/-/g, "+").replace(/_/g, "/");
   if (!/^[A-Za-z0-9+/]*={0,2}$/.test(clean)) throw new Error("bad base64");
   const padded = clean + "=".repeat((4 - (clean.length % 4)) % 4);
@@ -24,7 +27,7 @@ export function b64Decode(text: string): Uint8Array {
   return out;
 }
 
-export function randomBytes(length: number): Uint8Array {
+export function randomBytes(length: number): Bytes {
   const out = new Uint8Array(length);
   crypto.getRandomValues(out);
   return out;
@@ -40,12 +43,12 @@ export function randomId(): string {
   return b64urlEncode(randomBytes(16));
 }
 
-export async function sha256(data: Uint8Array | string): Promise<Uint8Array> {
+export async function sha256(data: Bytes | string): Promise<Bytes> {
   const bytes = typeof data === "string" ? utf8(data) : data;
   return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
 }
 
-export async function sha256Hex(data: Uint8Array | string): Promise<string> {
+export async function sha256Hex(data: Bytes | string): Promise<string> {
   return toHex(await sha256(data));
 }
 
@@ -67,7 +70,7 @@ export function safeEqual(a: string, b: string): boolean {
  * Android's SHA256withECDSA produces ASN.1 DER signatures; WebCrypto expects the raw
  * 64-byte r||s form (IEEE P1363). Converts DER to raw; returns raw input unchanged.
  */
-export function ecdsaDerToRaw(signature: Uint8Array, size = 32): Uint8Array {
+export function ecdsaDerToRaw(signature: Bytes, size = 32): Bytes {
   if (signature.length === size * 2) return signature;
   let i = 0;
   if (signature[i++] !== 0x30) throw new Error("bad signature");
@@ -77,7 +80,7 @@ export function ecdsaDerToRaw(signature: Uint8Array, size = 32): Uint8Array {
     seqLen = 0;
     for (let k = 0; k < n; k++) seqLen = (seqLen << 8) | signature[i++];
   }
-  const readInt = (): Uint8Array => {
+  const readInt = (): Bytes => {
     if (signature[i++] !== 0x02) throw new Error("bad signature");
     const len = signature[i++];
     let value = signature.slice(i, i + len);

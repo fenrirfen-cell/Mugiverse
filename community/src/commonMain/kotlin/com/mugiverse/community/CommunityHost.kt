@@ -1,0 +1,74 @@
+package com.mugiverse.community
+
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * Everything Community needs from the main MugiVerse app, and nothing more. The main app
+ * implements this once; Community never reads the app's profiles, libraries, history,
+ * sources or settings directly.
+ *
+ * Privacy contract (enforced by what is NOT here):
+ *  - no profile names, avatars, emails or device identifiers,
+ *  - no watch/reading history, library contents or source/add-on information,
+ *  - no Secret Library or private-mode data of any kind.
+ */
+interface CommunityHost {
+    /** Off by default. Community shows nothing and makes no network calls while false. */
+    val enabled: StateFlow<Boolean>
+
+    /** Community server address, e.g. the local dev server. Null = not configured (Community stays hidden). */
+    val serverUrl: String?
+
+    /**
+     * An opaque key for the active local profile, used only to keep each profile's Community
+     * key, session and caches separate. It is never sent to the server.
+     */
+    val localProfileKey: StateFlow<String>
+
+    /**
+     * True while anything private is on screen or unlocked (Secret Library open, future private
+     * modes). Community hides itself and live chat overlays while this is true.
+     */
+    val privateContextActive: StateFlow<Boolean>
+
+    /**
+     * Confirmed progress for one public title, read from the app's own Cinema progress.
+     * Returns null when unknown. Must return null for anything in the Secret Library.
+     * The result stays on the device; Community never uploads it.
+     */
+    suspend fun confirmedProgress(mediaKey: String): ConfirmedProgress?
+
+    /** Public catalog details (title and artwork) for a public id; null if unknown. */
+    suspend fun publicTitle(mediaKey: String): PublicTitle?
+
+    /** Small key-value store, partitioned by local profile, for device-only settings (spoiler picker). */
+    fun localStore(profileKey: String): LocalStore
+
+    /** Opens an app screen for a public title (title details). */
+    fun openTitle(mediaKey: String)
+
+    /** The Turnstile check before sign-up and recovery; returns a token or null if cancelled. */
+    suspend fun turnstileToken(): String?
+}
+
+/** Where a reader or watcher has confirmed they are, for one title. Device-only. */
+data class ConfirmedProgress(
+    val version: String? = null,
+    val season: Int? = null,
+    val episode: Int? = null,
+    val volume: Int? = null,
+    val chapter: Double? = null,
+    val finished: Boolean = false,
+)
+
+data class PublicTitle(
+    val mediaKey: String,
+    val mediaType: String,
+    val title: String,
+    val artworkUrl: String?,
+)
+
+interface LocalStore {
+    fun get(key: String): String?
+    fun put(key: String, value: String?)
+}

@@ -42,4 +42,6 @@ includeBuild("tsundoku") {
 include(":composeApp")
 include(":androidApp")
 include(":cloudstreamLibrary")
+// MugiVerse Community (feature/community): isolated module, not linked into the app yet.
+include(":community")
 include(":baselineprofile")
