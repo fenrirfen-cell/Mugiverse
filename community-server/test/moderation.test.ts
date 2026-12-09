@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DAY, makeOwner, makeWorld, newDevice, OWNER_CODE, register, relogin, signed, stepUp } from "./harness.ts";
+import { Authenticator, DAY, makeModerator, makeOwner, makeWorld, newDevice, OWNER_CODE, passkeyOptions, register, relogin, signed, stepUp, stepUpResult } from "./harness.ts";
 
 async function postIn(w: any, member: any, body: string): Promise<string> {
   const res = await w.call("POST", "/v1/rooms/lounge/posts", { body }, member.token);
@@ -8,28 +8,31 @@ async function postIn(w: any, member: any, body: string): Promise<string> {
   return res.data.posts[0].id;
 }
 
-test("Moderation Center is invisible to members and needs strong re-confirmation for the owner", async () => {
+test("Moderation Center is invisible to members and needs a server-verified passkey for the owner", async () => {
   const w = await makeWorld();
   const m = await register(w, "Member");
   assert.equal((await w.call("GET", "/v1/mod/overview", undefined, m.token)).status, 404);
   const owner = await register(w, "Captain");
-  // Wrong claim code
-  const key = await newDevice();
-  const bad = await w.call("POST", "/v1/owner/claim", { code: "guess", stepUpKey: key.spki, ...(await signed(w, key, "owner_claim")) }, owner.token);
-  assert.equal(bad.status, 403);
-  const stepKey = await makeOwner(w, owner);
+  // Wrong claim code: no passkey ceremony is even offered.
+  assert.equal((await w.call("POST", "/v1/staff/passkey/options", { purpose: "owner_claim", code: "guess" }, owner.token)).status, 403);
+  const ownerKey = await makeOwner(w, owner);
   assert.equal((await w.call("GET", "/v1/mod/overview", undefined, owner.token)).status, 200);
   // The claim works once only.
-  const again = await w.call("POST", "/v1/owner/claim", { code: OWNER_CODE, stepUpKey: key.spki, ...(await signed(w, key, "owner_claim")) }, m.token);
-  assert.equal(again.status, 404);
-  // Elevation expires; a fresh confirmation is needed.
+  assert.equal((await w.call("POST", "/v1/staff/passkey/options", { purpose: "owner_claim", code: OWNER_CODE }, m.token)).status, 404);
+  // Elevation expires; a fresh passkey confirmation is needed.
   w.clock.advance(11 * 60_000);
   assert.equal((await w.call("GET", "/v1/mod/overview", undefined, owner.token)).status, 401);
-  await stepUp(w, owner, stepKey);
+  await stepUp(w, owner, ownerKey);
   assert.equal((await w.call("GET", "/v1/mod/overview", undefined, owner.token)).status, 200);
-  // Step-up with the normal device key (not the confirmation key) fails.
-  const wrong = await signed(w, owner.device, "step_up");
-  assert.equal((await w.call("POST", "/v1/mod/step-up", wrong, owner.token)).status, 401);
+  // A different (unregistered) passkey fails, and so does one without user verification.
+  const stranger = await Authenticator.create();
+  assert.equal((await stepUpResult(w, owner, stranger)).status, 401);
+  ownerKey.userVerified = false;
+  assert.equal((await stepUpResult(w, owner, ownerKey)).status, 401);
+  ownerKey.userVerified = true;
+  // The old device-key signature path is gone: a member's device signature can't elevate.
+  const wrong = await signed(w, owner.device, "login");
+  assert.equal((await w.call("POST", "/v1/mod/step-up", wrong, owner.token)).status, 400);
 });
 
 test("strike ladder: warning, 24h mute (read-only), 7-day suspension, then a reviewed ban", async () => {
@@ -192,21 +195,28 @@ test("reports carry the server's copy of the message, not the reporter's", async
   assert.ok(!JSON.stringify(detail.data).includes(b.publicId)); // the reporter stays anonymous to moderators' report view
 });
 
-test("roles: owner appoints a moderator, who needs their own confirmation key and can't touch the owner", async () => {
+test("roles: a moderator needs the owner's enrollment code to add a passkey and can't act on staff", async () => {
   const w = await makeWorld();
   const owner = await register(w, "Captain");
   const mod = await register(w, "Helper");
   const member = await register(w, "Member");
-  await makeOwner(w, owner);
-  assert.equal((await w.call("PUT", `/v1/mod/members/${mod.publicId}/role`, { role: "moderator" }, owner.token)).status, 200);
+  const ownerKey = await makeOwner(w, owner);
+  // Appointing a moderator needs a fresh confirmation.
+  w.clock.advance(6 * 60_000);
+  assert.equal((await w.call("PUT", `/v1/mod/members/${mod.publicId}/role`, { role: "moderator" }, owner.token)).status, 401);
+  await stepUp(w, owner, ownerKey);
+  const appointed = await w.call("PUT", `/v1/mod/members/${mod.publicId}/role`, { role: "moderator" }, owner.token);
+  assert.equal(appointed.status, 200);
+  assert.match(appointed.data.enrollmentCode, /^[A-Z2-9]{5}(-[A-Z2-9]{5}){3}$/);
   await relogin(w, mod);
   assert.equal((await w.call("GET", "/v1/mod/overview", undefined, mod.token)).status, 401);
-  const modKey = await newDevice();
-  const reg = await w.call("POST", "/v1/mod/key", { stepUpKey: modKey.spki, ...(await signed(w, modKey, "step_up_key")) }, mod.token);
-  assert.equal(reg.status, 200);
-  // A second key can't be self-registered (only the owner can reset it).
-  const other = await newDevice();
-  assert.equal((await w.call("POST", "/v1/mod/key", { stepUpKey: other.spki, ...(await signed(w, other, "step_up_key")) }, mod.token)).status, 409);
+  // Without the code (e.g. a stolen session), no passkey can be enrolled.
+  assert.equal((await w.call("POST", "/v1/staff/passkey/options", { purpose: "moderator_enroll", code: "AAAAA-AAAAA-AAAAA-AAAAA" }, mod.token)).status, 403);
+  const modKey = await Authenticator.create();
+  const options = await passkeyOptions(w, mod, { purpose: "moderator_enroll", code: appointed.data.enrollmentCode });
+  assert.equal((await w.call("POST", "/v1/staff/enroll", { code: appointed.data.enrollmentCode, challengeId: options.challengeId, credential: await modKey.register(options) }, mod.token)).status, 200);
+  // The code is single-use.
+  assert.equal((await w.call("POST", "/v1/staff/passkey/options", { purpose: "moderator_enroll", code: appointed.data.enrollmentCode }, mod.token)).status, 403);
   await stepUp(w, mod, modKey);
   assert.equal((await w.call("GET", "/v1/mod/overview", undefined, mod.token)).status, 200);
   assert.equal((await w.call("POST", `/v1/mod/members/${owner.publicId}/action`, { action: "mute" }, mod.token)).status, 403);
@@ -215,6 +225,13 @@ test("roles: owner appoints a moderator, who needs their own confirmation key an
   assert.equal((await w.call("POST", `/v1/mod/members/${member.publicId}/action`, { action: "mute" }, mod.token)).status, 200);
   // Members can't promote themselves.
   assert.equal((await w.call("PATCH", "/v1/me", { role: "owner" }, member.token)).data.role, "member");
+  // Moderators don't see who is staff, and audit records use staff aliases, never usernames or public ids.
+  const detail = await w.call("GET", `/v1/mod/members/${owner.publicId}`, undefined, mod.token);
+  assert.equal(detail.data.role, "member");
+  const audit = await w.call("GET", "/v1/mod/audit", undefined, mod.token);
+  const text = JSON.stringify(audit.data);
+  assert.ok(!text.includes(owner.publicId) && !text.includes(mod.publicId) && !text.includes("Captain") && !text.includes("Helper"));
+  assert.ok(text.includes("staff:Owner"));
 });
 
 test("emergency switch: owner only, confirmed, signs everyone else out and stops new activity", async () => {

@@ -10,6 +10,10 @@
 //  - Records hold public ids, report/room ids and moderator-written reasons only. Contact details
 //    are redacted from reasons; no IPs, keys, emails, birth dates or private account data.
 //  - Verification runs in pages so it stays within the free plan's per-request CPU limit.
+//  - Retention: records older than the retention period are removed from the start of the chain
+//    only. The last removed record's sequence number and MAC are kept as a signed "anchor", so
+//    the remaining chain still verifies, and removing anything else (or forging the anchor) is
+//    still detected.
 
 import { type Clock, type Sql } from "./lib/core.ts";
 import { hmacHex, safeEqual } from "./lib/crypto.ts";
@@ -68,7 +72,19 @@ export const AUDIT_SCHEMA = `create table if not exists audit(
   hash text not null
 )`;
 
+export const AUDIT_ANCHOR_SCHEMA = `create table if not exists audit_anchor(
+  id integer primary key check (id = 1),
+  seq integer not null,
+  hash text not null,
+  key_id text not null,
+  mac text not null
+)`;
+
 const MAX_REASON = 300;
+
+function anchorText(seq: number, hash: string): string {
+  return JSON.stringify(["mugiverse-audit-anchor-v1", seq, hash]);
+}
 
 function canonical(seq: number, at: number, actor: string, action: string, target: string | null, reason: string, detail: string | null, prev: string): string {
   // JSON array encoding: unambiguous even if a field contains separators.
@@ -100,6 +116,55 @@ export class AuditLog {
     this.keys = keys;
     this.checkpoints = checkpoints;
     this.sql.exec(AUDIT_SCHEMA);
+    this.sql.exec(AUDIT_ANCHOR_SCHEMA);
+  }
+
+  /** The signed start of the remaining chain after retention, or null when nothing was pruned. */
+  private async anchor(): Promise<{ seq: number; hash: string } | "invalid" | null> {
+    const row = this.sql.exec<Row>(`select seq, hash, key_id, mac from audit_anchor where id = 1`)[0];
+    if (!row) return null;
+    const key = this.keys.keys[String(row.key_id)];
+    if (!key || !safeEqual(String(row.mac), await hmacHex(key, anchorText(Number(row.seq), String(row.hash))))) return "invalid";
+    return { seq: Number(row.seq), hash: String(row.hash) };
+  }
+
+  /**
+   * Removes up to `max` of the oldest records created before `before` (retention). The chain is
+   * verified up to the cut first, so pruning can never hide earlier tampering silently: if the
+   * old part doesn't verify, nothing is removed and the problem is reported.
+   */
+  prune(before: number, max: number): Promise<{ removed: number; problem?: string }> {
+    const run = async (): Promise<{ removed: number; problem?: string }> => {
+      const rows = this.sql.exec<Row>(`select seq, at, hash from audit where at < ? order by seq asc limit ?`, before, Math.max(1, max));
+      if (!rows.length) return { removed: 0 };
+      const newest = this.sql.exec<Row>(`select max(seq) as s from audit`)[0];
+      // Always keep the newest record so the checkpoint still has something to match.
+      const last = rows.filter((r) => Number(r.seq) < Number(newest.s)).pop();
+      if (!last) return { removed: 0 };
+      const cut = Number(last.seq);
+      const anchor = await this.anchor();
+      const from = anchor && anchor !== "invalid" ? anchor.seq + 1 : 1;
+      const check = await this.verify(from, cut - from + 1);
+      if (!check.ok) return { removed: 0, problem: check.problem };
+      const hash = String(last.hash);
+      const keyId = this.keys.currentId;
+      const mac = await hmacHex(this.keys.keys[keyId], anchorText(cut, hash));
+      this.sql.exec(
+        `insert into audit_anchor(id, seq, hash, key_id, mac) values (1, ?, ?, ?, ?) on conflict(id) do update set seq = excluded.seq, hash = excluded.hash, key_id = excluded.key_id, mac = excluded.mac`,
+        cut, hash, keyId, mac,
+      );
+      this.sql.exec(`delete from audit where seq <= ?`, cut);
+      return { removed: rows.filter((r) => Number(r.seq) <= cut).length };
+    };
+    const next = this.queue.then(run, run);
+    this.queue = next.catch(() => undefined);
+    return next;
+  }
+
+  /** First sequence number still stored (1 when nothing was pruned). */
+  async firstSeq(): Promise<number> {
+    const anchor = await this.anchor();
+    return anchor && anchor !== "invalid" ? anchor.seq + 1 : 1;
   }
 
   /** Appends one record. Serialized so concurrent actions can't fork the chain. */
@@ -138,9 +203,14 @@ export class AuditLog {
    * `through + 1` until `done`. The final page also checks the independent checkpoint.
    */
   async verify(fromSeq = 1, limit = 500): Promise<VerifyResult> {
-    const start = Math.max(1, Math.floor(fromSeq));
+    const anchor = await this.anchor();
+    if (anchor === "invalid") return { ok: false, through: 0, done: true, problem: "retention anchor was altered" };
+    const floor = anchor ? anchor.seq + 1 : 1;
+    const start = Math.max(floor, Math.floor(fromSeq));
     let prev = "genesis";
-    if (start > 1) {
+    if (anchor && start === floor) {
+      prev = anchor.hash;
+    } else if (start > 1) {
       const before = this.sql.exec<Row>(`select seq, hash from audit where seq = ?`, start - 1)[0];
       if (!before) return { ok: false, through: start - 1, done: true, problem: `record ${start - 1} is missing` };
       prev = String(before.hash);
@@ -165,7 +235,7 @@ export class AuditLog {
     // End of the chain: compare with the independently stored checkpoint (catches truncation).
     const checkpoint = await this.checkpoints.latest();
     if (!checkpoint) {
-      return lastChecked === 0 ? { ok: true, through: 0, done: true } : { ok: false, through: lastChecked, done: true, problem: "checkpoint is missing" };
+      return lastChecked < floor ? { ok: true, through: lastChecked, done: true } : { ok: false, through: lastChecked, done: true, problem: "checkpoint is missing" };
     }
     const cpKey = this.keys.keys[checkpoint.keyId];
     if (!cpKey || !safeEqual(checkpoint.mac, await hmacHex(cpKey, checkpointText(checkpoint)))) {
@@ -180,7 +250,7 @@ export class AuditLog {
 
   /** Verifies the whole chain page by page (tests and owner tools). */
   async verifyAll(pageSize = 500): Promise<VerifyResult> {
-    let from = 1;
+    let from = await this.firstSeq();
     for (;;) {
       const result = await this.verify(from, pageSize);
       if (!result.ok || result.done) return result;

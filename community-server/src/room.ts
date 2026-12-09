@@ -164,6 +164,36 @@ export class Room {
     this.sql.exec(`delete from reactions where public_id = ?`, publicId);
   }
 
+  /** Retention: removes messages (and their reactions) older than the cutoff. Returns how many. */
+  prune(before: number, max = 1000): { removed: number; more: boolean } {
+    const ids = this.sql.exec<Row>(`select id from posts where created_at < ? order by created_at asc limit ?`, before, max + 1).map((r) => r.id as string);
+    const chunk = ids.slice(0, max);
+    for (const id of chunk) {
+      this.sql.exec(`delete from reactions where post_id = ?`, id);
+      this.sql.exec(`delete from posts where id = ?`, id);
+    }
+    return { removed: chunk.length, more: ids.length > max };
+  }
+
+  /** Oldest remaining message time (null when empty): used to schedule the next cleanup. */
+  oldest(): number | null {
+    const row = this.sql.exec<Row>(`select min(created_at) as t from posts`)[0];
+    return row && row.t != null ? Number(row.t) : null;
+  }
+
+  /** The member's own messages and reactions in this room, for their data export. */
+  exportAuthor(publicId: string): { posts: Record<string, unknown>[]; reactions: Record<string, unknown>[] } {
+    const posts = this.sql.exec<Row>(`select id, body, reply_to, tags, spoiler, sticker, created_at, removed from posts where author = ? order by seq asc limit 5000`, publicId);
+    const reactions = this.sql.exec<Row>(`select post_id, reaction from reactions where public_id = ? limit 5000`, publicId);
+    return {
+      posts: posts.map((r) => ({
+        id: r.id, at: r.created_at, text: r.body ?? null, replyTo: r.reply_to ?? null, tags: JSON.parse(r.tags as string),
+        spoiler: JSON.parse(r.spoiler as string), sticker: r.sticker ?? null, removed: r.removed ?? null,
+      })),
+      reactions: reactions.map((r) => ({ post: r.post_id, reaction: r.reaction })),
+    };
+  }
+
   /** Text excerpt for a report, captured by the server (the reporter can't supply it). */
   excerpt(postId: string): { author: string; text: string | null } | null {
     const post = this.get(postId);

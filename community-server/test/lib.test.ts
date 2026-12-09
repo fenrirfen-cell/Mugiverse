@@ -47,9 +47,8 @@ test("recovery phrases follow BIP-0039", async () => {
   const phrase = await entropyToPhrase(entropy);
   assert.deepEqual(await phraseToEntropy(phrase), entropy);
   assert.deepEqual(await phraseToEntropy(`  ${phrase.toUpperCase()} `), entropy);
-  const words = phrase.split(" ");
-  words[3] = words[3] === "zoo" ? "abandon" : "zoo";
-  assert.equal(await phraseToEntropy(words.join(" ")), null); // checksum catches typos
+  // Checksum catches a typo (fixed example, so the test can't pass or fail by chance).
+  assert.equal(await phraseToEntropy("abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon"), null);
   assert.equal(await phraseToEntropy("not a phrase"), null);
 });
 

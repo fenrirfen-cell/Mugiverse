@@ -27,17 +27,24 @@ export const DIRECTORY_SCHEMA: string[] = [
     day_key text,
     day_posts integer not null default 0,
     day_reports integer not null default 0,
-    last_post_at integer not null default 0
+    last_post_at integer not null default 0,
+    last_seen_at integer not null default 0,
+    invite_id text,
+    staff_alias text unique,
+    deleted_at integer,
+    enforcement text
   )`,
+  `create index if not exists accounts_seen on accounts(status, last_seen_at)`,
   `create table if not exists sessions(
     token_hash text primary key,
     account_id text not null,
     expires_at integer not null,
     elevated_until integer not null default 0,
+    fresh_until integer not null default 0,
     created_at integer not null
   )`,
   `create index if not exists sessions_account on sessions(account_id)`,
-  `create table if not exists challenges(id text primary key, nonce text not null, purpose text not null, expires_at integer not null)`,
+  `create table if not exists challenges(id text primary key, nonce text not null, purpose text not null, account_id text, expires_at integer not null)`,
   `create table if not exists age_locks(key_hash text primary key, until integer not null)`,
   `create table if not exists handle_reservations(handle_key text primary key, account_id text not null, until integer not null)`,
   `create table if not exists rooms(
@@ -73,7 +80,8 @@ export const DIRECTORY_SCHEMA: string[] = [
     created_at integer not null,
     resolved_at integer,
     resolution text,
-    resolved_by text
+    resolved_by text,
+    serious integer not null default 0
   )`,
   `create index if not exists reports_open on reports(status, priority, created_at)`,
   `create unique index if not exists reports_once on reports(reporter_id, coalesce(post_id, ''), coalesce(target_account_id, ''), category)`,
@@ -113,7 +121,50 @@ export const DIRECTORY_SCHEMA: string[] = [
     decided_by text
   )`,
   `create table if not exists settings(key text primary key, value text not null)`,
-  `create table if not exists step_up_keys(account_id text primary key, spki text not null, created_at integer not null)`,
+  // Staff passkeys (WebAuthn). Public keys only; private keys never leave the person's devices.
+  `create table if not exists passkeys(
+    id text primary key,
+    account_id text not null,
+    public_key text not null,
+    sign_count integer not null default 0,
+    label text not null,
+    backup_eligible integer not null default 0,
+    created_at integer not null,
+    last_used_at integer
+  )`,
+  `create index if not exists passkeys_account on passkeys(account_id)`,
+  // One-time codes the owner gives a new moderator to enroll their first passkey.
+  `create table if not exists enrollments(code_hash text primary key, account_id text not null, expires_at integer not null)`,
+  `create table if not exists owner_recovery(id text primary key, account_id text not null, requested_at integer not null, ready_at integer not null, status text not null)`,
+  // Invite-only testing. Only hashes of codes are stored.
+  `create table if not exists invites(
+    id text primary key,
+    code_hash text not null unique,
+    created_by text not null,
+    created_at integer not null,
+    expires_at integer not null,
+    uses_left integer not null,
+    revoked integer not null default 0
+  )`,
+  // Device keys of accounts deleted while restricted, until the restriction would have ended.
+  `create table if not exists restricted_keys(key_hash text primary key, until integer not null)`,
+  `create table if not exists notifications(
+    id text primary key,
+    account_id text not null,
+    kind text not null,
+    group_key text not null,
+    title text not null,
+    count integer not null default 1,
+    created_at integer not null,
+    updated_at integer not null,
+    read_at integer,
+    unique(account_id, group_key)
+  )`,
+  `create index if not exists notifications_account on notifications(account_id, updated_at)`,
+  // Legal holds pause automatic deletion for one account's records (owner only, audited).
+  `create table if not exists holds(id text primary key, account_id text not null, reason text not null, created_at integer not null, until integer not null)`,
+  `create table if not exists usage(day text not null, metric text not null, value integer not null, primary key(day, metric))`,
+  `create table if not exists room_stats(room_id text primary key, bytes integer not null, live integer not null, updated_at integer not null)`,
   `create table if not exists rate(key text primary key, window_start integer not null, count integer not null)`,
 ];
 
@@ -132,6 +183,7 @@ export const ROOM_SCHEMA: string[] = [
     pending_review integer not null default 0
   )`,
   `create index if not exists posts_author on posts(author)`,
+  `create index if not exists posts_created on posts(created_at)`,
   `create table if not exists reactions(post_id text not null, public_id text not null, reaction text not null, primary key(post_id, public_id, reaction))`,
   `create table if not exists meta(key text primary key, value text not null)`,
 ];

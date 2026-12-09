@@ -7,10 +7,11 @@
 //    The device key is a per-install public key used only to sign in.
 //  - Internal account ids never leave this object; only random public ids do.
 
-import { ApiError, type Clock, type CommunityConfig, DAY, DEFAULT_CONFIG, isAdult, type Sql } from "./lib/core.ts";
+import { ApiError, type Clock, type CommunityConfig, DAY, DEFAULT_CONFIG, HOUR, isAdult, type Sql } from "./lib/core.ts";
 import {
-  b64Decode, challengeMessage, importDeviceKey, randomId, randomToken, safeEqual, sha256Hex, verifyDeviceSignature,
+  b64Decode, b64urlEncode, challengeMessage, hmacHex, randomBytes, randomId, randomToken, safeEqual, sha256Hex, verifyDeviceSignature,
 } from "./lib/crypto.ts";
+import { verifyAssertion, verifyRegistration, WebAuthnError } from "./lib/webauthn.ts";
 import { handleKey, handleProblem } from "./lib/handles.ts";
 import { MEDIA_TYPES, validMediaKey } from "./lib/media.ts";
 import { newRecoveryPhrase, phraseToEntropy, recoveryHash } from "./lib/recovery.ts";
@@ -35,6 +36,8 @@ export interface Session {
   status: Status;
   statusUntil: number | null;
   elevated: boolean;
+  /** Passkey confirmation in the last few minutes: required for the most sensitive actions. */
+  fresh: boolean;
   needsTerms: boolean;
   matureEligible: boolean;
   createdAt: number;
@@ -48,6 +51,19 @@ export interface DirectorySecrets {
   /** Audit chain signing keys (Cloudflare secrets; see audit.ts). */
   auditKeys: AuditKeys;
 }
+
+/** Callbacks into the hosting Durable Object (optional in tests). */
+export interface DirectoryHooks {
+  /** Staff accounts with new inbox items (live ping, no content). */
+  inboxChanged?(accountIds: string[]): void;
+  /** Size of this object's database in bytes. */
+  databaseSize?(): number;
+}
+
+export type LoadLevel = "normal" | "conserve" | "rest";
+
+export const NOTIFY_KINDS = ["urgent", "reports", "appeals", "security", "escalations"] as const;
+export type NotifyKind = (typeof NOTIFY_KINDS)[number];
 
 export interface RoomInfo {
   id: string;
@@ -96,12 +112,17 @@ export class Directory {
   readonly config: CommunityConfig;
 
   readonly auditLog: AuditLog;
+  readonly hooks: DirectoryHooks;
+  /** Usage counted in memory and written in batches (fewer database writes on the free plan). */
+  private pendingUsage: Record<string, number> = {};
+  private pendingTotal = 0;
 
-  constructor(sql: Sql, clock: Clock, secrets: DirectorySecrets, checkpoints: CheckpointStore, config: CommunityConfig = DEFAULT_CONFIG) {
+  constructor(sql: Sql, clock: Clock, secrets: DirectorySecrets, checkpoints: CheckpointStore, config: CommunityConfig = DEFAULT_CONFIG, hooks: DirectoryHooks = {}) {
     this.sql = sql;
     this.clock = clock;
     this.secrets = secrets;
     this.config = config;
+    this.hooks = hooks;
     for (const statement of DIRECTORY_SCHEMA) this.sql.exec(statement);
     this.auditLog = new AuditLog(sql, clock, secrets.auditKeys, checkpoints);
     const now = this.clock.now();
@@ -157,7 +178,7 @@ export class Directory {
   // ------------------------------------------------------------------ challenges
 
   issueChallenge(purpose: string): { id: string; nonce: string; message: string; expiresAt: number } {
-    if (!["register", "login", "recover", "step_up", "owner_claim", "step_up_key"].includes(purpose)) {
+    if (!["register", "login", "recover"].includes(purpose)) {
       throw new ApiError(400, "bad_purpose", "Unknown request.");
     }
     const now = this.clock.now();
@@ -178,6 +199,26 @@ export class Directory {
       throw new ApiError(400, "challenge", "That request expired. Please try again.");
     }
     return challengeMessage(purpose, str(row, "nonce"));
+  }
+
+  /** Passkey challenges are bound to the signed-in account that asked for them. */
+  private newPasskeyChallenge(purpose: string, accountId: string): { id: string; challenge: string } {
+    const now = this.clock.now();
+    this.sql.exec(`delete from challenges where expires_at < ?`, now);
+    const id = randomId();
+    const challenge = randomToken(32);
+    this.sql.exec(`insert into challenges(id, nonce, purpose, account_id, expires_at) values (?, ?, ?, ?, ?)`, id, challenge, purpose, accountId, now + this.config.limits.challengeMs);
+    return { id, challenge };
+  }
+
+  private takePasskeyChallenge(id: unknown, purpose: string, accountId: string): string {
+    if (typeof id !== "string") throw new ApiError(400, "challenge", "Please try again.");
+    const row = this.sql.exec<Row>(`select nonce, purpose, account_id, expires_at from challenges where id = ?`, id)[0];
+    this.sql.exec(`delete from challenges where id = ?`, id);
+    if (!row || str(row, "purpose") !== purpose || row.account_id !== accountId || num(row, "expires_at") < this.clock.now()) {
+      throw new ApiError(400, "challenge", "That request expired. Please try again.");
+    }
+    return str(row, "nonce");
   }
 
   private async requireSignature(challengeId: unknown, purpose: string, spki: unknown, signature: unknown): Promise<void> {
@@ -223,6 +264,7 @@ export class Directory {
 
   async register(input: Record<string, unknown>): Promise<{ token: string; expiresAt: number; me: Record<string, unknown>; recoveryPhrase: string }> {
     if (this.emergency()) throw new ApiError(503, "paused", "Community is paused right now.");
+    this.requireCapacity("rest");
     const deviceKey = input.deviceKey;
     await this.requireSignature(input.challengeId, "register", deviceKey, input.signature);
     const keyHash = await sha256Hex(deviceKey as string);
@@ -230,6 +272,9 @@ export class Directory {
 
     const locked = this.sql.exec<Row>(`select until from age_locks where key_hash = ? and until > ?`, keyHash, now)[0];
     if (locked) throw new ApiError(403, "age_locked", "Community isn't available on this device. If this is a mistake, use the appeal contact.");
+    // A device whose account was deleted while restricted can't start over until the restriction ends.
+    const restricted = this.sql.exec<Row>(`select until from restricted_keys where key_hash = ? and until > ?`, keyHash, now)[0];
+    if (restricted) throw new ApiError(403, "restricted", "Community isn't available on this device right now. You can appeal through the contact on the rules page.");
     if (!this.termsOk(input.accepted)) throw new ApiError(400, "terms", "Please accept the current Terms, Guidelines and Privacy Policy.");
     // The age answer is only evaluated here; neither the year nor the month is stored.
     if (!isAdult(Number(input.birthYear), Number(input.birthMonth), now)) {
@@ -242,6 +287,7 @@ export class Directory {
     if (this.sql.exec<Row>(`select id from accounts where device_key_hash = ?`, keyHash)[0]) {
       throw new ApiError(409, "exists", "This device already has a Community account. Sign in instead.");
     }
+    const inviteId = await this.useInvite(input.invite);
 
     const { phrase, entropy } = await newRecoveryPhrase();
     const id = randomId();
@@ -249,9 +295,9 @@ export class Directory {
     const v = this.config.versions;
     this.sql.exec(
       `insert into accounts(id, public_id, device_key, device_key_hash, recovery_hash, handle, handle_key, avatar, adult_declared,
-        terms_version, guidelines_version, privacy_version, accepted_at, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)`,
+        terms_version, guidelines_version, privacy_version, accepted_at, created_at, last_seen_at, invite_id) values (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)`,
       id, publicId, deviceKey, keyHash, await recoveryHash(entropy, this.secrets.recoveryPepper), handle, handleKey(handle), avatar,
-      v.terms, v.guidelines, v.privacy, now, now,
+      v.terms, v.guidelines, v.privacy, now, now, now, inviteId,
     );
     const session = await this.newSession(id);
     return { ...session, me: this.me(id), recoveryPhrase: phrase };
@@ -285,6 +331,10 @@ export class Directory {
       deviceKey, keyHash, await recoveryHash(fresh.entropy, this.secrets.recoveryPepper), id,
     );
     this.sql.exec(`delete from sessions where account_id = ?`, id); // old devices are signed out
+    if (this.roleOf(id) !== "member") {
+      this.notifyOwner("security", "A staff account was moved to a new phone with its recovery phrase. If this wasn't expected, review Staff security.");
+      await this.audit("system", "staff:recovered", this.staffAliasOf(id), "Staff account recovered to a new device");
+    }
     const session = await this.newSession(id);
     return { ...session, me: this.me(id), recoveryPhrase: fresh.phrase };
   }
@@ -302,10 +352,12 @@ export class Directory {
     if (!token) throw new ApiError(401, "signed_out", "Sign in to Community.");
     const now = this.clock.now();
     const row = this.sql.exec<Row>(
-      `select s.expires_at, s.elevated_until, a.* from sessions s join accounts a on a.id = s.account_id where s.token_hash = ?`,
+      `select s.expires_at, s.elevated_until, s.fresh_until, a.* from sessions s join accounts a on a.id = s.account_id where s.token_hash = ?`,
       await sha256Hex(token),
     )[0];
     if (!row || num(row, "expires_at") < now || str(row, "status") === "deleted") throw new ApiError(401, "signed_out", "Sign in to Community.");
+    // Activity date for the inactive-account rule, written at most once a day.
+    if (now - num(row, "last_seen_at") > DAY) this.sql.exec(`update accounts set last_seen_at = ? where id = ?`, now, str(row, "id"));
     let status = str(row, "status") as Status;
     let statusUntil = row.status_until == null ? null : num(row, "status_until");
     // Timed mutes and suspensions end by themselves. Protective suspensions and bans never do.
@@ -322,6 +374,7 @@ export class Directory {
       status,
       statusUntil,
       elevated: num(row, "elevated_until") > now,
+      fresh: num(row, "fresh_until") > now,
       needsTerms: str(row, "terms_version") !== v.terms || str(row, "guidelines_version") !== v.guidelines || str(row, "privacy_version") !== v.privacy,
       matureEligible: row.mature_until != null && num(row, "mature_until") > now,
       createdAt: num(row, "created_at"),
@@ -354,7 +407,9 @@ export class Directory {
       versions: v,
       matureEligible: row.mature_until != null && num(row, "mature_until") > this.clock.now(),
       renameAvailableAt: lastRename === null ? null : lastRename + this.config.limits.renameEveryMs,
-      hasStepUpKey: !!this.sql.exec<Row>(`select 1 from step_up_keys where account_id = ?`, accountId)[0],
+      // Staff details are shown only to the staff member themselves, never on public profiles.
+      staffAlias: row.staff_alias ?? null,
+      passkeys: num(this.sql.exec<Row>(`select count(*) as n from passkeys where account_id = ?`, accountId)[0], "n"),
     };
   }
 
@@ -396,23 +451,42 @@ export class Directory {
    * is removed; records of serious cases are kept (without handle or keys) only as the retention
    * policy allows, so a deletion can't erase evidence of exploitation or threats.
    */
-  deleteAccount(session: Session): string[] {
+  async deleteAccount(session: Session): Promise<string[]> {
     const id = session.accountId;
+    const now = this.clock.now();
+    const row = this.sql.exec<Row>(`select status, status_until, device_key_hash, role from accounts where id = ?`, id)[0];
+    if (str(row, "role") === "owner") {
+      throw new ApiError(409, "owner", "Transfer or give up the owner role before deleting this account.");
+    }
     const rooms = this.sql.exec<Row>(`select room_id from account_rooms where account_id = ?`, id).map((r) => str(r, "room_id"));
-    const serious = this.sql.exec<Row>(`select 1 from strikes where account_id = ? and severity = 'serious' and reversed = 0`, id)[0];
+    const serious = !!this.sql.exec<Row>(`select 1 from strikes where account_id = ? and severity = 'serious' and reversed = 0`, id)[0];
+    const held = this.onHold(id);
+    // Deleting can't be used to escape an active restriction: a minimal marker (status and end
+    // date, no username or keys) stays, and this device can't register again until it ends.
+    const status = str(row, "status");
+    const restrictive = ["muted", "suspended", "protective", "banned"].includes(status);
+    const enforcement = restrictive || serious ? JSON.stringify({ status, until: row.status_until ?? null, serious }) : null;
+    if (restrictive) {
+      const until = status === "banned" || status === "protective" ? now + this.config.retention.seriousMs : num(row, "status_until") || now + DAY;
+      this.sql.exec(`insert or replace into restricted_keys(key_hash, until) values (?, ?)`, str(row, "device_key_hash"), until);
+    }
     this.sql.exec(
       `update accounts set status = 'deleted', device_key = null, device_key_hash = ?, recovery_hash = null, handle = 'deleted',
-        handle_key = ?, avatar = ?, status_until = null, status_reason = null, mature_until = null where id = ?`,
-      `deleted:${id}`, `deleted:${id}`, this.config.avatars[0], id,
+        handle_key = ?, avatar = ?, status_until = null, status_reason = null, mature_until = null, staff_alias = null,
+        deleted_at = ?, enforcement = ?, role = 'member' where id = ?`,
+      `deleted:${id}`, `deleted:${id}`, this.config.avatars[0], now, enforcement, id,
     );
-    for (const table of ["sessions", "follows", "account_rooms", "blocks", "step_up_keys", "handle_reservations"]) {
+    for (const table of ["sessions", "follows", "account_rooms", "blocks", "passkeys", "enrollments", "handle_reservations", "notifications", "owner_recovery"]) {
       this.sql.exec(`delete from ${table} where account_id = ?`, id);
     }
+    this.sql.exec(`delete from settings where key = ?`, `notify:${id}`);
     this.sql.exec(`delete from blocks where target_public_id = ?`, session.publicId);
+    this.sql.exec(`update invites set revoked = 1 where created_by = ?`, id);
     this.sql.exec(`update reports set reporter_id = 'deleted' where reporter_id = ?`, id);
-    if (!serious) {
-      this.sql.exec(`delete from strikes where account_id = ?`, id);
+    if (!serious && !held) {
       this.sql.exec(`delete from appeals where account_id = ?`, id);
+      this.sql.exec(`delete from strikes where account_id = ?`, id);
+      // Ban/suspension records stay only as the marker above; ordinary history goes.
       this.sql.exec(`delete from actions where account_id = ?`, id);
     }
     return rooms;
@@ -445,6 +519,7 @@ export class Directory {
   /** Throws unless this account may post or react right now. Browsing is never blocked by a mute. */
   requireWritable(session: Session): void {
     if (this.emergency()) throw new ApiError(503, "paused", "Community is paused right now.");
+    this.requireCapacity("rest");
     if (session.needsTerms) throw new ApiError(403, "terms", "Please review the updated Terms first.");
     switch (session.status) {
       case "active":
@@ -524,11 +599,16 @@ export class Directory {
   }
 
   /** Text checks, pacing and room bookkeeping for a new post, in one call. */
-  preparePost(session: Session, room: RoomInfo, body: unknown, stickerOnly: boolean): { text: string; review: boolean; me: PublicProfile } {
+  preparePost(session: Session, room: RoomInfo, body: unknown, stickerOnly: boolean, tags: unknown = []): { text: string; review: boolean; me: PublicProfile; tags: string[] } {
     this.requireWritable(session);
+    const allowed = this.tagsFor(room.kind);
+    const chosen = Array.isArray(tags) ? [...new Set(tags)] : [];
+    if (chosen.length > this.config.limits.maxTagsPerPost || !chosen.every((t) => typeof t === "string" && allowed.includes(t))) {
+      throw new ApiError(400, "tags", "Choose from this room's tags.");
+    }
     const text = stickerOnly && (body === undefined || body === "") ? { text: "", review: false } : this.checkUserText(body, room.area, this.config.limits.postChars);
     this.notePost(session, room);
-    return { ...text, me: this.publicProfiles([session.publicId])[0] };
+    return { ...text, me: this.publicProfiles([session.publicId])[0], tags: chosen as string[] };
   }
 
   // ------------------------------------------------------------------ rooms index
@@ -583,6 +663,7 @@ export class Directory {
     const id = `story:${mediaKey}`;
     const existing = this.sql.exec<Row>(`select * from rooms where id = ?`, id)[0];
     if (existing) return this.roomFromRow(existing);
+    this.requireCapacity("conserve");
     if (!this.rate(`rooms:${session.accountId}`, DAY, 20)) throw new ApiError(429, "slow_down", "You've opened a lot of new rooms today.");
     const title = this.checkUserText(input.title, "general", 120).text.replace(/\n/g, " ");
     const now = this.clock.now();
@@ -675,6 +756,8 @@ export class Directory {
       id, session.accountId, target, input.roomId ?? null, input.postId ?? null, category, note, excerpt ? excerpt.slice(0, 2000) : null,
       urgent ? 0 : 1, now,
     );
+    if (urgent) this.notifyStaff("urgent", "Urgent report waiting for review", `urgent:${id}`);
+    else this.notifyStaff("reports", "New reports waiting for review");
     let hideContent = false;
     if (urgent && target) {
       // Only reporters whose accounts are older than a day count, so a brand-new account swarm can't trigger this.
@@ -708,6 +791,7 @@ export class Directory {
        values (?, 'system', ?, ?, ?, 'other', ?, ?, 1, ?)`,
       randomId(), target ? str(target, "id") : null, roomId, postId, `Held by filter: ${reason}`, excerpt ? excerpt.slice(0, 2000) : null, this.clock.now(),
     );
+    this.notifyStaff("reports", "New reports waiting for review");
   }
 
   /** Rooms with activity in the last day (used to disconnect live listeners in an emergency). */
@@ -768,47 +852,341 @@ export class Directory {
     if (this.emergency() && !owner && session.role !== "owner") throw new ApiError(503, "paused", "Community is paused.");
   }
 
+  // ------------------------------------------------------------------ staff identity
+
+  roleOf(accountId: string): Role {
+    const row = this.sql.exec<Row>(`select role from accounts where id = ?`, accountId)[0];
+    return (row ? str(row, "role") : "member") as Role;
+  }
+
+  staffAliasOf(accountId: string): string {
+    const row = this.sql.exec<Row>(`select staff_alias from accounts where id = ?`, accountId)[0];
+    return (row?.staff_alias as string | null) ?? "staff";
+  }
+
   /**
-   * One-time owner claim: the code's hash is a server secret set by the operator. The claiming
-   * account registers a separate step-up key (Android Keystore key that requires the screen lock
-   * or biometrics for every use). After this, no further claims are possible.
+   * How a staff member appears in moderation records: a staff alias, never their Community
+   * username or public id, so their everyday account isn't linked to their role.
+   */
+  actorOf(session: Session): string {
+    return `staff:${this.staffAliasOf(session.accountId)}`;
+  }
+
+  private assignStaffAlias(accountId: string, owner: boolean): void {
+    const current = this.sql.exec<Row>(`select staff_alias from accounts where id = ?`, accountId)[0];
+    if (current?.staff_alias) return;
+    let alias = owner ? "Owner" : "";
+    while (!alias || this.sql.exec<Row>(`select 1 from accounts where staff_alias = ?`, alias)[0]) {
+      alias = `Staff-${b64urlEncode(randomBytes(3)).toUpperCase().replace(/[^A-Z0-9]/g, "X")}`;
+    }
+    this.sql.exec(`update accounts set staff_alias = ? where id = ?`, alias, accountId);
+  }
+
+  // ------------------------------------------------------------------ passkeys (owner and moderators)
+
+  private webauthn(): { rpId: string; origins: string[] } {
+    if (!this.config.webauthn) throw new ApiError(503, "passkeys_unavailable", "Passkeys aren't set up on this server yet.");
+    return this.config.webauthn;
+  }
+
+  private passkeysOf(accountId: string): Row[] {
+    return this.sql.exec<Row>(`select * from passkeys where account_id = ? order by created_at asc`, accountId);
+  }
+
+  /** A short, non-secret code shown once (owner recovery, moderator enrollment, invites). */
+  private newCode(groups = 4): string {
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const bytes = randomBytes(groups * 5);
+    const chars = Array.from(bytes, (b) => alphabet[b % 32]);
+    const parts: string[] = [];
+    for (let i = 0; i < groups; i++) parts.push(chars.slice(i * 5, i * 5 + 5).join(""));
+    return parts.join("-");
+  }
+
+  private async codeHash(code: unknown): Promise<string> {
+    const normalized = typeof code === "string" ? code.toUpperCase().replace(/[^A-Z0-9]/g, "") : "";
+    return hmacHex(this.secrets.recoveryPepper, `code:${normalized}`);
+  }
+
+  /**
+   * Options for a passkey ceremony (the standard WebAuthn JSON that Android Credential Manager
+   * accepts). Registration needs a reason: claiming the owner role with the one-time code,
+   * enrolling as a new moderator with the owner's enrollment code, adding a backup passkey
+   * right after a fresh confirmation, or finishing owner recovery after the waiting period.
+   */
+  async passkeyOptions(session: Session, input: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const settings = this.webauthn();
+    const purpose = input.purpose;
+    if (purpose === "assert") {
+      if (session.role === "member") throw new ApiError(404, "not_found", "Not found.");
+      const keys = this.passkeysOf(session.accountId);
+      if (!keys.length) throw new ApiError(403, "no_passkey", "Set up your passkey first.");
+      const { id, challenge } = this.newPasskeyChallenge("pk_assert", session.accountId);
+      return {
+        challengeId: id,
+        publicKey: {
+          challenge, rpId: settings.rpId, timeout: this.config.limits.challengeMs, userVerification: "required",
+          allowCredentials: keys.map((k) => ({ type: "public-key", id: str(k, "id") })),
+        },
+      };
+    }
+    if (purpose === "owner_claim") {
+      await this.checkClaimCode(session, input.code);
+    } else if (purpose === "moderator_enroll") {
+      if (session.role !== "moderator") throw new ApiError(404, "not_found", "Not found.");
+      await this.checkEnrollment(session, input.code, false);
+    } else if (purpose === "add_backup") {
+      if (session.role === "member") throw new ApiError(404, "not_found", "Not found.");
+      this.requireFresh(session);
+      if (this.passkeysOf(session.accountId).length >= 5) throw new ApiError(409, "too_many", "You already have 5 passkeys. Remove one first.");
+    } else if (purpose === "owner_recover") {
+      this.readyOwnerRecovery(session);
+    } else {
+      throw new ApiError(400, "bad_purpose", "Unknown request.");
+    }
+    const { id, challenge } = this.newPasskeyChallenge(`pk_${purpose}`, session.accountId);
+    // The passkey is labelled with a neutral name; the person's username is never put in it.
+    const userHandle = b64urlEncode(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${this.secrets.recoveryPepper}:user:${session.accountId}`))).slice(0, 16));
+    return {
+      challengeId: id,
+      publicKey: {
+        challenge,
+        rp: { id: settings.rpId, name: "MugiVerse Community staff" },
+        user: { id: userHandle, name: "MugiVerse staff", displayName: "MugiVerse staff" },
+        pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+        timeout: this.config.limits.challengeMs,
+        attestation: "none",
+        authenticatorSelection: { residentKey: "required", requireResidentKey: true, userVerification: "required" },
+        excludeCredentials: this.passkeysOf(session.accountId).map((k) => ({ type: "public-key", id: str(k, "id") })),
+      },
+    };
+  }
+
+  private async registerPasskey(session: Session, purpose: string, input: Record<string, unknown>): Promise<void> {
+    const challenge = this.takePasskeyChallenge(input.challengeId, `pk_${purpose}`, session.accountId);
+    let passkey;
+    try {
+      passkey = await verifyRegistration(input.credential, challenge, this.webauthn());
+    } catch (e) {
+      if (e instanceof WebAuthnError) throw new ApiError(400, "passkey", "That passkey couldn't be confirmed.");
+      throw e;
+    }
+    if (this.sql.exec<Row>(`select 1 from passkeys where id = ?`, passkey.id)[0]) throw new ApiError(409, "exists", "That passkey is already registered.");
+    const label = typeof input.label === "string" && input.label.trim() ? cleanText(input.label, 40).replace(/\n/g, " ") : "Passkey";
+    this.sql.exec(
+      `insert into passkeys(id, account_id, public_key, sign_count, label, backup_eligible, created_at) values (?, ?, ?, ?, ?, ?, ?)`,
+      passkey.id, session.accountId, passkey.publicKey, passkey.signCount, label, passkey.backupEligible ? 1 : 0, this.clock.now(),
+    );
+  }
+
+  private async checkClaimCode(session: Session, code: unknown): Promise<void> {
+    const expected = this.secrets.ownerClaimHash;
+    if (!expected) throw new ApiError(404, "not_found", "Not found.");
+    if (this.setting("owner_claimed") === "1") {
+      // Someone is trying the claim after it was used: tell the owner.
+      if (this.rate(`claim_alert`, DAY, 1)) this.notifyOwner("security", "Someone tried the owner claim code after it was already used.");
+      throw new ApiError(404, "not_found", "Not found.");
+    }
+    if (!this.rate(`claim:${session.accountId}`, DAY, 5) || !this.rate(`claim:all`, DAY, 20)) throw new ApiError(429, "slow_down", "Too many attempts.");
+    const given = typeof code === "string" ? code.trim() : "";
+    if (!given || !safeEqual(await sha256Hex(given), expected)) throw new ApiError(403, "claim", "That code isn't right.");
+  }
+
+  /**
+   * One-time owner claim: the code's hash is a server secret. The claiming account registers a
+   * passkey verified by the server, and receives an offline owner recovery code (shown once).
    */
   async claimOwner(session: Session, input: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const expected = this.secrets.ownerClaimHash;
-    if (!expected || this.setting("owner_claimed") === "1") throw new ApiError(404, "not_found", "Not found.");
-    if (!this.rate(`claim:${session.accountId}`, DAY, 5)) throw new ApiError(429, "slow_down", "Too many attempts.");
-    const code = typeof input.code === "string" ? input.code.trim() : "";
-    if (!code || !safeEqual(await sha256Hex(code), expected)) throw new ApiError(403, "claim", "That code isn't right.");
-    await this.requireSignature(input.challengeId, "owner_claim", input.stepUpKey, input.signature);
-    await importDeviceKey(input.stepUpKey as string);
+    await this.checkClaimCode(session, input.code);
+    await this.registerPasskey(session, "owner_claim", input);
     this.sql.exec(`update accounts set role = 'owner' where id = ?`, session.accountId);
-    this.sql.exec(`insert or replace into step_up_keys(account_id, spki, created_at) values (?, ?, ?)`, session.accountId, input.stepUpKey, this.clock.now());
+    this.assignStaffAlias(session.accountId, true);
     this.putSetting("owner_claimed", "1");
-    await this.audit(session.publicId, "owner:claimed", session.publicId, "Owner claimed with the one-time code");
-    return this.me(session.accountId);
+    const recoveryCode = await this.newOwnerRecoveryCode();
+    await this.audit(`staff:${this.staffAliasOf(session.accountId)}`, "owner:claimed", null, "Owner claimed with the one-time code and a passkey");
+    return { me: this.me(session.accountId), ownerRecoveryCode: recoveryCode };
   }
 
-  /** A newly appointed moderator registers their step-up key once; replacing it needs the owner. */
-  async registerStepUpKey(session: Session, input: Record<string, unknown>): Promise<void> {
-    if (session.role !== "moderator") throw new ApiError(404, "not_found", "Not found.");
-    if (this.sql.exec<Row>(`select 1 from step_up_keys where account_id = ?`, session.accountId)[0]) {
-      throw new ApiError(409, "exists", "Ask the owner to reset your confirmation key.");
+  private async checkEnrollment(session: Session, code: unknown, consume: boolean): Promise<void> {
+    if (!this.rate(`enroll:${session.accountId}`, DAY, 10)) throw new ApiError(429, "slow_down", "Too many attempts.");
+    const hash = await this.codeHash(code);
+    const row = this.sql.exec<Row>(`select account_id, expires_at from enrollments where code_hash = ?`, hash)[0];
+    if (!row || str(row, "account_id") !== session.accountId || num(row, "expires_at") < this.clock.now()) {
+      throw new ApiError(403, "enroll", "That enrollment code isn't valid. Ask the owner for a new one.");
     }
-    await this.requireSignature(input.challengeId, "step_up_key", input.stepUpKey, input.signature);
-    this.sql.exec(`insert into step_up_keys(account_id, spki, created_at) values (?, ?, ?)`, session.accountId, input.stepUpKey, this.clock.now());
-    await this.audit(session.publicId, "moderator:key_registered", session.publicId, "Confirmation key registered");
+    if (consume) this.sql.exec(`delete from enrollments where account_id = ?`, session.accountId);
   }
 
-  /** Strong re-authentication: a fresh signature from the user-authentication-bound key. */
-  async stepUp(session: Session, token: string, input: Record<string, unknown>): Promise<number> {
+  /**
+   * A new moderator enrolls their first passkey with the one-time code the owner gave them
+   * (valid 24 hours). A stolen session alone can't enroll a passkey.
+   */
+  async enrollModerator(session: Session, input: Record<string, unknown>): Promise<void> {
+    if (session.role !== "moderator") throw new ApiError(404, "not_found", "Not found.");
+    await this.checkEnrollment(session, input.code, false);
+    await this.registerPasskey(session, "moderator_enroll", input);
+    await this.checkEnrollment(session, input.code, true);
+    this.notifyOwner("security", "A moderator enrolled a passkey.");
+    await this.audit(this.actorOf(session), "staff:passkey_enrolled", null, "Moderator enrolled a passkey");
+  }
+
+  /** Backup passkey (for example on a second phone or a security key). Needs a fresh confirmation. */
+  async addPasskey(session: Session, input: Record<string, unknown>): Promise<Record<string, unknown>[]> {
     if (session.role === "member") throw new ApiError(404, "not_found", "Not found.");
-    const key = this.sql.exec<Row>(`select spki from step_up_keys where account_id = ?`, session.accountId)[0];
-    if (!key) throw new ApiError(403, "no_key", "Set up your confirmation key first.");
+    this.requireFresh(session);
+    await this.registerPasskey(session, "add_backup", input);
+    if (session.role === "owner") this.notifyOwner("security", "A new owner passkey was added.");
+    await this.audit(this.actorOf(session), "staff:passkey_added", null, "Backup passkey added");
+    return this.listPasskeys(session);
+  }
+
+  listPasskeys(session: Session): Record<string, unknown>[] {
+    if (session.role === "member") throw new ApiError(404, "not_found", "Not found.");
+    return this.passkeysOf(session.accountId).map((k) => ({
+      id: k.id, label: k.label, createdAt: k.created_at, lastUsedAt: k.last_used_at ?? null, synced: num(k, "backup_eligible") === 1,
+    }));
+  }
+
+  async removePasskey(session: Session, passkeyId: string): Promise<Record<string, unknown>[]> {
+    if (session.role === "member") throw new ApiError(404, "not_found", "Not found.");
+    this.requireFresh(session);
+    const keys = this.passkeysOf(session.accountId);
+    if (!keys.some((k) => str(k, "id") === passkeyId)) throw new ApiError(404, "passkey", "Passkey not found.");
+    if (keys.length <= 1) throw new ApiError(409, "last_passkey", "Add another passkey before removing your last one.");
+    this.sql.exec(`delete from passkeys where id = ? and account_id = ?`, passkeyId, session.accountId);
+    if (session.role === "owner") this.notifyOwner("security", "An owner passkey was removed.");
+    await this.audit(this.actorOf(session), "staff:passkey_removed", null, "Passkey removed");
+    return this.listPasskeys(session);
+  }
+
+  /**
+   * Strong confirmation: a passkey assertion verified by the server (user verification required).
+   * Opens the Moderation Center for 10 minutes and allows sensitive actions for 5 minutes.
+   * A local screen-lock prompt alone never authorizes anything: the server checks the signature.
+   */
+  async stepUp(session: Session, token: string, input: Record<string, unknown>): Promise<{ elevatedUntil: number; freshUntil: number }> {
+    if (session.role === "member") throw new ApiError(404, "not_found", "Not found.");
     if (!this.rate(`stepup:${session.accountId}`, 15 * 60_000, 10)) throw new ApiError(429, "slow_down", "Too many attempts.");
-    await this.requireSignature(input.challengeId, "step_up", str(key, "spki"), input.signature);
-    const until = this.clock.now() + this.config.limits.elevatedMs;
-    this.sql.exec(`update sessions set elevated_until = ? where token_hash = ?`, until, await sha256Hex(token));
-    return until;
+    const challenge = this.takePasskeyChallenge(input.challengeId, "pk_assert", session.accountId);
+    const credentialId = typeof input.credential === "object" && input.credential ? (input.credential as Record<string, unknown>).id : null;
+    const key = typeof credentialId === "string"
+      ? this.sql.exec<Row>(`select * from passkeys where id = ? and account_id = ?`, credentialId.replace(/=+$/, ""), session.accountId)[0]
+      : undefined;
+    try {
+      if (!key) throw new WebAuthnError("unknown passkey");
+      const result = await verifyAssertion(input.credential, challenge, this.webauthn(), { publicKey: str(key, "public_key"), signCount: num(key, "sign_count") });
+      this.sql.exec(`update passkeys set sign_count = ?, last_used_at = ? where id = ?`, result.signCount, this.clock.now(), str(key, "id"));
+    } catch (e) {
+      if (!(e instanceof WebAuthnError)) throw e;
+      if (!this.rate(`stepup_fail:${session.accountId}`, 15 * 60_000, 2)) {
+        this.notifyOwner("security", "Several staff passkey confirmations failed in a short time.");
+      }
+      throw new ApiError(401, "passkey", "That passkey couldn't be confirmed.");
+    }
+    const now = this.clock.now();
+    const elevatedUntil = now + this.config.limits.elevatedMs;
+    const freshUntil = now + this.config.freshAuthMs;
+    this.sql.exec(`update sessions set elevated_until = ?, fresh_until = ? where token_hash = ?`, elevatedUntil, freshUntil, await sha256Hex(token));
+    if (session.role === "owner") await this.cancelOwnerRecovery("Cancelled because the owner confirmed with a passkey");
+    return { elevatedUntil, freshUntil };
+  }
+
+  /** Sensitive actions (bans, roles, passkeys, emergency switch, holds) need a passkey in the last 5 minutes. */
+  requireFresh(session: Session): void {
+    if (session.role === "member") throw new ApiError(404, "not_found", "Not found.");
+    if (!session.fresh) throw new ApiError(401, "fresh_auth", "Confirm with your passkey again to do this.");
+  }
+
+  // ------------------------------------------------------------------ owner recovery
+
+  private async newOwnerRecoveryCode(): Promise<string> {
+    const code = this.newCode(5);
+    this.putSetting("owner_recovery_hash", await this.codeHash(code));
+    return code;
+  }
+
+  /** Replaces the offline owner recovery code (the old one stops working). */
+  async regenerateOwnerRecoveryCode(session: Session): Promise<string> {
+    this.requireModerator(session, true);
+    this.requireFresh(session);
+    const code = await this.newOwnerRecoveryCode();
+    this.notifyOwner("security", "The owner recovery code was replaced.");
+    await this.audit(this.actorOf(session), "owner:recovery_code_replaced", null, "Owner recovery code replaced");
+    return code;
+  }
+
+  /**
+   * Starts owner recovery from any signed-in account using the offline owner recovery code.
+   * The code is used up immediately. Nothing changes for 72 hours; the owner is alerted and any
+   * owner passkey confirmation during that time cancels the request.
+   */
+  async startOwnerRecovery(session: Session, code: unknown): Promise<{ readyAt: number }> {
+    if (!this.rate(`owner_recovery:all`, DAY, 5) || !this.rate(`owner_recovery:${session.accountId}`, DAY, 3)) {
+      throw new ApiError(429, "slow_down", "Too many attempts. Try again tomorrow.");
+    }
+    const expected = this.setting("owner_recovery_hash");
+    if (!expected || !safeEqual(await this.codeHash(code), expected)) {
+      this.notifyOwner("security", "Someone entered a wrong owner recovery code.");
+      throw new ApiError(403, "recovery", "That code isn't right.");
+    }
+    this.sql.exec(`delete from settings where key = 'owner_recovery_hash'`);
+    const now = this.clock.now();
+    const readyAt = now + this.config.ownerRecoveryDelayMs;
+    this.sql.exec(`update owner_recovery set status = 'replaced' where status = 'pending'`);
+    this.sql.exec(`insert into owner_recovery(id, account_id, requested_at, ready_at, status) values (?, ?, ?, ?, 'pending')`, randomId(), session.accountId, now, readyAt);
+    this.notifyOwner("security", "Owner recovery was started. If this wasn't you, confirm with your passkey to cancel it, then replace the recovery code.");
+    await this.audit("system", "owner:recovery_started", null, "Owner recovery requested; waiting period started");
+    return { readyAt };
+  }
+
+  ownerRecoveryStatus(session: Session): { pending: boolean; readyAt: number | null } {
+    const row = this.sql.exec<Row>(`select ready_at from owner_recovery where account_id = ? and status = 'pending'`, session.accountId)[0];
+    return { pending: !!row, readyAt: row ? num(row, "ready_at") : null };
+  }
+
+  private readyOwnerRecovery(session: Session): Row {
+    const row = this.sql.exec<Row>(`select * from owner_recovery where account_id = ? and status = 'pending'`, session.accountId)[0];
+    if (!row) throw new ApiError(404, "not_found", "Not found.");
+    if (num(row, "ready_at") > this.clock.now()) throw new ApiError(425, "waiting", "Owner recovery is still in its waiting period.", { readyAt: num(row, "ready_at") });
+    return row;
+  }
+
+  private async cancelOwnerRecovery(reason: string): Promise<void> {
+    const pending = this.sql.exec<Row>(`select id from owner_recovery where status = 'pending'`);
+    if (!pending.length) return;
+    this.sql.exec(`update owner_recovery set status = 'cancelled' where status = 'pending'`);
+    await this.audit("system", "owner:recovery_cancelled", null, reason);
+  }
+
+  async cancelOwnerRecoveryByOwner(session: Session): Promise<void> {
+    this.requireModerator(session, true);
+    this.requireFresh(session);
+    await this.cancelOwnerRecovery("Cancelled by the owner");
+  }
+
+  /**
+   * Finishes recovery after the waiting period: the owner role moves to this account (or stays,
+   * if it is the same account), every old owner passkey is removed, a new passkey is registered
+   * and a new recovery code is issued. All old owner sessions are signed out.
+   */
+  async completeOwnerRecovery(session: Session, input: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const request = this.readyOwnerRecovery(session);
+    await this.registerPasskey(session, "owner_recover", input);
+    const previous = this.sql.exec<Row>(`select id, staff_alias from accounts where role = 'owner'`)[0];
+    if (previous && str(previous, "id") !== session.accountId) {
+      this.sql.exec(`update accounts set role = 'member', staff_alias = null where id = ?`, str(previous, "id"));
+      this.sql.exec(`delete from passkeys where account_id = ?`, str(previous, "id"));
+      this.revokeAll(str(previous, "id"));
+    }
+    this.sql.exec(`delete from passkeys where account_id = ? and created_at < ?`, session.accountId, num(request, "requested_at"));
+    this.sql.exec(`update accounts set role = 'owner' where id = ?`, session.accountId);
+    this.sql.exec(`update accounts set staff_alias = 'Owner' where id = ?`, session.accountId);
+    this.sql.exec(`update owner_recovery set status = 'completed' where id = ?`, str(request, "id"));
+    this.sql.exec(`delete from sessions where account_id = ? and token_hash not in (select token_hash from sessions where account_id = ? order by created_at desc limit 1)`, session.accountId, session.accountId);
+    const code = await this.newOwnerRecoveryCode();
+    this.notifyOwner("security", "Owner recovery was completed on this account.");
+    await this.audit("staff:Owner", "owner:recovered", null, "Owner access recovered after the waiting period");
+    return { me: this.me(session.accountId), ownerRecoveryCode: code };
   }
 
   // ------------------------------------------------------------------ moderation center
@@ -868,19 +1246,29 @@ export class Directory {
     this.requireModerator(session);
     const report = this.sql.exec<Row>(`select * from reports where id = ?`, reportId)[0];
     if (!report) throw new ApiError(404, "report", "Report not found.");
-    if (str(report, "status") !== "open") throw new ApiError(409, "decided", "This report was already handled.");
+    const open = str(report, "status") === "open" || (str(report, "status") === "escalated" && session.role === "owner");
+    if (!open) throw new ApiError(409, "decided", "This report was already handled.");
     const decision = input.decision;
     const allowed = ["dismiss", "remove", "warn", "mute", "suspend", "protective", "ban"];
     if (typeof decision !== "string" || !allowed.includes(decision)) throw new ApiError(400, "decision", "Choose an action.");
     if ((decision === "ban" || decision === "suspend" || decision === "protective") && input.confirm !== true) {
       throw new ApiError(400, "confirm", "Confirm this action.");
     }
+    if (decision === "ban") this.requireFresh(session);
     const rule = typeof input.rule === "string" ? input.rule.slice(0, 80) : str(report, "category");
     const reason = typeof input.reason === "string" && input.reason.trim() ? input.reason.trim().slice(0, 300) : rule;
     const severity = input.severity === "serious" ? "serious" : "ordinary";
     const targetId = report.target_account_id as string | null;
     const now = this.clock.now();
     const result: Record<string, unknown> = { removePost: false };
+    // Reports about staff go to the owner, so staff can't be acted on by peers (and moderators
+    // learn nothing about who is staff: the reply is the same "sent for review").
+    if (decision !== "dismiss" && targetId && this.roleOf(targetId) !== "member" && session.role !== "owner") {
+      this.sql.exec(`update reports set status = 'escalated' where id = ?`, reportId);
+      this.notifyOwner("escalations", "A report needs the owner's review");
+      await this.audit(this.actorOf(session), "report:escalate", reportId, reason);
+      return { removePost: false, escalated: true, roomId: report.room_id, postId: report.post_id };
+    }
 
     if (decision !== "dismiss" && targetId) {
       // One strike per incident: the reported post, or the report itself when there's no post.
@@ -898,22 +1286,22 @@ export class Directory {
           suspend: this.config.ladder.find((s) => s.action === "suspend")?.durationMs ?? 7 * DAY, protective: null, ban: null,
         };
         const custom = typeof input.durationMs === "number" && input.durationMs > 0 ? Math.min(input.durationMs, 365 * DAY) : null;
-        result.actionId = await this.applyAction(targetId, decision, custom ?? durations[decision], reason, rule, session.publicId, reportId);
+        result.actionId = await this.applyAction(targetId, decision, custom ?? durations[decision], reason, rule, this.actorOf(session), reportId);
       }
     }
     if (decision !== "dismiss" && report.post_id) result.removePost = true;
     this.sql.exec(
-      `update reports set status = ?, resolved_at = ?, resolution = ?, resolved_by = ? where id = ?`,
-      decision === "dismiss" ? "dismissed" : "actioned", now, decision, session.publicId, reportId,
+      `update reports set status = ?, resolved_at = ?, resolution = ?, resolved_by = ?, serious = ? where id = ?`,
+      decision === "dismiss" ? "dismissed" : "actioned", now, decision, this.actorOf(session), severity === "serious" && decision !== "dismiss" ? 1 : 0, reportId,
     );
     // Other open reports about the same post are closed together (same incident).
     if (report.post_id) {
       this.sql.exec(
-        `update reports set status = ?, resolved_at = ?, resolution = ?, resolved_by = ? where post_id = ? and status = 'open'`,
-        decision === "dismiss" ? "dismissed" : "actioned", now, `${decision} (same incident)`, session.publicId, report.post_id,
+        `update reports set status = ?, resolved_at = ?, resolution = ?, resolved_by = ?, serious = ? where post_id = ? and status = 'open'`,
+        decision === "dismiss" ? "dismissed" : "actioned", now, `${decision} (same incident)`, this.actorOf(session), severity === "serious" && decision !== "dismiss" ? 1 : 0, report.post_id,
       );
     }
-    await this.audit(session.publicId, `report:${decision}`, reportId, reason, { rule, severity });
+    await this.audit(this.actorOf(session), `report:${decision}`, reportId, reason, { rule, severity });
     return { ...result, roomId: report.room_id, postId: report.post_id };
   }
 
@@ -937,7 +1325,8 @@ export class Directory {
     );
     return {
       id: row.public_id, handle: row.handle, avatar: row.avatar, status: row.status, statusUntil: row.status_until,
-      role: row.role, joined: row.created_at, activeStrikes: this.activeStrikes(id), suggestion: this.ladderSuggestion(id),
+      role: session.role === "owner" ? row.role : "member", joined: row.created_at,
+      invite: this.inviteSummary(id), activeStrikes: this.activeStrikes(id), suggestion: this.ladderSuggestion(id),
       history: history.map((h) => ({ id: h.id, kind: h.kind, reason: h.reason, rule: h.rule, at: h.created_at, until: h.until, reversed: num(h, "reversed") === 1 })),
     };
   }
@@ -947,13 +1336,17 @@ export class Directory {
     this.requireModerator(session);
     const id = this.accountIdFor(publicId);
     const target = this.sql.exec<Row>(`select role from accounts where id = ?`, id)[0];
-    if (str(target, "role") === "owner" || (str(target, "role") === "moderator" && session.role !== "owner")) {
-      throw new ApiError(403, "forbidden", "You can't act on that account.");
+    if (str(target, "role") === "owner") throw new ApiError(403, "forbidden", "That needs the owner's review.");
+    if (str(target, "role") !== "member" && session.role !== "owner") {
+      this.notifyOwner("escalations", "A moderator asked for a review of a member");
+      await this.audit(this.actorOf(session), "member:escalate", null, "Sent for owner review");
+      return { ...this.memberDetail(session, publicId), escalated: true };
     }
+    if (input.action === "ban") this.requireFresh(session);
     const kind = input.action;
     if (kind === "lift") {
       this.sql.exec(`update accounts set status = 'active', status_until = null, status_reason = null where id = ?`, id);
-      await this.audit(session.publicId, "action:lift", publicId, typeof input.reason === "string" ? input.reason : "Restriction lifted");
+      await this.audit(this.actorOf(session), "action:lift", publicId, typeof input.reason === "string" ? input.reason : "Restriction lifted");
       return this.memberDetail(session, publicId);
     }
     if (typeof kind !== "string" || !["warn", "mute", "suspend", "protective", "ban"].includes(kind)) throw new ApiError(400, "decision", "Choose an action.");
@@ -961,7 +1354,7 @@ export class Directory {
     const reason = typeof input.reason === "string" && input.reason.trim() ? input.reason.trim().slice(0, 300) : "Community rules";
     const custom = typeof input.durationMs === "number" && input.durationMs > 0 ? Math.min(input.durationMs, 365 * DAY) : null;
     const defaults: Record<string, number | null> = { warn: null, mute: DAY, suspend: 7 * DAY, protective: null, ban: null };
-    await this.applyAction(id, kind, custom ?? defaults[kind], reason, typeof input.rule === "string" ? input.rule.slice(0, 80) : null, session.publicId, null);
+    await this.applyAction(id, kind, custom ?? defaults[kind], reason, typeof input.rule === "string" ? input.rule.slice(0, 80) : null, this.actorOf(session), null);
     return this.memberDetail(session, publicId);
   }
 
@@ -989,6 +1382,7 @@ export class Directory {
     if (!body) throw new ApiError(400, "empty", "Tell us why this should be reviewed.");
     if (this.sql.exec<Row>(`select 1 from appeals where action_id = ?`, actionId)[0]) throw new ApiError(409, "appealed", "You've already appealed this.");
     this.sql.exec(`insert into appeals(id, account_id, action_id, text, created_at) values (?, ?, ?, ?, ?)`, randomId(), session.accountId, actionId, body, this.clock.now());
+    this.notifyStaff("appeals", "New appeals waiting for review");
   }
 
   listAppeals(session: Session): Record<string, unknown>[] {
@@ -1014,7 +1408,7 @@ export class Directory {
     const now = this.clock.now();
     this.sql.exec(
       `update appeals set status = ?, decided_at = ?, decision = ?, decided_by = ? where id = ?`,
-      reverse ? "reversed" : "upheld", now, typeof input.note === "string" ? input.note.slice(0, 300) : null, session.publicId, appealId,
+      reverse ? "reversed" : "upheld", now, typeof input.note === "string" ? input.note.slice(0, 300) : null, this.actorOf(session), appealId,
     );
     if (reverse) {
       const action = this.sql.exec<Row>(`select * from actions where id = ?`, str(appeal, "action_id"))[0];
@@ -1029,27 +1423,66 @@ export class Directory {
         this.sql.exec(`update accounts set status = 'active', status_until = null, status_reason = null where id = ?`, action.account_id);
       }
     }
-    await this.audit(session.publicId, `appeal:${reverse ? "reverse" : "uphold"}`, appealId, typeof input.note === "string" && input.note.trim() ? input.note : reverse ? "Appeal accepted" : "Appeal declined");
+    await this.audit(this.actorOf(session), `appeal:${reverse ? "reverse" : "uphold"}`, appealId, typeof input.note === "string" && input.note.trim() ? input.note : reverse ? "Appeal accepted" : "Appeal declined");
   }
 
   // ------------------------------------------------------------------ owner tools
 
-  async setRole(session: Session, publicId: string, role: unknown, reason?: string): Promise<void> {
+  /**
+   * Appoints or removes a moderator. Appointing returns a one-time enrollment code (valid 24
+   * hours) that the owner passes on privately; the new moderator needs it to enroll a passkey.
+   * Audit records name the staff alias, never the member's username or public id.
+   */
+  async setRole(session: Session, publicId: string, role: unknown, reason?: string): Promise<{ enrollmentCode: string | null; staffAlias: string | null }> {
     this.requireModerator(session, true);
+    this.requireFresh(session);
     if (role !== "member" && role !== "moderator") throw new ApiError(400, "role", "Choose member or moderator.");
     const id = this.accountIdFor(publicId);
     if (id === session.accountId) throw new ApiError(400, "self", "You can't change your own role.");
-    this.sql.exec(`update accounts set role = ? where id = ? and role != 'owner'`, role, id);
-    if (role === "member") this.sql.exec(`delete from step_up_keys where account_id = ?`, id);
-    this.sql.exec(`update sessions set elevated_until = 0 where account_id = ?`, id);
-    await this.audit(session.publicId, `role:${role}`, publicId, reason ?? "Role changed by the owner");
+    if (this.roleOf(id) === "owner") throw new ApiError(403, "forbidden", "You can't change that account.");
+    const before = this.staffAliasOf(id);
+    this.sql.exec(`update accounts set role = ? where id = ?`, role, id);
+    this.sql.exec(`update sessions set elevated_until = 0, fresh_until = 0 where account_id = ?`, id);
+    if (role === "member") {
+      this.sql.exec(`delete from passkeys where account_id = ?`, id);
+      this.sql.exec(`delete from enrollments where account_id = ?`, id);
+      this.sql.exec(`update accounts set staff_alias = null where id = ?`, id);
+      await this.audit(this.actorOf(session), "role:member", `staff:${before}`, reason ?? "Moderator role removed by the owner");
+      return { enrollmentCode: null, staffAlias: null };
+    }
+    this.assignStaffAlias(id, false);
+    const code = await this.newEnrollment(id);
+    await this.audit(this.actorOf(session), "role:moderator", `staff:${this.staffAliasOf(id)}`, reason ?? "Moderator appointed by the owner");
+    return { enrollmentCode: code, staffAlias: this.staffAliasOf(id) };
   }
 
-  /** Owner resets a moderator's confirmation key (e.g. new phone). */
-  async resetStepUpKey(session: Session, publicId: string): Promise<void> {
+  private async newEnrollment(accountId: string): Promise<string> {
+    const code = this.newCode(4);
+    this.sql.exec(`delete from enrollments where account_id = ?`, accountId);
+    this.sql.exec(`insert into enrollments(code_hash, account_id, expires_at) values (?, ?, ?)`, await this.codeHash(code), accountId, this.clock.now() + DAY);
+    return code;
+  }
+
+  /** Owner resets a moderator's passkeys (lost phone): removes them and issues a new enrollment code. */
+  async resetPasskeys(session: Session, publicId: string): Promise<{ enrollmentCode: string }> {
     this.requireModerator(session, true);
-    this.sql.exec(`delete from step_up_keys where account_id = ? and account_id != ?`, this.accountIdFor(publicId), session.accountId);
-    await this.audit(session.publicId, "moderator:key_reset", publicId, "Confirmation key reset by the owner");
+    this.requireFresh(session);
+    const id = this.accountIdFor(publicId);
+    if (this.roleOf(id) !== "moderator") throw new ApiError(400, "role", "Only moderators' passkeys can be reset here.");
+    this.sql.exec(`delete from passkeys where account_id = ?`, id);
+    this.revokeAll(id);
+    const code = await this.newEnrollment(id);
+    await this.audit(this.actorOf(session), "staff:passkeys_reset", `staff:${this.staffAliasOf(id)}`, "Moderator passkeys reset by the owner");
+    return { enrollmentCode: code };
+  }
+
+  /** Staff list for the owner (aliases, passkey counts). */
+  staffList(session: Session): Record<string, unknown>[] {
+    this.requireModerator(session, true);
+    return this.sql.exec<Row>(`select id, public_id, handle, role, staff_alias from accounts where role != 'member' and status != 'deleted'`).map((r) => ({
+      id: r.public_id, handle: r.handle, role: r.role, alias: r.staff_alias,
+      passkeys: num(this.sql.exec<Row>(`select count(*) as n from passkeys where account_id = ?`, str(r, "id"))[0], "n"),
+    }));
   }
 
   getFilters(session: Session): Record<Area, FilterTerms> {
@@ -1063,7 +1496,7 @@ export class Directory {
     const t = (terms ?? {}) as Record<string, unknown>;
     const clean = (list: unknown) => (Array.isArray(list) ? list : []).filter((x) => typeof x === "string" && x.trim()).map((x) => (x as string).trim().slice(0, 60)).slice(0, 2000);
     this.putSetting(`filters:${area}`, JSON.stringify({ block: clean(t.block), review: clean(t.review) }));
-    await this.audit(session.publicId, "filters:update", area, "Filter lists updated", { block: (t.block as unknown[] | undefined)?.length ?? 0, review: (t.review as unknown[] | undefined)?.length ?? 0 });
+    await this.audit(this.actorOf(session), "filters:update", area, "Filter lists updated", { block: (t.block as unknown[] | undefined)?.length ?? 0, review: (t.review as unknown[] | undefined)?.length ?? 0 });
   }
 
   async setRoomControls(session: Session, roomId: string, input: Record<string, unknown>): Promise<RoomInfo> {
@@ -1073,17 +1506,499 @@ export class Directory {
     if (typeof input.slowModeMs === "number") {
       this.sql.exec(`update rooms set slow_mode_ms = ? where id = ?`, Math.max(0, Math.min(input.slowModeMs, 10 * 60_000)), roomId);
     }
-    await this.audit(session.publicId, "room:controls", roomId, typeof input.reason === "string" ? input.reason : "Room controls changed", { locked: typeof input.locked === "boolean" ? input.locked : null, slowModeMs: typeof input.slowModeMs === "number" ? input.slowModeMs : null });
+    await this.audit(this.actorOf(session), "room:controls", roomId, typeof input.reason === "string" ? input.reason : "Room controls changed", { locked: typeof input.locked === "boolean" ? input.locked : null, slowModeMs: typeof input.slowModeMs === "number" ? input.slowModeMs : null });
     return this.room(roomId);
   }
 
   /** Emergency switch: owner only, confirmed. Signs everyone else out; the rest of MugiVerse is unaffected. */
   async setEmergency(session: Session, on: unknown, confirm: unknown, reason?: string): Promise<void> {
     this.requireModerator(session, true);
+    this.requireFresh(session);
     if (typeof on !== "boolean" || confirm !== true) throw new ApiError(400, "confirm", "Confirm this action.");
     this.putSetting("emergency", on ? "1" : "0");
     if (on) this.sql.exec(`delete from sessions where account_id != ?`, session.accountId);
-    await this.audit(session.publicId, on ? "emergency:on" : "emergency:off", null, reason ?? "Emergency switch");
+    await this.audit(this.actorOf(session), on ? "emergency:on" : "emergency:off", null, reason ?? "Emergency switch");
+  }
+
+  // ------------------------------------------------------------------ invites (invite-only testing)
+
+  inviteOnly(): boolean {
+    return this.setting("invite_only") !== "0";
+  }
+
+  /** Checks and uses an invite code at registration. Returns the invite id (or null when not invite-only). */
+  private async useInvite(code: unknown): Promise<string | null> {
+    if (!this.inviteOnly()) return null;
+    if (typeof code !== "string" || !code.trim()) throw new ApiError(403, "invite", "Community is invite-only right now. Enter your invite code.");
+    if (!this.rate("invite_attempts", 60_000, 30)) throw new ApiError(429, "slow_down", "Too many attempts. Try again in a minute.");
+    const row = this.sql.exec<Row>(`select id, uses_left, expires_at, revoked from invites where code_hash = ?`, await this.codeHash(code))[0];
+    if (!row || num(row, "revoked") === 1 || num(row, "uses_left") < 1 || num(row, "expires_at") < this.clock.now()) {
+      throw new ApiError(403, "invite", "That invite code isn't valid.");
+    }
+    this.sql.exec(`update invites set uses_left = uses_left - 1 where id = ?`, str(row, "id"));
+    return str(row, "id");
+  }
+
+  /** Staff create invite codes (shown once; only a hash is stored). */
+  async createInvite(session: Session, input: Record<string, unknown>): Promise<{ id: string; code: string; uses: number; expiresAt: number }> {
+    this.requireModerator(session);
+    const uses = Math.max(1, Math.min(Number(input.uses) || 1, 10));
+    const days = Math.max(1, Math.min(Number(input.days) || 7, 30));
+    const code = this.newCode(3);
+    const id = randomId();
+    const expiresAt = this.clock.now() + days * DAY;
+    this.sql.exec(
+      `insert into invites(id, code_hash, created_by, created_at, expires_at, uses_left) values (?, ?, ?, ?, ?, ?)`,
+      id, await this.codeHash(code), session.accountId, this.clock.now(), expiresAt, uses,
+    );
+    await this.audit(this.actorOf(session), "invite:create", id, `Invite for ${uses} ${uses === 1 ? "person" : "people"}`);
+    return { id, code, uses, expiresAt };
+  }
+
+  listInvites(session: Session): Record<string, unknown>[] {
+    this.requireModerator(session);
+    return this.sql.exec<Row>(`select i.*, a.staff_alias from invites i left join accounts a on a.id = i.created_by order by i.created_at desc limit 200`).map((r) => ({
+      id: r.id, by: r.staff_alias ?? "former staff", createdAt: r.created_at, expiresAt: r.expires_at, usesLeft: r.uses_left,
+      revoked: num(r, "revoked") === 1,
+      joined: num(this.sql.exec<Row>(`select count(*) as n from accounts where invite_id = ?`, str(r, "id"))[0], "n"),
+    }));
+  }
+
+  async revokeInvite(session: Session, inviteId: string): Promise<void> {
+    this.requireModerator(session);
+    this.sql.exec(`update invites set revoked = 1 where id = ?`, inviteId);
+    await this.audit(this.actorOf(session), "invite:revoke", inviteId, "Invite revoked");
+  }
+
+  async setInviteOnly(session: Session, on: unknown): Promise<void> {
+    this.requireModerator(session, true);
+    this.requireFresh(session);
+    if (typeof on !== "boolean") throw new ApiError(400, "bad_value", "Choose on or off.");
+    this.putSetting("invite_only", on ? "1" : "0");
+    await this.audit(this.actorOf(session), on ? "invite_only:on" : "invite_only:off", null, "Invite-only setting changed");
+  }
+
+  /** Which invite an account joined with, and how many others joined with it (to spot ban evasion). */
+  private inviteSummary(accountId: string): Record<string, unknown> | null {
+    const row = this.sql.exec<Row>(`select invite_id from accounts where id = ?`, accountId)[0];
+    const inviteId = row?.invite_id as string | null;
+    if (!inviteId) return null;
+    const restricted = num(this.sql.exec<Row>(
+      `select count(*) as n from accounts where invite_id = ? and id != ? and (status in ('suspended', 'protective', 'banned') or enforcement is not null)`, inviteId, accountId,
+    )[0], "n");
+    const others = num(this.sql.exec<Row>(`select count(*) as n from accounts where invite_id = ? and id != ?`, inviteId, accountId)[0], "n");
+    return { id: inviteId, othersJoined: others, othersRestricted: restricted };
+  }
+
+  // ------------------------------------------------------------------ staff notifications (in-app inbox)
+
+  private notifyPrefs(accountId: string): Record<NotifyKind, boolean> {
+    const defaults: Record<NotifyKind, boolean> = { urgent: true, reports: true, appeals: true, security: true, escalations: true };
+    const raw = this.setting(`notify:${accountId}`);
+    if (!raw) return defaults;
+    try {
+      const parsed = JSON.parse(raw) as Partial<Record<NotifyKind, boolean>>;
+      // Security alerts can't be turned off.
+      return { ...defaults, ...parsed, security: true };
+    } catch {
+      return defaults;
+    }
+  }
+
+  /**
+   * Adds an inbox item. Titles are generic: never reported text, usernames or categories.
+   * Ordinary items are grouped into one unread line per kind ("4 new reports"); urgent items
+   * and security alerts are listed one by one.
+   */
+  private notify(accountIds: string[], kind: NotifyKind, title: string, groupKey?: string): void {
+    const now = this.clock.now();
+    const changed: string[] = [];
+    for (const accountId of accountIds) {
+      if (!this.notifyPrefs(accountId)[kind]) continue;
+      const grouped = kind === "reports" || kind === "appeals" || kind === "escalations";
+      if (grouped) {
+        const open = this.sql.exec<Row>(`select id from notifications where account_id = ? and kind = ? and read_at is null limit 1`, accountId, kind)[0];
+        if (open) {
+          this.sql.exec(`update notifications set count = count + 1, updated_at = ? where id = ?`, now, str(open, "id"));
+          changed.push(accountId);
+          continue;
+        }
+      }
+      this.sql.exec(
+        `insert or ignore into notifications(id, account_id, kind, group_key, title, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?)`,
+        randomId(), accountId, kind, groupKey ?? `${kind}:${randomId()}`, title, now, now,
+      );
+      changed.push(accountId);
+    }
+    if (changed.length) this.hooks.inboxChanged?.(changed);
+  }
+
+  notifyStaff(kind: NotifyKind, title: string, groupKey?: string): void {
+    const staff = this.sql.exec<Row>(`select id from accounts where role in ('owner', 'moderator') and status != 'deleted'`).map((r) => str(r, "id"));
+    this.notify(staff, kind, title, groupKey);
+  }
+
+  notifyOwner(kind: NotifyKind, title: string): void {
+    const owner = this.sql.exec<Row>(`select id from accounts where role = 'owner'`).map((r) => str(r, "id"));
+    this.notify(owner, kind, title);
+  }
+
+  /** The inbox opens without a passkey confirmation (it holds no reported content). */
+  inbox(session: Session): Record<string, unknown> {
+    if (session.role === "member") throw new ApiError(404, "not_found", "Not found.");
+    const items = this.sql.exec<Row>(`select * from notifications where account_id = ? order by updated_at desc limit 100`, session.accountId);
+    return {
+      unread: items.filter((r) => r.read_at == null).length,
+      items: items.map((r) => ({ id: r.id, kind: r.kind, title: r.title, count: r.count, at: r.updated_at, read: r.read_at != null })),
+      prefs: this.notifyPrefs(session.accountId),
+    };
+  }
+
+  markInboxRead(session: Session, ids: unknown): void {
+    if (session.role === "member") throw new ApiError(404, "not_found", "Not found.");
+    const now = this.clock.now();
+    if (Array.isArray(ids)) {
+      for (const id of ids.slice(0, 200)) if (typeof id === "string") this.sql.exec(`update notifications set read_at = ? where id = ? and account_id = ?`, now, id, session.accountId);
+    } else {
+      this.sql.exec(`update notifications set read_at = ? where account_id = ? and read_at is null`, now, session.accountId);
+    }
+  }
+
+  setNotifyPrefs(session: Session, prefs: unknown): Record<NotifyKind, boolean> {
+    if (session.role === "member") throw new ApiError(404, "not_found", "Not found.");
+    const input = (prefs ?? {}) as Record<string, unknown>;
+    const next = this.notifyPrefs(session.accountId);
+    for (const kind of NOTIFY_KINDS) if (kind !== "security" && typeof input[kind] === "boolean") next[kind] = input[kind] as boolean;
+    this.putSetting(`notify:${session.accountId}`, JSON.stringify(next));
+    return this.notifyPrefs(session.accountId);
+  }
+
+  // ------------------------------------------------------------------ approved hashtags
+
+  tagsFor(kind: string): string[] {
+    const raw = this.setting("tags");
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as Record<string, string[]>;
+        if (Array.isArray(parsed[kind])) return parsed[kind];
+      } catch {
+        // fall back to defaults
+      }
+    }
+    return this.config.tags[kind] ?? [];
+  }
+
+  allTags(): Record<string, string[]> {
+    return Object.fromEntries(Object.keys(this.config.tags).map((k) => [k, this.tagsFor(k)]));
+  }
+
+  async setTags(session: Session, kind: string, tags: unknown): Promise<Record<string, string[]>> {
+    this.requireModerator(session);
+    if (!(kind in this.config.tags)) throw new ApiError(400, "kind", "Unknown room kind.");
+    const list = (Array.isArray(tags) ? tags : []).filter((t): t is string => typeof t === "string").map((t) => t.trim().toLowerCase());
+    if (!list.length || list.length > 20 || !list.every((t) => /^[a-z0-9][a-z0-9-]{1,23}$/.test(t))) {
+      throw new ApiError(400, "tags", "Use 1–20 tags of 2–24 lowercase letters, numbers or dashes.");
+    }
+    const all = this.allTags();
+    all[kind] = [...new Set(list)];
+    this.putSetting("tags", JSON.stringify(all));
+    await this.audit(this.actorOf(session), "tags:update", kind, "Approved hashtags updated", { count: all[kind].length });
+    return all;
+  }
+
+  // ------------------------------------------------------------------ free-plan usage and graceful limits
+
+  /** Counts usage in memory; written to the database in small batches. */
+  count(metric: string, amount = 1): void {
+    if (!amount) return;
+    this.pendingUsage[metric] = (this.pendingUsage[metric] ?? 0) + amount;
+    this.pendingTotal += 1;
+    if (this.pendingTotal >= 50) this.flushUsage();
+  }
+
+  flushUsage(): void {
+    const day = new Date(this.clock.now()).toISOString().slice(0, 10);
+    for (const [metric, value] of Object.entries(this.pendingUsage)) {
+      this.sql.exec(`insert into usage(day, metric, value) values (?, ?, ?) on conflict(day, metric) do update set value = value + excluded.value`, day, metric, value);
+    }
+    this.pendingUsage = {};
+    this.pendingTotal = 0;
+  }
+
+  /** Rooms (and Worker instances) report their counters here in batches. */
+  noteUsage(metrics: Record<string, unknown>): void {
+    for (const [metric, value] of Object.entries(metrics ?? {})) {
+      if (/^[a-z_]{1,32}$/.test(metric) && typeof value === "number" && Number.isFinite(value) && value > 0) this.pendingUsage[metric] = (this.pendingUsage[metric] ?? 0) + Math.floor(value);
+    }
+    this.pendingTotal += 1;
+    if (this.pendingTotal >= 50) this.flushUsage();
+  }
+
+  noteRoomStats(roomId: string, bytes: number, live: number): void {
+    this.sql.exec(
+      `insert into room_stats(room_id, bytes, live, updated_at) values (?, ?, ?, ?) on conflict(room_id) do update set bytes = excluded.bytes, live = excluded.live, updated_at = excluded.updated_at`,
+      roomId, Math.max(0, Math.floor(bytes) || 0), Math.max(0, Math.floor(live) || 0), this.clock.now(),
+    );
+  }
+
+  private usageToday(): Record<string, number> {
+    const day = new Date(this.clock.now()).toISOString().slice(0, 10);
+    const out: Record<string, number> = {};
+    for (const r of this.sql.exec<Row>(`select metric, value from usage where day = ?`, day)) out[str(r, "metric")] = num(r, "value");
+    for (const [k, v] of Object.entries(this.pendingUsage)) out[k] = (out[k] ?? 0) + v;
+    return out;
+  }
+
+  private storageBytes(): number {
+    const rooms = num(this.sql.exec<Row>(`select coalesce(sum(bytes), 0) as n from room_stats`)[0], "n");
+    return rooms + (this.hooks.databaseSize?.() ?? 0);
+  }
+
+  private loadCache: { at: number; level: LoadLevel; ratio: number } | null = null;
+
+  /** Highest share of any free limit in use today (UTC day). */
+  loadLevel(): { level: LoadLevel; ratio: number } {
+    const now = this.clock.now();
+    if (this.loadCache && now - this.loadCache.at < 60_000) return this.loadCache;
+    const u = this.usageToday();
+    const l = this.config.freeLimits;
+    const ratio = Math.max(
+      (u.worker_requests ?? 0) / l.workerRequests,
+      (u.object_requests ?? 0) / l.objectRequests,
+      (u.rows_read ?? 0) / l.rowsRead,
+      (u.rows_written ?? 0) / l.rowsWritten,
+      this.storageBytes() / l.storageBytes,
+    );
+    const forced = this.setting("load_override");
+    const level: LoadLevel = forced === "rest" || ratio >= l.restAt ? "rest" : forced === "conserve" || ratio >= l.conserveAt ? "conserve" : "normal";
+    this.loadCache = { at: now, level, ratio };
+    return this.loadCache;
+  }
+
+  /**
+   * "conserve": new story rooms and data exports pause. "rest": posting and reactions pause too;
+   * reading, reports, appeals, sign-in and account deletion keep working. The rest of MugiVerse
+   * never depends on Community.
+   */
+  requireCapacity(blockedAt: "conserve" | "rest"): void {
+    const { level } = this.loadLevel();
+    if (level === "rest" || (blockedAt === "conserve" && level === "conserve")) {
+      throw new ApiError(503, "resting", "Community is resting to stay within its free limits. Try again later.", { level });
+    }
+  }
+
+  /** Public status for the app (no personal data). */
+  publicStatus(): Record<string, unknown> {
+    return { paused: this.emergency(), load: this.loadLevel().level, inviteOnly: this.inviteOnly() };
+  }
+
+  publicConfig(): Record<string, unknown> {
+    return { tags: this.allTags(), inviteOnly: this.inviteOnly(), load: this.loadLevel().level };
+  }
+
+  /** Owner-only free-plan overview. Figures are Community's own counts (estimates), not Cloudflare billing data. */
+  infrastructure(session: Session): Record<string, unknown> {
+    this.requireModerator(session, true);
+    this.flushUsage();
+    this.loadCache = null;
+    const u = this.usageToday();
+    const l = this.config.freeLimits;
+    const metric = (name: string, label: string, used: number, limit: number) => ({ name, label, used, limit, percent: Math.round((used / limit) * 1000) / 10 });
+    const live = num(this.sql.exec<Row>(`select coalesce(sum(live), 0) as n from room_stats where updated_at > ?`, this.clock.now() - HOUR)[0], "n");
+    const history = this.sql.exec<Row>(`select day, metric, value from usage where day >= ? order by day asc`, new Date(this.clock.now() - 13 * DAY).toISOString().slice(0, 10));
+    return {
+      day: new Date(this.clock.now()).toISOString().slice(0, 10),
+      resetsAt: "00:00 UTC",
+      metrics: [
+        metric("worker_requests", "Requests today", u.worker_requests ?? 0, l.workerRequests),
+        metric("object_requests", "Database object requests today", u.object_requests ?? 0, l.objectRequests),
+        metric("rows_read", "Rows read today", u.rows_read ?? 0, l.rowsRead),
+        metric("rows_written", "Rows written today", u.rows_written ?? 0, l.rowsWritten),
+        metric("storage_bytes", "Storage used (total)", this.storageBytes(), l.storageBytes),
+      ],
+      liveConnections: live,
+      errorsToday: u.errors ?? 0,
+      load: this.loadLevel(),
+      thresholds: { conserveAt: l.conserveAt, restAt: l.restAt },
+      emergency: this.emergency(),
+      override: this.setting("load_override"),
+      lastCleanup: this.setting("last_retention") ? Number(this.setting("last_retention")) : null,
+      history: history.map((r) => ({ day: r.day, metric: r.metric, value: r.value })),
+      notes: [
+        "Counts are kept by Community itself and can be slightly behind; Cloudflare's own dashboard is authoritative.",
+        "Duration (GB-seconds) isn't measured here.",
+        "Community never upgrades the plan or enables billing. If a limit is reached, Community rests until 00:00 UTC.",
+      ],
+    };
+  }
+
+  /** Owner can rest Community early (or clear that) without the emergency switch. */
+  async setLoadOverride(session: Session, value: unknown): Promise<void> {
+    this.requireModerator(session, true);
+    if (value !== null && value !== "conserve" && value !== "rest") throw new ApiError(400, "bad_value", "Choose conserve, rest or automatic.");
+    if (value === null) this.sql.exec(`delete from settings where key = 'load_override'`);
+    else this.putSetting("load_override", value);
+    this.loadCache = null;
+    await this.audit(this.actorOf(session), "load:override", null, `Capacity mode set to ${value ?? "automatic"}`);
+  }
+
+  // ------------------------------------------------------------------ legal holds
+
+  onHold(accountId: string): boolean {
+    return !!this.sql.exec<Row>(`select 1 from holds where account_id = ? and until > ?`, accountId, this.clock.now())[0];
+  }
+
+  /** Preserves one member's records past normal retention when the law requires it (owner only). */
+  async placeHold(session: Session, publicId: string, input: Record<string, unknown>): Promise<void> {
+    this.requireModerator(session, true);
+    this.requireFresh(session);
+    const row = this.sql.exec<Row>(`select id from accounts where public_id = ?`, publicId)[0];
+    if (!row) throw new ApiError(404, "member", "Member not found.");
+    const reason = typeof input.reason === "string" && input.reason.trim() ? input.reason.trim().slice(0, 200) : "";
+    if (!reason) throw new ApiError(400, "reason", "Give the legal reason for the hold.");
+    const days = Math.max(1, Math.min(Number(input.days) || 90, 730));
+    this.sql.exec(`insert into holds(id, account_id, reason, created_at, until) values (?, ?, ?, ?, ?)`, randomId(), str(row, "id"), reason, this.clock.now(), this.clock.now() + days * DAY);
+    await this.audit(this.actorOf(session), "hold:place", publicId, reason, { days });
+  }
+
+  async releaseHold(session: Session, holdId: string): Promise<void> {
+    this.requireModerator(session, true);
+    this.requireFresh(session);
+    this.sql.exec(`delete from holds where id = ?`, holdId);
+    await this.audit(this.actorOf(session), "hold:release", holdId, "Legal hold released");
+  }
+
+  listHolds(session: Session): Record<string, unknown>[] {
+    this.requireModerator(session, true);
+    return this.sql.exec<Row>(`select h.*, a.public_id from holds h left join accounts a on a.id = h.account_id order by h.created_at desc`).map((r) => ({
+      id: r.id, member: r.public_id, reason: r.reason, createdAt: r.created_at, until: r.until,
+    }));
+  }
+
+  // ------------------------------------------------------------------ automatic retention
+
+  /**
+   * Daily cleanup (Durable Object alarm). Removes at most `batch` rows per kind per run and
+   * reports whether more remain. Records under a legal hold are skipped. Messages are pruned by
+   * each Room on its own schedule.
+   */
+  async runRetention(): Promise<{ more: boolean; removed: Record<string, number>; auditProblem?: string }> {
+    const now = this.clock.now();
+    const r = this.config.retention;
+    const batch = r.batch;
+    const removed: Record<string, number> = {};
+    let more = false;
+    const held = `(select account_id from holds where until > ${Math.floor(now)})`;
+    const purge = (name: string, select: string, del: (ids: string[]) => void, ...params: unknown[]) => {
+      const ids = this.sql.exec<Row>(`${select} limit ${batch + 1}`, ...params).map((x) => String(x.id));
+      if (ids.length > batch) more = true;
+      const chunk = ids.slice(0, batch);
+      if (chunk.length) del(chunk);
+      removed[name] = chunk.length;
+    };
+    const inList = (ids: string[]) => ids.map(() => "?").join(",");
+
+    // Short-lived records.
+    this.sql.exec(`delete from sessions where expires_at < ?`, now);
+    this.sql.exec(`delete from challenges where expires_at < ?`, now);
+    this.sql.exec(`delete from age_locks where until < ?`, now);
+    this.sql.exec(`delete from handle_reservations where until < ?`, now);
+    this.sql.exec(`delete from restricted_keys where until < ?`, now);
+    this.sql.exec(`delete from enrollments where expires_at < ?`, now);
+    this.sql.exec(`delete from holds where until < ?`, now);
+    this.sql.exec(`delete from rate where window_start < ?`, now - 2 * DAY);
+    this.sql.exec(`delete from invites where expires_at < ? and id not in (select invite_id from accounts where invite_id is not null)`, now - 30 * DAY);
+    this.sql.exec(`delete from usage where day < ?`, new Date(now - 35 * DAY).toISOString().slice(0, 10));
+    this.sql.exec(`delete from notifications where (read_at is not null and read_at < ?) or updated_at < ?`, now - 30 * DAY, now - 90 * DAY);
+    this.sql.exec(`delete from owner_recovery where status != 'pending' and requested_at < ?`, now - 30 * DAY);
+
+    // Closed reports: 6 months; reports confirmed as serious: 2 years.
+    purge("reports",
+      `select id from reports where status not in ('open', 'escalated') and coalesce(target_account_id, '') not in ${held}
+         and ((serious = 0 and resolved_at < ?) or (serious = 1 and resolved_at < ?))`,
+      (ids) => this.sql.exec(`delete from reports where id in (${inList(ids)})`, ...ids),
+      now - r.closedReportsMs, now - r.seriousMs);
+
+    // Ordinary moderation history (not counting anymore) after 6 months; serious after 2 years.
+    // An active ban keeps its own record.
+    purge("strikes",
+      `select id from strikes where account_id not in ${held}
+         and ((severity = 'ordinary' and created_at < ?) or (severity = 'serious' and created_at < ?))`,
+      (ids) => this.sql.exec(`delete from strikes where id in (${inList(ids)})`, ...ids),
+      now - r.ordinaryHistoryMs, now - r.seriousMs);
+    purge("actions",
+      `select x.id from actions x join accounts a on a.id = x.account_id where x.account_id not in ${held}
+         and not (x.kind in ('ban', 'protective') and a.status in ('banned', 'protective') and x.reversed = 0)
+         and x.created_at < ?
+         and (x.created_at < ? or not exists (select 1 from strikes s where s.account_id = x.account_id and s.severity = 'serious'))`,
+      (ids) => {
+        this.sql.exec(`delete from appeals where action_id in (${inList(ids)})`, ...ids);
+        this.sql.exec(`delete from actions where id in (${inList(ids)})`, ...ids);
+      },
+      now - r.ordinaryHistoryMs, now - r.seriousMs);
+
+    // Inactive accounts (24 months without signing in). Their messages expired long ago.
+    purge("inactive_accounts",
+      `select id from accounts where status != 'deleted' and role = 'member' and last_seen_at < ? and id not in ${held}`,
+      (ids) => {
+        for (const id of ids) {
+          const row = this.sql.exec<Row>(`select public_id from accounts where id = ?`, id)[0];
+          void this.deleteAccount({ accountId: id, publicId: str(row, "public_id") } as Session);
+        }
+      },
+      now - r.inactiveAccountMs);
+
+    // "deleted account" markers: ordinary ones after their messages are gone; restriction markers after 2 years.
+    purge("deleted_markers",
+      `select id from accounts where status = 'deleted' and id not in ${held}
+         and ((enforcement is null and deleted_at < ?) or (enforcement is not null and deleted_at < ?))
+         and not exists (select 1 from strikes s where s.account_id = accounts.id)
+         and not exists (select 1 from reports p where p.target_account_id = accounts.id)`,
+      (ids) => this.sql.exec(`delete from accounts where id in (${inList(ids)})`, ...ids),
+      now - r.deletedMarkerMs, now - r.seriousMs);
+
+    // Moderation audit: 2 years, pruned from the start of the chain with a signed anchor.
+    const audit = await this.auditLog.prune(now - r.auditMs, batch);
+    removed.audit = audit.removed;
+    if (audit.removed === batch) more = true;
+    if (audit.problem) this.notifyOwner("security", "The moderation audit check found a problem during cleanup. Open the audit check.");
+
+    this.putSetting("last_retention", String(now));
+    this.flushUsage();
+    return { more, removed, auditProblem: audit.problem };
+  }
+
+  // ------------------------------------------------------------------ data export
+
+  /**
+   * Everything Community holds about the signed-in member, except other people's data
+   * (reported text, who blocked them, moderators' identities). Messages are added by the API
+   * from each room.
+   */
+  exportData(session: Session): Record<string, unknown> {
+    this.requireCapacity("conserve");
+    if (!this.rate(`export:${session.accountId}`, DAY, 3)) throw new ApiError(429, "slow_down", "You can export your data 3 times a day.");
+    const a = this.sql.exec<Row>(`select * from accounts where id = ?`, session.accountId)[0];
+    const id = session.accountId;
+    return {
+      format: "mugiverse-community-export-v1",
+      exportedAt: this.clock.now(),
+      account: {
+        publicId: a.public_id, username: a.handle, avatar: a.avatar, joinedAt: a.created_at, status: a.status, statusUntil: a.status_until ?? null,
+        adultConfirmed: num(a, "adult_declared") === 1,
+        accepted: { terms: a.terms_version, guidelines: a.guidelines_version, privacy: a.privacy_version, at: a.accepted_at },
+        lastUsernameChange: a.last_rename_at ?? null,
+        joinedWithInvite: a.invite_id != null,
+        staff: a.role !== "member" ? { role: a.role, alias: a.staff_alias, passkeys: this.passkeysOf(id).map((k) => ({ label: k.label, createdAt: k.created_at, lastUsedAt: k.last_used_at ?? null })) } : null,
+      },
+      follows: this.sql.exec<Row>(`select r.id, r.title, f.created_at from follows f join rooms r on r.id = f.room_id where f.account_id = ?`, id).map((r) => ({ room: r.id, title: r.title, since: r.created_at })),
+      blockedAndMuted: this.sql.exec<Row>(`select b.kind, b.created_at, a.handle from blocks b left join accounts a on a.public_id = b.target_public_id where b.account_id = ?`, id).map((r) => ({ kind: r.kind, username: r.handle ?? "deleted", since: r.created_at })),
+      reportsFiled: this.sql.exec<Row>(`select category, note, status, created_at from reports where reporter_id = ?`, id).map((r) => ({ category: r.category, note: r.note, status: r.status, at: r.created_at })),
+      moderation: this.myActions(session),
+      appeals: this.sql.exec<Row>(`select text, status, created_at, decided_at from appeals where account_id = ?`, id).map((r) => ({ text: r.text, status: r.status, at: r.created_at, decidedAt: r.decided_at ?? null })),
+      roomsPostedIn: this.sql.exec<Row>(`select room_id from account_rooms where account_id = ?`, id).map((r) => str(r, "room_id")),
+      notStored: "Community doesn't store your email, real name, birth date, IP address, location, contacts, viewing or reading history, or Spoiler Shield progress.",
+    };
   }
 
   // ------------------------------------------------------------------ audit (HMAC-SHA-256 chain, see audit.ts)

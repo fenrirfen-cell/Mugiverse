@@ -63,6 +63,37 @@ export interface CommunityConfig {
   };
   ladder: LadderStep[];
   strikeExpiryMs: number;
+  /** How long records are kept (see community-legal/privacy.md). Legal holds pause deletion. */
+  retention: {
+    messagesMs: number;
+    closedReportsMs: number;
+    seriousMs: number;
+    auditMs: number;
+    inactiveAccountMs: number;
+    /** Ordinary moderation history (warnings, mutes, their appeals) after it stops counting. */
+    ordinaryHistoryMs: number;
+    /** "deleted account" markers kept so old messages resolve; after this, messages are gone anyway. */
+    deletedMarkerMs: number;
+    /** Max rows removed per table per cleanup run (keeps each run inside free-plan limits). */
+    batch: number;
+  };
+  /** Workers Free plan limits (per UTC day unless noted). Community slows down before reaching them. */
+  freeLimits: {
+    workerRequests: number;
+    objectRequests: number;
+    rowsRead: number;
+    rowsWritten: number;
+    storageBytes: number;
+    /** Fraction of a limit where nonessential features pause, and where Community rests. */
+    conserveAt: number;
+    restAt: number;
+  };
+  /** Passkeys (WebAuthn) for the owner and moderators. Null until the domain is set up. */
+  webauthn: { rpId: string; origins: string[] } | null;
+  /** Turnstile site key (public). Null = not configured. */
+  turnstileSiteKey: string | null;
+  freshAuthMs: number;
+  ownerRecoveryDelayMs: number;
   /** Categories that skip the ladder: priority queue and protective suspension (no automatic restore). */
   urgentCategories: string[];
   reportCategories: string[];
@@ -107,6 +138,29 @@ export const DEFAULT_CONFIG: CommunityConfig = {
     { strikes: 4, action: "ban_review" },
   ],
   strikeExpiryMs: 90 * DAY,
+  retention: {
+    messagesMs: 90 * DAY,
+    closedReportsMs: 182 * DAY,
+    seriousMs: 730 * DAY,
+    auditMs: 730 * DAY,
+    inactiveAccountMs: 730 * DAY,
+    ordinaryHistoryMs: 182 * DAY,
+    deletedMarkerMs: 120 * DAY,
+    batch: 500,
+  },
+  freeLimits: {
+    workerRequests: 100_000,
+    objectRequests: 100_000,
+    rowsRead: 5_000_000,
+    rowsWritten: 100_000,
+    storageBytes: 5 * 1024 ** 3,
+    conserveAt: 0.8,
+    restAt: 0.95,
+  },
+  webauthn: null,
+  turnstileSiteKey: null,
+  freshAuthMs: 5 * 60_000,
+  ownerRecoveryDelayMs: 72 * HOUR,
   urgentCategories: ["exploitation", "grooming", "threat", "doxxing"],
   reportCategories: [
     "spam", "harassment", "hate", "spoiler_untagged", "spoiler_mislabeled", "sexual_content", "violence_gore",

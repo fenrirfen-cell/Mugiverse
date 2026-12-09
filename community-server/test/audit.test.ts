@@ -147,7 +147,7 @@ test("every moderation action is recorded with reason, moderator id and time", a
   for (const e of entries) {
     assert.ok(e.actor && e.reason && typeof e.at === "number", JSON.stringify(e));
   }
-  assert.ok(entries.some((e: any) => e.action === "action:mute" && e.reason === "Repeated spoilers" && e.actor === owner.publicId));
+  assert.ok(entries.some((e: any) => e.action === "action:mute" && e.reason === "Repeated spoilers" && e.actor === "staff:Owner"));
   // Filter words themselves are not copied into the permanent record.
   assert.ok(!JSON.stringify(entries).includes("zzz"));
   // Members can't read or verify the audit trail.

@@ -14,6 +14,8 @@ export interface Backend {
   dir<K extends keyof Directory>(method: K, ...args: Parameters<Methods<Directory>[K]>): Promise<Awaited<ReturnType<Methods<Directory>[K]>>>;
   room<K extends keyof Room>(roomId: string, method: K, ...args: Parameters<Methods<Room>[K]>): Promise<Awaited<ReturnType<Methods<Room>[K]>>>;
   closeLive(roomId: string): Promise<void>;
+  /** Closes one member's live connections in a room (account deleted or suspended). */
+  closeLiveFor?(roomId: string, publicId: string): Promise<void>;
   verifyTurnstile(token: unknown): Promise<boolean>;
   config: CommunityConfig;
 }
@@ -84,12 +86,14 @@ async function route(request: Request, backend: Backend): Promise<Response> {
   const config = backend.config;
 
   // ---------------------------------------------------------------- public (no account needed)
-  if (method === "GET" && at("status")) return json({ ok: true, paused: await backend.dir("emergency") });
+  if (method === "GET" && at("status")) return json({ ok: true, ...(await backend.dir("publicStatus")) });
   if (method === "GET" && at("config")) {
+    const live = await backend.dir("publicConfig");
     return json({
       contact: config.contact,
       versions: config.versions, avatars: config.avatars, reactions: config.reactions, stickers: config.stickers,
-      tags: config.tags, reportCategories: config.reportCategories,
+      tags: live.tags, inviteOnly: live.inviteOnly, load: live.load, reportCategories: config.reportCategories,
+      turnstileSiteKey: config.turnstileSiteKey,
       limits: { postChars: config.limits.postChars, noteChars: config.limits.noteChars, appealChars: config.limits.appealChars },
     });
   }
@@ -139,8 +143,19 @@ async function route(request: Request, backend: Backend): Promise<Response> {
   if (method === "POST" && at("me", "terms")) return json(await backend.dir("acceptTerms", session, (await readBody(request)).accepted));
   if (method === "DELETE" && at("me")) {
     const rooms = await backend.dir("deleteAccount", session);
-    for (const roomId of rooms) await backend.room(roomId, "purgeAuthor", session.publicId);
+    for (const roomId of rooms) {
+      await backend.room(roomId, "purgeAuthor", session.publicId);
+      await backend.closeLiveFor?.(roomId, session.publicId);
+    }
     return json({ ok: true });
+  }
+  if (method === "GET" && at("me", "export")) {
+    const data = await backend.dir("exportData", session);
+    const messages: unknown[] = [];
+    for (const roomId of (data.roomsPostedIn as string[]).slice(0, 100)) {
+      messages.push({ room: roomId, ...(await backend.room(roomId, "exportAuthor", session.publicId)) });
+    }
+    return json({ ...data, messages });
   }
   if (method === "GET" && at("me", "actions")) return json({ actions: await backend.dir("myActions", session) });
   if (method === "POST" && at("appeals")) {
@@ -185,13 +200,32 @@ async function route(request: Request, backend: Backend): Promise<Response> {
     return json({ ok: true });
   }
 
-  // ---------------------------------------------------------------- owner and moderators
+  // ---------------------------------------------------------------- staff security (passkeys verified by the server)
+  if (method === "POST" && at("staff", "passkey", "options")) return json(await backend.dir("passkeyOptions", session, await readBody(request)));
   if (method === "POST" && at("owner", "claim")) return json(await backend.dir("claimOwner", session, await readBody(request)));
-  if (method === "POST" && at("mod", "key")) {
-    await backend.dir("registerStepUpKey", session, await readBody(request));
+  if (method === "POST" && at("staff", "enroll")) {
+    await backend.dir("enrollModerator", session, await readBody(request));
     return json({ ok: true });
   }
-  if (method === "POST" && at("mod", "step-up")) return json({ elevatedUntil: await backend.dir("stepUp", session, token!, await readBody(request)) });
+  if (method === "GET" && at("staff", "passkeys")) return json({ passkeys: await backend.dir("listPasskeys", session) });
+  if (method === "POST" && at("staff", "passkeys")) return json({ passkeys: await backend.dir("addPasskey", session, await readBody(request)) });
+  if (method === "DELETE" && at("staff", "passkeys", "*")) return json({ passkeys: await backend.dir("removePasskey", session, path[2]) });
+  if (method === "POST" && at("mod", "step-up")) return json(await backend.dir("stepUp", session, token!, await readBody(request)));
+  if (method === "GET" && at("staff", "inbox")) return json(await backend.dir("inbox", session));
+  if (method === "POST" && at("staff", "inbox", "read")) {
+    await backend.dir("markInboxRead", session, (await readBody(request)).ids);
+    return json({ ok: true });
+  }
+  if (method === "PUT" && at("staff", "inbox", "prefs")) return json({ prefs: await backend.dir("setNotifyPrefs", session, await readBody(request)) });
+  // Owner recovery: start (any account, with the offline code), status, finish after the wait, cancel.
+  if (method === "POST" && at("owner", "recovery")) return json(await backend.dir("startOwnerRecovery", session, (await readBody(request)).code), 202);
+  if (method === "GET" && at("owner", "recovery")) return json(await backend.dir("ownerRecoveryStatus", session));
+  if (method === "POST" && at("owner", "recovery", "complete")) return json(await backend.dir("completeOwnerRecovery", session, await readBody(request)));
+  if (method === "DELETE" && at("owner", "recovery")) {
+    await backend.dir("cancelOwnerRecoveryByOwner", session);
+    return json({ ok: true });
+  }
+  if (method === "POST" && at("owner", "recovery-code")) return json({ ownerRecoveryCode: await backend.dir("regenerateOwnerRecoveryCode", session) });
   if (path[0] === "mod") {
     if (method === "GET" && at("mod", "overview")) return json(await backend.dir("overview", session));
     if (method === "GET" && at("mod", "reports")) return json({ reports: await backend.dir("listReports", session, url.searchParams.get("status") ?? "open") });
@@ -201,18 +235,45 @@ async function route(request: Request, backend: Backend): Promise<Response> {
       if (result.removePost && result.roomId && result.postId) {
         await backend.room(result.roomId as string, "remove", result.postId as string, "Community rules");
       }
-      return json({ ok: true, actionId: result.actionId ?? null });
+      return json({ ok: true, actionId: result.actionId ?? null, escalated: result.escalated === true });
     }
     if (method === "GET" && at("mod", "members")) return json({ members: await backend.dir("memberSearch", session, url.searchParams.get("q")) });
     if (method === "GET" && at("mod", "members", "*")) return json(await backend.dir("memberDetail", session, path[2]));
     if (method === "POST" && at("mod", "members", "*", "action")) return json(await backend.dir("actOnMember", session, path[2], await readBody(request)));
     if (method === "PUT" && at("mod", "members", "*", "role")) {
       const body = await readBody(request);
-      await backend.dir("setRole", session, path[2], body.role, typeof body.reason === "string" ? body.reason : undefined);
+      return json(await backend.dir("setRole", session, path[2], body.role, typeof body.reason === "string" ? body.reason : undefined));
+    }
+    if (method === "DELETE" && at("mod", "members", "*", "passkeys")) return json(await backend.dir("resetPasskeys", session, path[2]));
+    if (method === "POST" && at("mod", "members", "*", "hold")) {
+      await backend.dir("placeHold", session, path[2], await readBody(request));
+      return json({ ok: true }, 201);
+    }
+    if (method === "GET" && at("mod", "holds")) return json({ holds: await backend.dir("listHolds", session) });
+    if (method === "DELETE" && at("mod", "holds", "*")) {
+      await backend.dir("releaseHold", session, path[2]);
       return json({ ok: true });
     }
-    if (method === "DELETE" && at("mod", "members", "*", "key")) {
-      await backend.dir("resetStepUpKey", session, path[2]);
+    if (method === "GET" && at("mod", "staff")) return json({ staff: await backend.dir("staffList", session) });
+    if (method === "GET" && at("mod", "invites")) return json({ invites: await backend.dir("listInvites", session) });
+    if (method === "POST" && at("mod", "invites")) return json(await backend.dir("createInvite", session, await readBody(request)), 201);
+    if (method === "DELETE" && at("mod", "invites", "*")) {
+      await backend.dir("revokeInvite", session, path[2]);
+      return json({ ok: true });
+    }
+    if (method === "PUT" && at("mod", "invite-only")) {
+      await backend.dir("setInviteOnly", session, (await readBody(request)).on);
+      return json({ ok: true });
+    }
+    if (method === "GET" && at("mod", "tags")) {
+      await backend.dir("requireModerator", session);
+      return json({ tags: await backend.dir("allTags") });
+    }
+    if (method === "PUT" && at("mod", "tags", "*")) return json({ tags: await backend.dir("setTags", session, path[2], (await readBody(request)).tags) });
+    if (method === "GET" && at("mod", "infrastructure")) return json(await backend.dir("infrastructure", session));
+    if (method === "PUT" && at("mod", "capacity")) {
+      const mode = (await readBody(request)).mode;
+      await backend.dir("setLoadOverride", session, mode === undefined ? null : mode);
       return json({ ok: true });
     }
     if (method === "GET" && at("mod", "appeals")) return json({ appeals: await backend.dir("listAppeals", session) });
@@ -229,14 +290,14 @@ async function route(request: Request, backend: Backend): Promise<Response> {
     if (method === "POST" && at("mod", "rooms", "*", "posts", "*", "approve")) {
       await backend.dir("requireModerator", session);
       await backend.room(path[2], "approve", path[4]);
-      await backend.dir("audit", session.publicId, "post:approve", `${path[2]}/${path[4]}`, "Held post approved");
+      await backend.dir("audit", await backend.dir("actorOf", session), "post:approve", `${path[2]}/${path[4]}`, "Held post approved");
       return json({ ok: true });
     }
     if (method === "POST" && at("mod", "rooms", "*", "posts", "*", "remove")) {
       await backend.dir("requireModerator", session);
       const body = await readBody(request);
       await backend.room(path[2], "remove", path[4], typeof body.reason === "string" ? body.reason : "Community rules");
-      await backend.dir("audit", session.publicId, "post:remove", `${path[2]}/${path[4]}`, typeof body.reason === "string" ? body.reason : "Community rules");
+      await backend.dir("audit", await backend.dir("actorOf", session), "post:remove", `${path[2]}/${path[4]}`, typeof body.reason === "string" ? body.reason : "Community rules");
       return json({ ok: true });
     }
     if (method === "POST" && at("mod", "emergency")) {
@@ -272,18 +333,13 @@ async function roomRoute(request: Request, backend: Backend, url: URL, path: str
   }
   if (method === "POST" && at("rooms", "*", "posts")) {
     const body = await readBody(request);
-    const allowedTags = config.tags[room.kind] ?? [];
-    const tags = Array.isArray(body.tags) ? [...new Set(body.tags)] : [];
-    if (tags.length > config.limits.maxTagsPerPost || !tags.every((t) => typeof t === "string" && allowedTags.includes(t))) {
-      throw new ApiError(400, "tags", "Choose from this room's tags.");
-    }
     const sticker = body.sticker ?? null;
     if (sticker !== null && !(typeof sticker === "string" && config.stickers.includes(sticker))) throw new ApiError(400, "sticker", "That sticker isn't available.");
     const spoiler = parseSpoilerScope(body.spoiler, room.kind === "story");
-    const prepared = await backend.dir("preparePost", session, room, body.body, sticker !== null);
+    const prepared = await backend.dir("preparePost", session, room, body.body, sticker !== null, body.tags ?? []);
     const post: NewPost = {
       author: session.publicId, body: prepared.text, replyTo: typeof body.replyTo === "string" ? body.replyTo : null,
-      tags: tags as string[], spoiler, sticker: sticker as string | null, review: prepared.review,
+      tags: prepared.tags, spoiler, sticker: sticker as string | null, review: prepared.review,
     };
     const created = await backend.room(room.id, "create", viewer, post);
     if (prepared.review) await backend.dir("systemReport", room.id, created.id, session.publicId, "filter term", prepared.text);

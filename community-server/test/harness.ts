@@ -5,8 +5,8 @@ import { DatabaseSync } from "node:sqlite";
 import { type Backend, handleApi } from "../src/api.ts";
 import { MemoryCheckpointStore } from "../src/audit.ts";
 import { Directory } from "../src/directory.ts";
-import { ApiError, type Clock, DEFAULT_CONFIG, type Sql } from "../src/lib/core.ts";
-import { b64urlEncode, challengeMessage, sha256Hex, utf8 } from "../src/lib/crypto.ts";
+import { ApiError, type Clock, type CommunityConfig, DEFAULT_CONFIG, type Sql } from "../src/lib/core.ts";
+import { b64urlEncode, challengeMessage, sha256, sha256Hex, utf8 } from "../src/lib/crypto.ts";
 import { Room } from "../src/room.ts";
 
 export function memorySql(): Sql {
@@ -37,19 +37,28 @@ export interface World {
   rooms: Map<string, Room>;
   call(method: string, path: string, body?: unknown, token?: string | null): Promise<{ status: number; data: any }>;
   turnstileOk: boolean;
+  closedLive: string[];
+  inbox: string[];
 }
 
 export const OWNER_CODE = "claim-code-for-tests-only";
 export const TEST_AUDIT_KEY = "test-audit-key-test-audit-key-test-audit-key";
 
-export async function makeWorld(): Promise<World> {
+export const RP_ID = "community.test";
+export const ORIGIN = "https://community.test";
+export const TEST_CONFIG: CommunityConfig = { ...DEFAULT_CONFIG, webauthn: { rpId: RP_ID, origins: [ORIGIN, "android:apk-key-hash:dGVzdA"] } };
+
+export async function makeWorld(options: { inviteOnly?: boolean } = {}): Promise<World> {
   const clock = new TestClock();
   const checkpoints = new MemoryCheckpointStore();
+  const inbox: string[] = [];
   const directory = new Directory(memorySql(), clock, {
     recoveryPepper: "test-pepper",
     auditKeys: { keys: { k1: TEST_AUDIT_KEY }, currentId: "k1" },
     ownerClaimHash: await sha256Hex(OWNER_CODE),
-  }, checkpoints);
+  }, checkpoints, TEST_CONFIG, { inboxChanged: (ids) => inbox.push(...ids), databaseSize: () => 4096 });
+  // Most tests don't need invites; invite tests turn invite-only back on.
+  if (!options.inviteOnly) directory.sql.exec(`insert or replace into settings(key, value) values ('invite_only', '0')`);
   const rooms = new Map<string, Room>();
   const roomFor = (id: string) => {
     let r = rooms.get(id);
@@ -64,6 +73,8 @@ export async function makeWorld(): Promise<World> {
     directory,
     rooms,
     turnstileOk: true,
+    closedLive: [],
+    inbox,
     async call(method, path, body, token) {
       const headers: Record<string, string> = { "content-type": "application/json" };
       if (token) headers.authorization = `Bearer ${token}`;
@@ -76,7 +87,7 @@ export async function makeWorld(): Promise<World> {
     },
   };
   const backend: Backend = {
-    config: DEFAULT_CONFIG,
+    config: TEST_CONFIG,
     dir: (async (method: string, ...args: unknown[]) => {
       try {
         return wire(await (directory as any)[method](...wire(args)));
@@ -87,6 +98,9 @@ export async function makeWorld(): Promise<World> {
     }) as Backend["dir"],
     room: (async (roomId: string, method: string, ...args: unknown[]) => wire(await (roomFor(roomId) as any)[method](...wire(args)))) as Backend["room"],
     closeLive: async () => {},
+    closeLiveFor: async (roomId, publicId) => {
+      world.closedLive.push(`${roomId}:${publicId}`);
+    },
     verifyTurnstile: async () => world.turnstileOk,
   };
   return world;
@@ -135,20 +149,127 @@ export async function register(world: World, handle: string, extra: Record<strin
   return { device, token: res.data.token, publicId: res.data.me.id, handle, recoveryPhrase: res.data.recoveryPhrase };
 }
 
-/** Makes `member` the owner and returns an elevated session token. */
-export async function makeOwner(world: World, member: Member): Promise<Device> {
-  const stepUpKey = await newDevice();
-  const proof = await signed(world, stepUpKey, "owner_claim");
-  const res = await world.call("POST", "/v1/owner/claim", { code: OWNER_CODE, stepUpKey: stepUpKey.spki, ...proof }, member.token);
-  if (res.status !== 200) throw new Error(`claim: ${res.status} ${JSON.stringify(res.data)}`);
-  await stepUp(world, member, stepUpKey);
-  return stepUpKey;
+// ---------------------------------------------------------------- simulated passkey authenticator
+
+function cborHead(major: number, n: number): number[] {
+  if (n < 24) return [(major << 5) | n];
+  if (n < 256) return [(major << 5) | 24, n];
+  return [(major << 5) | 25, n >> 8, n & 255];
 }
 
-export async function stepUp(world: World, member: Member, key: Device): Promise<void> {
-  const proof = await signed(world, key, "step_up");
-  const res = await world.call("POST", "/v1/mod/step-up", proof, member.token);
+/** Tiny CBOR encoder for tests (ints, text, bytes, maps). */
+export function cbor(value: unknown): Uint8Array {
+  const out: number[] = [];
+  const put = (v: unknown): void => {
+    if (typeof v === "number") out.push(...(v >= 0 ? cborHead(0, v) : cborHead(1, -1 - v)));
+    else if (typeof v === "string") { const b = utf8(v); out.push(...cborHead(3, b.length), ...b); }
+    else if (v instanceof Uint8Array) out.push(...cborHead(2, v.length), ...v);
+    else if (v instanceof Map) { out.push(...cborHead(5, v.size)); for (const [k, x] of v) { put(k); put(x); } }
+    else throw new Error("cbor: unsupported");
+  };
+  put(value);
+  return new Uint8Array(out);
+}
+
+function toDer(raw: Uint8Array): Uint8Array {
+  const int = (b: Uint8Array) => {
+    let i = 0;
+    while (i < b.length - 1 && b[i] === 0) i++;
+    let v = b.slice(i);
+    if (v[0] & 0x80) v = new Uint8Array([0, ...v]);
+    return [0x02, v.length, ...v];
+  };
+  const body = [...int(raw.slice(0, 32)), ...int(raw.slice(32))];
+  return new Uint8Array([0x30, body.length, ...body]);
+}
+
+export class Authenticator {
+  credId = crypto.getRandomValues(new Uint8Array(32));
+  counter = 0;
+  rpId = RP_ID;
+  origin = ORIGIN;
+  userVerified = true;
+  private pair!: CryptoKeyPair;
+
+  static async create(): Promise<Authenticator> {
+    const a = new Authenticator();
+    a.pair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
+    return a;
+  }
+
+  private async authData(withCredential: boolean): Promise<Uint8Array> {
+    const rpHash = await sha256(this.rpId);
+    const flags = 0x01 | (this.userVerified ? 0x04 : 0) | (withCredential ? 0x40 : 0);
+    const count = [this.counter >>> 24, (this.counter >>> 16) & 255, (this.counter >>> 8) & 255, this.counter & 255];
+    const parts: number[] = [...rpHash, flags, ...count];
+    if (withCredential) {
+      const raw = new Uint8Array((await crypto.subtle.exportKey("raw", this.pair.publicKey)) as ArrayBuffer);
+      const cose = cbor(new Map<unknown, unknown>([[1, 2], [3, -7], [-1, 1], [-2, raw.slice(1, 33)], [-3, raw.slice(33)]]));
+      parts.push(...new Uint8Array(16), this.credId.length >> 8, this.credId.length & 255, ...this.credId, ...cose);
+    }
+    return new Uint8Array(parts);
+  }
+
+  private clientData(type: string, challenge: string): Uint8Array {
+    return utf8(JSON.stringify({ type, challenge, origin: this.origin, crossOrigin: false }));
+  }
+
+  async register(options: any): Promise<Record<string, unknown>> {
+    const clientData = this.clientData("webauthn.create", options.publicKey.challenge);
+    const attestation = cbor(new Map<unknown, unknown>([["fmt", "none"], ["attStmt", new Map()], ["authData", await this.authData(true)]]));
+    return { id: b64urlEncode(this.credId), rawId: b64urlEncode(this.credId), type: "public-key", response: { clientDataJSON: b64urlEncode(clientData), attestationObject: b64urlEncode(attestation) } };
+  }
+
+  async assert(options: any): Promise<Record<string, unknown>> {
+    const clientData = this.clientData("webauthn.get", options.publicKey.challenge);
+    const authData = await this.authData(false);
+    const signed = new Uint8Array([...authData, ...(await sha256(clientData))]);
+    const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, this.pair.privateKey, signed));
+    return {
+      id: b64urlEncode(this.credId), rawId: b64urlEncode(this.credId), type: "public-key",
+      response: { clientDataJSON: b64urlEncode(clientData), authenticatorData: b64urlEncode(authData), signature: b64urlEncode(toDer(sig)) },
+    };
+  }
+}
+
+export async function passkeyOptions(world: World, member: Member, body: Record<string, unknown>): Promise<any> {
+  const res = await world.call("POST", "/v1/staff/passkey/options", body, member.token);
+  if (res.status !== 200) throw new Error(`options ${JSON.stringify(body)}: ${res.status} ${JSON.stringify(res.data)}`);
+  return res.data;
+}
+
+/** Makes `member` the owner (claim code + passkey) and confirms with the passkey. */
+export async function makeOwner(world: World, member: Member): Promise<Authenticator> {
+  const auth = await Authenticator.create();
+  const options = await passkeyOptions(world, member, { purpose: "owner_claim", code: OWNER_CODE });
+  const res = await world.call("POST", "/v1/owner/claim", { code: OWNER_CODE, challengeId: options.challengeId, credential: await auth.register(options) }, member.token);
+  if (res.status !== 200) throw new Error(`claim: ${res.status} ${JSON.stringify(res.data)}`);
+  (member as Member & { ownerRecoveryCode?: string }).ownerRecoveryCode = res.data.ownerRecoveryCode;
+  await stepUp(world, member, auth);
+  return auth;
+}
+
+export async function stepUpResult(world: World, member: Member, auth: Authenticator): Promise<{ status: number; data: any }> {
+  const options = await passkeyOptions(world, member, { purpose: "assert" });
+  return world.call("POST", "/v1/mod/step-up", { challengeId: options.challengeId, credential: await auth.assert(options) }, member.token);
+}
+
+export async function stepUp(world: World, member: Member, auth: Authenticator): Promise<void> {
+  const res = await stepUpResult(world, member, auth);
   if (res.status !== 200) throw new Error(`step-up: ${res.status} ${JSON.stringify(res.data)}`);
+}
+
+/** Owner appoints a moderator, who enrolls a passkey with the enrollment code and confirms. */
+export async function makeModerator(world: World, owner: Member, ownerAuth: Authenticator, member: Member): Promise<Authenticator> {
+  await stepUp(world, owner, ownerAuth);
+  const res = await world.call("PUT", `/v1/mod/members/${member.publicId}/role`, { role: "moderator" }, owner.token);
+  if (res.status !== 200) throw new Error(`role: ${res.status} ${JSON.stringify(res.data)}`);
+  const auth = await Authenticator.create();
+  const options = await passkeyOptions(world, member, { purpose: "moderator_enroll", code: res.data.enrollmentCode });
+  const enrolled = await world.call("POST", "/v1/staff/enroll", { code: res.data.enrollmentCode, challengeId: options.challengeId, credential: await auth.register(options) }, member.token);
+  if (enrolled.status !== 200) throw new Error(`enroll: ${enrolled.status} ${JSON.stringify(enrolled.data)}`);
+  await stepUp(world, member, auth);
+  return auth;
 }
 
 export const DAY = 24 * 3_600_000;

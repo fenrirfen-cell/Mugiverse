@@ -5,7 +5,7 @@ import { DurableObject } from "cloudflare:workers";
 import { type Backend, handleApi } from "./api.ts";
 import { auditKeysFromEnv, type Checkpoint, type CheckpointStore } from "./audit.ts";
 import { Directory, type DirectorySecrets } from "./directory.ts";
-import { ApiError, DEFAULT_CONFIG, type Sql, systemClock } from "./lib/core.ts";
+import { ApiError, DAY, DEFAULT_CONFIG, type Sql, systemClock } from "./lib/core.ts";
 import { Room } from "./room.ts";
 
 export interface Env {
@@ -26,14 +26,43 @@ export interface Env {
   /** Public contact for appeals/legal and the rules page address (plain settings, not secrets). */
   CONTACT_EMAIL?: string;
   RULES_URL?: string;
+  /** Passkeys: the domain passkeys belong to (the Pages site) and allowed origins, comma-separated
+   *  (https://<domain> and android:apk-key-hash:<hash of the app's signing certificate>). Not secrets. */
+  WEBAUTHN_RP_ID?: string;
+  WEBAUTHN_ORIGINS?: string;
+  /** Turnstile site key (public; the secret is TURNSTILE_SECRET). */
+  TURNSTILE_SITE_KEY?: string;
   /** Local development only: "1" skips Turnstile. Must never be set on a deployed Worker. */
   DEV_SKIP_TURNSTILE?: string;
 }
 
 type Wire = { ok: true; value: unknown } | { ok: false; error: { status: number; code: string; message: string; detail?: Record<string, unknown> } };
 
-function sqlOf(storage: DurableObjectStorage): Sql {
-  return { exec: (query, ...params) => storage.sql.exec(query, ...params).toArray() as never };
+/** SQL access that also counts rows read and written (free-plan usage). */
+function sqlOf(storage: DurableObjectStorage, count: (read: number, written: number) => void): Sql {
+  return {
+    exec: (query, ...params) => {
+      const cursor = storage.sql.exec(query, ...params);
+      const rows = cursor.toArray();
+      count(cursor.rowsRead, cursor.rowsWritten);
+      return rows as never;
+    },
+  };
+}
+
+function configFor(env: Env) {
+  const email = env.CONTACT_EMAIL && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(env.CONTACT_EMAIL) ? env.CONTACT_EMAIL : null;
+  const rulesUrl = env.RULES_URL && env.RULES_URL.startsWith("https://") ? env.RULES_URL : null;
+  const origins = (env.WEBAUTHN_ORIGINS ?? "").split(",").map((o) => o.trim()).filter((o) => o.startsWith("https://") || o.startsWith("android:apk-key-hash:"));
+  const webauthn = env.WEBAUTHN_RP_ID && origins.length ? { rpId: env.WEBAUTHN_RP_ID, origins } : null;
+  return { ...DEFAULT_CONFIG, contact: { email, rulesUrl }, webauthn, turnstileSiteKey: env.TURNSTILE_SITE_KEY ?? null };
+}
+
+/** Next daily cleanup at 03:17 UTC (off the busy hour boundaries). */
+function nextCleanup(now: number): number {
+  const d = new Date(now);
+  const next = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 3, 17);
+  return next > now ? next : next + DAY;
 }
 
 async function wrap(run: () => unknown): Promise<Wire> {
@@ -63,7 +92,30 @@ export class CommunityDirectory extends DurableObject<Env> {
       record: (checkpoint) => store.record(checkpoint),
       latest: () => store.latest(),
     };
-    this.directory = new Directory(sqlOf(ctx.storage), systemClock, secrets, checkpoints, DEFAULT_CONFIG);
+    let directory: Directory | null = null;
+    const sql = sqlOf(ctx.storage, (read, written) => {
+      directory?.count("rows_read", read);
+      directory?.count("rows_written", written);
+    });
+    directory = new Directory(sql, systemClock, secrets, checkpoints, configFor(env), {
+      inboxChanged: (accountIds) => {
+        for (const id of accountIds) {
+          for (const socket of ctx.getWebSockets(`staff:${id}`)) {
+            try {
+              socket.send(JSON.stringify({ type: "inbox" }));
+            } catch {
+              // closed
+            }
+          }
+        }
+      },
+      databaseSize: () => ctx.storage.sql.databaseSize,
+    });
+    this.directory = directory;
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+    void ctx.blockConcurrencyWhile(async () => {
+      if (!(await ctx.storage.getAlarm())) await ctx.storage.setAlarm(nextCleanup(Date.now()));
+    });
   }
 
   async call(method: string, args: unknown[]): Promise<Wire> {
@@ -71,7 +123,34 @@ export class CommunityDirectory extends DurableObject<Env> {
     if (typeof fn !== "function" || method.startsWith("_") || method === "constructor") {
       return { ok: false, error: { status: 404, code: "not_found", message: "Not found." } };
     }
-    return wrap(() => (fn as (...a: unknown[]) => unknown).apply(this.directory, args));
+    this.directory.count("object_requests");
+    const result = await wrap(() => (fn as (...a: unknown[]) => unknown).apply(this.directory, args));
+    if (!result.ok && result.error.status >= 500 && result.error.code === "server") this.directory.count("errors");
+    return result;
+  }
+
+  /** Daily retention run; continues a minute later while there is more to remove. */
+  async alarm(): Promise<void> {
+    const result = await wrap(() => this.directory.runRetention());
+    const more = result.ok && (result.value as { more: boolean }).more;
+    await this.ctx.storage.setAlarm(more ? Date.now() + 60_000 : nextCleanup(Date.now()));
+  }
+
+  /** Staff inbox live pings. The Worker has already checked the session and role. */
+  async fetch(request: Request): Promise<Response> {
+    const accountId = request.headers.get("x-staff-account");
+    if (request.headers.get("upgrade") !== "websocket" || !accountId) return new Response("Not found", { status: 404 });
+    const pair = new WebSocketPair();
+    this.ctx.acceptWebSocket(pair[1], [`staff:${accountId}`]);
+    return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+
+  async webSocketClose(socket: WebSocket, code: number): Promise<void> {
+    try {
+      socket.close(code, "bye");
+    } catch {
+      // closed
+    }
   }
 }
 
@@ -92,26 +171,73 @@ const CHANGES = new Set(["create", "react", "deleteOwn", "remove", "approve", "h
 
 export class CommunityRoom extends DurableObject<Env> {
   private room: Room;
+  private usage: Record<string, number> = {};
+  private calls = 0;
+  /** The room id (passed by the Worker with each call; kept for usage reports). */
+  private name = "unknown";
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.room = new Room(sqlOf(ctx.storage), systemClock);
+    this.room = new Room(sqlOf(ctx.storage, (read, written) => {
+      this.usage.rows_read = (this.usage.rows_read ?? 0) + read;
+      this.usage.rows_written = (this.usage.rows_written ?? 0) + written;
+    }), systemClock);
+    // Keep-alive pings are answered without waking the object (no billed duration).
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
 
-  async call(method: string, args: unknown[]): Promise<Wire> {
+  private directory() {
+    return this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory"));
+  }
+
+  /** Usage is sent to the Directory every 50 calls (one extra request per 50). */
+  private async countCall(): Promise<void> {
+    this.usage.object_requests = (this.usage.object_requests ?? 0) + 1;
+    if (++this.calls % 50 !== 0) return;
+    const usage = this.usage;
+    this.usage = {};
+    await this.directory().call("noteUsage", [usage]);
+    await this.directory().call("noteRoomStats", [this.name, this.ctx.storage.sql.databaseSize, this.ctx.getWebSockets().length]);
+  }
+
+  async call(method: string, args: unknown[], roomId?: string): Promise<Wire> {
+    if (roomId && this.name === "unknown") {
+      this.name = roomId;
+      await this.ctx.storage.put("name", roomId);
+    }
     const fn = (this.room as unknown as Record<string, unknown>)[method];
-    if (typeof fn !== "function" || method === "constructor") return { ok: false, error: { status: 404, code: "not_found", message: "Not found." } };
+    if (typeof fn !== "function" || method === "constructor" || method === "prune") return { ok: false, error: { status: 404, code: "not_found", message: "Not found." } };
     const result = await wrap(() => (fn as (...a: unknown[]) => unknown).apply(this.room, args));
+    if (result.ok && method === "create" && !(await this.ctx.storage.getAlarm())) {
+      await this.ctx.storage.setAlarm(nextCleanup(Date.now()));
+    }
     // Anything that changes what people see pings live listeners (no content in the ping).
     if (result.ok && CHANGES.has(method)) await this.notify({ type: "changed" });
+    await this.countCall();
     return result;
+  }
+
+  /** Daily: removes messages older than the retention period and reports room size. */
+  async alarm(): Promise<void> {
+    const now = Date.now();
+    if (this.name === "unknown") this.name = (await this.ctx.storage.get<string>("name")) ?? "unknown";
+    const result = this.room.prune(now - DEFAULT_CONFIG.retention.messagesMs);
+    const usage = this.usage;
+    this.usage = {};
+    await this.directory().call("noteUsage", [usage]);
+    await this.directory().call("noteRoomStats", [this.name, this.ctx.storage.sql.databaseSize, this.ctx.getWebSockets().length]);
+    if (result.more) await this.ctx.storage.setAlarm(now + 60_000);
+    else if (this.room.oldest() !== null) await this.ctx.storage.setAlarm(nextCleanup(now));
   }
 
   /** Live updates: the Worker has already checked the session and access. Hibernation keeps idle sockets free. */
   async fetch(request: Request): Promise<Response> {
     if (request.headers.get("upgrade") !== "websocket") return new Response("Not found", { status: 404 });
+    const member = request.headers.get("x-member") ?? "unknown";
     const pair = new WebSocketPair();
-    this.ctx.acceptWebSocket(pair[1]);
+    // Tagged with the member's random public id so their connections can be closed on deletion or suspension.
+    this.ctx.acceptWebSocket(pair[1], [`member:${member}`]);
+    pair[1].send(JSON.stringify({ type: "hello" }));
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
@@ -137,9 +263,18 @@ export class CommunityRoom extends DurableObject<Env> {
     }
   }
 
-  async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
-    // Clients only send keep-alive pings; anything else is ignored.
-    if (message === "ping") socket.send("pong");
+  async closeLiveFor(publicId: string): Promise<void> {
+    for (const socket of this.ctx.getWebSockets(`member:${publicId}`)) {
+      try {
+        socket.close(4001, "signed out");
+      } catch {
+        // closed
+      }
+    }
+  }
+
+  async webSocketMessage(): Promise<void> {
+    // Clients only send keep-alive pings (answered automatically); anything else is ignored.
   }
 
   async webSocketClose(socket: WebSocket, code: number): Promise<void> {
@@ -151,17 +286,22 @@ export class CommunityRoom extends DurableObject<Env> {
   }
 }
 
+/** Requests counted in this Worker instance, sent to the Directory every 50 (estimate). */
+let workerRequests = 0;
+let workerErrors = 0;
+
 function backendFor(env: Env): Backend {
   const directory = () => env.DIRECTORY.get(env.DIRECTORY.idFromName("directory"));
   const room = (id: string) => env.ROOMS.get(env.ROOMS.idFromName(id));
-  const email = env.CONTACT_EMAIL && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(env.CONTACT_EMAIL) ? env.CONTACT_EMAIL : null;
-  const rulesUrl = env.RULES_URL && env.RULES_URL.startsWith("https://") ? env.RULES_URL : null;
   return {
-    config: { ...DEFAULT_CONFIG, contact: { email, rulesUrl } },
+    config: configFor(env),
     dir: (async (method: string, ...args: unknown[]) => unwrap(await directory().call(method, args))) as Backend["dir"],
-    room: (async (roomId: string, method: string, ...args: unknown[]) => unwrap(await room(roomId).call(method, args))) as Backend["room"],
+    room: (async (roomId: string, method: string, ...args: unknown[]) => unwrap(await room(roomId).call(method, args, roomId))) as Backend["room"],
     closeLive: async (roomId) => {
       await room(roomId).closeLive();
+    },
+    closeLiveFor: async (roomId, publicId) => {
+      await room(roomId).closeLiveFor(publicId);
     },
     verifyTurnstile: async (token) => {
       if (env.DEV_SKIP_TURNSTILE === "1") return true;
@@ -177,25 +317,49 @@ function backendFor(env: Env): Backend {
   };
 }
 
+async function countRequest(env: Env, failed: boolean): Promise<void> {
+  workerRequests++;
+  if (failed) workerErrors++;
+  if (workerRequests < 50) return;
+  const metrics = { worker_requests: workerRequests, errors: workerErrors };
+  workerRequests = 0;
+  workerErrors = 0;
+  await env.DIRECTORY.get(env.DIRECTORY.idFromName("directory")).call("noteUsage", [metrics]);
+}
+
+async function upgrade(request: Request, env: Env, backend: Backend, url: URL): Promise<Response | null> {
+  if (request.headers.get("upgrade") !== "websocket") return null;
+  const header = request.headers.get("authorization");
+  const token = header?.startsWith("Bearer ") ? header.slice(7) : null;
+  // Live room updates: authenticate and check access here, then hand the socket to the room.
+  const live = url.pathname.match(/^\/v1\/rooms\/([^/]+)\/live$/);
+  if (live) {
+    const roomId = decodeURIComponent(live[1]);
+    const session = await backend.dir("authenticate", token);
+    const info = await backend.dir("room", roomId);
+    await backend.dir("requireRoomAccess", session, info);
+    return env.ROOMS.get(env.ROOMS.idFromName(info.id)).fetch(new Request("https://room/live", { headers: { upgrade: "websocket", "x-member": session.publicId } }));
+  }
+  // Staff inbox pings (no content; the app then reads the inbox).
+  if (url.pathname === "/v1/staff/live") {
+    const session = await backend.dir("authenticate", token);
+    if (session.role === "member") throw new ApiError(404, "not_found", "Not found.");
+    return env.DIRECTORY.get(env.DIRECTORY.idFromName("directory")).fetch(new Request("https://directory/live", { headers: { upgrade: "websocket", "x-staff-account": session.accountId } }));
+  }
+  return null;
+}
+
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const backend = backendFor(env);
-    // Live room updates: authenticate and check access here, then hand the socket to the room.
-    const live = url.pathname.match(/^\/v1\/rooms\/([^/]+)\/live$/);
-    if (live && request.headers.get("upgrade") === "websocket") {
-      try {
-        const roomId = decodeURIComponent(live[1]);
-        const header = request.headers.get("authorization");
-        const session = await backend.dir("authenticate", header?.startsWith("Bearer ") ? header.slice(7) : null);
-        const info = await backend.dir("room", roomId);
-        await backend.dir("requireRoomAccess", session, info);
-        return env.ROOMS.get(env.ROOMS.idFromName(info.id)).fetch(new Request("https://room/live", { headers: { upgrade: "websocket" } }));
-      } catch (error) {
-        const status = error instanceof ApiError ? error.status : 500;
-        return new Response(null, { status });
-      }
+    let response: Response;
+    try {
+      response = (await upgrade(request, env, backend, url)) ?? (await handleApi(request, backend));
+    } catch (error) {
+      response = new Response(null, { status: error instanceof ApiError ? error.status : 500 });
     }
-    return handleApi(request, backend);
+    ctx.waitUntil(countRequest(env, response.status >= 500).catch(() => undefined));
+    return response;
   },
 } satisfies ExportedHandler<Env>;
