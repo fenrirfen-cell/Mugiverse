@@ -64,7 +64,12 @@ class FenrirSourceHealthTest {
 
     @Test
     fun loginPromptsAreNeverBrokenAndOnlyHoldASourceBack() {
-        assertEquals(Failure.AUTH, FenrirSourceHealth.failureOf(Exception("HTTP 403 Forbidden"), false, true))
+        // a bare 403 only says "refused": Access blocked, never broken, held back like a login prompt
+        assertEquals(Failure.BLOCKED, FenrirSourceHealth.failureOf(Exception("HTTP 403 Forbidden"), false, true))
+        assertEquals(Health.ACCESS_BLOCKED, FenrirSourceHealth.healthOf(Failure.BLOCKED, 100))
+        assertEquals(0, FenrirSourceHealth.strikesAfter(0, Failure.BLOCKED))
+        assertTrue(FenrirSourceHealth.shouldHoldForLogin(Health.ACCESS_BLOCKED, Failure.BLOCKED))
+        assertEquals(Failure.AUTH, FenrirSourceHealth.failureOf(Exception("HTTP 403: please log in"), false, true))
         assertEquals(Failure.AUTH, FenrirSourceHealth.failureOf(Exception("Failed to bypass Cloudflare"), false, true))
         assertEquals(Failure.SOURCE, FenrirSourceHealth.failureOf(Exception("ReferenceError: login is not defined"), false, true))
         assertEquals(0, FenrirSourceHealth.strikesAfter(0, Failure.AUTH))
