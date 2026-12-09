@@ -223,7 +223,7 @@ export class Authenticator {
   async assert(options: any): Promise<Record<string, unknown>> {
     const clientData = this.clientData("webauthn.get", options.publicKey.challenge);
     const authData = await this.authData(false);
-    const signed = new Uint8Array([...authData, ...(await sha256(clientData))]);
+    const signed = new Uint8Array([...authData, ...(await sha256(new Uint8Array(clientData)))]);
     const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, this.pair.privateKey, signed));
     return {
       id: b64urlEncode(this.credId), rawId: b64urlEncode(this.credId), type: "public-key",

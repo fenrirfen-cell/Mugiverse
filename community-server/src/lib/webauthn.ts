@@ -46,7 +46,7 @@ export function cborDecode(data: Uint8Array, offset = 0): { value: Cbor; next: n
       case 0: return readArg(info);
       case 1: return -1 - readArg(info);
       case 2: { const n = readArg(info); need(n); const out = new Uint8Array(n); out.set(data.subarray(pos, pos + n)); pos += n; return out as Bytes; }
-      case 3: { const n = readArg(info); need(n); const s = new TextDecoder("utf-8", { fatal: true }).decode(data.subarray(pos, pos + n)); pos += n; return s; }
+      case 3: { const n = readArg(info); need(n); const s = new TextDecoder("utf-8").decode(data.subarray(pos, pos + n)); pos += n; return s; }
       case 4: { const n = readArg(info); if (n > 1000) throw new WebAuthnError("cbor: too long"); const a: Cbor[] = []; for (let i = 0; i < n; i++) a.push(item(depth + 1)); return a; }
       case 5: { const n = readArg(info); if (n > 1000) throw new WebAuthnError("cbor: too long"); const m = new Map<Cbor, Cbor>(); for (let i = 0; i < n; i++) { const k = item(depth + 1); m.set(k, item(depth + 1)); } return m; }
       case 7:
@@ -109,7 +109,7 @@ function parseAuthData(data: Bytes): AuthData {
 function checkClientData(clientDataJSON: Bytes, type: string, challenge: string, origins: string[]): void {
   let parsed: Record<string, unknown>;
   try {
-    parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(clientDataJSON)) as Record<string, unknown>;
+    parsed = JSON.parse(new TextDecoder("utf-8").decode(clientDataJSON)) as Record<string, unknown>;
   } catch {
     throw new WebAuthnError("bad client data");
   }
