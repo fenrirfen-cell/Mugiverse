@@ -24,11 +24,15 @@ App based on `read-mode` 56366d1c (r615). Library code (tsundoku):
    (one exact request); MangaDex / MangaBaka ids through their own link lists. **No AniList entry is required.**
 3. **Knowledge Base title index** (offline, `titles.json` once bundled).
 4. **Smart Sort's saved ids**, fetched by id (cached; no new search).
-5. **Public catalogs by title, no accounts**, in a format-aware order: manhwa/manhua → MangaUpdates, AniList,
-   MangaBaka, MangaDex, MyAnimeList, Kitsu (+ Bangumi for CJK titles); manga → AniList, MangaBaka, MangaUpdates,
-   MangaDex…; novels → AniList, MangaUpdates, MangaBaka, RanobeDB, MyAnimeList, Kitsu, Shikimori. Other names are tried
-   when the first two answers are weak. It stops at the first verified work (or a strong one after two catalogs);
-   at most 10 requests per book (most need 1–3).
+5. **Public catalogs by title, no accounts**, in a format-aware order (`MugiBookIdentity.providerOrder`):
+   Japanese manga → MyAnimeList, AniList, MangaBaka, MangaUpdates, MangaDex…; manhwa / webtoons → MangaUpdates,
+   MangaBaka, AniList, MyAnimeList, MangaDex…; manhua → MangaUpdates, MangaBaka, MangaDex, AniList, MyAnimeList…;
+   light novels → RanobeDB, MyAnimeList, AniList, MangaUpdates, MangaBaka…; web / other novels → MangaUpdates,
+   MangaBaka, MyAnimeList, AniList, RanobeDB…; every other supported catalog follows as a fallback (Kitsu, Shikimori,
+   Bangumi for CJK titles). Smart Sort's type sets the order (any confidence — it never changes what's accepted);
+   without it the title's script does (Hangul → manhwa, Chinese → manhua, kana → manga). A catalog whose last request
+   failed goes last; one that keeps failing rests. Other names are tried when the first two answers are weak. It stops
+   at the first verified work (or a strong one after two catalogs); at most 10 requests per book (most need 1–3).
 
 Entries for the same work in several catalogs are merged by id (`BookMatchRules.cluster`); two different AniList ids
 are never merged.
@@ -129,6 +133,35 @@ which matches are right; that needs real results.
   for any catalog; search / paste wording); restyle anything.
 - Reading Atlas could show `BookMatchRules.displayName(local, names)` for a work's title so it stays in the book's
   language (it currently shows AniList's titles).
+
+## Novels: Webnovel, Novel Updates, Royal Road (investigated Dec 9 — not implemented, awaiting approval)
+- None of the three has an official public API; Royal Road staff rejected a request for one. Their terms pages
+  couldn't be retrieved for review, so no direct website requests are planned.
+- Permitted route: the reading-source plugins you install (the Novel Updates plugin Smart Sort already uses — search +
+  details — and Webnovel / Royal Road sources if installed). Proposed: a "plugin metadata" provider in
+  `MugiCatalogs` that asks an installed plugin for search results and details (associated names, authors, genres,
+  status, cover, type), paced (≥ 3 s), cached, never during chapter loading, and simply silent when the plugin is
+  missing or blocked (no Cloudflare / login / captcha workarounds). Books read *from* Webnovel / Royal Road already
+  carry that site's metadata (the source *is* the identity): they become source-only stories with full details.
+- Priority once approved: Webnovel source / plugin first for Webnovel originals; Novel Updates plugin first for
+  translated Chinese / Korean / Japanese novels; RanobeDB, MyAnimeList, AniList for light novels (already).
+
+## Story Intelligence without AniList (proposal for the main Claude — nothing changed in Cinema yet)
+Today Story Bridge, Universe Explorer, Release Radar and Story Memory key works by AniList id. What other permitted
+sources can give, when a book has no AniList entry (to be added as optional fields, never replacing verified data):
+- **Related works / prequels / sequels / adaptations:** MyAnimeList (`related_manga`, `related_anime`, official API,
+  app client id), MangaUpdates (`related_series` with relation types; `anime` start / end note — community text, shown
+  as "community note", never as a verified continuation point), MangaDex (`related`), MangaBaka (attribution, CC
+  BY-NC-SA), Wikidata (series / based on / followed by, CC0 via the Knowledge Base).
+- **Publication info:** status, years, volumes / chapters, publishers — MangaUpdates, MyAnimeList, MangaBaka,
+  MangaDex, RanobeDB.
+- **Covers:** MangaUpdates, MangaDex (credit), MangaBaka, MyAnimeList, RanobeDB. **Banners:** AniList only (Kitsu
+  is "awaiting approval" in StoryIntel's registry).
+- **Character names / portraits:** no reliable permitted source besides AniList (MyAnimeList's official API has no
+  characters; Jikan is excluded; Wikimedia Commons doesn't host copyrighted character art). Without AniList: show none.
+- **Release Radar:** anime adaptations via MyAnimeList ids → anime-offline-database (KB #2, offline); new chapters
+  only from your own sources (already).
+- **Unchanged and strict:** chapter mappings, recaps and continuation points need exact links + cited sources.
 
 ## Knowledge Base (separate; merge order unchanged)
 `mugiverse-kb` PRs: #1 types → #2 anime-offline-database + MAL map → #3 Wikipedia volume summaries → #4 multilingual
