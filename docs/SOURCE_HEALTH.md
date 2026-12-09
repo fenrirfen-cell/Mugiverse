@@ -61,3 +61,18 @@ and fully-off sources are skipped).
 ## Tests
 `MugiSourceHealthTest` (tsundoku): classification, outage rule, failures-in-a-row, unreachable twice.
 `FenrirSourceHealthTest` (composeApp): outage rule, failure kinds, strikes, pin position restore, manual choice kept.
+
+## Known limits (Dec 8, 19:45 — answered to the owner; changes need the owner's approval)
+- **Recovery without opening Sources:** Library — yes: a paused source is tried again in normal searches after 24 h
+  and any success (search, health check, extension update) resumes it. Cinema — not yet: automatically turned-off
+  plugin sources are re-checked only when the Cinema Sources sheet opens (`recheckTurnedOff` / `refreshIfStale`),
+  because they're also left out of Home, search and streams.
+- **Timeouts:** Library records a timeout as OFFLINE with `error = "Timed out"` (separate from UNAVAILABLE, which
+  is a confirmed fault); twice in a row while other sources answered → UNAVAILABLE "Not reachable in two checks".
+  Use `Result.error` to label it "Timed out" rather than "Offline". Cinema keeps the last real result for a source
+  that timed out and doesn't store the failure kind yet (no "timed out" status to show).
+- **Outages / restarts:** results are persisted; outage runs are discarded on both sides, so the last valid results
+  survive both. The "outage" note itself (`lastRunWasOutage`) is not persisted. `of(id)` / `status` hide results
+  older than 24 h; `latest(id)` / `entries` still have them with their time.
+- **Screens on the old adapter** (`FenrirReadHealth.status`: Checking / Working / Slow / Broken) don't see Offline,
+  Rate limited, timeouts or ages — new designs should read `MugiSourceHealth` directly.
