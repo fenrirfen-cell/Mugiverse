@@ -413,7 +413,13 @@ data class PartyState(
 
 /** Others see a status and a rounded "behind by" only, never exact positions. */
 @Serializable
-data class PartyPresence(val id: String, val status: String, val behindS: Int = 0)
+data class PartyPresence(
+    val id: String,
+    val status: String,
+    val behindS: Int = 0,
+    /** Compared with the host's video length on the server: "same", "different" or "unknown". */
+    val version: String = "unknown",
+)
 
 @Serializable
 data class PartyCreated(val party: PartyInfo, val code: String)

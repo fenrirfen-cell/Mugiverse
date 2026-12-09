@@ -120,6 +120,12 @@ class SyncDriver {
     var behind: Boolean = false
         private set
 
+    /** Currently nudging the speed or settling after a correction seek. */
+    val correcting: Boolean get() = nudging != null
+
+    /** Manual timing adjustment (e.g. a version with a longer intro): added to the party position. */
+    var offsetMs: Long = 0L
+
     fun reset() {
         lastSeq = null
         nudging = null
@@ -142,7 +148,8 @@ class SyncDriver {
      */
     fun step(state: PartyState, player: PlayerSnapshot, serverNowMs: Long, msSinceSeek: Long?, msSinceCorrection: Long?): List<PlayerCommand> {
         if (state.ended) return listOf(PlayerCommand.Pause)
-        val expected = PartySync.expectedPositionMs(state, serverNowMs, player.durationMs)
+        val expected = (PartySync.expectedPositionMs(state, serverNowMs, player.durationMs) + offsetMs).coerceAtLeast(0L)
+            .let { if (player.durationMs > 0L) it.coerceAtMost(player.durationMs) else it }
         val out = mutableListOf<PlayerCommand>()
         if (behind) {
             val gap = expected - player.positionMs

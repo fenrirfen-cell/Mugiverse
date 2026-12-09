@@ -38,9 +38,11 @@ fun interface PartySocketOpener {
  * One Watch Party connection: server clock, playback state, presence, chat pings and the sync
  * loop that drives the app's player. Reconnects automatically with growing, randomized delays.
  *
- * Sent to the server: control actions, ready answers, a status and the local position (the
- * server shares only a rounded "behind by" with others). Never sources, URLs, request headers,
- * file names, torrent hashes or profile information.
+ * Sent to the server: control actions, ready answers, reactions, a status, the local position and
+ * the video's length (the server shares only a rounded "behind by" and "same/different version"
+ * with others). Never sources, hosts, URLs, request headers, file names, torrent hashes, plugin
+ * or Debrid details, or profile information. Source eligibility is decided on the device; the
+ * server only ever sees the status "unsupported".
  */
 class WatchPartySession(
     val partyId: String,
@@ -59,6 +61,13 @@ class WatchPartySession(
         val removed: Boolean = false,
         /** Increases whenever chat changed (the screen re-reads messages through the API). */
         val chatVersion: Int = 0,
+        val syncStatus: SyncStatus = SyncStatus.Synchronizing,
+        /** Why this person's source can't be synced (they stay in the party and chat). */
+        val unsupported: Eligibility.Reason? = null,
+        /** Manual timing adjustment in milliseconds (automatic sync is the default: 0). */
+        val offsetMs: Long = 0L,
+        /** Recent emoji reactions (newest last), shown briefly over the video. */
+        val reactions: List<PartyReaction> = emptyList(),
     ) {
         val isHost: Boolean get() = you != null && state?.host == you
         val canControl: Boolean get() = isHost || state?.everyoneControls == true
@@ -77,7 +86,10 @@ class WatchPartySession(
     private var connection: Job? = null
     private var driving: Job? = null
     private var player: WatchPartyPlayer? = null
+    private var eligibility: Eligibility = Eligibility.Unsupported(Eligibility.Reason.UnknownSource)
     private var lastStatus: String? = null
+    private var lastSeekMark: TimeMark? = null
+    private var reactionSeq = 0L
 
     fun start() {
         if (connection?.isActive == true) return
@@ -97,6 +109,11 @@ class WatchPartySession(
         sendQueue.trySend(message.toString())
     }
 
+    /** Tests: everything queued for the server so far. */
+    internal fun drainOutgoing(): List<String> = buildList {
+        while (true) add(sendQueue.tryReceive().getOrNull() ?: break)
+    }
+
     private fun control(action: String, positionMs: Long? = null) = send(buildJsonObject {
         put("t", "control"); put("action", action); positionMs?.let { put("positionMs", it) }
     })
@@ -109,6 +126,24 @@ class WatchPartySession(
     fun setEpisode(season: Int, episode: Int) = send(buildJsonObject { put("t", "episode"); put("season", season); put("episode", episode) })
     fun setEveryoneControls(on: Boolean) = send(buildJsonObject { put("t", "settings"); put("everyoneControls", on) })
 
+    /** Emoji reactions from the fixed set (no text, no images). */
+    fun react(emoji: String) {
+        if (emoji in REACTIONS) send(buildJsonObject { put("t", "react"); put("emoji", emoji) })
+    }
+
+    /** Manual timing adjustment, ±60 s in small steps; 0 = automatic. */
+    fun adjustTiming(offsetMs: Long) {
+        val clamped = offsetMs.coerceIn(-MAX_OFFSET_MS, MAX_OFFSET_MS)
+        driver.offsetMs = clamped
+        _view.update { it.copy(offsetMs = clamped) }
+        driver.rejoin()
+    }
+
+    /** Resync: back to the party's position now (keeps any manual adjustment). */
+    fun resync() {
+        driver.rejoin()
+        _view.update { it.copy(behindMs = null, notice = null) }
+    }
     /**
      * The app's player reports what the viewer did with its own controls. The host's actions go
      * to the party; a viewer without control simply falls behind and can rejoin.
@@ -135,12 +170,21 @@ class WatchPartySession(
 
     // -------------------------------------------------------------- player
 
-    /** Starts driving the app's player (call when the player opens; null when it closes). */
-    fun attachPlayer(player: WatchPartyPlayer?) {
+    /**
+     * Starts driving the app's player (call when the player opens; null when it closes) with the
+     * source's eligibility, checked on the device by [SourceEligibility]. An unsupported source
+     * isn't synced at all: the player is left alone and the person stays in the party and chat.
+     */
+    fun attachPlayer(player: WatchPartyPlayer?, eligibility: Eligibility = this.eligibility) {
         this.player = player
+        this.eligibility = eligibility
         driving?.cancel()
         driver.reset()
-        if (player == null) {
+        driver.offsetMs = _view.value.offsetMs
+        val unsupported = (eligibility as? Eligibility.Unsupported)?.reason
+        _view.update { it.copy(unsupported = unsupported, syncStatus = if (unsupported != null) SyncStatus.UnsupportedSource else SyncStatus.Synchronizing, behindMs = null) }
+        if (player == null || unsupported != null) {
+            lastStatus = null
             reportStatus(force = true)
             return
         }
@@ -159,8 +203,13 @@ class WatchPartySession(
                     if (sinceCorrection == null || sinceCorrection >= PartySync.CORRECTION_INTERVAL_MS) lastCorrection = timeSource.markNow()
                     for (c in commands) {
                         p.apply(c)
-                        if (c is PlayerCommand.SeekTo) lastSeek = timeSource.markNow()
+                        if (c is PlayerCommand.SeekTo) {
+                            lastSeek = timeSource.markNow()
+                            lastSeekMark = lastSeek
+                        }
                     }
+                    val status = syncStatusFor(snapshot, state)
+                    if (status != _view.value.syncStatus) _view.update { it.copy(syncStatus = status) }
                     val behindMs = if (driver.behind) (PartySync.expectedPositionMs(state, now, snapshot.durationMs) - snapshot.positionMs).coerceAtLeast(0L) else null
                     if (behindMs != _view.value.behindMs) _view.update { it.copy(behindMs = behindMs?.let { ms -> ms / 1000 * 1000 }) }
                     val heartbeat = lastHeartbeat.elapsedNow().inWholeMilliseconds >= HEARTBEAT_MS
@@ -173,8 +222,9 @@ class WatchPartySession(
 
     /** Sends the viewer's status when it changes (and as a slow heartbeat). Returns true if sent. */
     private fun reportStatus(force: Boolean): Boolean {
-        val snapshot = player?.snapshot()
+        val snapshot = if (eligibility is Eligibility.Unsupported) null else player?.snapshot()
         val status = when {
+            eligibility is Eligibility.Unsupported && player != null -> "unsupported"
             snapshot == null -> "away"
             snapshot.isLoading && _view.value.state?.playing == true -> "buffering"
             snapshot.isLoading -> "loading"
@@ -183,8 +233,42 @@ class WatchPartySession(
         }
         if (!force && status == lastStatus) return false
         lastStatus = status
-        send(buildJsonObject { put("t", "status"); put("status", status); snapshot?.let { put("positionMs", it.positionMs) } })
+        send(buildJsonObject {
+            put("t", "status"); put("status", status)
+            snapshot?.let {
+                put("positionMs", it.positionMs)
+                if (it.durationMs > 0L) put("durationMs", it.durationMs)
+            }
+        })
         return true
+    }
+
+    /**
+     * The source changed (another stream, plugin or episode): checked again every time. Switching
+     * to an unsupported source stops sync for this person only.
+     */
+    fun updateEligibility(eligibility: Eligibility) {
+        if (eligibility == this.eligibility) return
+        val p = player
+        if (p != null && this.eligibility == Eligibility.Supported && eligibility is Eligibility.Unsupported) {
+            // Hand the player back in a normal state (no leftover speed nudge).
+            p.apply(PlayerCommand.SetSpeed(_view.value.state?.rate ?: 1f))
+        }
+        attachPlayer(p, eligibility)
+    }
+
+    private fun syncStatusFor(snapshot: PlayerSnapshot, state: PartyState): SyncStatus {
+        val v = _view.value
+        val mine = v.presence.firstOrNull { it.id == v.you }
+        return when {
+            eligibility is Eligibility.Unsupported -> SyncStatus.UnsupportedSource
+            snapshot.isLoading -> SyncStatus.Buffering
+            !clock.isSynced -> SyncStatus.TimingUncertain
+            mine?.version == "different" -> SyncStatus.DifferentVersion
+            driver.behind -> SyncStatus.Synchronizing
+            driver.correcting || (lastSeekMark?.elapsedNow()?.inWholeMilliseconds ?: Long.MAX_VALUE) < PartySync.SEEK_SETTLE_MS -> SyncStatus.Synchronizing
+            else -> SyncStatus.InSync
+        }
     }
 
     private fun serverNow(): Long = clock.nowMs(lastServerMs + lastServerMark.elapsedNow().inWholeMilliseconds)
@@ -280,6 +364,12 @@ class WatchPartySession(
                 _view.update { it.copy(state = state, notice = notice ?: it.notice) }
             }
             "presence" -> presenceOf(msg)?.let { p -> _view.update { it.copy(presence = p) } }
+            "reaction" -> {
+                val emoji = msg["emoji"]?.jsonPrimitive?.content?.takeIf { it in REACTIONS } ?: return
+                val from = msg["from"]?.jsonPrimitive?.content ?: return
+                val r = PartyReaction(++reactionSeq, from, emoji)
+                _view.update { it.copy(reactions = (it.reactions + r).takeLast(12)) }
+            }
             "error" -> _view.update { it.copy(notice = msg["message"]?.jsonPrimitive?.content) }
             "ended" -> _view.update { it.copy(ended = true, state = it.state?.copy(ended = true, playing = false)) }
             "kicked" -> _view.update { it.copy(removed = true) }
@@ -292,8 +382,22 @@ class WatchPartySession(
         }
 
     companion object {
+        val REACTIONS = listOf("like", "love", "laugh", "wow", "sad", "fire", "clap", "think")
+        const val MAX_OFFSET_MS = 60_000L
         const val TICK_MS = 500L
         const val HEARTBEAT_MS = 120_000L
         const val PING_MS = 30_000L
     }
 }
+
+/** What each person sees about their own sync. */
+enum class SyncStatus(val label: String) {
+    InSync("In sync"),
+    Buffering("Buffering"),
+    Synchronizing("Synchronizing"),
+    DifferentVersion("Different version"),
+    TimingUncertain("Timing uncertain"),
+    UnsupportedSource("Unsupported source"),
+}
+
+data class PartyReaction(val id: Long, val from: String, val emoji: String)
