@@ -1104,6 +1104,98 @@ def visual_states(f):
         adb("shell input keyevent KEYCODE_BACK"); time.sleep(1)
     scroll(-4000); time.sleep(1.5); shot(f, "v16_library_back_top")
 
+    visual_screens(f)
+
+
+def visual_screens(f):
+    """Short capture of the redesigned Modern screens (owner's r615 review): Library Updates, Browse,
+    Sources, Library settings, Reading Atlas tabs and match review; then Cinema My List, Search,
+    Settings, Cinema Atlas tabs and the profile pages. Each step on its own; no assertions."""
+    def step(name, fn):
+        try:
+            fn()
+        except Exception as e:
+            shot(f, f"verr_{name}")
+            print(f"visual step {name} stopped: {e}")
+
+    def back(n=1):
+        for _ in range(n):
+            adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+
+    def lib_updates():
+        tap_text("Updates", exact=True); time.sleep(3); shot(f, "v20_updates")
+        tap_text("Calendar", exact=True) and (time.sleep(2), shot(f, "v20b_calendar"))
+        tap_text("New chapters", exact=True); time.sleep(1)
+
+    def lib_browse():
+        tap_text("Browse", exact=True); time.sleep(3); shot(f, "v21_browse_discover")
+        scroll(600); time.sleep(0.6); shot(f, "v21b_browse_sources_list"); scroll(-3000)
+        tap_text("Sources", exact=True); time.sleep(3); shot(f, "v22_browse_sources_tab")
+        tap_text("Discover", exact=True); time.sleep(1.5)
+
+    def lib_settings():
+        tap_text("Profile", exact=True) or tap_text("More", exact=True); time.sleep(3)
+        scroll(-3000); shot(f, "v23_library_settings")
+        scroll(900); time.sleep(0.6); shot(f, "v23b_library_settings_more")
+        scroll(-3000)
+
+    def reading_atlas():
+        tap_scrolling("Reading Atlas"); time.sleep(6); shot(f, "v24_reading_atlas_discovery")
+        tap_text("Story Paths", exact=True); time.sleep(1.5); shot(f, "v24b_reading_atlas_paths")
+        tap_text("Following", exact=True); time.sleep(1.5); shot(f, "v24c_reading_atlas_following")
+        tap_text("Discovery", exact=True); time.sleep(1)
+        if tap_text("Fix a match (optional) ›", exact=True) or tap_text("Fix a match"):
+            time.sleep(4); shot(f, "v25_match_review")
+            back()
+        back()
+
+    def cinema():
+        tap_text("Library", exact=True); time.sleep(2)
+        swipe_bar("right"); time.sleep(4)
+        tap_text("Home", exact=True); time.sleep(2); scroll(-3000); shot(f, "v30_cinema_island")
+
+    def my_list():
+        tap_text("My List", exact=True); time.sleep(3); shot(f, "v31_my_list")
+
+    def search():
+        tap_text("Search", exact=True); time.sleep(3); shot(f, "v32_search")
+        scroll(700); time.sleep(0.6); shot(f, "v32b_search_genres"); scroll(-3000)
+
+    def cinema_settings():
+        tap_text("Profile", exact=True) or tap_text("Settings", exact=True); time.sleep(3)
+        scroll(-3000); shot(f, "v33_cinema_settings")
+        scroll(900); time.sleep(0.6); shot(f, "v33b_cinema_settings_more"); scroll(-3000)
+
+    def cinema_atlas():
+        tap_text("Home", exact=True); time.sleep(2)
+        for t, d, x, y in nodes():
+            if "compass" in d.lower():
+                adb(f"shell input tap {x} {y}"); break
+        time.sleep(6); shot(f, "v34_cinema_atlas")
+        tap_text("Story Paths", exact=True); time.sleep(3); shot(f, "v34b_cinema_atlas_paths")
+        tap_text("Following", exact=True); time.sleep(2); shot(f, "v34c_cinema_atlas_following")
+        back()
+
+    def profiles():
+        tap_text("Profile", exact=True) or tap_text("Settings", exact=True); time.sleep(3)
+        scroll(-3000)
+        if tap_text("Switch") or tap_text("Switch profile"):
+            time.sleep(3); shot(f, "v35_profiles_choose")
+            if tap_text("Manage profiles"):
+                time.sleep(3); shot(f, "v36_profiles_manage")
+                ns = [(x, y) for t, d, x, y in nodes() if t and t not in ("Manage profiles", "Add profile") and y > size()[1] * 0.12]
+                if tap_text("Add profile", exact=True):
+                    time.sleep(2); shot(f, "v37_profile_add"); back()
+                if ns:
+                    adb(f"shell input tap {ns[0][0]} {ns[0][1]}"); time.sleep(2); shot(f, "v38_profile_edit"); back()
+                back()
+            back()
+
+    for name, fn in [("updates", lib_updates), ("browse", lib_browse), ("library_settings", lib_settings),
+                     ("reading_atlas", reading_atlas), ("cinema", cinema), ("my_list", my_list), ("search", search),
+                     ("cinema_settings", cinema_settings), ("cinema_atlas", cinema_atlas), ("profiles", profiles)]:
+        step(name, fn)
+
 
 def atlasx_checks(f):
     """Atlas expansion (feature/atlas-expansion): every new screen opened from its intended place and
