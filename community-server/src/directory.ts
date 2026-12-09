@@ -12,6 +12,7 @@ import {
   b64Decode, b64urlEncode, challengeMessage, hmacHex, randomBytes, randomId, randomToken, safeEqual, sha256Hex, verifyDeviceSignature,
 } from "./lib/crypto.ts";
 import { verifyAssertion, verifyRegistration, WebAuthnError } from "./lib/webauthn.ts";
+import { HateFilter, type HateTerm, type HateTier } from "./lib/hate.ts";
 import { handleKey, handleProblem } from "./lib/handles.ts";
 import { MEDIA_TYPES, validMediaKey } from "./lib/media.ts";
 import { newRecoveryPhrase, phraseToEntropy, recoveryHash } from "./lib/recovery.ts";
@@ -233,6 +234,10 @@ export class Directory {
   handleAvailable(handle: string, forAccountId?: string): { available: boolean; reason?: string } {
     const problem = handleProblem(handle);
     if (problem) return { available: false, reason: problem };
+    if (this.hate().nameProblem(handle) === "censor") {
+      this.count("hate_name_rejections");
+      return { available: false, reason: "not_allowed" };
+    }
     const key = handleKey(handle);
     const taken = this.sql.exec<Row>(`select id from accounts where handle_key = ?`, key)[0];
     if (taken && str(taken, "id") !== forAccountId) return { available: false, reason: "taken" };
@@ -570,7 +575,13 @@ export class Directory {
     this.sql.exec(`update rooms set last_activity = ? where id = ?`, now, room.id);
   }
 
-  checkUserText(text: unknown, area: Area, maxLength: number): { text: string; review: boolean } {
+  /**
+   * Server-side text rules for every message, note and appeal: links and contact details are
+   * refused; the owner's filter terms block or flag; slurs are replaced with asterisks before
+   * anything is stored or shown (the uncensored original is only returned for the moderators'
+   * flag and never stored in the room).
+   */
+  checkUserText(text: unknown, area: Area, maxLength: number): { text: string; review: boolean; hate: { censored: number; review: number; original: string | null } } {
     if (typeof text !== "string") throw new ApiError(400, "text", "Write something first.");
     let clean: string;
     try {
@@ -587,7 +598,18 @@ export class Directory {
         : "That message breaks the Community rules.";
       throw new ApiError(422, `blocked_${verdict.reason}`, message);
     }
-    return { text: clean, review: verdict.result === "review" };
+    const hate = this.hate().censor(clean);
+    if (hate.censored) this.count("hate_censored", hate.censored);
+    return {
+      text: hate.text,
+      review: verdict.result === "review",
+      hate: { censored: hate.censored, review: hate.review, original: hate.censored || hate.review ? clean : null },
+    };
+  }
+
+  /** Censors free text that isn't a post (report notes, appeals, hold reasons). */
+  censorText(text: string): string {
+    return this.hate().censor(text).text;
   }
 
   /**
@@ -603,14 +625,16 @@ export class Directory {
   }
 
   /** Text checks, pacing and room bookkeeping for a new post, in one call. */
-  preparePost(session: Session, room: RoomInfo, body: unknown, stickerOnly: boolean, tags: unknown = []): { text: string; review: boolean; me: PublicProfile; tags: string[] } {
+  preparePost(session: Session, room: RoomInfo, body: unknown, stickerOnly: boolean, tags: unknown = []): { text: string; review: boolean; me: PublicProfile; tags: string[]; hate: { censored: number; review: number; original: string | null } } {
     this.requireWritable(session);
     const allowed = this.tagsFor(room.kind);
     const chosen = Array.isArray(tags) ? [...new Set(tags)] : [];
     if (chosen.length > this.config.limits.maxTagsPerPost || !chosen.every((t) => typeof t === "string" && allowed.includes(t))) {
       throw new ApiError(400, "tags", "Choose from this room's tags.");
     }
-    const text = stickerOnly && (body === undefined || body === "") ? { text: "", review: false } : this.checkUserText(body, room.area, this.config.limits.postChars);
+    const text = stickerOnly && (body === undefined || body === "")
+      ? { text: "", review: false, hate: { censored: 0, review: 0, original: null } }
+      : this.checkUserText(body, room.area, this.config.limits.postChars);
     this.notePost(session, room);
     return { ...text, me: this.publicProfiles([session.publicId])[0], tags: chosen as string[] };
   }
@@ -669,6 +693,7 @@ export class Directory {
     if (existing) return this.roomFromRow(existing);
     this.requireCapacity("conserve");
     if (!this.rate(`rooms:${session.accountId}`, DAY, 20)) throw new ApiError(429, "slow_down", "You've opened a lot of new rooms today.");
+    if (typeof input.title === "string" && this.hate().nameProblem(input.title) === "censor") throw new ApiError(400, "title", "That room name isn't allowed.");
     const title = this.checkUserText(input.title, "general", 120).text.replace(/\n/g, " ");
     const now = this.clock.now();
     this.sql.exec(
@@ -741,7 +766,7 @@ export class Directory {
     let note: string | null = null;
     if (typeof input.note === "string" && input.note.trim()) {
       try {
-        note = cleanText(input.note, this.config.limits.noteChars);
+        note = this.censorText(cleanText(input.note, this.config.limits.noteChars));
       } catch {
         throw new ApiError(400, "too_long", "Keep the note short.");
       }
@@ -785,6 +810,22 @@ export class Directory {
       }
     }
     return { id, hideContent };
+  }
+
+  /**
+   * A post where slurs were censored (or a "review" word appeared) goes to the moderators as a
+   * Hate Speech & Discrimination flag with the original text. Censored = normal priority; review
+   * words only = low priority without an alert (they're often innocent). Never an automatic strike.
+   */
+  hateReport(roomId: string, postId: string, authorPublicId: string, original: string, censored: boolean): void {
+    const target = this.sql.exec<Row>(`select id from accounts where public_id = ?`, authorPublicId)[0];
+    this.sql.exec(
+      `insert or ignore into reports(id, reporter_id, target_account_id, room_id, post_id, category, note, excerpt, priority, created_at)
+       values (?, 'system', ?, ?, ?, 'hate', ?, ?, ?, ?)`,
+      randomId(), target ? str(target, "id") : null, roomId, postId,
+      censored ? "Automatic filter: slur censored" : "Automatic filter: possible slur (often innocent)", original.slice(0, 2000), censored ? 1 : 2, this.clock.now(),
+    );
+    if (censored) this.notifyStaff("reports", "New reports waiting for review");
   }
 
   /** A post held by the filter goes to the queue as a system report (no member is blamed yet). */
@@ -1330,7 +1371,8 @@ export class Directory {
     return {
       id: row.public_id, handle: row.handle, avatar: row.avatar, status: row.status, statusUntil: row.status_until,
       role: session.role === "owner" ? row.role : "member", joined: row.created_at,
-      invite: this.inviteSummary(id), activeStrikes: this.activeStrikes(id), suggestion: this.ladderSuggestion(id),
+      invite: this.inviteSummary(id),
+      hateFlags: num(this.sql.exec<Row>(`select count(*) as n from reports where target_account_id = ? and category = 'hate' and created_at > ?`, id, this.clock.now() - 90 * DAY)[0], "n"), activeStrikes: this.activeStrikes(id), suggestion: this.ladderSuggestion(id),
       history: history.map((h) => ({ id: h.id, kind: h.kind, reason: h.reason, rule: h.rule, at: h.created_at, until: h.until, reversed: num(h, "reversed") === 1 })),
     };
   }
@@ -1379,7 +1421,7 @@ export class Directory {
     if (!action) throw new ApiError(404, "action", "Nothing to appeal.");
     let body: string;
     try {
-      body = cleanText(typeof text === "string" ? text : "", this.config.limits.appealChars);
+      body = this.censorText(cleanText(typeof text === "string" ? text : "", this.config.limits.appealChars));
     } catch {
       throw new ApiError(400, "too_long", "Keep your appeal under 1000 characters.");
     }
@@ -1594,6 +1636,71 @@ export class Directory {
     return this.me(session.accountId);
   }
 
+  // ------------------------------------------------------------------ hate-speech filter (owner-managed terms)
+
+  private hateCache: { key: string; filter: HateFilter } | null = null;
+
+  /** The active filter: built-in hashed terms plus the owner's terms and allow-list. Can't be switched off. */
+  hate(): HateFilter {
+    const key = `${this.setting("hate_terms") ?? ""}|${this.setting("hate_allow") ?? ""}`;
+    if (this.hateCache?.key === key) return this.hateCache.filter;
+    const parse = <T,>(raw: string | null, fallback: T): T => {
+      try {
+        return raw ? (JSON.parse(raw) as T) : fallback;
+      } catch {
+        return fallback;
+      }
+    };
+    const filter = new HateFilter(parse<HateTerm[]>(this.setting("hate_terms"), []), parse<string[]>(this.setting("hate_allow"), []));
+    this.hateCache = { key, filter };
+    return filter;
+  }
+
+  /** Owner view: their own terms and allow-list in plain text; built-in terms only as a count. */
+  getHateTerms(session: Session): Record<string, unknown> {
+    this.requireModerator(session, true);
+    const parse = (raw: string | null) => {
+      try {
+        return raw ? JSON.parse(raw) : [];
+      } catch {
+        return [];
+      }
+    };
+    return {
+      custom: parse(this.setting("hate_terms")),
+      allow: parse(this.setting("hate_allow")),
+      builtIn: this.hate().size - (parse(this.setting("hate_terms")) as unknown[]).length,
+      languages: ["en", "es"],
+    };
+  }
+
+  /** Adds, removes or changes the owner's terms and allow-list. Takes effect immediately (no app update). */
+  async setHateTerms(session: Session, input: Record<string, unknown>): Promise<Record<string, unknown>> {
+    this.requireModerator(session, true);
+    const terms = (Array.isArray(input.custom) ? input.custom : []).slice(0, 2000).map((x) => x as Record<string, unknown>);
+    const custom: HateTerm[] = [];
+    for (const t of terms) {
+      const term = typeof t.term === "string" ? t.term.trim().slice(0, 60) : "";
+      const tier: HateTier = t.tier === "review" ? "review" : "censor";
+      const lang = typeof t.lang === "string" && /^[a-z]{2,3}$/.test(t.lang) ? t.lang : "en";
+      if (term.length >= 2) custom.push({ term, tier, lang });
+    }
+    const allow = (Array.isArray(input.allow) ? input.allow : []).filter((x): x is string => typeof x === "string").map((x) => x.trim().slice(0, 60)).filter((x) => x.length >= 2).slice(0, 2000);
+    this.putSetting("hate_terms", JSON.stringify(custom));
+    this.putSetting("hate_allow", JSON.stringify(allow));
+    // The audit record has counts only; the words themselves stay out of the permanent record.
+    await this.audit(this.actorOf(session), "hate_terms:update", null, "Hate-speech terms updated", { terms: custom.length, allow: allow.length });
+    return this.getHateTerms(session);
+  }
+
+  /** Lets staff check what the filter would do with a phrase (nothing is stored). */
+  testHate(session: Session, text: unknown): Record<string, unknown> {
+    this.requireModerator(session);
+    if (typeof text !== "string" || text.length > 500) throw new ApiError(400, "text", "Enter up to 500 characters.");
+    const result = this.hate().censor(text);
+    return { censored: result.text, censoredCount: result.censored, reviewCount: result.review, languages: result.langs, asName: this.hate().nameProblem(text) };
+  }
+
   // ------------------------------------------------------------------ invites (invite-only testing)
 
   inviteOnly(): boolean {
@@ -1781,6 +1888,7 @@ export class Directory {
     if (!list.length || list.length > 20 || !list.every((t) => /^[a-z0-9][a-z0-9-]{1,23}$/.test(t))) {
       throw new ApiError(400, "tags", "Use 1–20 tags of 2–24 lowercase letters, numbers or dashes.");
     }
+    if (list.some((t) => this.hate().nameProblem(t) === "censor")) throw new ApiError(400, "tags", "One of those tags isn't allowed.");
     const all = this.allTags();
     all[kind] = [...new Set(list)];
     this.putSetting("tags", JSON.stringify(all));

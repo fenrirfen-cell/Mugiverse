@@ -1,0 +1,101 @@
+// Hate-speech filter. Tests use made-up words ("zorblax", "glimbo") added as owner terms, so the
+// repository never contains real slurs; the built-in list is checked by its shape and by
+// innocent look-alike words it must leave alone.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { DEFAULT_HATE_ALLOW, DEFAULT_HATE_HASHES } from "../src/lib/hate-defaults.ts";
+import { HateFilter } from "../src/lib/hate.ts";
+import { makeOwner, makeWorld, register } from "./harness.ts";
+
+const filter = new HateFilter([{ term: "zorblax", tier: "censor", lang: "en" }, { term: "glimbo", tier: "review", lang: "es" }], ["zorblaxite"]);
+
+test("censors disguised spellings: numbers, symbols, spaces, invisible characters, look-alikes, stretching", () => {
+  for (const text of [
+    "you zorblax", "you Z0RBL@X", "z o r b l a x", "z.o.r.b.l.a.x", "z-o-r-b-l-a-x", "zor blax", "zorb​lax",
+    "zоrblax", "zorblaxes", "zorrrrblax", "ZORBLAX!!!", "zórblax", "z0rb1ax".replace("1", "l"), "(zorblax)",
+  ]) {
+    const result = filter.censor(text);
+    assert.equal(result.censored, 1, text);
+    assert.ok(!/zorblax/i.test(result.text.normalize("NFKD")), text);
+  }
+  assert.equal(filter.censor("you zorblax, ok?").text, "you *******, ok?");
+});
+
+test("leaves innocent words alone: inside longer words, allow-listed words, ordinary pairs", () => {
+  for (const text of ["zorblaxian history", "a zorblaxite rock", "zor and blax", "the zorbl axe", "glimbo"]) {
+    assert.equal(filter.censor(text).censored, 0, text);
+  }
+  // "review" words are never hidden; moderators only get a low-priority flag.
+  assert.equal(filter.censor("glimbo").review, 1);
+  assert.equal(filter.censor("glimbo").text, "glimbo");
+  // Built-in look-alike words in English and Spanish are not touched.
+  const builtIn = new HateFilter();
+  for (const text of [
+    "Niger and Nigeria", "spicy spice", "a snigger", "niggardly", "Japanese food", "raccoon cocoon tycoon", "Pakistan",
+    "me gusta el color negro", "comida china", "go ok?", "bean dip", "a turnip and a parsnip", "Morocco", "honky-tonk",
+  ]) {
+    assert.equal(builtIn.censor(text).censored, 0, text);
+  }
+});
+
+test("names: slurs inside usernames, room names and tags are refused", () => {
+  assert.equal(filter.nameProblem("CoolZorblaxGuy"), "censor");
+  assert.equal(filter.nameProblem("zorblax_lord"), "censor");
+  assert.equal(filter.nameProblem("xZ0rblaxx"), "censor");
+  assert.equal(filter.nameProblem("zorblaxiteFan"), null);
+  assert.equal(filter.nameProblem("SilentNavigator"), null);
+});
+
+test("built-in list: English and Spanish, hashes only, allow-list of look-alikes", () => {
+  const entries = Object.entries(DEFAULT_HATE_HASHES);
+  assert.ok(entries.length >= 80);
+  assert.ok(entries.every(([h, [tier, lang]]) => /^[0-9a-f]{16}$/.test(h) && (tier === "censor" || tier === "review") && (lang === "en" || lang === "es")));
+  assert.ok(entries.some(([, [, lang]]) => lang === "es"));
+  assert.ok(DEFAULT_HATE_ALLOW.includes("nigeria") && DEFAULT_HATE_ALLOW.includes("pakistan"));
+});
+
+test("server: censored before anyone sees it, flagged for review, never an automatic strike; owner manages terms live", async () => {
+  const w = await makeWorld();
+  const owner = await register(w, "Captain");
+  await makeOwner(w, owner);
+  const m = await register(w, "Member");
+  const other = await register(w, "Reader");
+  // Members can't see or change the term list.
+  assert.equal((await w.call("GET", "/v1/mod/hate-terms", undefined, m.token)).status, 404);
+  assert.equal((await w.call("PUT", "/v1/mod/hate-terms", { custom: [] }, m.token)).status, 404);
+  // The owner adds a term; it applies at once, without an app update.
+  const set = await w.call("PUT", "/v1/mod/hate-terms", { custom: [{ term: "zorblax", tier: "censor", lang: "en" }], allow: ["zorblaxite"] }, owner.token);
+  assert.equal(set.status, 200);
+  assert.ok(set.data.builtIn >= 80);
+  const sent = await w.call("POST", "/v1/rooms/lounge/posts", { body: "you z0rb1ax".replace("1", "l") }, m.token);
+  assert.equal(sent.status, 201);
+  assert.equal(sent.data.censored, true);
+  assert.equal(sent.data.posts[0].body, "you *******");
+  const seen = await w.call("GET", "/v1/rooms/lounge/posts", undefined, other.token);
+  assert.equal(seen.data.posts[0].body, "you *******");
+  // The room itself never stores the uncensored text.
+  assert.ok(!JSON.stringify(w.rooms.get("lounge")!.sql.exec(`select * from posts`)).includes("z0rb"));
+  // Moderators get a Hate Speech & Discrimination flag with the original wording.
+  const reports = (await w.call("GET", "/v1/mod/reports", undefined, owner.token)).data.reports;
+  const flag = reports.find((r: any) => r.category === "hate");
+  assert.ok(flag);
+  const detail = await w.call("GET", `/v1/mod/reports/${flag.id}`, undefined, owner.token);
+  assert.equal(detail.data.excerpt, "you z0rblax");
+  assert.equal(detail.data.targetActiveStrikes, 0); // no automatic strike or ban
+  // Usernames, story room names, hashtags, report notes and appeals are covered too.
+  assert.equal((await w.call("GET", "/v1/handles/available?handle=ZorblaxKing")).data.available, false);
+  assert.equal((await w.call("POST", "/v1/rooms/story", { mediaKey: "tmdb:movie:9", mediaType: "movie", title: "The Zorblax" }, m.token)).status, 400);
+  assert.equal((await w.call("PUT", "/v1/mod/tags/lounge", { tags: ["chat", "zorblax"] }, owner.token)).status, 400);
+  const postId = (await w.call("GET", "/v1/rooms/lounge/posts", undefined, other.token)).data.posts[0].id;
+  await w.call("POST", "/v1/reports", { roomId: "lounge", postId, category: "hate", note: "they said zorblax" }, other.token);
+  const userReport = w.directory.sql.exec<any>(`select note from reports where reporter_id != 'system'`)[0];
+  assert.equal(userReport.note, "they said *******");
+  // Staff can test phrases; the audit trail records counts, never the words.
+  const tested = await w.call("POST", "/v1/mod/hate-terms/test", { text: "Z O R B L A X" }, owner.token);
+  assert.equal(tested.data.censoredCount, 1);
+  const audit = JSON.stringify((await w.call("GET", "/v1/mod/audit", undefined, owner.token)).data);
+  assert.ok(!audit.includes("zorblax"));
+  // There's no member setting that turns the filter off: the same text from any account is censored.
+  const again = await w.call("POST", "/v1/rooms/lounge/posts", { body: "zorblax", spoiler: null, filter: false }, other.token);
+  assert.equal(again.data.posts[0].body, "*******");
+});

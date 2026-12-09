@@ -273,6 +273,9 @@ async function route(request: Request, backend: Backend): Promise<Response> {
     }
     if (method === "PUT" && at("mod", "tags", "*")) return json({ tags: await backend.dir("setTags", session, path[2], (await readBody(request)).tags) });
     if (method === "PUT" && at("mod", "age-assurance")) return json(await backend.dir("setAgeAssurance", session, await readBody(request)));
+    if (method === "GET" && at("mod", "hate-terms")) return json(await backend.dir("getHateTerms", session));
+    if (method === "PUT" && at("mod", "hate-terms")) return json(await backend.dir("setHateTerms", session, await readBody(request)));
+    if (method === "POST" && at("mod", "hate-terms", "test")) return json(await backend.dir("testHate", session, (await readBody(request)).text));
     if (method === "GET" && at("mod", "infrastructure")) return json(await backend.dir("infrastructure", session));
     if (method === "PUT" && at("mod", "capacity")) {
       const mode = (await readBody(request)).mode;
@@ -346,7 +349,9 @@ async function roomRoute(request: Request, backend: Backend, url: URL, path: str
     };
     const created = await backend.room(room.id, "create", viewer, post);
     if (prepared.review) await backend.dir("systemReport", room.id, created.id, session.publicId, "filter term", prepared.text);
-    return json({ posts: [created], authors: [prepared.me] }, 201);
+    if (prepared.hate.original) await backend.dir("hateReport", room.id, created.id, session.publicId, prepared.hate.original, prepared.hate.censored > 0);
+    // The app tells the author that some words were hidden.
+    return json({ posts: [created], authors: [prepared.me], censored: prepared.hate.censored > 0 }, 201);
   }
   if ((method === "PUT" || method === "DELETE") && at("rooms", "*", "posts", "*", "reactions", "*")) {
     await backend.dir("requireWritable", session);
