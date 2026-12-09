@@ -37,8 +37,13 @@ import com.mugiverse.community.api.CommunityException
 import com.mugiverse.community.model.CommunityConfig
 import com.mugiverse.community.model.Me
 import com.mugiverse.community.model.MyAction
+import com.mugiverse.community.model.PasskeyInfo
 import com.mugiverse.community.model.PublicProfile
+import com.mugiverse.community.model.RecoveryStatus
 import com.mugiverse.community.state.CommunityController
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -52,10 +57,18 @@ internal fun AccountScreen(controller: CommunityController, me: Me, config: Comm
     var appealing by remember { mutableStateOf<MyAction?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     var claiming by remember { mutableStateOf(false) }
+    var enrolling by remember { mutableStateOf(false) }
+    var recovering by remember { mutableStateOf(false) }
+    var matureDialog by remember { mutableStateOf(false) }
+    var passkeys by remember { mutableStateOf<List<PasskeyInfo>>(emptyList()) }
+    var recovery by remember { mutableStateOf<RecoveryStatus?>(null) }
+    val ownerCode by controller.pendingOwnerRecoveryCode.collectAsState()
 
     LaunchedEffect(Unit) {
         runCatching { actions = controller.call { it.myActions() } }
         runCatching { hidden = controller.call { it.hiddenMembers() } }
+        runCatching { recovery = controller.call { it.ownerRecoveryStatus() } }
+        if (me.role != "member") runCatching { passkeys = controller.call { it.passkeys() } }
     }
     fun act(block: suspend () -> Unit) {
         scope.launch {
@@ -150,20 +163,81 @@ internal fun AccountScreen(controller: CommunityController, me: Me, config: Comm
             }
         }
 
+        SectionTitle("Mature Community (18+)")
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val m = me.mature
+            when {
+                m.eligible -> {
+                    Text("You've confirmed you're 18 or older. Mature rooms are separate and never appear in general search or previews.", color = CommunityGlass.TextMuted, fontSize = 13.sp)
+                    GlassButton("Leave Mature Community", Modifier.fillMaxWidth()) { act { controller.leaveMature() } }
+                }
+                "stronger_check" in m.missing -> Text("Mature Community is closed for now.", color = CommunityGlass.TextMuted, fontSize = 13.sp)
+                "restricted" in m.missing -> Text("Not available while your account has an active restriction.", color = CommunityGlass.TextMuted, fontSize = 13.sp)
+                "account_age" in m.missing -> Text("Available once your account is 7 days old.", color = CommunityGlass.TextMuted, fontSize = 13.sp)
+                else -> {
+                    Text("For non-explicit discussion of mature-rated stories. Explicit sexual content, links and uploads aren't allowed here either.", color = CommunityGlass.TextMuted, fontSize = 13.sp)
+                    GlassButton("Join Mature Community", Modifier.fillMaxWidth()) { matureDialog = true }
+                }
+            }
+        }
+
         if (me.role != "member") {
             SectionTitle("Moderation")
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!me.hasStepUpKey && me.role == "moderator") {
-                    GlassButton("Set up my confirmation key", Modifier.fillMaxWidth()) {
-                        act { message = if (controller.registerModeratorKey()) "Confirmation key set up." else "Not available on this phone." }
+                me.staffAlias?.let { Text("Staff name: $it (moderation records use this, never your username)", color = CommunityGlass.TextMuted, fontSize = 13.sp) }
+                if (me.passkeys == 0 && me.role == "moderator") {
+                    GlassButton("Set up my passkey", Modifier.fillMaxWidth()) { enrolling = true }
+                } else {
+                    GlassButton("Open Moderation Center", Modifier.fillMaxWidth()) { open(Screen.Moderation) }
+                }
+                if (passkeys.isNotEmpty()) {
+                    passkeys.forEach { k ->
+                        Row(Modifier.fillMaxWidth().smokedGlass().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(k.label + if (k.synced) " · synced" else "", color = CommunityGlass.Text, modifier = Modifier.weight(1f))
+                            if (passkeys.size > 1) {
+                                TextButton(onClick = {
+                                    act {
+                                        if (!controller.stepUp()) return@act
+                                        passkeys = controller.call { it.removePasskey(k.id) }
+                                    }
+                                }) { Text("Remove", color = CommunityGlass.Danger) }
+                            }
+                        }
+                    }
+                    GlassButton("Add a backup passkey", Modifier.fillMaxWidth()) {
+                        act {
+                            if (!controller.stepUp()) return@act
+                            message = if (controller.addBackupPasskey("Backup passkey")) "Backup passkey added." else "Cancelled."
+                            passkeys = controller.call { it.passkeys() }
+                        }
                     }
                 }
-                GlassButton("Open Moderation Center", Modifier.fillMaxWidth()) { open(Screen.Moderation) }
+                if (me.role == "owner") {
+                    GlassButton("Replace owner recovery code", Modifier.fillMaxWidth()) {
+                        act { if (controller.stepUp()) controller.newOwnerRecoveryCode() }
+                    }
+                }
             }
-        } else if (controller.keysForStepUp != null) {
-            TextButton(onClick = { claiming = true }, modifier = Modifier.padding(horizontal = 8.dp)) {
-                Text("Owner setup", color = CommunityGlass.TextMuted, fontSize = 13.sp)
+        } else if (controller.passkeysAvailable) {
+            Row(Modifier.padding(horizontal = 8.dp)) {
+                TextButton(onClick = { claiming = true }) { Text("Owner setup", color = CommunityGlass.TextMuted, fontSize = 13.sp) }
+                TextButton(onClick = { recovering = true }) { Text("Owner recovery", color = CommunityGlass.TextMuted, fontSize = 13.sp) }
             }
+            recovery?.takeIf { it.pending }?.let { r ->
+                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Notice("Owner recovery is waiting. It can be finished after the 72-hour safety wait.", warning = false)
+                    GlassButton("Finish owner recovery", Modifier.fillMaxWidth()) {
+                        act { message = if (controller.completeOwnerRecovery()) "Owner access recovered." else "Cancelled." }
+                    }
+                    r.readyAt?.let { Text("Ready after the waiting period ends.", color = CommunityGlass.TextMuted, fontSize = 13.sp) }
+                }
+            }
+        }
+
+        SectionTitle("Your data")
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            GlassButton("Download my Community data", Modifier.fillMaxWidth()) { act { controller.exportData(); message = "Your data is ready to save." } }
+            Text("Your account, posts, reactions, follows, blocks, reports you sent and moderation decisions about you. Up to 3 times a day.", color = CommunityGlass.TextMuted, fontSize = 13.sp)
         }
 
         SectionTitle("Account")
@@ -209,7 +283,13 @@ internal fun AccountScreen(controller: CommunityController, me: Me, config: Comm
             onDismissRequest = { confirmDelete = false },
             containerColor = CommunityGlass.Background,
             title = { Text("Delete your Community account?", color = CommunityGlass.Text) },
-            text = { Text("This can't be undone. Your username is released and your posts' text is removed.", color = CommunityGlass.TextMuted) },
+            text = {
+                Text(
+                    "This can't be undone. Your username is released, your posts' text is removed and every phone is signed out. " +
+                        "If your account is restricted, a minimal record of the restriction is kept until it would have ended.",
+                    color = CommunityGlass.TextMuted,
+                )
+            },
             confirmButton = {
                 TextButton(onClick = { confirmDelete = false; act { controller.deleteAccount() } }) { Text("Delete", color = CommunityGlass.Danger) }
             },
@@ -218,24 +298,97 @@ internal fun AccountScreen(controller: CommunityController, me: Me, config: Comm
     }
 
     if (claiming) {
-        var code by remember { mutableStateOf("") }
+        CodeDialog(
+            title = "Owner setup",
+            text = "Enter the one-time owner code from the server setup. Your phone will then create a passkey; the server checks it every time you open the Moderation Center.",
+            label = "Owner code",
+            upper = false,
+            onDismiss = { claiming = false },
+        ) { code -> act { message = if (controller.claimOwner(code)) "Owner access is set up." else "Cancelled." } }
+    }
+
+    if (enrolling) {
+        CodeDialog(
+            title = "Set up your passkey",
+            text = "Enter the enrollment code the owner gave you privately. It works once, for 24 hours.",
+            label = "Enrollment code",
+            onDismiss = { enrolling = false },
+        ) { code -> act { message = if (controller.enrollModerator(code)) "Passkey set up." else "Cancelled." } }
+    }
+
+    if (recovering) {
+        CodeDialog(
+            title = "Owner recovery",
+            text = "Enter the offline owner recovery code. Nothing changes for 72 hours; the owner is alerted and can cancel it.",
+            label = "Owner recovery code",
+            onDismiss = { recovering = false },
+        ) { code ->
+            act {
+                controller.call { it.startOwnerRecovery(code) }
+                recovery = controller.call { it.ownerRecoveryStatus() }
+                message = "Owner recovery started. Come back after 72 hours to finish it."
+            }
+        }
+    }
+
+    if (matureDialog) {
+        var adult by remember { mutableStateOf(false) }
+        var understood by remember { mutableStateOf(false) }
         AlertDialog(
-            onDismissRequest = { claiming = false },
+            onDismissRequest = { matureDialog = false },
             containerColor = CommunityGlass.Background,
-            title = { Text("Owner setup", color = CommunityGlass.Text) },
+            title = { Text("Join Mature Community", color = CommunityGlass.Text) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Enter the one-time owner code from the server setup. Your phone will ask for your screen lock to create a confirmation key.", color = CommunityGlass.TextMuted)
-                    OutlinedTextField(value = code, onValueChange = { code = it.trim() }, label = { Text("Owner code") }, singleLine = true, colors = glassFieldColors())
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(adult, { adult = it }, colors = CheckboxDefaults.colors(checkedColor = CommunityGlass.IceBlue))
+                        Text("I am 18 or older.", color = CommunityGlass.Text)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(understood, { understood = it }, colors = CheckboxDefaults.colors(checkedColor = CommunityGlass.IceBlue))
+                        Text("I understand Mature rooms discuss mature-rated stories and that explicit sexual content isn't allowed.", color = CommunityGlass.Text)
+                    }
                 }
             },
             confirmButton = {
-                TextButton(enabled = code.isNotEmpty(), onClick = {
-                    claiming = false
-                    act { message = if (controller.claimOwner(code)) "Owner access is set up." else "Cancelled." }
-                }) { Text("Confirm", color = CommunityGlass.IceBlue) }
+                TextButton(enabled = adult && understood, onClick = { matureDialog = false; act { controller.confirmMature() } }) { Text("Join", color = CommunityGlass.IceBlue) }
             },
-            dismissButton = { TextButton(onClick = { claiming = false }) { Text("Cancel", color = CommunityGlass.TextMuted) } },
+            dismissButton = { TextButton(onClick = { matureDialog = false }) { Text("Cancel", color = CommunityGlass.TextMuted) } },
         )
     }
+
+    ownerCode?.let { code ->
+        AlertDialog(
+            onDismissRequest = {},
+            containerColor = CommunityGlass.Background,
+            title = { Text("Save your owner recovery code", color = CommunityGlass.Text) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Write this down and keep it offline. It's shown only once. It's the only way to recover owner access if you lose your passkeys.", color = CommunityGlass.TextMuted)
+                    Text(code, color = CommunityGlass.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            confirmButton = { TextButton(onClick = { controller.ownerCodeSaved() }) { Text("I saved it", color = CommunityGlass.IceBlue) } },
+        )
+    }
+}
+
+@Composable
+private fun CodeDialog(title: String, text: String, label: String, upper: Boolean = true, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+    var code by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CommunityGlass.Background,
+        title = { Text(title, color = CommunityGlass.Text) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(text, color = CommunityGlass.TextMuted)
+                OutlinedTextField(value = code, onValueChange = { code = it.trim().let { v -> if (upper) v.uppercase() else v }.take(80) }, label = { Text(label) }, singleLine = true, colors = glassFieldColors())
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = code.length >= 6, onClick = { onDismiss(); onConfirm(code) }) { Text("Confirm", color = CommunityGlass.IceBlue) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = CommunityGlass.TextMuted) } },
+    )
 }

@@ -23,6 +23,12 @@ data class CommunityConfig(
     val tags: Map<String, List<String>> = emptyMap(),
     val reportCategories: List<String> = emptyList(),
     val limits: Limits = Limits(),
+    val inviteOnly: Boolean = true,
+    /** "normal", "conserve" (new rooms and exports pause) or "rest" (posting pauses). */
+    val load: String = "normal",
+    val ageAssurance: AgeAssurance = AgeAssurance(),
+    /** Public Turnstile site key; null until configured on the server. */
+    val turnstileSiteKey: String? = null,
 ) {
     @Serializable
     data class Limits(val postChars: Int = 2000, val noteChars: Int = 500, val appealChars: Int = 1000)
@@ -43,8 +49,24 @@ data class Me(
     val needsTerms: Boolean = false,
     val versions: Versions? = null,
     val matureEligible: Boolean = false,
+    val mature: MatureCheck = MatureCheck(),
     val renameAvailableAt: Long? = null,
-    val hasStepUpKey: Boolean = false,
+    /** Shown only to the staff member themselves (never on public profiles). */
+    val staffAlias: String? = null,
+    val passkeys: Int = 0,
+)
+
+/** Age assurance per area: "declaration" (the age question; Mature adds an 18+ confirmation) or "stronger". */
+@Serializable
+data class AgeAssurance(val general: String = "declaration", val mature: String = "declaration")
+
+/** What's still needed for Mature Community: "confirmation", "account_age", "restricted", "stronger_check". */
+@Serializable
+data class MatureCheck(
+    val eligible: Boolean = false,
+    val confirmed: Boolean = false,
+    val missing: List<String> = emptyList(),
+    val availableAt: Long? = null,
 )
 
 @Serializable
@@ -108,7 +130,7 @@ data class Post(
 )
 
 @Serializable
-data class PostPage(val posts: List<Post>, val authors: List<PublicProfile>)
+data class PostPage(val posts: List<Post>, val authors: List<PublicProfile>, val censored: Boolean = false)
 
 @Serializable
 data class NewPost(
@@ -144,7 +166,15 @@ data class MyAction(
 data class ApiErrorBody(val error: ApiErrorInfo)
 
 @Serializable
-data class ApiErrorInfo(val code: String, val message: String, val until: Long? = null, val retryAfterMs: Long? = null)
+data class ApiErrorInfo(
+    val code: String,
+    val message: String,
+    val until: Long? = null,
+    val retryAfterMs: Long? = null,
+    val readyAt: Long? = null,
+    val missing: List<String> = emptyList(),
+    val level: String? = null,
+)
 
 // ---------------------------------------------------------------- moderation
 
@@ -228,7 +258,15 @@ data class MemberDetail(
     val activeStrikes: Int,
     val suggestion: LadderSuggestion,
     val history: List<HistoryEntry>,
+    val invite: InviteSummary? = null,
+    /** Hate Speech & Discrimination flags (automatic and member reports) in the last 90 days. */
+    val hateFlags: Int = 0,
+    /** True when the request was sent to the owner (staff accounts are reviewed by the owner). */
+    val escalated: Boolean = false,
 )
+
+@Serializable
+data class InviteSummary(val id: String, val othersJoined: Int = 0, val othersRestricted: Int = 0)
 
 @Serializable
 data class AppealItem(val id: String, val text: String, val at: Long, val action: AppealAction, val member: PublicProfile)
@@ -254,4 +292,79 @@ data class AuditEntry(
 data class AuditVerification(val ok: Boolean, val through: Long, val done: Boolean, val problem: String? = null)
 
 @Serializable
-data class Status(val ok: Boolean, val paused: Boolean)
+data class Status(val ok: Boolean, val paused: Boolean, val load: String = "normal", val inviteOnly: Boolean = true)
+
+// ---------------------------------------------------------------- staff security
+
+/** Options for a passkey ceremony; [publicKey] is the standard WebAuthn JSON for Credential Manager. */
+@Serializable
+data class PasskeyOptions(val challengeId: String, val publicKey: kotlinx.serialization.json.JsonObject)
+
+@Serializable
+data class PasskeyInfo(val id: String, val label: String, val createdAt: Long, val lastUsedAt: Long? = null, val synced: Boolean = false)
+
+@Serializable
+data class Elevation(val elevatedUntil: Long, val freshUntil: Long)
+
+@Serializable
+data class ClaimResult(val me: Me, val ownerRecoveryCode: String)
+
+@Serializable
+data class RecoveryStatus(val pending: Boolean, val readyAt: Long? = null)
+
+@Serializable
+data class RecoveryStarted(val readyAt: Long)
+
+@Serializable
+data class RoleResult(val enrollmentCode: String? = null, val staffAlias: String? = null)
+
+@Serializable
+data class StaffMember(val id: String, val handle: String, val role: String, val alias: String? = null, val passkeys: Int = 0)
+
+// ---------------------------------------------------------------- staff inbox
+
+@Serializable
+data class InboxItem(val id: String, val kind: String, val title: String, val count: Int = 1, val at: Long, val read: Boolean = false)
+
+@Serializable
+data class NotifyPrefs(
+    val urgent: Boolean = true,
+    val reports: Boolean = true,
+    val appeals: Boolean = true,
+    val security: Boolean = true,
+    val escalations: Boolean = true,
+)
+
+@Serializable
+data class Inbox(val unread: Int, val items: List<InboxItem>, val prefs: NotifyPrefs = NotifyPrefs())
+
+// ---------------------------------------------------------------- invites, holds, infrastructure
+
+@Serializable
+data class InviteCreated(val id: String, val code: String, val uses: Int, val expiresAt: Long)
+
+@Serializable
+data class InviteInfo(val id: String, val by: String, val createdAt: Long, val expiresAt: Long, val usesLeft: Int, val revoked: Boolean, val joined: Int)
+
+@Serializable
+data class HoldInfo(val id: String, val member: String? = null, val reason: String, val createdAt: Long, val until: Long)
+
+@Serializable
+data class UsageMetric(val name: String, val label: String, val used: Long, val limit: Long, val percent: Double)
+
+@Serializable
+data class LoadInfo(val level: String, val ratio: Double)
+
+@Serializable
+data class Infrastructure(
+    val day: String,
+    val resetsAt: String,
+    val metrics: List<UsageMetric>,
+    val liveConnections: Int = 0,
+    val errorsToday: Int = 0,
+    val load: LoadInfo,
+    val emergency: Boolean = false,
+    val override: String? = null,
+    val lastCleanup: Long? = null,
+    val notes: List<String> = emptyList(),
+)

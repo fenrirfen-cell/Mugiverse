@@ -44,6 +44,9 @@ kotlin {
         }
         androidMain.dependencies {
             implementation(libs.ktor.client.okhttp)
+            // Passkeys for the owner and moderators (server-verified WebAuthn). Free, no account needed.
+            implementation("androidx.credentials:credentials:1.5.0")
+            implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

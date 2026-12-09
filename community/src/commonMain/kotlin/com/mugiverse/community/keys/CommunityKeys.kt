@@ -15,17 +15,20 @@ interface CommunityKeys {
     suspend fun reset()
 
     /**
-     * Owner/moderator confirmation key: needs the screen lock or a strong biometric for every
-     * single use. Returns null where unsupported (moderation then stays unavailable).
+     * Passkeys for the owner and moderators (Android Credential Manager). The server verifies
+     * every passkey signature; a local screen-lock prompt alone never authorizes anything.
+     * Null where passkeys aren't available (moderation then stays unavailable on this phone).
      */
-    val stepUp: StepUpKeys?
+    val passkeys: Passkeys?
 }
 
-interface StepUpKeys {
-    suspend fun publicKey(): String
+/** Standard WebAuthn JSON in, standard WebAuthn JSON out. Returns null if the person cancels. */
+interface Passkeys {
+    /** Creates a passkey from server-provided creation options (navigator.credentials.create format). */
+    suspend fun create(requestJson: String): String?
 
-    /** Shows the system confirmation prompt; returns null if cancelled. */
-    suspend fun sign(message: String, title: String, subtitle: String): String?
+    /** Signs in with a passkey from server-provided request options (navigator.credentials.get format). */
+    suspend fun get(requestJson: String): String?
 }
 
 /** Created by the platform (see androidMain AndroidCommunityKeys). */

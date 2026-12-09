@@ -119,6 +119,11 @@ internal fun RoomScreen(controller: CommunityController, room: RoomInfo, me: Me,
         load(older = false)
     }
 
+    // Live updates: each ping (and each reconnect) re-reads the newest messages through the API.
+    LaunchedEffect(room.id) {
+        controller.roomUpdates(room.id).collect { load(older = false) }
+    }
+
     Column(Modifier.fillMaxSize().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = CommunityGlass.Text) }
@@ -223,7 +228,11 @@ internal fun RoomScreen(controller: CommunityController, room: RoomInfo, me: Me,
                         val page = controller.call { it.post(room.id, NewPost(body = body, replyTo = replyTo?.id, tags = tags, spoiler = spoiler)) }
                         merge(page.posts, page.authors)
                         replyTo = null
-                        error = if (page.posts.firstOrNull()?.pendingReview == true) "Your message is waiting for a moderator to review it." else null
+                        error = when {
+                            page.posts.firstOrNull()?.pendingReview == true -> "Your message is waiting for a moderator to review it."
+                            page.censored -> "Some words were hidden because they break the hate-speech rules."
+                            else -> null
+                        }
                         done(true)
                     } catch (e: CommunityException) {
                         error = e.message
@@ -528,8 +537,8 @@ private fun ProgressPicker(mediaType: String?, current: ConfirmedProgress?, onDi
     )
 }
 
-private val CATEGORY_LABELS = mapOf(
-    "spam" to "Spam", "harassment" to "Harassment or bullying", "hate" to "Hate", "spoiler_untagged" to "Untagged spoiler",
+internal val CATEGORY_LABELS = mapOf(
+    "spam" to "Spam", "harassment" to "Harassment or bullying", "hate" to "Hate speech & discrimination", "spoiler_untagged" to "Untagged spoiler",
     "spoiler_mislabeled" to "Wrongly marked spoiler", "sexual_content" to "Sexual content", "violence_gore" to "Graphic violence",
     "self_harm" to "Self-harm", "links_or_sources" to "Links or sources", "personal_info" to "Personal information",
     "impersonation" to "Impersonation", "underage" to "Member may be under 18", "exploitation" to "Child exploitation",

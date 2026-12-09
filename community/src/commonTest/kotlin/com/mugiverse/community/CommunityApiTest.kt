@@ -18,6 +18,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.serialization.json.jsonPrimitive
 
 class CommunityApiTest {
     private val requests = mutableListOf<HttpRequestData>()
@@ -67,5 +68,26 @@ class CommunityApiTest {
         val error = assertFailsWith<CommunityException> { api.me() }
         assertTrue(error.paused)
         assertFalse(error.resting)
+    }
+
+    @Test
+    fun conserveRefusalOnlyPausesThatFeature() = runTest {
+        val api = api(HttpStatusCode.ServiceUnavailable, """{"error":{"code":"resting","message":"Community is resting.","level":"conserve"}}""")
+        val error = assertFailsWith<CommunityException> { api.storyRoom("tmdb:movie:1", "movie", "A film") }
+        assertFalse(error.resting)
+        val rest = api(HttpStatusCode.ServiceUnavailable, """{"error":{"code":"resting","message":"Community is resting.","level":"rest"}}""")
+        assertTrue(assertFailsWith<CommunityException> { rest.me() }.resting)
+    }
+
+    @Test
+    fun passkeyOptionsPassStandardWebAuthnJsonThrough() = runTest {
+        val api = api(HttpStatusCode.OK, """{"challengeId":"c1","publicKey":{"challenge":"abc","rpId":"community.example","userVerification":"required"}}""")
+        val options = api.passkeyOptions("assert")
+        assertEquals("c1", options.challengeId)
+        assertEquals("required", options.publicKey["userVerification"]?.jsonPrimitive?.content)
+        // The assertion is sent back as JSON, not as a string.
+        val confirm = api(HttpStatusCode.OK, """{"elevatedUntil":2,"freshUntil":1}""")
+        confirm.stepUp("c1", """{"id":"k","response":{"signature":"s"}}""")
+        assertTrue((requests.last().body as TextContent).text.contains("\"credential\":{\"id\":\"k\""))
     }
 }

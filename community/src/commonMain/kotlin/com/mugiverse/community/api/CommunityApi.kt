@@ -19,10 +19,21 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /** A server refusal with its stable code and a message safe to show. */
-class CommunityException(val status: Int, val code: String, override val message: String, val until: Long? = null, val retryAfterMs: Long? = null) :
-    Exception(message) {
-    /** Cloudflare's free daily limit was reached (or the server is otherwise unavailable): show "Community is resting". */
-    val resting: Boolean get() = status == 429 && code == "quota" || status == 502 || status == 503 && code != "paused" || status == 0
+class CommunityException(
+    val status: Int,
+    val code: String,
+    override val message: String,
+    val until: Long? = null,
+    val retryAfterMs: Long? = null,
+    val readyAt: Long? = null,
+    val missing: List<String> = emptyList(),
+    val level: String? = null,
+) : Exception(message) {
+    /**
+     * Cloudflare's free daily limit was reached (or the server is otherwise unavailable): show
+     * "Community is resting". A "conserve" refusal only pauses that one feature, not all of Community.
+     */
+    val resting: Boolean get() = status == 429 && code == "quota" || status == 502 || status == 503 && code != "paused" && level != "conserve" || status == 0
     val paused: Boolean get() = code == "paused"
     val signedOut: Boolean get() = status == 401 && code == "signed_out"
 }
@@ -36,7 +47,13 @@ private val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encod
 @Serializable private data class AppealList(val appeals: List<AppealItem>)
 @Serializable private data class AuditList(val entries: List<AuditEntry>)
 @Serializable private data class Created(val id: String)
-@Serializable private data class Elevated(val elevatedUntil: Long)
+@Serializable private data class PasskeyList(val passkeys: List<PasskeyInfo>)
+@Serializable private data class InviteList(val invites: List<InviteInfo>)
+@Serializable private data class HoldList(val holds: List<HoldInfo>)
+@Serializable private data class StaffList(val staff: List<StaffMember>)
+@Serializable private data class TagMap(val tags: Map<String, List<String>>)
+@Serializable private data class PrefsResult(val prefs: NotifyPrefs)
+@Serializable private data class RecoveryCode(val ownerRecoveryCode: String)
 @Serializable private data class Relations(val hidden: List<PublicProfile>, val blocked: List<String> = emptyList())
 @Serializable data class Filters(val general: FilterTerms, val mature: FilterTerms)
 
@@ -63,7 +80,10 @@ class CommunityApi(baseUrl: String, private val http: HttpClient) {
             val info = runCatching { json.decodeFromString(ApiErrorBody.serializer(), text).error }.getOrNull()
             // Cloudflare's own over-limit page (error 1027) is not our JSON: treat as resting.
             val code = info?.code ?: if (status == 429 || status == 503) "quota" else "server"
-            throw CommunityException(if (info == null && status == 503) 429 else status, code, info?.message ?: "Community is resting. Please try again later.", info?.until, info?.retryAfterMs)
+            throw CommunityException(
+                if (info == null && status == 503) 429 else status, code, info?.message ?: "Community is resting. Please try again later.",
+                info?.until, info?.retryAfterMs, info?.readyAt, info?.missing ?: emptyList(), info?.level,
+            )
         }
         return json.decodeFromString(out, text)
     }
@@ -81,11 +101,11 @@ class CommunityApi(baseUrl: String, private val http: HttpClient) {
 
     suspend fun register(
         challengeId: String, deviceKey: String, signature: String, handle: String, avatar: String,
-        birthYear: Int, birthMonth: Int, accepted: Versions, turnstile: String,
+        birthYear: Int, birthMonth: Int, accepted: Versions, turnstile: String, invite: String?,
     ): AuthResult = call(HttpMethod.Post, "/v1/auth/register", obj {
         put("challengeId", challengeId); put("deviceKey", deviceKey); put("signature", signature)
         put("handle", handle); put("avatar", avatar); put("birthYear", birthYear); put("birthMonth", birthMonth)
-        put("accepted", enc(accepted)); put("turnstile", turnstile)
+        put("accepted", enc(accepted)); put("turnstile", turnstile); invite?.let { put("invite", it) }
     }, AuthResult.serializer())
 
     suspend fun login(challengeId: String, deviceKey: String, signature: String): AuthResult =
@@ -104,6 +124,11 @@ class CommunityApi(baseUrl: String, private val http: HttpClient) {
     suspend fun setAvatar(avatar: String): Me = call(HttpMethod.Patch, "/v1/me", obj { put("avatar", avatar) }, Me.serializer())
     suspend fun acceptTerms(versions: Versions): Me = call(HttpMethod.Post, "/v1/me/terms", obj { put("accepted", enc(versions)) }, Me.serializer())
     suspend fun deleteAccount() { call(HttpMethod.Delete, "/v1/me", out = Ok.serializer()) }
+    /** Separate 18+ confirmation for Mature Community (both boxes must be ticked). */
+    suspend fun confirmMature(): Me = call(HttpMethod.Post, "/v1/me/mature", obj { put("adult", true); put("understood", true) }, Me.serializer())
+    suspend fun leaveMature(): Me = call(HttpMethod.Delete, "/v1/me/mature", out = Me.serializer())
+    /** The member's own data as JSON text (saved by the app wherever the member chooses). */
+    suspend fun exportData(): String = call(HttpMethod.Get, "/v1/me/export", out = JsonObject.serializer()).toString()
     suspend fun myActions(): List<MyAction> = call(HttpMethod.Get, "/v1/me/actions", out = ActionList.serializer()).actions
     suspend fun appeal(actionId: String, text: String) {
         call(HttpMethod.Post, "/v1/appeals", obj { put("actionId", actionId); put("text", text) }, Ok.serializer())
@@ -139,14 +164,32 @@ class CommunityApi(baseUrl: String, private val http: HttpClient) {
     }
     suspend fun hiddenMembers(): List<PublicProfile> = call(HttpMethod.Get, "/v1/relations", out = Relations.serializer()).hidden
 
-    // -------------------------------------------------------------- owner and moderators
-    suspend fun claimOwner(code: String, challengeId: String, stepUpKey: String, signature: String): Me =
-        call(HttpMethod.Post, "/v1/owner/claim", obj { put("code", code); put("challengeId", challengeId); put("stepUpKey", stepUpKey); put("signature", signature) }, Me.serializer())
-    suspend fun registerStepUpKey(challengeId: String, stepUpKey: String, signature: String) {
-        call(HttpMethod.Post, "/v1/mod/key", obj { put("challengeId", challengeId); put("stepUpKey", stepUpKey); put("signature", signature) }, Ok.serializer())
+    // -------------------------------------------------------------- staff security (passkeys verified by the server)
+    suspend fun passkeyOptions(purpose: String, code: String? = null): PasskeyOptions =
+        call(HttpMethod.Post, "/v1/staff/passkey/options", obj { put("purpose", purpose); code?.let { put("code", it) } }, PasskeyOptions.serializer())
+    private fun credential(responseJson: String): JsonObject = json.parseToJsonElement(responseJson) as JsonObject
+    suspend fun claimOwner(code: String, challengeId: String, responseJson: String): ClaimResult =
+        call(HttpMethod.Post, "/v1/owner/claim", obj { put("code", code); put("challengeId", challengeId); put("credential", credential(responseJson)) }, ClaimResult.serializer())
+    suspend fun enrollModerator(code: String, challengeId: String, responseJson: String) {
+        call(HttpMethod.Post, "/v1/staff/enroll", obj { put("code", code); put("challengeId", challengeId); put("credential", credential(responseJson)) }, Ok.serializer())
     }
-    suspend fun stepUp(challengeId: String, signature: String): Long =
-        call(HttpMethod.Post, "/v1/mod/step-up", obj { put("challengeId", challengeId); put("signature", signature) }, Elevated.serializer()).elevatedUntil
+    suspend fun passkeys(): List<PasskeyInfo> = call(HttpMethod.Get, "/v1/staff/passkeys", out = PasskeyList.serializer()).passkeys
+    suspend fun addPasskey(challengeId: String, responseJson: String, label: String): List<PasskeyInfo> =
+        call(HttpMethod.Post, "/v1/staff/passkeys", obj { put("challengeId", challengeId); put("credential", credential(responseJson)); put("label", label) }, PasskeyList.serializer()).passkeys
+    suspend fun removePasskey(id: String): List<PasskeyInfo> = call(HttpMethod.Delete, "/v1/staff/passkeys/${seg(id)}", out = PasskeyList.serializer()).passkeys
+    suspend fun stepUp(challengeId: String, responseJson: String): Elevation =
+        call(HttpMethod.Post, "/v1/mod/step-up", obj { put("challengeId", challengeId); put("credential", credential(responseJson)) }, Elevation.serializer())
+    suspend fun inbox(): Inbox = call(HttpMethod.Get, "/v1/staff/inbox", out = Inbox.serializer())
+    suspend fun markInboxRead() { call(HttpMethod.Post, "/v1/staff/inbox/read", obj {}, Ok.serializer()) }
+    suspend fun setNotifyPrefs(prefs: NotifyPrefs): NotifyPrefs = call(HttpMethod.Put, "/v1/staff/inbox/prefs", enc(prefs), PrefsResult.serializer()).prefs
+    suspend fun startOwnerRecovery(code: String): RecoveryStarted = call(HttpMethod.Post, "/v1/owner/recovery", obj { put("code", code) }, RecoveryStarted.serializer())
+    suspend fun ownerRecoveryStatus(): RecoveryStatus = call(HttpMethod.Get, "/v1/owner/recovery", out = RecoveryStatus.serializer())
+    suspend fun completeOwnerRecovery(challengeId: String, responseJson: String): ClaimResult =
+        call(HttpMethod.Post, "/v1/owner/recovery/complete", obj { put("challengeId", challengeId); put("credential", credential(responseJson)) }, ClaimResult.serializer())
+    suspend fun cancelOwnerRecovery() { call(HttpMethod.Delete, "/v1/owner/recovery", out = Ok.serializer()) }
+    suspend fun newOwnerRecoveryCode(): String = call(HttpMethod.Post, "/v1/owner/recovery-code", obj {}, RecoveryCode.serializer()).ownerRecoveryCode
+
+    // -------------------------------------------------------------- moderation center
     suspend fun overview(): ModOverview = call(HttpMethod.Get, "/v1/mod/overview", out = ModOverview.serializer())
     suspend fun reports(status: String = "open"): List<ReportSummary> = call(HttpMethod.Get, "/v1/mod/reports?status=$status", out = ReportList.serializer()).reports
     suspend fun report(id: String): ReportDetail = call(HttpMethod.Get, "/v1/mod/reports/${seg(id)}", out = ReportDetail.serializer())
@@ -160,10 +203,32 @@ class CommunityApi(baseUrl: String, private val http: HttpClient) {
         call(HttpMethod.Post, "/v1/mod/members/${seg(publicId)}/action", obj {
             put("action", action); put("reason", reason); put("confirm", confirm); durationMs?.let { put("durationMs", it) }
         }, MemberDetail.serializer())
-    suspend fun setRole(publicId: String, role: String) {
-        call(HttpMethod.Put, "/v1/mod/members/${seg(publicId)}/role", obj { put("role", role) }, Ok.serializer())
+    suspend fun setRole(publicId: String, role: String): RoleResult =
+        call(HttpMethod.Put, "/v1/mod/members/${seg(publicId)}/role", obj { put("role", role) }, RoleResult.serializer())
+    suspend fun resetModeratorPasskeys(publicId: String): RoleResult = call(HttpMethod.Delete, "/v1/mod/members/${seg(publicId)}/passkeys", out = RoleResult.serializer())
+    suspend fun staff(): List<StaffMember> = call(HttpMethod.Get, "/v1/mod/staff", out = StaffList.serializer()).staff
+    suspend fun invites(): List<InviteInfo> = call(HttpMethod.Get, "/v1/mod/invites", out = InviteList.serializer()).invites
+    suspend fun createInvite(uses: Int, days: Int): InviteCreated =
+        call(HttpMethod.Post, "/v1/mod/invites", obj { put("uses", uses); put("days", days); put("adultInApprovedLocation", true) }, InviteCreated.serializer())
+    suspend fun revokeInvite(id: String) { call(HttpMethod.Delete, "/v1/mod/invites/${seg(id)}", out = Ok.serializer()) }
+    suspend fun tags(): Map<String, List<String>> = call(HttpMethod.Get, "/v1/mod/tags", out = TagMap.serializer()).tags
+    suspend fun setTags(kind: String, tags: List<String>): Map<String, List<String>> =
+        call(HttpMethod.Put, "/v1/mod/tags/${seg(kind)}", obj { put("tags", kotlinx.serialization.json.JsonArray(tags.map { kotlinx.serialization.json.JsonPrimitive(it) })) }, TagMap.serializer()).tags
+    suspend fun holds(): List<HoldInfo> = call(HttpMethod.Get, "/v1/mod/holds", out = HoldList.serializer()).holds
+    suspend fun placeHold(publicId: String, reason: String, days: Int) {
+        call(HttpMethod.Post, "/v1/mod/members/${seg(publicId)}/hold", obj { put("reason", reason); put("days", days) }, Ok.serializer())
     }
-    suspend fun resetModeratorKey(publicId: String) { call(HttpMethod.Delete, "/v1/mod/members/${seg(publicId)}/key", out = Ok.serializer()) }
+    suspend fun releaseHold(id: String) { call(HttpMethod.Delete, "/v1/mod/holds/${seg(id)}", out = Ok.serializer()) }
+    /** Owner: the owner's prohibited terms, allow-list and the number of built-in terms. */
+    suspend fun hateTerms(): JsonObject = call(HttpMethod.Get, "/v1/mod/hate-terms", out = JsonObject.serializer())
+    suspend fun setHateTerms(custom: kotlinx.serialization.json.JsonArray, allow: List<String>): JsonObject =
+        call(HttpMethod.Put, "/v1/mod/hate-terms", obj { put("custom", custom); put("allow", kotlinx.serialization.json.JsonArray(allow.map { kotlinx.serialization.json.JsonPrimitive(it) })) }, JsonObject.serializer())
+    suspend fun testHate(text: String): JsonObject = call(HttpMethod.Post, "/v1/mod/hate-terms/test", obj { put("text", text) }, JsonObject.serializer())
+    suspend fun infrastructure(): Infrastructure = call(HttpMethod.Get, "/v1/mod/infrastructure", out = Infrastructure.serializer())
+    /** null = automatic; "conserve" or "rest" = rest early. */
+    suspend fun setCapacity(mode: String?) { call(HttpMethod.Put, "/v1/mod/capacity", obj { mode?.let { put("mode", it) } }, Ok.serializer()) }
+    suspend fun setAgeAssurance(general: String, mature: String): AgeAssurance =
+        call(HttpMethod.Put, "/v1/mod/age-assurance", obj { put("general", general); put("mature", mature) }, AgeAssurance.serializer())
     suspend fun appeals(): List<AppealItem> = call(HttpMethod.Get, "/v1/mod/appeals", out = AppealList.serializer()).appeals
     suspend fun decideAppeal(id: String, reverse: Boolean, note: String?) {
         call(HttpMethod.Post, "/v1/mod/appeals/${seg(id)}/decision", obj { put("decision", if (reverse) "reverse" else "uphold"); note?.let { put("note", it) } }, Ok.serializer())

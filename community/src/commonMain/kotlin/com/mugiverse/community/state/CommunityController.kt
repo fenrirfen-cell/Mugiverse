@@ -9,6 +9,20 @@ import com.mugiverse.community.keys.CommunityKeysFactory
 import com.mugiverse.community.model.CommunityConfig
 import com.mugiverse.community.model.Me
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.websocket.WebSockets
+import io.ktor.client.plugins.websocket.webSocket
+import io.ktor.client.request.header
+import io.ktor.websocket.Frame
+import io.ktor.websocket.readText
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.conflate
+import io.ktor.http.encodeURLPathPart
+import kotlinx.coroutines.isActive
+import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -143,14 +157,20 @@ class CommunityController(
 
     suspend fun handleAvailable(handle: String) = call { it.handleAvailable(handle) }
 
-    /** Sign-up. Birth year and month are sent once for the age check and not kept by the app. */
-    suspend fun register(handle: String, avatar: String, birthYear: Int, birthMonth: Int) {
+    /** The Turnstile bot check (free). Without a configured site key, the server decides (local dev only). */
+    private suspend fun turnstile(cfg: CommunityConfig): String {
+        val siteKey = cfg.turnstileSiteKey ?: return "not-configured"
+        return host.turnstileToken(siteKey) ?: throw CommunityException(403, "turnstile", "Please complete the check.")
+    }
+
+    /** Sign-up. Birth year and month are sent once for the age check and not kept by the app or the server. */
+    suspend fun register(handle: String, avatar: String, birthYear: Int, birthMonth: Int, invite: String?) {
         val cfg = config ?: throw CommunityException(0, "offline", "Community isn't ready.")
         val api = api ?: return
         val keys = keys ?: return
-        val turnstile = host.turnstileToken() ?: throw CommunityException(403, "turnstile", "Please complete the check.")
+        val turnstile = turnstile(cfg)
         val challenge = api.challenge("register")
-        val result = api.register(challenge.id, keys.publicKey(), keys.sign(challenge.message), handle, avatar, birthYear, birthMonth, cfg.versions, turnstile)
+        val result = api.register(challenge.id, keys.publicKey(), keys.sign(challenge.message), handle, avatar, birthYear, birthMonth, cfg.versions, turnstile, invite?.trim()?.takeIf { it.isNotEmpty() })
         api.token = result.token
         _pendingPhrase.value = result.recoveryPhrase
         _state.value = CommunityState.Ready(result.me, cfg)
@@ -161,7 +181,7 @@ class CommunityController(
         val cfg = config ?: throw CommunityException(0, "offline", "Community isn't ready.")
         val api = api ?: return
         val keys = keys ?: return
-        val turnstile = host.turnstileToken() ?: throw CommunityException(403, "turnstile", "Please complete the check.")
+        val turnstile = turnstile(cfg)
         val challenge = api.challenge("recover")
         val result = api.recover(challenge.id, keys.publicKey(), keys.sign(challenge.message), phrase, turnstile)
         api.token = result.token
@@ -206,41 +226,135 @@ class CommunityController(
         host.localStore(profileKey).put("progress:$mediaKey", progress?.let { localJson.encodeToString(StoredProgress.serializer(), StoredProgress.of(it)) })
     }
 
-    // ------------------------------------------------------------ owner/moderator confirmation
+    // ------------------------------------------------------------ Mature Community and data export
 
-    val keysForStepUp get() = keys?.stepUp
+    /** The member's own 18+ confirmation for Mature (the server also checks account age and restrictions). */
+    suspend fun confirmMature() = updateMe(call { it.confirmMature() })
 
+    suspend fun leaveMature() = updateMe(call { it.leaveMature() })
+
+    /** Downloads the member's data and hands it to the app to save where they choose. */
+    suspend fun exportData() {
+        val json = call { it.exportData() }
+        host.saveExport("mugiverse-community-export.json", json)
+    }
+
+    // ------------------------------------------------------------ staff passkeys (server-verified)
+
+    /** Owner recovery code from the claim or recovery, shown once and then cleared. */
+    private val _pendingOwnerCode = MutableStateFlow<String?>(null)
+    val pendingOwnerRecoveryCode: StateFlow<String?> = _pendingOwnerCode.asStateFlow()
+    fun ownerCodeSaved() {
+        _pendingOwnerCode.value = null
+    }
+
+    val passkeysAvailable: Boolean get() = keys?.passkeys != null
+
+    private suspend fun createPasskey(api: com.mugiverse.community.api.CommunityApi, purpose: String, code: String? = null): Pair<String, String>? {
+        val passkeys = keys?.passkeys ?: return null
+        val options = api.passkeyOptions(purpose, code)
+        val response = passkeys.create(options.publicKey.toString()) ?: return null
+        return options.challengeId to response
+    }
+
+    /** Confirms with a passkey: opens the Moderation Center for 10 minutes and allows sensitive actions for 5. */
     suspend fun stepUp(): Boolean {
-        val step = keys?.stepUp ?: return false
+        val passkeys = keys?.passkeys ?: return false
         return call { api ->
-            val challenge = api.challenge("step_up")
-            val signature = step.sign(challenge.message, "Confirm it's you", "Opening the Moderation Center") ?: return@call false
-            api.stepUp(challenge.id, signature)
+            val options = api.passkeyOptions("assert")
+            val response = passkeys.get(options.publicKey.toString()) ?: return@call false
+            api.stepUp(options.challengeId, response)
             true
         }
     }
 
-    suspend fun claimOwner(code: String): Boolean {
-        val step = keys?.stepUp ?: return false
-        return call { api ->
-            val challenge = api.challenge("owner_claim")
-            val key = step.publicKey()
-            val signature = step.sign(challenge.message, "Confirm it's you", "Setting up owner access") ?: return@call false
-            updateMe(api.claimOwner(code, challenge.id, key, signature))
-            true
-        }
+    suspend fun claimOwner(code: String): Boolean = call { api ->
+        val (challengeId, response) = createPasskey(api, "owner_claim", code) ?: return@call false
+        val result = api.claimOwner(code, challengeId, response)
+        _pendingOwnerCode.value = result.ownerRecoveryCode
+        updateMe(result.me)
+        true
     }
 
-    suspend fun registerModeratorKey(): Boolean {
-        val step = keys?.stepUp ?: return false
-        return call { api ->
-            val challenge = api.challenge("step_up_key")
-            val key = step.publicKey()
-            val signature = step.sign(challenge.message, "Confirm it's you", "Setting up your moderator key") ?: return@call false
-            api.registerStepUpKey(challenge.id, key, signature)
-            true
-        }
+    suspend fun enrollModerator(code: String): Boolean = call { api ->
+        val (challengeId, response) = createPasskey(api, "moderator_enroll", code) ?: return@call false
+        api.enrollModerator(code, challengeId, response)
+        updateMe(api.me())
+        true
     }
+
+    /** Adds a backup passkey (needs a passkey confirmation in the last 5 minutes). */
+    suspend fun addBackupPasskey(label: String): Boolean = call { api ->
+        val (challengeId, response) = createPasskey(api, "add_backup") ?: return@call false
+        api.addPasskey(challengeId, response, label)
+        true
+    }
+
+    suspend fun completeOwnerRecovery(): Boolean = call { api ->
+        val (challengeId, response) = createPasskey(api, "owner_recover") ?: return@call false
+        val result = api.completeOwnerRecovery(challengeId, response)
+        _pendingOwnerCode.value = result.ownerRecoveryCode
+        updateMe(result.me)
+        true
+    }
+
+    suspend fun newOwnerRecoveryCode() {
+        _pendingOwnerCode.value = call { it.newOwnerRecoveryCode() }
+    }
+
+    // ------------------------------------------------------------ live updates (WebSocket with reconnection)
+
+    private val liveClient by lazy { http.config { install(WebSockets) } }
+
+    /**
+     * Emits whenever the server says something changed (and once on every connect or reconnect, so
+     * the screen can catch up). Pings carry no content: the screen re-reads through the API with
+     * its own filters. Reconnects with growing, randomized delays; stops when collection stops.
+     */
+    fun live(path: String): Flow<Unit> = channelFlow {
+        val out = this
+        var attempt = 0
+        while (currentCoroutineContext().isActive) {
+            val api = api ?: return@channelFlow
+            val url = (host.serverUrl ?: return@channelFlow).trimEnd('/').replaceFirst("https://", "wss://").replaceFirst("http://", "ws://") + path
+            try {
+                liveClient.webSocket(urlString = url, request = { api.token?.let { header("Authorization", "Bearer $it") } }) {
+                    val ws = this
+                    attempt = 0
+                    out.send(Unit)
+                    val pinger = ws.launch {
+                        while (isActive) {
+                            delay(45_000)
+                            ws.send(Frame.Text("ping"))
+                        }
+                    }
+                    try {
+                        for (frame in ws.incoming) {
+                            if (frame is Frame.Text && frame.readText() != "pong") out.send(Unit)
+                        }
+                    } finally {
+                        pinger.cancel()
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Dropped or refused: fall through to the reconnect delay.
+            }
+            attempt++
+            // The session may have expired: sign in again silently every few failures.
+            if (attempt % 3 == 0) runCatching { silentSignIn() }
+            val base = minOf(30_000L, 1_000L shl minOf(attempt, 5))
+            delay(base + Random.nextLong(0, 1_000))
+        }
+    }.conflate()
+
+    fun roomUpdates(roomId: String): Flow<Unit> = live("/v1/rooms/${roomId.encodePath()}/live")
+
+    /** Staff inbox pings (no content). */
+    fun staffUpdates(): Flow<Unit> = live("/v1/staff/live")
+
+    private fun String.encodePath(): String = this.encodeURLPathPart()
 
     private val localJson = Json { ignoreUnknownKeys = true }
 

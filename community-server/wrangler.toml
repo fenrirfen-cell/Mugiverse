@@ -9,6 +9,11 @@
 # Plain settings (not secrets), set when Jose provides them:
 #   CONTACT_EMAIL = dedicated appeals/legal address (not a personal email)
 #   RULES_URL     = https address of the published rules/privacy pages
+#   WEBAUTHN_RP_ID   = the free Pages domain staff passkeys belong to (it must serve
+#                      /.well-known/assetlinks.json for the app's signing certificate)
+#   WEBAUTHN_ORIGINS = https://<that domain>,android:apk-key-hash:<base64url SHA-256 of the signing cert>
+#   TURNSTILE_SITE_KEY = public Turnstile site key (the secret is TURNSTILE_SECRET)
+#   ALLOW_PUBLIC_SIGNUP: leave unset. Invite-only stays on until public access is approved.
 name = "mugiverse-community"
 main = "src/worker.ts"
 compatibility_date = "2026-11-01"

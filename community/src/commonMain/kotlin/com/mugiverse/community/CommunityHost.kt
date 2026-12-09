@@ -47,8 +47,15 @@ interface CommunityHost {
     /** Opens an app screen for a public title (title details). */
     fun openTitle(mediaKey: String)
 
-    /** The Turnstile check before sign-up and recovery; returns a token or null if cancelled. */
-    suspend fun turnstileToken(): String?
+    /**
+     * The Turnstile bot check before sign-up and recovery; returns a token or null if cancelled.
+     * The app can use [com.mugiverse.community.turnstile.AndroidTurnstile] (androidMain).
+     * [siteKey] comes from the server's public config.
+     */
+    suspend fun turnstileToken(siteKey: String): String?
+
+    /** Lets the member save their data export (JSON text) where they choose, e.g. the share sheet. */
+    fun saveExport(fileName: String, json: String)
 }
 
 /** Where a reader or watcher has confirmed they are, for one title. Device-only. */

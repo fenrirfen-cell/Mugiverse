@@ -116,6 +116,7 @@ private fun RulesStep(config: CommunityConfig, onBack: () -> Unit, onAccept: () 
 @Composable
 private fun IdentityStep(controller: CommunityController, config: CommunityConfig, birthYear: Int, birthMonth: Int, onBack: () -> Unit) {
     var handle by rememberSaveable { mutableStateOf("") }
+    var invite by rememberSaveable { mutableStateOf("") }
     var avatar by rememberSaveable { mutableStateOf(config.avatars.first()) }
     var availability by remember { mutableStateOf<String?>(null) }
     var available by remember { mutableStateOf(false) }
@@ -161,14 +162,26 @@ private fun IdentityStep(controller: CommunityController, config: CommunityConfi
         colors = glassFieldColors(),
         modifier = Modifier.fillMaxWidth(),
     )
+    if (config.inviteOnly) {
+        OutlinedTextField(
+            value = invite,
+            onValueChange = { invite = it.uppercase().take(24) },
+            label = { Text("Invite code") },
+            supportingText = { Text("Community is invite-only during testing.") },
+            singleLine = true,
+            colors = glassFieldColors(),
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
     Notice("Don't use your real name, email, phone number or anything that identifies you. Your local profile stays private.", warning = true)
     error?.let { Text(it, color = CommunityGlass.Danger) }
-    GlassButton(if (busy) "Creating…" else "Create profile", Modifier.fillMaxWidth(), enabled = available && !busy) {
+    GlassButton(if (busy) "Creating…" else "Create profile", Modifier.fillMaxWidth(), enabled = available && !busy && (!config.inviteOnly || invite.length >= 10)) {
         busy = true
         error = null
         scope.launch {
             try {
-                controller.register(handle, avatar, birthYear, birthMonth)
+                controller.register(handle, avatar, birthYear, birthMonth, invite.ifBlank { null })
             } catch (e: CommunityException) {
                 error = e.message
             } finally {
