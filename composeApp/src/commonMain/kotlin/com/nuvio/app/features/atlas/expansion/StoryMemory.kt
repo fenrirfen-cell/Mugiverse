@@ -1,5 +1,10 @@
 package com.nuvio.app.features.atlas.expansion
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -337,102 +342,148 @@ internal fun StoryMemory(seed: AtlasSeed, onBack: () -> Unit, onOpen: (MetaPrevi
         data = runCatching { StoryMemoryRepository.load(seed) }.getOrNull()
         loading = false
     }
+    var scope by remember(seed) { mutableStateOf(RecapScope.ALL) }
     XPage("Story Memory", onBack, subtitle = data?.title ?: seed.name) {
         val d = data
         when {
             loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = X.Accent) }
             d == null -> Note("This title has no reliable TMDB or AniList link, so there's nothing to recap. Atlas never matches titles by name.", Modifier.padding(top = 16.dp))
-            else -> LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
-                item(key = "head") {
-                    Glass(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(width = 72.dp, height = 104.dp).clip(RoundedCornerShape(10.dp)).background(X.Glass)) {
-                                if (d.poster != null) AsyncImage(model = d.poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            else -> Column(Modifier.fillMaxSize()) {
+                LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 16.dp)) {
+                    // Your story so far: the title's own art, where you stopped, the bar, the spoiler shield
+                    item(key = "hero") {
+                        XHero(d.poster, "Your story so far", d.lastText ?: "Nothing watched yet") {
+                            d.progress?.let { (done, total) ->
+                                if (total > 0) {
+                                    XProgress(done.toFloat() / total, label = "${(done * 100 / total)}%")
+                                    Text("$done / $total ${if (d.movies) "movies" else "released episodes"} · ${d.kindLabel}", color = X.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                                }
                             }
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(d.title, color = X.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text(d.kindLabel, color = X.Muted, fontSize = 12.sp)
-                                Tag("🛡 No spoilers beyond your progress")
-                            }
+                            Text("🛡 Spoiler Shield active · nothing beyond your progress", color = X.Good, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
                         }
                     }
-                }
-                item(key = "progress") {
-                    Glass(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
-                        Text("Your progress", color = X.Muted, fontSize = 12.sp)
-                        Text(d.lastText ?: "Nothing watched yet", color = X.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        d.progress?.let { (done, total) ->
-                            if (total > 0) {
-                                Spacer(Modifier.height(6.dp))
-                                LinearProgressIndicator(
-                                    progress = { (done.toFloat() / total).coerceIn(0f, 1f) },
-                                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)),
-                                    color = X.Accent, trackColor = X.Border,
+                    if (d.unavailable != null) item(key = "na") { Note(d.unavailable, Modifier.padding(top = 6.dp)) }
+                    val b = d.boundary
+                    if (d.unavailable == null && b != null) {
+                        item(key = "scope") {
+                            val scopes = if (d.movies) listOf(RecapScope.LAST, RecapScope.ALL) else listOf(RecapScope.LAST, RecapScope.ALL)
+                            XSegmented(
+                                scopes.map { if (d.movies && it == RecapScope.LAST) "Last movie" else if (it == RecapScope.ALL) "Story so far" else it.label },
+                                scopes.indexOf(scope).coerceAtLeast(0),
+                            ) { i -> scope = scopes[i]; revealed = null }
+                            if (!d.movies) ChipRow {
+                                // the finer choices stay available
+                                listOf(RecapScope.LAST3, RecapScope.SEASON).forEach { sc -> XChip(sc.label, scope == sc) { scope = sc; revealed = null } }
+                            }
+                        }
+                        val shown = revealed?.let { recapFor(d.within, it, b) }.orEmpty()
+                        if (revealed == null) item(key = "hidden") {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).xGlass(radius = 20.dp).padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(Modifier.size(52.dp).xGlass(radius = 14.dp), contentAlignment = Alignment.Center) { Text("◡◡", color = X.Text, fontSize = 18.sp) }
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("Recap hidden", color = X.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        if (d.movies) "Only the movies you've watched." else "Only up to season ${b.first} · episode ${b.second}.",
+                                        color = X.Muted, fontSize = 13.sp,
+                                    )
+                                }
+                                AccentButton("Reveal recap") { revealed = scope }
+                            }
+                        } else item(key = "hide") {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)) {
+                                Spacer(Modifier.weight(1f))
+                                GhostButton("Hide recap") { revealed = null }
+                            }
+                        }
+                        items(shown, key = { "e-${it.season}-${it.episode}" }) { e ->
+                            Glass(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                                Text(
+                                    if (d.movies) e.name else "S${e.season} · E${e.episode} · ${e.name}",
+                                    color = X.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                                 )
-                                Text("$done / $total ${if (d.movies) "movies" else "released episodes"}", color = X.Muted, fontSize = 11.sp)
+                                e.kind?.let { k ->
+                                    Tag(if (k == "conflicting") "Sources disagree on canon / filler" else "${k.replaceFirstChar { it.uppercase() }} · reviewed", if (k == "conflicting") X.Warn else X.Accent)
+                                }
+                                Text(e.overview ?: "No summary for this one.", color = if (e.overview != null) X.Text else X.Muted, fontSize = 13.sp, lineHeight = 18.sp)
+                                // per-recap credit stays with the recap (licence)
+                                if (e.overview != null && e.source != null) Text(
+                                    "— " + (if (e.source == "TVmaze") "TVmaze (tvmaze.com), CC BY-SA 4.0" else e.source),
+                                    color = X.Muted, fontSize = 11.sp,
+                                )
                             }
                         }
-                        Text("Progress comes from your watch history and is never changed here.", color = X.Muted, fontSize = 11.sp)
+                        if (shown.isNotEmpty()) item(key = "src") { Note(d.recapSource ?: "") }
+                        if (shown.isNotEmpty()) item(key = "ai-${revealed}") { CondenseCard(shown.mapNotNull { it.overview }.joinToString("\n\n"), d.recapSource) }
                     }
-                }
-                if (d.unavailable != null) item(key = "na") { Note(d.unavailable, Modifier.padding(top = 6.dp)) }
-                val b = d.boundary
-                if (d.unavailable == null && b != null) {
-                    item(key = "scope") {
-                        SectionTitle("Recap (spoiler-safe)")
-                        Note(
-                            if (d.movies) "Only the movies you've watched. Pick how much to reveal."
-                            else "Only up to season ${b.first} · episode ${b.second}. Pick how much to reveal.",
-                        )
-                        ChipRow {
-                            val scopes = if (d.movies) listOf(RecapScope.LAST, RecapScope.ALL) else RecapScope.entries
-                            scopes.forEach { sc -> XChip(if (d.movies && sc == RecapScope.LAST) "Last movie" else sc.label, revealed == sc) { revealed = if (revealed == sc) null else sc } }
-                        }
-                    }
-                    val shown = revealed?.let { recapFor(d.within, it, b) }.orEmpty()
-                    if (revealed == null) item(key = "hidden") {
-                        Note("Recap hidden · tap a choice above to reveal it.", Modifier.padding(top = 4.dp))
-                    }
-                    items(shown, key = { "e-${it.season}-${it.episode}" }) { e ->
-                        Glass(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-                            Text(
-                                if (d.movies) e.name else "S${e.season} · E${e.episode} · ${e.name}",
-                                color = X.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                            )
-                            e.kind?.let { k ->
-                                Tag(if (k == "conflicting") "Sources disagree on canon / filler" else "${k.replaceFirstChar { it.uppercase() }} · reviewed", if (k == "conflicting") X.Warn else X.Accent)
+                    item(key = "chars") {
+                        // characters: only episode guest casts (TMDB) of episodes inside your progress, revealed on
+                        // request; names only (no source gives spoiler-safe portraits), deduplicated
+                        val met = d.within.flatMap { it.guests }.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+                        var showChars by remember(seed) { mutableStateOf(false) }
+                        var all by remember(seed) { mutableStateOf(false) }
+                        if (met.isNotEmpty()) {
+                            SectionTitle("Characters you've met") {
+                                if (showChars && met.size > 6) Text(
+                                    if (all) "Show less" else "See all ›", color = X.Accent, fontSize = 14.sp,
+                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { all = !all }.padding(8.dp),
+                                )
                             }
-                            Text(e.overview ?: "No summary for this one.", color = if (e.overview != null) X.Text else X.Muted, fontSize = 13.sp, lineHeight = 18.sp)
-                            if (e.overview != null && e.source != null) Text(
-                                "— " + (if (e.source == "TVmaze") "TVmaze (tvmaze.com), CC BY-SA 4.0" else e.source),
-                                color = X.Muted, fontSize = 11.sp,
-                            )
+                            if (!showChars) GhostButton("Show ${met.size} characters", Modifier.padding(horizontal = 16.dp)) { showChars = true }
+                            else {
+                                (if (all) met.take(40) else met.take(6)).chunked(3).forEach { trio ->
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        trio.forEach { name ->
+                                            Box(Modifier.weight(1f).height(84.dp).xGlass(radius = 16.dp).padding(10.dp), contentAlignment = Alignment.BottomStart) {
+                                                Text(
+                                                    name.take(1).uppercase(), color = X.Accent.copy(alpha = 0.35f), fontSize = 34.sp, fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.align(Alignment.TopEnd),
+                                                )
+                                                Text(name, color = X.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            }
+                                        }
+                                        repeat(3 - trio.size) { Spacer(Modifier.weight(1f)) }
+                                    }
+                                }
+                                Note("From TMDB guest casts of episodes you've watched; main cast isn't listed (it can include later arrivals).")
+                            }
+                        } else Note("Characters aren't listed: no connected source limits them to what you've watched here.", Modifier.padding(top = 6.dp))
+                    }
+                    // Your journey: seasons up to where you are (from your own progress)
+                    if (!d.movies && b != null && b.first >= 1) item(key = "journey") {
+                        val finished = d.progress?.let { (done, total) -> total > 0 && done >= total } ?: false
+                        Glass(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), padding = 14.dp) {
+                            Text("⚑  Your journey", color = X.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 12.dp), verticalAlignment = Alignment.Top) {
+                                val seasons = (1..b.first).toList().takeLast(6)
+                                seasons.forEachIndexed { i, sn ->
+                                    val done = sn < b.first || finished
+                                    Column(Modifier.width(96.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Box(
+                                            Modifier.size(34.dp).clip(RoundedCornerShape(50)).border(2.dp, if (done) X.Good else X.Accent, RoundedCornerShape(50)),
+                                            contentAlignment = Alignment.Center,
+                                        ) { Text(if (done) "✓" else "▶", color = if (done) X.Good else X.Accent, fontSize = 14.sp) }
+                                        Text("Season $sn", color = X.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+                                        Text(if (done) "Completed" else "In progress", color = if (done) X.Muted else X.Accent, fontSize = 12.sp)
+                                    }
+                                    if (i < seasons.lastIndex) Box(Modifier.padding(top = 16.dp).width(24.dp).height(2.dp).background(X.Good.copy(alpha = 0.6f)))
+                                }
+                            }
                         }
                     }
-                    if (shown.isNotEmpty()) item(key = "src") { Note(d.recapSource ?: "") }
-                    if (shown.isNotEmpty()) item(key = "ai-${revealed}") { CondenseCard(shown.mapNotNull { it.overview }.joinToString("\n\n"), d.recapSource) }
-                }
-                item(key = "chars") {
-                    // characters: only episode guest casts (TMDB) of episodes inside your progress, revealed on request
-                    val met = d.within.flatMap { it.guests }.distinct()
-                    var showChars by remember(seed) { mutableStateOf(false) }
-                    if (met.isNotEmpty()) {
-                        SectionTitle("Characters you've met")
-                        if (!showChars) GhostButton("Show ${met.size} characters", Modifier.padding(horizontal = 16.dp)) { showChars = true }
-                        else Note(met.take(40).joinToString(" · ") + "\nFrom TMDB guest casts of episodes you've watched; main cast isn't listed (it can include later arrivals).")
-                    } else Note("Characters aren't listed: no connected source limits them to what you've watched here.", Modifier.padding(top = 6.dp))
-                    IntelSourcesNote(setOf("tmdb", "tvmaze", "arm", "wikidata", "kb", "kitsu", "jikan", "anibridge", "anidb"))
-                }
-                if (d.open != null) item(key = "resume") {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-                        AccentButton("Resume", Modifier.fillMaxWidth()) {
-                            val p = d.open
-                            AtlasXNav.close()
-                            com.nuvio.app.features.atlas.AtlasNav.open.value = false
-                            onOpen(p)
-                        }
+                    item(key = "credits") {
+                        XCredits { IntelSourcesNote(setOf("tmdb", "tvmaze", "arm", "wikidata", "kb", "kitsu", "jikan", "anibridge", "anidb")) }
+                        Note("Progress comes from your watch history and is never changed here.")
                     }
+                }
+                if (d.open != null) XBigAction("▶  Resume watching") {
+                    val p = d.open
+                    AtlasXNav.close()
+                    com.nuvio.app.features.atlas.AtlasNav.open.value = false
+                    onOpen(p)
                 }
             }
         }

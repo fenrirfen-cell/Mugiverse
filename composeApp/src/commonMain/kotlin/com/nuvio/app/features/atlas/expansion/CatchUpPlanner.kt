@@ -85,8 +85,98 @@ internal fun CatchUpPlanner(franchiseKey: String, onBack: () -> Unit) {
         val plan = remember(items, s, today) { buildPlan(items, s, today) }
         val next = f.nextRelease()
         var showAll by remember { mutableStateOf(false) }
-        LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
-            item(key = "head") {
+        // Atlas reference layout: goal card, day strip, the picked day's plan, Up next; every setting under "Adjust plan"
+        var adjust by remember { mutableStateOf(false) }
+        var editGoal by remember { mutableStateOf(false) }
+        var pickedDay by remember(plan) { mutableStateOf(plan.days.firstOrNull()?.iso) }
+        Column(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 16.dp)) {
+            item(key = "goal") {
+                Glass(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), padding = 14.dp, frosted = true) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(52.dp).clip(RoundedCornerShape(50)).border(2.dp, X.Accent, RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
+                            Text("◎", color = X.Accent, fontSize = 24.sp)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Your goal", color = X.Muted, fontSize = 13.sp)
+                            Text(
+                                "${atlasDuration(s.minutesPerDay)} / day", color = X.Text, fontSize = 26.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.semantics { contentDescription = "${s.minutesPerDay} minutes a day" },
+                            )
+                        }
+                        GhostButton(if (editGoal) "Done" else "✎ Edit") { editGoal = !editGoal }
+                    }
+                    if (editGoal) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Stepper("−", "Less time per day", s.minutesPerDay > 15) { set { it.copy(minutesPerDay = (it.minutesPerDay - 15).coerceAtLeast(15)) } }
+                        Text("15-minute steps", color = X.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        Stepper("+", "More time per day", s.minutesPerDay < 600) { set { it.copy(minutesPerDay = (it.minutesPerDay + 15).coerceAtMost(600)) } }
+                    }
+                    Text(
+                        when {
+                            items.isEmpty() -> "You're caught up on this part of the story."
+                            plan.finishIso != null -> "Catch up by ${prettyDate(plan.finishIso)} at a steady, comfortable pace."
+                            else -> "Plan at your own pace."
+                        },
+                        color = X.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+            }
+            // day strip: the next plan days (skipped days already left out by the plan)
+            if (plan.days.isNotEmpty()) item(key = "strip") {
+                androidx.compose.foundation.lazy.LazyRow(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).xGlass(radius = 18.dp).padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    items(plan.days.take(14), key = { "s-" + it.iso }) { d ->
+                        val on = d.iso == pickedDay
+                        Column(
+                            Modifier.width(58.dp).defaultMinSize(minHeight = 52.dp)
+                                .then(if (on) Modifier.xGlass(XGlass.Selected, 14.dp) else Modifier.clip(RoundedCornerShape(14.dp)))
+                                .clickable(role = Role.Tab, onClickLabel = prettyDate(d.iso)) { pickedDay = d.iso }.padding(vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(WEEKDAYS[d.weekday].take(3).uppercase(), color = if (on) X.OnAccent else X.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(prettyDate(d.iso).substringAfter(", "), color = if (on) X.OnAccent else X.Muted, fontSize = 11.sp, maxLines = 1)
+                        }
+                    }
+                }
+            }
+            val day = plan.days.firstOrNull { it.iso == pickedDay }
+            if (day != null) {
+                item(key = "day-title") {
+                    SectionTitle("Plan · ${prettyDate(day.iso)}") {
+                        Text(if (day.minutes > 0) atlasDuration(day.minutes) else "—", color = X.Accent, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                items(day.slots, key = { "slot-" + day.iso + it.key }) { slot ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).xGlass(radius = 16.dp).padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        XArt(f.poster, Modifier.size(width = 92.dp, height = 58.dp), radius = 10.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(slot.text, color = X.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            // unknown length stays unknown
+                            Text(slot.minutes?.let { atlasDuration(it) } ?: "Length unknown", color = X.Muted, fontSize = 12.sp)
+                            if (slot.longer) Text("Longer session (you allowed it)", color = X.Warn, fontSize = 11.sp)
+                        }
+                    }
+                }
+                item(key = "skip-day") {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
+                        Spacer(Modifier.weight(1f))
+                        GhostButton("Skip this day") { set { p -> p.copy(skipDates = p.skipDates + day.iso) } }
+                    }
+                }
+            }
+            val upNext = plan.days.filter { it.iso != pickedDay }.take(3)
+            if (upNext.isNotEmpty()) {
+                item(key = "up-next") { SectionTitle("≋  Up next") }
+                items(upNext, key = { "u-" + it.iso }) { d -> DayRow(d, s.minutesPerDay) { set { p -> p.copy(skipDates = p.skipDates + d.iso) } } }
+            }
+            if (adjust) item(key = "head") {
                 Glass(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(width = 64.dp, height = 92.dp).clip(RoundedCornerShape(10.dp)).background(X.Glass)) {
@@ -116,7 +206,7 @@ internal fun CatchUpPlanner(franchiseKey: String, onBack: () -> Unit) {
                     }
                 }
             }
-            item(key = "tiles") {
+            if (adjust) item(key = "tiles") {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Glass(Modifier.weight(1f)) {
                         Text("Free time / day", color = X.Muted, fontSize = 12.sp)
@@ -146,7 +236,7 @@ internal fun CatchUpPlanner(franchiseKey: String, onBack: () -> Unit) {
                     }
                 }
             }
-            item(key = "days") {
+            if (adjust) item(key = "days") {
                 SectionTitle("Days you can watch")
                 ChipRow {
                     WEEKDAY_LETTERS.forEachIndexed { i, l ->
@@ -156,7 +246,7 @@ internal fun CatchUpPlanner(franchiseKey: String, onBack: () -> Unit) {
                     }
                 }
             }
-            item(key = "order") {
+            if (adjust) item(key = "order") {
                 SectionTitle("What to include")
                 ChipRow {
                     XChip("Main story", s.view == 0) { set { it.copy(view = 0) } }
@@ -164,7 +254,7 @@ internal fun CatchUpPlanner(franchiseKey: String, onBack: () -> Unit) {
                     XChip(if (s.recaps) "✓ Recaps" else "Recaps", s.recaps, role = Role.Switch) { set { it.copy(recaps = !it.recaps) } }
                 }
             }
-            item(key = "deadline") {
+            if (adjust) item(key = "deadline") {
                 SectionTitle("Finish by")
                 ChipRow {
                     XChip("No deadline", s.deadline == null) { set { it.copy(deadline = null) } }
@@ -178,7 +268,7 @@ internal fun CatchUpPlanner(franchiseKey: String, onBack: () -> Unit) {
                     }
                 }
             }
-            item(key = "long") {
+            if (adjust) item(key = "long") {
                 ToggleRow("Allow longer sessions", "For movies or episodes longer than your daily time", s.allowLonger) { set { p -> p.copy(allowLonger = !p.allowLonger) } }
                 ToggleRow("Split long items", "Watch part of it and resume on your next plan day", s.splitLong) { set { p -> p.copy(splitLong = !p.splitLong) } }
                 ToggleRow("Remind me on plan days", "Uses your release notification setting and permission · next 14 days", s.reminders) {
@@ -214,10 +304,10 @@ internal fun CatchUpPlanner(franchiseKey: String, onBack: () -> Unit) {
                     )
                 }
             }
-            if (plan.days.isNotEmpty()) item(key = "plan-title") { SectionTitle("Plan · no pressure") }
-            val shown = if (showAll) plan.days else plan.days.take(14)
+            if (adjust && plan.days.isNotEmpty()) item(key = "plan-title") { SectionTitle("Whole plan · no pressure") }
+            val shown = if (!adjust) emptyList() else if (showAll) plan.days else plan.days.take(14)
             items(shown, key = { "d-" + it.iso }) { d -> DayRow(d, s.minutesPerDay) { set { p -> p.copy(skipDates = p.skipDates + d.iso) } } }
-            if (plan.days.size > 14 && !showAll) item(key = "more") {
+            if (adjust && plan.days.size > 14 && !showAll) item(key = "more") {
                 GhostButton("Show all ${plan.days.size} days", Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) { showAll = true }
             }
             val skipped = s.skipDates.filter { it >= today }.sorted()
@@ -232,6 +322,8 @@ internal fun CatchUpPlanner(franchiseKey: String, onBack: () -> Unit) {
                     Modifier.padding(top = 8.dp),
                 )
             }
+        }
+        XBigAction(if (adjust) "Done adjusting" else "⚙  Adjust plan") { adjust = !adjust }
         }
     }
 }

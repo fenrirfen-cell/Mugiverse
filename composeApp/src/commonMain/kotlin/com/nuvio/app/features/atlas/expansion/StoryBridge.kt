@@ -1,5 +1,7 @@
 package com.nuvio.app.features.atlas.expansion
 
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -126,6 +128,59 @@ internal fun StoryBridge(seed: AtlasSeed, onBack: () -> Unit, onOpen: (MetaPrevi
             )
             result == null -> Note("Nothing to show.")
             else -> LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+                // hero: the line you're on, with its own art
+                item(key = "hero") {
+                    XHero(result.from.cover, u.title, "Compare the same story across formats")
+                }
+                // adaptation comparison: the line you're on, then its source work(s) and other adaptations, as AniList links them
+                val tiles = listOf(result.from) + result.targets + result.otherAdaptations
+                if (tiles.size > 1) item(key = "compare") {
+                    SectionTitle("Adaptation comparison")
+                    androidx.compose.foundation.lazy.LazyRow(
+                        contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        items(tiles.distinctBy { it.key }, key = { "c-" + it.key }) { n ->
+                            val isFrom = n.key == result.from.key
+                            Box(
+                                Modifier.width(118.dp).height(150.dp).then(if (isFrom) Modifier.border(2.dp, X.Accent, RoundedCornerShape(16.dp)) else Modifier)
+                                    .clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClickLabel = "Open ${n.title}") { if (!isFrom) openNode(n, onOpen, onBack) },
+                            ) {
+                                XArt(n.cover, Modifier.matchParentSize(), radius = 16.dp)
+                                Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color(0xE6121519))))
+                                if (isFrom) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp).clip(RoundedCornerShape(50)).background(X.Accent), contentAlignment = Alignment.Center) {
+                                    Text("✓", color = X.OnAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Column(Modifier.align(Alignment.BottomStart).padding(8.dp)) {
+                                    Text(n.kind.label, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    Text(listOfNotNull(n.format, unitsText(n)).joinToString(" · "), color = Color(0xFFD5D9E0), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                }
+                // continuation: verified (a cited source states the point) or plainly not verified
+                if (!result.original && result.targets.isNotEmpty()) item(key = "verified") {
+                    val order = result.watchedStory.mapNotNull { it.aniListId }
+                    val stated = result.targets.firstNotNullOfOrNull { t -> points.filter { it.toAniList == t.aniListId }.maxByOrNull { order.indexOf(it.fromAniList) } }
+                    val warn = stated == null
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).xGlass(radius = 18.dp)
+                            .border(1.dp, (if (warn) X.Warn else X.Good).copy(alpha = 0.45f), RoundedCornerShape(18.dp)).padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(if (warn) "⚠" else "✓", color = if (warn) X.Warn else X.Good, fontSize = 24.sp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(if (warn) "Continuation not verified" else "Continuation verified", color = X.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (warn) "No cited source states where the story continues after what you've watched."
+                                else "Continue from " + listOfNotNull(stated!!.volume?.let { "Vol. $it" }, stated.chapter?.let { "Ch. $it" }).joinToString(", ").ifBlank { "the stated point" } +
+                                    " · ${stated.confidence} · ${stated.source}",
+                                color = X.Muted, fontSize = 13.sp,
+                            )
+                        }
+                    }
+                }
                 item(key = "from") { FromCard(result) }
                 when {
                     result.original -> item(key = "original") {

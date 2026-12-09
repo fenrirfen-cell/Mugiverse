@@ -90,12 +90,9 @@ internal fun UniverseExplorer(seed: AtlasSeed, onBack: () -> Unit, onOpen: (Meta
                 LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
                     item(key = "hero") { UniverseHero(u, focus) }
                     item(key = "mode") {
-                        ChipRow {
-                            XChip("Map", mapMode) { mapMode = true }
-                            XChip("List", !mapMode) { mapMode = false }
-                            if (trail.isNotEmpty()) GhostButton("Back to ${u.nodes[trail.getOrNull(trail.size - 2) ?: u.rootKey]?.title ?: "start"}") {
-                                trail.removeAt(trail.lastIndex)
-                            }
+                        XSegmented(listOf("⟜  Map", "☰  List"), if (mapMode) 0 else 1) { mapMode = it == 0 }
+                        if (trail.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                            GhostButton("‹ Back to ${u.nodes[trail.getOrNull(trail.size - 2) ?: u.rootKey]?.title ?: "start"}") { trail.removeAt(trail.lastIndex) }
                         }
                     }
                     if (mapMode) item(key = "map-$focusKey") {
@@ -106,6 +103,7 @@ internal fun UniverseExplorer(seed: AtlasSeed, onBack: () -> Unit, onOpen: (Meta
                             ListNode(n, how, focused = n.key == focusKey, onFocus = { if (n.key != focusKey) trail += n.key; mapMode = true }, onOpen = { openNode(n, onOpen, onBack) })
                         }
                     }
+                    item(key = "legend") { RelationLegend() }
                     item(key = "evidence") {
                         val sources = u.links.map { it.source }.distinct()
                         Note(
@@ -141,7 +139,7 @@ internal fun openNode(n: UNode, onOpen: (MetaPreview) -> Unit, close: () -> Unit
 
 @Composable
 private fun UniverseHero(u: Universe, focus: UNode) {
-    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).height(150.dp).clip(RoundedCornerShape(18.dp)).background(X.Glass)) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).height(130.dp).xGlass(XGlass.Frosted, 20.dp)) {
         // cached artwork, dimmed once (no live blur)
         if (focus.cover != null) AsyncImage(model = focus.cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), alpha = 0.35f)
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xF00D0F12), Color(0x990D0F12)))))
@@ -196,12 +194,10 @@ private fun UniverseMap(u: Universe, focus: UNode, onFocus: (String) -> Unit, on
 @Composable
 private fun Connector(label: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.width(2.dp).height(12.dp).background(X.Accent.copy(alpha = 0.8f)))
-        Text(
-            label, color = X.OnAccent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.clip(RoundedCornerShape(50)).background(X.Accent).padding(horizontal = 10.dp, vertical = 3.dp),
-        )
-        Box(Modifier.width(2.dp).height(12.dp).background(X.Accent.copy(alpha = 0.8f)))
+        Box(Modifier.width(2.dp).height(14.dp).background(X.Accent.copy(alpha = 0.85f)))
+        Box(Modifier.size(9.dp).clip(RoundedCornerShape(50)).background(X.Accent).border(2.dp, X.Accent.copy(alpha = 0.35f), RoundedCornerShape(50)))
+        Text(label, color = relationColor(label), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 2.dp))
+        Box(Modifier.width(2.dp).height(14.dp).background(X.Accent.copy(alpha = 0.85f)))
     }
 }
 
@@ -236,13 +232,16 @@ private fun NodeCard(n: UNode, relation: String, width: Dp, onClick: () -> Unit)
         Modifier.width(width).clip(shape).clickable(role = Role.Button, onClickLabel = "Explore from ${n.title}", onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = "$relation: ${n.title}, ${n.kind.label}, ${progressText(n)}" },
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(shape).background(X.Glass).border(1.dp, X.Edge, shape)) {
-            if (n.cover != null) AsyncImage(model = n.cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        Box(Modifier.fillMaxWidth().aspectRatio(0.72f).xGlass(radius = 12.dp)) {
+            XArt(n.cover, Modifier.matchParentSize(), radius = 12.dp)
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color(0xE6121519))))
+            RelationBadge(relation, Modifier.align(Alignment.TopStart).padding(5.dp))
             ProgressBadge(n, Modifier.align(Alignment.TopEnd).padding(4.dp))
+            Column(Modifier.align(Alignment.BottomStart).padding(6.dp)) {
+                Text(n.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 14.sp)
+                Text(listOfNotNull(n.kind.label, n.dateText?.take(4)).joinToString(" · "), color = Color(0xFFD5D9E0), fontSize = 10.sp, maxLines = 1)
+            }
         }
-        Spacer(Modifier.height(4.dp))
-        Text(n.title, color = X.Text, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp)
-        Text(listOfNotNull(n.kind.label, n.dateText?.take(4)).joinToString(" · "), color = X.Muted, fontSize = 11.sp, maxLines = 1)
     }
 }
 
@@ -250,8 +249,14 @@ private fun NodeCard(n: UNode, relation: String, width: Dp, onClick: () -> Unit)
 private fun FocusCard(n: UNode, onOpen: (UNode) -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     Column(Modifier.width(156.dp).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(shape).background(X.Glass).border(2.dp, X.Accent, shape)) {
-            if (n.cover != null) AsyncImage(model = n.cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        // the focus: frosted card with an ice outline glow
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(0.72f)
+                .border(4.dp, X.Accent.copy(alpha = 0.18f), shape).padding(2.dp)
+                .border(1.5.dp, X.Accent, shape).xGlass(XGlass.Frosted, 16.dp),
+        ) {
+            XArt(n.cover, Modifier.matchParentSize(), radius = 16.dp)
+            RelationBadge("Main", Modifier.align(Alignment.TopStart).padding(6.dp))
             ProgressBadge(n, Modifier.align(Alignment.TopEnd).padding(6.dp))
         }
         Spacer(Modifier.height(6.dp))
@@ -331,5 +336,42 @@ private fun ListNode(n: UNode, how: String, focused: Boolean, onFocus: () -> Uni
             if (n.kind.reading) "Find" else "Open", color = X.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onOpen).padding(12.dp),
         )
+    }
+}
+
+/** Relationship colours (Atlas reference legend). */
+internal fun relationColor(label: String): Color = when {
+    label.contains("Main", true) || label.contains("Parent", true) -> Color(0xFF6EE7C8)
+    label.contains("Sequel", true) -> Color(0xFFB9A4FF)
+    label.contains("Prequel", true) -> Color(0xFFD7A8FF)
+    label.contains("Adapt", true) || label.contains("Source", true) || label.contains("format", true) || label.contains("Alternative", true) -> Color(0xFF85E5AD)
+    else -> Color(0xFFFFCF86)
+}
+
+@Composable
+private fun RelationBadge(label: String, modifier: Modifier) {
+    val c = relationColor(label)
+    Text(
+        label, color = Color(0xFF0E1216), fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+        modifier = modifier.clip(RoundedCornerShape(50)).background(c).padding(horizontal = 7.dp, vertical = 2.dp),
+    )
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun RelationLegend() {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).xGlass(radius = 18.dp).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("ⓘ  Relationship legend", color = X.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(120.dp))
+        androidx.compose.foundation.layout.FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf("Main story", "Sequel", "Prequel", "Adaptation", "Extras").forEach { l ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(9.dp).clip(RoundedCornerShape(50)).background(relationColor(l)))
+                    Text(" $l", color = X.Text, fontSize = 11.sp)
+                }
+            }
+        }
     }
 }

@@ -1,5 +1,8 @@
 package com.nuvio.app.features.atlas
 
+import com.nuvio.app.features.atlas.expansion.seed
+import com.nuvio.app.features.atlas.expansion.xGlass
+import com.nuvio.app.features.atlas.expansion.XGlass
 import com.nuvio.app.mugi.mugiGlassCover
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
@@ -14,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.asPaddingValues
@@ -275,7 +279,8 @@ private fun AtlasFranchise.nextEntry(): AtlasEntry? =
 @Composable
 private fun FranchiseCard(f: AtlasFranchise, open: (AtlasEntry) -> Unit, followed: Boolean) {
     var showGaps by remember(f.key) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp).atlasGlass()) {
+    // featured franchise: frosted glass (Atlas reference)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp).then(Modifier.xGlass(XGlass.Frosted, 22.dp))) {
         // artwork band with the franchise name over it (the franchise's own poster; nothing generated)
         Box(Modifier.fillMaxWidth().height(200.dp)) {
             if (f.poster != null) {
@@ -322,7 +327,7 @@ private fun FranchiseCard(f: AtlasFranchise, open: (AtlasEntry) -> Unit, followe
                 }
             }
         }
-        com.nuvio.app.features.atlas.expansion.AtlasFranchiseActions(f)
+        AtlasToolTiles(f)
         if (f.gaps.isNotEmpty()) {
             Text(
                 if (showGaps) f.gaps.joinToString("\n") { "• $it" } else "ⓘ Timeline incomplete · details",
@@ -331,9 +336,11 @@ private fun FranchiseCard(f: AtlasFranchise, open: (AtlasEntry) -> Unit, followe
                     .clickable(onClickLabel = "Show what's missing") { showGaps = !showGaps },
             )
         }
-        Spacer(Modifier.height(6.dp))
-        LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(f.unexplored, key = { it.key }) { e -> EntryCard(e) { open(e) } }
+        if (f.unexplored.isNotEmpty()) {
+            Text("Still to explore in this universe", color = MugiModern.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 6.dp))
+            LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(f.unexplored, key = { it.key }) { e -> EntryCard(e) { open(e) } }
+            }
         }
         Spacer(Modifier.height(12.dp))
     }
@@ -870,6 +877,45 @@ private fun FollowingEntryCard(f: AtlasFranchise, e: AtlasEntry, upcoming: Boole
                     .clickable(role = Role.Button, onClickLabel = "Open ${e.title}") { open(e) },
                 contentAlignment = Alignment.Center,
             ) { Icon(androidx.compose.material.icons.Icons.Rounded.PlayArrow, contentDescription = null, tint = MugiModern.Text) }
+        }
+    }
+}
+
+/**
+ * The four Atlas tools as glass tiles (Atlas reference): Universe, Story Memory, Story Bridge, Planner — each
+ * shown only where the expansion offers it (same conditions as the chip row); 48dp+ targets, two per row.
+ */
+@Composable
+private fun AtlasToolTiles(f: AtlasFranchise) {
+    val left = f.entries.any { it.status == AtlasStatus.NOT_STARTED || it.status == AtlasStatus.STARTED }
+    val watchedAny = f.entries.any { it.status == AtlasStatus.WATCHED || it.status == AtlasStatus.STARTED }
+    val seed = f.seed()
+    val nav = com.nuvio.app.features.atlas.expansion.AtlasXNav
+    val tools = buildList {
+        add(Triple("Universe", "Explore the full world") { nav.open(com.nuvio.app.features.atlas.expansion.AtlasXScreen.Universe(seed)) })
+        if (watchedAny) add(Triple("Story Memory", "Your story so far") { nav.open(com.nuvio.app.features.atlas.expansion.AtlasXScreen.Memory(seed)) })
+        if (f.key.startsWith("anilist:")) add(Triple("Story Bridge", "Compare adaptations") { nav.open(com.nuvio.app.features.atlas.expansion.AtlasXScreen.Bridge(seed)) })
+        if (left) add(Triple("Planner", "Plan your catch-up") { nav.open(com.nuvio.app.features.atlas.expansion.AtlasXScreen.Planner(f.key)) })
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        tools.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { (title, sub, go) ->
+                    Row(
+                        Modifier.weight(1f).heightIn(min = 60.dp)
+                            .then(Modifier.xGlass(radius = 16.dp))
+                            .clickable(role = Role.Button, onClickLabel = "Open $title", onClick = go).padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(title, color = MugiModern.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(sub, color = MugiModern.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MugiModern.Text)
+                    }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
         }
     }
 }
