@@ -415,3 +415,12 @@ data, matching engine, metadata and story-intelligence logic. Please read before
 - Universe map: fitted view at scale 1; pinch to zoom (1–2.5×), bounded pan only once zoomed; one-finger drags
   at fitted size go to the page. Planner: a slot opens its title (same preview route as the Atlas cards).
 - If you change a data class these screens read, keep the field names or tell me in this file; I'll adapt the UI.
+
+### Emulator capture finding (2026-12-09)
+- With the default `swiftshader_indirect` renderer the emulator process itself died at random points (same APK:
+  tablet/Fold cover right after seeding books, phone ~60 shots later). No app crash in logcat, no host/kernel OOM
+  (~13 GB free); SystemUI frame times of ~39 s just before. Drawn island shadow / no 3D at rest made no difference.
+- With `-f gpu=swangle_indirect` (new workflow input) all four sizes ran the whole visual flow (run 48303696902).
+  Use that renderer for captures. No app feature was removed or downgraded for the emulator.
+- Atlas kit screens (Universe, Story Memory, Story Bridge, Planner) can't be captured on the emulator: it has no
+  watch history, so Atlas shows its empty state and the tool tiles never appear. These need a real device.
