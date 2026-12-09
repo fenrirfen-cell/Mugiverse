@@ -146,6 +146,29 @@ until the Community Watch Party replaces it (phase 2). Reusable parts: `PartySyn
   owner dashboard at `GET /v1/mod/infrastructure`.
 - **Live chat:** room and staff WebSockets with reconnection (exponential backoff + jitter).
 
+## Phase 2: Watch Party (December 2026)
+
+- Server: `parties` registry in the Directory (invitation code hash, members, lock/kick/transfer/end),
+  one `CommunityParty` Durable Object per party (`src/party.ts`: chat = Room, plus `PartyHub`),
+  pure playback logic in `src/party-session.ts`. Live: `GET /v1/parties/:id/live` (WebSocket).
+  Chat: `/v1/rooms/party:<id>/posts` (same rules as rooms).
+- Protocol (client → server): `sync`, `control` (play/pause/seek, host or everyone if allowed),
+  `status` (shared only as rounded "behind"), `ready_check`, `ready`, `episode`, `settings`.
+  Server → client: `hello`, `state` (seq-ordered), `presence`, `sync`, `error`, `ended`, `kicked`,
+  and `{type:"changed"}` chat pings. 5 messages/second per connection.
+- App: `party/PartySync.kt` (ported drift maths and clock), `party/WatchPartySession.kt`,
+  `ui/WatchPartyScreen.kt`, `WatchPartyOverlay` for the player.
+- Integration for the main Claude (after approval): implement `CommunityHost.watchTogether(...)` to
+  open the normal player for that public title, then
+  `controller.activeParty.value?.attachPlayer(player)` with a `WatchPartyPlayer` over the app's
+  player (snapshot + play/pause/seek/setSpeed), forward user play/pause/seek to
+  `onLocalPlay/onLocalPause/onLocalSeek`, and place `WatchPartyOverlay` in the player Box.
+  Add "Watch together" to public title details (`CommunityEntry.StartWatchParty`). The legacy
+  Nuvio party entry points should stay hidden.
+- Cost: an active party keeps its object awake (status heartbeat 60 s, pings answered without
+  waking it). The free plan's daily duration allowance covers roughly a day of party time in
+  total across all parties; fine for closed testing, to be watched before wider use.
+
 ## Known gaps
 
 - Nothing is deployed; passkeys, Turnstile and live chat need the free Cloudflare Pages domain and
@@ -154,4 +177,4 @@ until the Community Watch Party replaces it (phase 2). Reusable parts: `PartySyn
 - Module not wired into the app; no device or visual checks yet.
 - Contact email, copyright agent and liability cap are placeholders pending Jose and legal review.
 - Avatar, sticker and discovery art are placeholders.
-- Watch Party is phase 2.
+- Watch Party isn't wired into the player yet (contract above) and hasn't run on devices.

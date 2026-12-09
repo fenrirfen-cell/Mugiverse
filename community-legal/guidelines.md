@@ -3,8 +3,7 @@
 Version 2026-12-draft2 · DRAFT
 
 Community is a place to talk about the stories you love. These rules keep it friendly, private and
-safe. They apply to messages, usernames, room names, hashtags, reactions, stickers and, when it
-arrives, Watch Party chat.
+safe. They apply to messages, usernames, room names, hashtags, reactions, stickers and Watch Party chat.
 
 ## Everywhere
 
@@ -61,6 +60,12 @@ appear in general search, alerts or previews.
 
 Only the approved hashtags for each room can be used. Only MugiVerse's approved stickers can be sent.
 Keyboard GIFs are planned for later and will only allow approved, G or PG reaction GIFs.
+
+## Watch Party
+
+Parties are private and invite-only. Use your own authorized way to watch; never share links,
+sources, files or accounts in a party. The host can remove people; anyone can report, block, mute or
+leave. Party chat follows every rule on this page and is deleted a day after the party ends.
 
 ## Automatic filters (not the same as a violation)
 

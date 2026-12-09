@@ -70,7 +70,7 @@ class WatchPartySession(
 
     private val clock = PartyClock(timeSource)
     private val driver = SyncDriver()
-    private val outgoing = Channel<String>(capacity = 32)
+    private val sendQueue = Channel<String>(capacity = 32)
     private val pendingSync = mutableMapOf<Int, TimeMark>()
     private var lastServerMs = 0L
     private var lastServerMark: TimeMark = timeSource.markNow()
@@ -94,7 +94,7 @@ class WatchPartySession(
     // -------------------------------------------------------------- actions
 
     private fun send(message: JsonObject) {
-        outgoing.trySend(message.toString())
+        sendQueue.trySend(message.toString())
     }
 
     private fun control(action: String, positionMs: Long? = null) = send(buildJsonObject {
@@ -200,7 +200,7 @@ class WatchPartySession(
                     clock.reset()
                     pendingSync.clear()
                     _view.update { it.copy(connected = true, notice = null) }
-                    val sender = launch { for (text in outgoing) send(Frame.Text(text)) }
+                    val sender = launch { for (text in this@WatchPartySession.sendQueue) send(Frame.Text(text)) }
                     val keepAlive = launch {
                         // Clock samples: a quick burst, then one a minute.
                         for (n in 1..5) {
@@ -238,7 +238,7 @@ class WatchPartySession(
 
     private fun sample(n: Int) {
         pendingSync[n] = timeSource.markNow()
-        outgoing.trySend(buildJsonObject { put("t", "sync"); put("n", n) }.toString())
+        sendQueue.trySend(buildJsonObject { put("t", "sync"); put("n", n) }.toString())
     }
 
     internal fun handle(text: String) {

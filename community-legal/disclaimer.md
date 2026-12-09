@@ -11,8 +11,7 @@ endorsed by MugiVerse Project.
 
 **Community doesn't host or share media.** Community and Watch Party contain only text, approved
 reactions and stickers. They don't host, stream, upload or link to movies, shows, anime, dramas,
-manga, novels or comics, and never share sources, links, files or credentials. Watch Party (when
-available) only keeps play, pause and position in step; each person uses their own authorized way to
+manga, novels or comics, and never share sources, links, files or credentials. Watch Party only keeps play, pause and position in step; each person uses their own authorized way to
 watch. This statement is about Community only.
 
 **Other parts of MugiVerse and third-party extensions** aren't covered by this disclaimer, which is

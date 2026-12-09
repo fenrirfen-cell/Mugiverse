@@ -36,6 +36,8 @@ how long, and your choices. It covers Community only. Community is run by MugiVe
 | Automatic hate-speech flags, including the uncensored text of the flagged message | So a moderator can review it | As reports (above). The uncensored text is never shown to members |
 | Moderation decisions, strikes and appeals | Fairness and appeals | Strikes count for 90 days; ordinary history removed after 6 months; serious cases up to 2 years |
 | Moderation audit trail (staff alias, action, reason, time, ids) | Accountability | 2 years where justified |
+| Watch Parties: title id, host, members, a hash of the invitation code, and the shared play/pause/position/episode state | To run the party | Until a day after the party ends (it ends when the host ends it, or after 12 hours with nobody connected) |
+| Watch Party chat | To run the party | Deleted a day after the party ends (reported messages follow report retention) |
 | Fingerprint of a phone key that answered the age question as under 18 | Stop repeated guessing | 1 year |
 | Your previous username after a change | Prevent impersonation; never shown to others | 90 days |
 | If you delete your account while restricted: the restriction and your phone key's fingerprint | Deletion can't be used to evade a restriction | Until the restriction would have ended (bans: 2 years) |
@@ -72,6 +74,10 @@ your IP address to Turnstile ourselves. Cloudflare's own privacy policy describe
 can't promise total anonymity: Cloudflare, or authorities with a lawful order, may have access to
 connection information. Live chat uses an encrypted connection that only carries "something changed"
 signals; your app then fetches messages the normal way.
+
+In a Watch Party, your app sends the server your playback status and position so the party stays
+in step. Other members see only your status and a rounded "behind by" figure, never your exact
+position, your source, links, files or anything about your device.
 
 ## Who can see what
 

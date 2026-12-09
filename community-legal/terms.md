@@ -94,12 +94,18 @@ it.
 
 5.6 A Community restriction only affects Community, never the rest of MugiVerse.
 
-## 6. Watch Party (when available)
+## 6. Watch Party
 
-Watch Party is not available yet. When it is, it will only keep play, pause and position in step
-between participants inside Community. Community never shares video, audio, links, sources, file
-names, accounts or credentials, and Watch Party doesn't give access to any content. Each participant
-uses their own authorized way to watch.
+6.1 Watch Parties are private: up to 8 members, joined with an invitation code from the host, and
+only for titles from the public catalog. The host can lock the party, remove members, hand over
+hosting, change the code and end the party.
+
+6.2 A party keeps play, pause, position, episode and a ready check in step, and has a chat. It never
+shares video, audio, links, sources, file names, torrent hashes, request headers, accounts or
+credentials, and doesn't give access to any content. Each participant uses their own authorized way
+to watch.
+
+6.3 Party chat follows the same rules, filters, reporting and enforcement as the rest of Community.
 
 ## 7. Copyright
 
