@@ -52,3 +52,11 @@ kotlin {
         }
     }
 }
+
+// Print each test result in CI logs (evidence for the handoff).
+tasks.withType<Test>().configureEach {
+    testLogging {
+        events("passed", "failed", "skipped")
+        showStandardStreams = false
+    }
+}
