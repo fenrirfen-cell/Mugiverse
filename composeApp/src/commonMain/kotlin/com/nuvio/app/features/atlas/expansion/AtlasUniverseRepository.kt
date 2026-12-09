@@ -62,6 +62,30 @@ object AtlasUniverseRepository {
         }
     }
 
+    /**
+     * Story Bridge: the AniList universe behind a seed — directly, or for a TMDB / IMDb title through the Wikidata
+     * id link in the Knowledge Base (one-to-one, never by title). Falls back to [universe] (TMDB) when there's none.
+     */
+    suspend fun bridgeUniverse(seed: AtlasSeed): Universe? {
+        val u = universe(seed)
+        if (u?.rootKey?.startsWith("anilist:") == true) return u
+        val id = seed.franchiseKey ?: seed.id
+        val al = runCatching {
+            when {
+                u?.rootKey?.startsWith("tmdb:tv:") == true -> KnowledgeBase.aniListForExternal("tmdbTv", u.rootKey.removePrefix("tmdb:tv:"))
+                id.startsWith("tmdb:tv:") -> KnowledgeBase.aniListForExternal("tmdbTv", id.removePrefix("tmdb:tv:"))
+                id.startsWith("tmdb:movie:") -> KnowledgeBase.aniListForExternal("tmdbMovie", id.removePrefix("tmdb:movie:"))
+                id.startsWith("tmdb:") && seed.type == "movie" -> KnowledgeBase.aniListForExternal("tmdbMovie", id.removePrefix("tmdb:"))
+                id.startsWith("tmdb:") -> KnowledgeBase.aniListForExternal("tmdbTv", id.removePrefix("tmdb:"))
+                id.startsWith("tt") -> KnowledgeBase.aniListForExternal("imdb", id.substringBefore(':'))
+                else -> null
+            }
+        }.getOrNull() ?: return u
+        val key = "bridge|anilist:$al"
+        memory[key]?.let { return it }
+        return (runCatching { aniList(al) }.getOrNull() ?: return u).also { memory[key] = it }
+    }
+
     /** Builds (or reuses this session's copy of) the universe around a seed; null = no reliable id. */
     suspend fun universe(seed: AtlasSeed, force: Boolean = false): Universe? {
         val cacheKey = seed.franchiseKey ?: seed.id

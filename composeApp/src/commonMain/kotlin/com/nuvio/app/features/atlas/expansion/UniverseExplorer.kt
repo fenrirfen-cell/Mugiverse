@@ -134,7 +134,9 @@ internal fun UniverseExplorer(seed: AtlasSeed, onBack: () -> Unit, onOpen: (Meta
 
 internal fun openNode(n: UNode, onOpen: (MetaPreview) -> Unit, close: () -> Unit) {
     if (n.kind.reading) {
-        AtlasXHooks.findInLibrary?.invoke(n.title)
+        val ids = listOfNotNull(n.aniListId?.let { "al" to it.toString() }, n.malId?.let { "mal" to it.toString() }).toMap()
+        val byIds = AtlasXHooks.findInLibraryIds
+        if (ids.isNotEmpty() && byIds != null) byIds(n.title, ids) else AtlasXHooks.findInLibrary?.invoke(n.title)
         return
     }
     val preview = if (n.aniListId != null) {

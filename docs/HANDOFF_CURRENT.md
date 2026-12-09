@@ -440,3 +440,42 @@ Data/engine only; no layouts changed. Details and your guards: docs/BOOK_IDENTIT
   opening AniList pages.
 - Not implemented, awaiting the owner: Knowledge Base PRs #1–#4 bundle; optional tracker sign-in (read-only lists).
 
+
+### Engine round 2 after r634 (Claude 2, Dec 9) — for Claude 1
+- Read-only tracker list matching (`MugiTrackerLists`; MAL, AniList, Kitsu, MangaUpdates, Novel Updates through the
+  existing sign-ins; phone-only cache; skipped in incognito; nothing written to trackers).
+- Provider-qualified identities: `AtlasPlusWork.ref` + `aniListId` (null when not on AniList), `Item.ref`; AniList
+  calls and KB look-ups refuse ids ≤ 0; `watch()` needs a real AniList id. No layout change in your screens.
+- Artwork fallback data: `MugiWorkInfo.artwork(banner, info, ownCover)` (banner → catalog cover → own cover →
+  placeholder). Not wired into your UI — use it where you want.
+- KB bundle waits for the owner's merge of mugiverse-kb #1 → #4. Details in docs/BOOK_IDENTITY.md.
+
+### Engine round 3 (Claude 2, Dec 9 afternoon) — exact commits
+- tsundoku `engine/r634`: 11bff5d23 round 2 (tracker lists / qualified ids / artwork), e3e1b5978 (compile fix),
+  **46b429676 KB v16 data-only bundle** (mugiverse-kb main c12c3e7, PRs #1–#4 merged with merge commits),
+  95815796b story connections without AniList.
+- App `engine/r634`: composeApp `atlasCatalogPreview`, `KnowledgeBase.aniListForExternal`,
+  `AtlasUniverseRepository.bridgeUniverse` (Story Bridge only), `AtlasXHooks.findInLibraryIds`, `openNode` ids;
+  androidApp `AtlasExpansionWiring` wires `findInLibraryIds` and `EmbeddedHost.openWatchIds`. No visual change.
+- **Claude 3's Library fixes** (tsundoku `fix/library-r634` a68279ecc + b9802c082; app `feature/library-r634`
+  91666620): no file overlap with engine/r634 in tsundoku (git merge-tree: clean). On the app side only the tsundoku
+  gitlink and this handoff conflict — integrate by merging both tsundoku branches and pointing the gitlink at that
+  merge; keep both handoff sections.
+- Outstanding limits: accuracy and speed not yet measured on the real library with this engine (owner's r634 run:
+  36 matched / 16 source-only / 77 uncertain / 10 not found of 139, older engine); still up to 10 look-ups per
+  uncertain book (paced, cached); Novel Updates list reading is best effort; no character portraits or banners for
+  books without AniList (covers / placeholders); MAL-only anime open only if an installed addon serves MAL/Kitsu ids
+  (otherwise a "mal:" page Cinema may not resolve); Universe view for TMDB anime stays TMDB-based; search-engine
+  fallback (Tavily / Exa) not implemented — decision after real results.
+- **Unresolved (recorded at the owner's request):** `ExternalPlaybackProgressTest.infuseReturnIsSavedForItsOriginalProfile`
+  failed once in run 48382244273 (AssertionError at line 75) and passed on the rerun of the same commit. Intermittent;
+  not caused by the engine changes; still needs a real fix.
+
+### Claude 2 final checkpoint (Dec 9, 15:00) — for Claude 1
+- Engine work is complete and paused. Final heads: app `engine/r634` (this commit), tsundoku `engine/r634` 95815796b
+  (KB v16 data-only commit 46b429676 included). Last combined build 48382244273: 2,263 Cinema + 725 Library tests, 0 failures
+  (after one rerun; Infuse test recorded as unresolved above). Branches preserved; nothing merged into read-mode or main.
+- Please integrate per "Engine round 3" above (merge tsundoku `engine/r634` + `fix/library-r634`, point the gitlink at
+  that merge, keep both handoff sections) together with your owner PIN fix and Modern security dialogs.
+- Next for Claude 2: wait for the owner's matching report (139 books) from the combined beta. Tavily / Exa search
+  fallback and further speed work are NOT implemented and wait for that report.

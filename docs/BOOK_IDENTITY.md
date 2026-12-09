@@ -182,8 +182,8 @@ cached two weeks; screens read the cache only:
 ## For Claude 1 (UI) — what changed in your area and what you can use
 - `MugiReadingAtlas.kt` (data only): `Book.ids`; `bookFromCatalogs()`; books without AniList appended to the list;
   the Confirm action calls `confirmIds` when `aniListId == 0`. No layout, colour or text style changed.
-- Related-manga items of these books use **negative ids** (never AniList ids); anime works always carry exact
-  AniList ids. If a screen opens an AniList page from `Item.id` / `AtlasPlusWork.id`, guard `id > 0`.
+- Related-manga items of these books use **negative ids** (list keys, never AniList ids) plus `ref`; anime works always
+  carry exact AniList ids. Use `AtlasPlusWork.aniListId` (null when not on AniList) for anything that talks to AniList.
 - New data you can show (optional): `MugiWorkInfo.cached(context, mangaId)` → `status`, `years`, `volumes`,
   `chapters`, `publishers`, `cover`, `related`, `animeNote` (label it "community note"), `providers` (credit line).
 - Cinema-side Story Intelligence (StoryIntel / Story Memory / Bridge / Universe / Release Radar in composeApp) still
@@ -191,10 +191,55 @@ cached two weeks; screens read the cache only:
   you want).
 - Wording: the interface shouldn't call AniList the only catalog; credits stay in your Data sources section.
 
+## Your tracker lists (read only; implemented Dec 9, `MugiTrackerLists`)
+- Uses the trackers you're already signed into in the app (no new logins, no accounts required, no tokens copied):
+  MyAnimeList (`users/@me/mangalist`), AniList (`MediaListCollection`, MAL ids included), Kitsu (library entries with
+  MAL/AniList mappings), MangaUpdates (reading / wish / complete / unfinished / on-hold lists), Novel Updates
+  (reading-list pages through the existing login cookies; best effort, 3 s between pages, nothing if blocked).
+  Shikimori and Bangumi: not used (their list reading isn't reliable through the existing integrations).
+- **Read only**: every new function is a GET / search query; nothing is written to any tracker.
+- Stored only on the phone (`files/mugi_tracker_lists.json`: names, ids, format word), refreshed at most once a day in
+  the background check, never sent anywhere (not to the KB or Friends server). A tracker that fails keeps its
+  previous entries.
+- **Incognito**: lists are neither refreshed nor used. Secret Library books never reach identification.
+- Matching: an entry whose name is close (≥ 0.85) to the book's becomes a candidate with its exact ids; the usual rules
+  still check format, versions/sequels, doujinshi and competitors. A list entry from another catalog never gets an
+  AniList id (id 0) unless that list itself gave one. List changes recheck books that are still unsure/unmatched.
+- The matching report shows which lists were read and when.
+
+## Catalog identities (no ids crossing catalogs)
+- `AtlasPlusWork.ref` / `Item.ref`: "al:123", "mal:…", "mu:…" (or "title:…"); `AtlasPlusWork.aniListId` is null for
+  works not on AniList. The negative `id` stays as a list key only (no layout change needed).
+- Guards: `MugiCatalogs.anilistText` refuses ids ≤ 0; `aniListAnimeByMal` drops ids ≤ 0; Atlas `fetch` only sends
+  ids > 0; `watch()` needs a real AniList id; KB look-ups (`pointsForBook`, `coverage`, `wikiVolumes`,
+  `volumeBounds`, `volumeOf`) return nothing for ids ≤ 0; `confirm()` ignores ids ≤ 0.
+
+## Artwork (characters / banners)
+- Permitted sources checked: AniList gives banners and character images (already the Cinema source); MyAnimeList's
+  API has no characters; Kitsu, Shikimori, Bangumi stay "pending" (terms for showing images unclear); Wikimedia
+  Commons doesn't hold copyrighted character art; MangaUpdates / MangaBaka / MangaDex give covers only.
+- So books without AniList have no banners or character portraits. `MugiWorkInfo.artwork(banner, info, ownCover)`
+  gives the fallback: AniList banner → catalog cover (blurred backdrop, credited) → your own copy's cover →
+  `placeholder = true` (Claude 1's plain placeholder). Nothing generated, no spoiler data added.
+
+## Cross-platform story connections (Dec 9)
+- Reading → Cinema: AniList anime open as before. Anime only MyAnimeList relates to a book (AniList lacks them) are now
+  kept with their exact MAL id (`Related.anime`, `aniListId = null`; no format/status/date filled in) and open through
+  `EmbeddedHost.openWatchIds` → `atlasCatalogPreview` (an addon-served Kitsu / MAL / IMDb / TMDB id; never by title).
+- Cinema → Reading: Universe / Story Bridge "Find in Library" passes the work's AniList / MAL ids
+  (`AtlasXHooks.findInLibraryIds`, intent extra `mugi_ids`). The Library opens your one identified regular-Library
+  copy (`MugiBookIdentity.bookForIds`), otherwise the usual search. Secret Library books are never returned.
+- Story Bridge for TMDB / IMDb anime: `AtlasUniverseRepository.bridgeUniverse` resolves the AniList entry through the
+  KB's Wikidata ids (`KnowledgeBase.aniListForExternal`, one-to-one links only: 3,831 of 3,858 TMDB shows), so its
+  source manga / novels show. Other Universe views are unchanged (still TMDB-based for those titles).
+- Data for Claude 1's interface: `AtlasPlusWork` cover, format, relation, status, dateText, units, ref, aniListId;
+  `MugiWorkInfo.artwork(...)` for headers. No relationship or continuation point is added that a source doesn't state.
+
 ## Knowledge Base (separate; merge order unchanged)
-`mugiverse-kb` PRs: #1 types → #2 anime-offline-database + MAL map → #3 Wikipedia volume summaries → #4 multilingual
-title and author index (Wikidata CC0: 10,189 works, 45,567 names; mostly Japanese works). Each is based on the
-previous one; "Create a merge commit". After approval: bundle with `scripts/refresh_kb_bundle.py` (one data-only commit).
+Merged Dec 9 with the owner's approval (merge commits; heads as reviewed, checks passing): #1 types, #2
+anime-offline-database + MAL map, #3 Wikipedia volume summaries, #4 multilingual title/author index → mugiverse-kb
+main c12c3e7. Bundled as KB v16 in tsundoku 46b429676 (data-only: assets/mugi_kb/v1 + assets/licenses/kb_*.txt:
+ODbL, MIT, CC BY-SA notice; Wikidata CC0). Read from assets only when needed.
 
 ## Remaining limits
 - Live answers verified once from a GitHub runner (all 9 catalogs); accuracy on your real library not yet measured.

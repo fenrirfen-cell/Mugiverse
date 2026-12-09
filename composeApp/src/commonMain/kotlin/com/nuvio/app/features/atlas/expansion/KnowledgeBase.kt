@@ -138,6 +138,29 @@ object KnowledgeBase {
         return ids.copy(provenance = prov)
     }
 
+    private var externalIndex: Map<String, Int>? = null
+
+    /**
+     * The AniList anime behind a TMDB show / movie or an IMDb title, per Wikidata (CC0): [kind] is "tmdbTv",
+     * "tmdbMovie" or "imdb". One-to-one links only (a TMDB show Wikidata splits over several AniList entries gives
+     * null): never by title.
+     */
+    suspend fun aniListForExternal(kind: String, value: String): Int? {
+        val index = externalIndex ?: run {
+            val anime = (shard("ids.json") as? JsonObject)?.get("anime") as? JsonObject ?: return null
+            val all = HashMap<String, MutableSet<Int>>()
+            anime.forEach { (al, e) ->
+                val a = al.toIntOrNull() ?: return@forEach
+                val o = e as? JsonObject ?: return@forEach
+                o.ints("tmdbTv").forEach { all.getOrPut("tmdbTv:$it") { HashSet() } += a }
+                o.ints("tmdbMovie").forEach { all.getOrPut("tmdbMovie:$it") { HashSet() } += a }
+                o.strs("imdb").forEach { all.getOrPut("imdb:$it") { HashSet() } += a }
+            }
+            all.filterValues { it.size == 1 }.mapValues { it.value.first() }.also { externalIndex = it }
+        }
+        return index["$kind:$value"]
+    }
+
     private var kitsuIndex: Map<Int, Int>? = null
 
     /**
