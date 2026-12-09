@@ -83,7 +83,7 @@ object PartyRepository {
         hostSharedUrl = null
     }
 
-    private val _enabled = MutableStateFlow(true)
+    private val _enabled = MutableStateFlow(LEGACY_WATCH_PARTY_ENABLED)
     val available: StateFlow<Boolean> = combine(ServerConfigurationRepository.active, _enabled) { server, enabled ->
         server.capabilities.watchParty && enabled
     }.stateIn(scope, SharingStarted.Eagerly, ServerConfigurationRepository.active.value.capabilities.watchParty)
@@ -565,6 +565,7 @@ object PartyRepository {
     }
 
     private suspend fun refreshEnabled() {
+        if (!LEGACY_WATCH_PARTY_ENABLED) { _enabled.value = false; return }
         if (!ServerConfigurationRepository.active.value.capabilities.watchParty) return
         val enabled = runRemote { PartyApi.enabled() } ?: return
         _enabled.value = enabled

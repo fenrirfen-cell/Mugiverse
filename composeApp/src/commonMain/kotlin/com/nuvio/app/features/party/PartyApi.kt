@@ -21,6 +21,12 @@ internal data class PartyIdentity(
     val profileIndex: Int?,
 )
 
+/**
+ * The legacy Nuvio Watch Party is off in every build (owner, 2026-12-09): MugiVerse's own Watch Party (Friends)
+ * replaces it once approved. The code stays; no request reaches its server while this is false.
+ */
+const val LEGACY_WATCH_PARTY_ENABLED: Boolean = false
+
 internal object PartyApi {
     val json = Json {
         ignoreUnknownKeys = true
@@ -49,6 +55,7 @@ internal object PartyApi {
         })
 
     suspend fun preview(code: String): PartyPreview {
+        check(LEGACY_WATCH_PARTY_ENABLED) { "Legacy Watch Party is disabled" }
         val body = SupabaseProvider.client.postgrest.rpc("watch_party_preview", buildJsonObject { put("p_code", code) }).data
         return json.decodeFromString(PartyPreview.serializer(), body)
     }
@@ -100,6 +107,7 @@ internal object PartyApi {
             put("p_body", body)
             put("p_client_id", clientId)
         }
+        check(LEGACY_WATCH_PARTY_ENABLED) { "Legacy Watch Party is disabled" }
         val response = SupabaseProvider.client.postgrest.rpc("watch_party_send_message", params).data
         return json.decodeFromString(PartyChatSendResult.serializer(), response)
     }
@@ -110,17 +118,19 @@ internal object PartyApi {
             put("p_device_id", deviceId)
             after?.let { put("p_after", it) }
         }
+        check(LEGACY_WATCH_PARTY_ENABLED) { "Legacy Watch Party is disabled" }
         val response = SupabaseProvider.client.postgrest.rpc("watch_party_list_messages", params).data
         return json.decodeFromString(PartyChatHistory.serializer(), response)
     }
 
-    suspend fun clock(): Long =
+    suspend fun clock(): Long = if (!LEGACY_WATCH_PARTY_ENABLED) error("Legacy Watch Party is disabled") else
         SupabaseProvider.client.postgrest.rpc("watch_party_clock").data.trim().toLong()
 
-    suspend fun enabled(): Boolean =
+    suspend fun enabled(): Boolean = LEGACY_WATCH_PARTY_ENABLED &&
         SupabaseProvider.client.postgrest.rpc("watch_party_enabled").data.trim().toBooleanStrict()
 
     private suspend fun call(function: String, params: JsonObject): PartySnapshot {
+        check(LEGACY_WATCH_PARTY_ENABLED) { "Legacy Watch Party is disabled" }
         val body = SupabaseProvider.client.postgrest.rpc(function, params).data
         return json.decodeFromString(PartySnapshot.serializer(), body)
     }

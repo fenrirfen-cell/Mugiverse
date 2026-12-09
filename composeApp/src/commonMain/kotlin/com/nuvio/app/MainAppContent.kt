@@ -845,6 +845,8 @@ internal fun MainAppContent(
                     }
 
                     is AppDeepLink.Party -> {
+                        // legacy Watch Party is off: invite links are inert
+                        if (!com.nuvio.app.features.party.LEGACY_WATCH_PARTY_ENABLED) { AppDeepLinkRepository.markConsumed(deepLink); return@collectLatest }
                         appGateController?.appReady?.first { it }
                         navController.navigate(PartyRoute(code = deepLink.code, title = watchPartyTitle)) {
                             launchSingleTop = true
