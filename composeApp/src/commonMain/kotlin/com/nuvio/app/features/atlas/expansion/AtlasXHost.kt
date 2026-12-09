@@ -46,8 +46,8 @@ fun AtlasExpansionHost(onOpen: ((MetaPreview) -> Unit)?) {
         is AtlasXScreen.Universe -> UniverseExplorer(s.seed, back, open)
         is AtlasXScreen.Bridge -> StoryBridge(s.seed, back, open)
         is AtlasXScreen.Memory -> StoryMemory(s.seed, back, open)
-        is AtlasXScreen.Planner -> CatchUpPlanner(s.franchiseKey, back)
-        is AtlasXScreen.PlannerFor -> PlannerForSeed(s.seed, back)
+        is AtlasXScreen.Planner -> CatchUpPlanner(s.franchiseKey, back, open)
+        is AtlasXScreen.PlannerFor -> PlannerForSeed(s.seed, back, open)
         is AtlasXScreen.Radar -> ReleaseRadar(s.franchiseKey, back, open)
         null -> {}
     }
@@ -110,7 +110,7 @@ fun AtlasStoryTools(metaId: String, type: String, name: String, poster: String?)
  * collection), loading Atlas if needed, then shows its planner. Atlas only knows titles from your history.
  */
 @Composable
-private fun PlannerForSeed(seed: AtlasSeed, onBack: () -> Unit) {
+private fun PlannerForSeed(seed: AtlasSeed, onBack: () -> Unit, onOpen: ((MetaPreview) -> Unit)? = null) {
     val state by com.nuvio.app.features.atlas.AtlasRepository.state.collectAsState()
     var keys by androidx.compose.runtime.remember(seed) { androidx.compose.runtime.mutableStateOf<Set<String>?>(null) }
     LaunchedEffect(seed) {
@@ -126,7 +126,7 @@ private fun PlannerForSeed(seed: AtlasSeed, onBack: () -> Unit) {
     }
     val k = keys
     val found = k?.let { ks -> state.franchises.firstOrNull { f -> f.key in ks || f.entries.any { it.key in ks } } }
-    if (found != null) CatchUpPlanner(found.key, onBack)
+    if (found != null) CatchUpPlanner(found.key, onBack, onOpen)
     else XPage("Catch-Up Planner", onBack, subtitle = seed.name) {
         if (k == null || state.loading) androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
             androidx.compose.material3.CircularProgressIndicator(color = X.Accent)

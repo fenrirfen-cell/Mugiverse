@@ -62,7 +62,7 @@ internal fun prettyDate(iso: String?): String {
  * opens; it never marks anything watched. Optional reminders use the existing release notifications.
  */
 @Composable
-internal fun CatchUpPlanner(franchiseKey: String, onBack: () -> Unit) {
+internal fun CatchUpPlanner(franchiseKey: String, onBack: () -> Unit, onOpen: ((com.nuvio.app.features.home.MetaPreview) -> Unit)? = null) {
     val state by AtlasRepository.state.collectAsState()
     val store by AtlasXStore.data.collectAsState()
     LaunchedEffect(Unit) {
@@ -150,11 +150,14 @@ internal fun CatchUpPlanner(franchiseKey: String, onBack: () -> Unit) {
                     }
                 }
                 items(day.slots, key = { "slot-" + day.iso + it.key }) { slot ->
+                    val entry = f.entries.firstOrNull { it.key == slot.key }
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).xGlass(radius = 16.dp).padding(8.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).xGlass(radius = 16.dp)
+                            .then(if (entry != null && onOpen != null) Modifier.clickable(role = Role.Button, onClickLabel = "Open ${entry.title}") { openEntry(entry, onOpen) } else Modifier)
+                            .padding(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        XArt(f.poster, Modifier.size(width = 92.dp, height = 58.dp), radius = 10.dp)
+                        XArt(entry?.poster ?: f.poster, Modifier.size(width = 92.dp, height = 58.dp), radius = 10.dp)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(slot.text, color = X.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -162,19 +165,20 @@ internal fun CatchUpPlanner(franchiseKey: String, onBack: () -> Unit) {
                             Text(slot.minutes?.let { atlasDuration(it) } ?: "Length unknown", color = X.Muted, fontSize = 12.sp)
                             if (slot.longer) Text("Longer session (you allowed it)", color = X.Warn, fontSize = 11.sp)
                         }
+                        if (entry != null && onOpen != null) Text("›", color = X.Text, fontSize = 22.sp, modifier = Modifier.padding(horizontal = 6.dp))
                     }
                 }
                 item(key = "skip-day") {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
                         Spacer(Modifier.weight(1f))
-                        GhostButton("Skip this day") { set { p -> p.copy(skipDates = p.skipDates + day.iso) } }
+                        GhostButton("Skip this day · moves it to the next day") { set { p -> p.copy(skipDates = p.skipDates + day.iso) } }
                     }
                 }
             }
             val upNext = plan.days.filter { it.iso != pickedDay }.take(3)
             if (upNext.isNotEmpty()) {
                 item(key = "up-next") { SectionTitle("≋  Up next") }
-                items(upNext, key = { "u-" + it.iso }) { d -> DayRow(d, s.minutesPerDay) { set { p -> p.copy(skipDates = p.skipDates + d.iso) } } }
+                items(upNext, key = { "u-" + it.iso }) { d -> DayRow(d, s.minutesPerDay, onPick = { pickedDay = d.iso }) { set { p -> p.copy(skipDates = p.skipDates + d.iso) } } }
             }
             if (adjust) item(key = "head") {
                 Glass(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
@@ -356,8 +360,13 @@ internal fun ToggleRow(title: String, subtitle: String, on: Boolean, onToggle: (
 }
 
 @Composable
-private fun DayRow(d: PlanDay, budget: Int, onSkip: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp).clip(RoundedCornerShape(12.dp)).background(X.Glass).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun DayRow(d: PlanDay, budget: Int, onPick: (() -> Unit)? = null, onSkip: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp).xGlass(radius = 14.dp)
+            .then(if (onPick != null) Modifier.clickable(role = Role.Button, onClickLabel = "Show ${prettyDate(d.iso)}", onClick = onPick) else Modifier)
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Column(Modifier.width(64.dp)) {
             Text(
                 WEEKDAYS[d.weekday], color = X.OnAccent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
@@ -377,4 +386,14 @@ private fun DayRow(d: PlanDay, budget: Int, onSkip: () -> Unit) {
             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClickLabel = "Skip ${prettyDate(d.iso)}", onClick = onSkip).padding(10.dp),
         )
     }
+}
+
+/** Opens a planned title's details page (same route as the Atlas cards: public catalog ids only). */
+private fun openEntry(e: com.nuvio.app.features.atlas.AtlasEntry, onOpen: (com.nuvio.app.features.home.MetaPreview) -> Unit) {
+    val preview = if (e.aniListId != null) com.nuvio.app.features.anidrama.atlasAniListPreview(e.aniListId, e.malId, e.openType == "movie", e.title, e.poster)
+    else com.nuvio.app.features.home.MetaPreview(id = e.openId, type = e.openType, name = e.title, poster = e.poster)
+    // close the planner and Atlas, so the details page isn't hidden behind them
+    AtlasXNav.close()
+    com.nuvio.app.features.atlas.AtlasNav.open.value = false
+    onOpen(preview)
 }

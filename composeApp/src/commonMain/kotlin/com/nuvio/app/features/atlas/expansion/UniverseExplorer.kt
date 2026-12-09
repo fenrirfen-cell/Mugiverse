@@ -1,5 +1,15 @@
 package com.nuvio.app.features.atlas.expansion
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -166,7 +176,42 @@ private fun UniverseMap(u: Universe, focus: UNode, onFocus: (String) -> Unit, on
     val extras = near.filter { it.first.type in setOf(LinkType.SIDE_STORY, LinkType.SPIN_OFF, LinkType.RECAP, LinkType.SEASON, LinkType.SPECIALS) }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         val wide = maxWidth >= 600.dp
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        // Starts fitted to the screen width (scale 1). Pinch to zoom; once zoomed, one finger pans within the
+        // graph's bounds. At fitted size a one-finger drag is left to the page, so the page keeps scrolling.
+        var scale by remember(focus.key) { mutableStateOf(1f) }
+        var offset by remember(focus.key) { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+        var box by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+        fun clampOffset(o: androidx.compose.ui.geometry.Offset, sc: Float): androidx.compose.ui.geometry.Offset {
+            val mx = box.width * (sc - 1f) / 2f
+            val my = box.height * (sc - 1f) / 2f
+            return androidx.compose.ui.geometry.Offset(o.x.coerceIn(-mx, mx), o.y.coerceIn(-my, my))
+        }
+        Box(
+            Modifier.fillMaxWidth().clipToBounds()
+                .onSizeChanged { box = it }
+                .pointerInput(focus.key) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        do {
+                            val ev = awaitPointerEvent()
+                            val fingers = ev.changes.count { it.pressed }
+                            if (fingers >= 2 || scale > 1.01f) {
+                                val z = ev.calculateZoom()
+                                val pan = ev.calculatePan()
+                                val ns = (scale * z).coerceIn(1f, 2.5f)
+                                offset = clampOffset(offset + pan, ns)
+                                scale = ns
+                                ev.changes.forEach { if (it.positionChanged()) it.consume() }
+                            }
+                        } while (ev.changes.any { it.pressed })
+                    }
+                }
+                .pointerInput(focus.key) { detectTapGestures(onDoubleTap = { scale = 1f; offset = androidx.compose.ui.geometry.Offset.Zero }) },
+        ) {
+        Column(
+            Modifier.fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y },
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             if (before.isNotEmpty()) {
                 NodeRow(before, onFocus)
                 Connector(before.first().first.type.label.let { if (before.first().first.type == LinkType.PARENT) "Main story" else it })
@@ -188,6 +233,21 @@ private fun UniverseMap(u: Universe, focus: UNode, onFocus: (String) -> Unit, on
             }
             if (near.isEmpty()) Note("No linked entries are stated for this one.", Modifier.padding(top = 8.dp))
         }
+        // zoom controls (labelled for TalkBack); "Fit" returns to the fitted view
+        Row(Modifier.align(Alignment.TopEnd).padding(end = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(
+                Triple("−", "Zoom out") { scale = (scale - 0.5f).coerceAtLeast(1f); offset = clampOffset(offset, scale) },
+                Triple("+", "Zoom in") { scale = (scale + 0.5f).coerceAtMost(2.5f) },
+                Triple("⤢", "Fit to screen") { scale = 1f; offset = androidx.compose.ui.geometry.Offset.Zero },
+            ).forEach { (sym, label, go) ->
+                Box(
+                    Modifier.size(40.dp).xGlass(radius = 20.dp).clickable(role = Role.Button, onClickLabel = label, onClick = go)
+                        .semantics { contentDescription = label },
+                    contentAlignment = Alignment.Center,
+                ) { Text(sym, color = X.Text, fontSize = 18.sp) }
+            }
+        }
+        }
     }
 }
 
@@ -207,7 +267,7 @@ private fun NodeRow(nodes: List<Pair<ULink, UNode>>, onFocus: (String) -> Unit) 
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
     ) {
-        nodes.sortedBy { it.second.date ?: it.second.dateText ?: "9999" }.forEach { (link, n) -> NodeCard(n, link.type.label, 104.dp) { onFocus(n.key) } }
+        nodes.sortedBy { it.second.date ?: it.second.dateText ?: "9999" }.forEach { (link, n) -> NodeCard(n, link.type.label, nodeWidth()) { onFocus(n.key) } }
     }
 }
 
@@ -374,4 +434,12 @@ private fun RelationLegend() {
             }
         }
     }
+}
+
+/** Node size grows on Fold inner screens and tablets so the graph uses the space. */
+@Composable
+private fun nodeWidth(): androidx.compose.ui.unit.Dp {
+    val w = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width
+    val dp = with(androidx.compose.ui.platform.LocalDensity.current) { w.toDp() }
+    return when { dp >= 840.dp -> 140.dp; dp >= 600.dp -> 120.dp; else -> 104.dp }
 }
