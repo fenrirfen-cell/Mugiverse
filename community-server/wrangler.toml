@@ -6,6 +6,9 @@
 #   wrangler secret put OWNER_CLAIM_HASH  (SHA-256 hex of the one-time owner claim code)
 #   wrangler secret put TURNSTILE_SECRET  (free Turnstile widget secret)
 # Never set DEV_SKIP_TURNSTILE on a deployed Worker.
+# Plain settings (not secrets), set when Jose provides them:
+#   CONTACT_EMAIL = dedicated appeals/legal address (not a personal email)
+#   RULES_URL     = https address of the published rules/privacy pages
 name = "mugiverse-community"
 main = "src/worker.ts"
 compatibility_date = "2026-11-01"

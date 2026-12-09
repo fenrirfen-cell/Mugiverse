@@ -35,6 +35,8 @@ export interface LadderStep {
 }
 
 export interface CommunityConfig {
+  /** Public contact details, set from server settings (never hard-coded). Null until provided. */
+  contact: { email: string | null; rulesUrl: string | null };
   versions: { terms: string; guidelines: string; privacy: string; ageQuestion: string };
   avatars: string[];
   reactions: string[];
@@ -67,6 +69,7 @@ export interface CommunityConfig {
 }
 
 export const DEFAULT_CONFIG: CommunityConfig = {
+  contact: { email: null, rulesUrl: null },
   versions: { terms: "2026-12-draft1", guidelines: "2026-12-draft1", privacy: "2026-12-draft1", ageQuestion: "1" },
   // Placeholders until the owner's original avatar art arrives (ids stay stable).
   avatars: Array.from({ length: 24 }, (_, i) => `avatar_${String(i + 1).padStart(2, "0")}`),

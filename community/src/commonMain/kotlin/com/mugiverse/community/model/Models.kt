@@ -11,7 +11,11 @@ data class PublicProfile(val id: String, val handle: String, val avatar: String)
 data class Versions(val terms: String, val guidelines: String, val privacy: String, val ageQuestion: String = "1")
 
 @Serializable
+data class Contact(val email: String? = null, val rulesUrl: String? = null)
+
+@Serializable
 data class CommunityConfig(
+    val contact: Contact = Contact(),
     val versions: Versions,
     val avatars: List<String>,
     val reactions: List<String>,

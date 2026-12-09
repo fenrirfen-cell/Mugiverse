@@ -99,7 +99,8 @@ private fun RulesStep(config: CommunityConfig, onBack: () -> Unit, onAccept: () 
     )
     Text(
         "Terms ${config.versions.terms} · Community Guidelines ${config.versions.guidelines} · Privacy ${config.versions.privacy}. " +
-            "The full texts are on the MugiVerse rules page.",
+            "Read them in full at ${config.contact.rulesUrl ?: "the MugiVerse rules page"}. " +
+            "Questions or appeals: ${config.contact.email ?: "the contact listed on the rules page"}.",
         color = CommunityGlass.TextMuted,
         fontSize = 13.sp,
     )

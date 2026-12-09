@@ -23,6 +23,9 @@ export interface Env {
   AUDIT_KEY?: string;
   OWNER_CLAIM_HASH?: string;
   TURNSTILE_SECRET?: string;
+  /** Public contact for appeals/legal and the rules page address (plain settings, not secrets). */
+  CONTACT_EMAIL?: string;
+  RULES_URL?: string;
   /** Local development only: "1" skips Turnstile. Must never be set on a deployed Worker. */
   DEV_SKIP_TURNSTILE?: string;
 }
@@ -151,8 +154,10 @@ export class CommunityRoom extends DurableObject<Env> {
 function backendFor(env: Env): Backend {
   const directory = () => env.DIRECTORY.get(env.DIRECTORY.idFromName("directory"));
   const room = (id: string) => env.ROOMS.get(env.ROOMS.idFromName(id));
+  const email = env.CONTACT_EMAIL && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(env.CONTACT_EMAIL) ? env.CONTACT_EMAIL : null;
+  const rulesUrl = env.RULES_URL && env.RULES_URL.startsWith("https://") ? env.RULES_URL : null;
   return {
-    config: DEFAULT_CONFIG,
+    config: { ...DEFAULT_CONFIG, contact: { email, rulesUrl } },
     dir: (async (method: string, ...args: unknown[]) => unwrap(await directory().call(method, args))) as Backend["dir"],
     room: (async (roomId: string, method: string, ...args: unknown[]) => unwrap(await room(roomId).call(method, args))) as Backend["room"],
     closeLive: async (roomId) => {

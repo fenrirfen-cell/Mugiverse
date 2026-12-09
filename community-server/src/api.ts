@@ -87,6 +87,7 @@ async function route(request: Request, backend: Backend): Promise<Response> {
   if (method === "GET" && at("status")) return json({ ok: true, paused: await backend.dir("emergency") });
   if (method === "GET" && at("config")) {
     return json({
+      contact: config.contact,
       versions: config.versions, avatars: config.avatars, reactions: config.reactions, stickers: config.stickers,
       tags: config.tags, reportCategories: config.reportCategories,
       limits: { postChars: config.limits.postChars, noteChars: config.limits.noteChars, appealChars: config.limits.appealChars },
