@@ -276,6 +276,9 @@ export class Directory {
     const restricted = this.sql.exec<Row>(`select until from restricted_keys where key_hash = ? and until > ?`, keyHash, now)[0];
     if (restricted) throw new ApiError(403, "restricted", "Community isn't available on this device right now. You can appeal through the contact on the rules page.");
     if (!this.termsOk(input.accepted)) throw new ApiError(400, "terms", "Please accept the current Terms, Guidelines and Privacy Policy.");
+    if (this.ageAssurance().general === "stronger") {
+      throw new ApiError(403, "age_assurance", "New Community accounts need an age check that isn't available yet. Please try again later.");
+    }
     // The age answer is only evaluated here; neither the year nor the month is stored.
     if (!isAdult(Number(input.birthYear), Number(input.birthMonth), now)) {
       this.sql.exec(`insert or replace into age_locks(key_hash, until) values (?, ?)`, keyHash, now + 365 * DAY);
@@ -376,7 +379,7 @@ export class Directory {
       elevated: num(row, "elevated_until") > now,
       fresh: num(row, "fresh_until") > now,
       needsTerms: str(row, "terms_version") !== v.terms || str(row, "guidelines_version") !== v.guidelines || str(row, "privacy_version") !== v.privacy,
-      matureEligible: row.mature_until != null && num(row, "mature_until") > now,
+      matureEligible: this.matureCheck(row, now).eligible,
       createdAt: num(row, "created_at"),
     };
   }
@@ -405,7 +408,8 @@ export class Directory {
       statusReason: row.status_reason ?? null,
       needsTerms: str(row, "terms_version") !== v.terms || str(row, "guidelines_version") !== v.guidelines || str(row, "privacy_version") !== v.privacy,
       versions: v,
-      matureEligible: row.mature_until != null && num(row, "mature_until") > this.clock.now(),
+      matureEligible: this.matureCheck(row, this.clock.now()).eligible,
+      mature: this.matureCheck(row, this.clock.now()),
       renameAvailableAt: lastRename === null ? null : lastRename + this.config.limits.renameEveryMs,
       // Staff details are shown only to the staff member themselves, never on public profiles.
       staffAlias: row.staff_alias ?? null,
@@ -472,7 +476,7 @@ export class Directory {
     }
     this.sql.exec(
       `update accounts set status = 'deleted', device_key = null, device_key_hash = ?, recovery_hash = null, handle = 'deleted',
-        handle_key = ?, avatar = ?, status_until = null, status_reason = null, mature_until = null, staff_alias = null,
+        handle_key = ?, avatar = ?, status_until = null, status_reason = null, mature_confirmed_at = null, staff_alias = null,
         deleted_at = ?, enforcement = ?, role = 'member' where id = ?`,
       `deleted:${id}`, `deleted:${id}`, this.config.avatars[0], now, enforcement, id,
     );
@@ -1520,6 +1524,76 @@ export class Directory {
     await this.audit(this.actorOf(session), on ? "emergency:on" : "emergency:off", null, reason ?? "Emergency switch");
   }
 
+  // ------------------------------------------------------------------ Mature Community (18+ by declaration)
+
+  /**
+   * Age assurance level per area. "declaration" (default): the neutral age question at sign-up,
+   * plus, for Mature, a separate 18+ confirmation. "stronger": a stronger check is required; none
+   * is built yet, so that area stays closed (new sign-ups, or Mature access) until one is.
+   */
+  ageAssurance(): { general: "declaration" | "stronger"; mature: "declaration" | "stronger" } {
+    const raw = this.setting("age_assurance");
+    const fallback = { general: "declaration", mature: "declaration" } as const;
+    if (!raw) return fallback;
+    try {
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      return {
+        general: parsed.general === "stronger" ? "stronger" : "declaration",
+        mature: parsed.mature === "stronger" ? "stronger" : "declaration",
+      };
+    } catch {
+      return fallback;
+    }
+  }
+
+  async setAgeAssurance(session: Session, input: Record<string, unknown>): Promise<{ general: string; mature: string }> {
+    this.requireModerator(session, true);
+    this.requireFresh(session);
+    const next = { ...this.ageAssurance() };
+    for (const area of ["general", "mature"] as const) {
+      const v = input[area];
+      if (v === "declaration" || v === "stronger") next[area] = v;
+      else if (v !== undefined) throw new ApiError(400, "bad_value", "Choose declaration or stronger.");
+    }
+    this.putSetting("age_assurance", JSON.stringify(next));
+    await this.audit(this.actorOf(session), "age_assurance:update", null, `Age assurance: general ${next.general}, mature ${next.mature}`);
+    return next;
+  }
+
+  /**
+   * Mature access needs all of: the member's own 18+ confirmation for Mature, an account at least
+   * 7 days old, no active restriction (mute, suspension or ban), and Mature not switched to
+   * "stronger" checks. Nothing about the person is collected for this.
+   */
+  matureCheck(row: Row, now: number): { eligible: boolean; confirmed: boolean; missing: string[]; availableAt: number | null } {
+    const missing: string[] = [];
+    const confirmed = row.mature_confirmed_at != null;
+    const availableAt = num(row, "created_at") + this.config.matureMinAccountAgeMs;
+    if (this.ageAssurance().mature === "stronger") missing.push("stronger_check");
+    if (now < availableAt) missing.push("account_age");
+    let status = str(row, "status");
+    if ((status === "muted" || status === "suspended") && row.status_until != null && num(row, "status_until") <= now) status = "active";
+    if (status !== "active") missing.push("restricted");
+    if (!confirmed) missing.push("confirmation");
+    return { eligible: missing.length === 0, confirmed, missing, availableAt: now < availableAt ? availableAt : null };
+  }
+
+  /** The member confirms they are 18+ and want Mature Community. Their answer is the only thing stored (a time). */
+  confirmMature(session: Session, input: Record<string, unknown>): Record<string, unknown> {
+    if (input.adult !== true || input.understood !== true) throw new ApiError(400, "confirm", "Confirm that you're 18 or older and agree to the Mature rules.");
+    const row = this.sql.exec<Row>(`select * from accounts where id = ?`, session.accountId)[0];
+    const check = this.matureCheck({ ...row, mature_confirmed_at: 1 }, this.clock.now());
+    if (!check.eligible) throw new ApiError(403, "mature_unavailable", "Mature Community isn't available to this account yet.", { missing: check.missing, availableAt: check.availableAt });
+    this.sql.exec(`update accounts set mature_confirmed_at = ? where id = ?`, this.clock.now(), session.accountId);
+    return this.me(session.accountId);
+  }
+
+  leaveMature(session: Session): Record<string, unknown> {
+    this.sql.exec(`update accounts set mature_confirmed_at = null where id = ?`, session.accountId);
+    this.sql.exec(`delete from follows where account_id = ? and room_id in (select id from rooms where area = 'mature')`, session.accountId);
+    return this.me(session.accountId);
+  }
+
   // ------------------------------------------------------------------ invites (invite-only testing)
 
   inviteOnly(): boolean {
@@ -1542,6 +1616,10 @@ export class Directory {
   /** Staff create invite codes (shown once; only a hash is stored). */
   async createInvite(session: Session, input: Record<string, unknown>): Promise<{ id: string; code: string; uses: number; expiresAt: number }> {
     this.requireModerator(session);
+    // Closed testing: staff confirm the invitee is an adult in an approved US location (nothing else is recorded).
+    if (input.adultInApprovedLocation !== true) {
+      throw new ApiError(400, "confirm", "Confirm the person is an adult tester in an approved location.");
+    }
     const uses = Math.max(1, Math.min(Number(input.uses) || 1, 10));
     const days = Math.max(1, Math.min(Number(input.days) || 7, 30));
     const code = this.newCode(3);
@@ -1574,6 +1652,10 @@ export class Directory {
     this.requireModerator(session, true);
     this.requireFresh(session);
     if (typeof on !== "boolean") throw new ApiError(400, "bad_value", "Choose on or off.");
+    // Opening public sign-up also needs the server operator's setting, so the app alone can't do it.
+    if (!on && !this.config.allowPublicSignup) {
+      throw new ApiError(403, "public_disabled", "Public sign-up is turned off on the server until the legal review is done.");
+    }
     this.putSetting("invite_only", on ? "1" : "0");
     await this.audit(this.actorOf(session), on ? "invite_only:on" : "invite_only:off", null, "Invite-only setting changed");
   }
@@ -1789,11 +1871,11 @@ export class Directory {
 
   /** Public status for the app (no personal data). */
   publicStatus(): Record<string, unknown> {
-    return { paused: this.emergency(), load: this.loadLevel().level, inviteOnly: this.inviteOnly() };
+    return { paused: this.emergency(), load: this.loadLevel().level, inviteOnly: this.inviteOnly(), publicSignup: !this.inviteOnly() };
   }
 
   publicConfig(): Record<string, unknown> {
-    return { tags: this.allTags(), inviteOnly: this.inviteOnly(), load: this.loadLevel().level };
+    return { tags: this.allTags(), inviteOnly: this.inviteOnly(), load: this.loadLevel().level, ageAssurance: this.ageAssurance() };
   }
 
   /** Owner-only free-plan overview. Figures are Community's own counts (estimates), not Cloudflare billing data. */
@@ -1985,7 +2067,8 @@ export class Directory {
       exportedAt: this.clock.now(),
       account: {
         publicId: a.public_id, username: a.handle, avatar: a.avatar, joinedAt: a.created_at, status: a.status, statusUntil: a.status_until ?? null,
-        adultConfirmed: num(a, "adult_declared") === 1,
+        adultDeclared: num(a, "adult_declared") === 1,
+        matureConfirmedAt: a.mature_confirmed_at ?? null,
         accepted: { terms: a.terms_version, guidelines: a.guidelines_version, privacy: a.privacy_version, at: a.accepted_at },
         lastUsernameChange: a.last_rename_at ?? null,
         joinedWithInvite: a.invite_id != null,

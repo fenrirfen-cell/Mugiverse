@@ -92,7 +92,7 @@ async function route(request: Request, backend: Backend): Promise<Response> {
     return json({
       contact: config.contact,
       versions: config.versions, avatars: config.avatars, reactions: config.reactions, stickers: config.stickers,
-      tags: live.tags, inviteOnly: live.inviteOnly, load: live.load, reportCategories: config.reportCategories,
+      tags: live.tags, inviteOnly: live.inviteOnly, load: live.load, ageAssurance: live.ageAssurance, reportCategories: config.reportCategories,
       turnstileSiteKey: config.turnstileSiteKey,
       limits: { postChars: config.limits.postChars, noteChars: config.limits.noteChars, appealChars: config.limits.appealChars },
     });
@@ -157,6 +157,8 @@ async function route(request: Request, backend: Backend): Promise<Response> {
     }
     return json({ ...data, messages });
   }
+  if (method === "POST" && at("me", "mature")) return json(await backend.dir("confirmMature", session, await readBody(request)));
+  if (method === "DELETE" && at("me", "mature")) return json(await backend.dir("leaveMature", session));
   if (method === "GET" && at("me", "actions")) return json({ actions: await backend.dir("myActions", session) });
   if (method === "POST" && at("appeals")) {
     const body = await readBody(request);
@@ -270,6 +272,7 @@ async function route(request: Request, backend: Backend): Promise<Response> {
       return json({ tags: await backend.dir("allTags") });
     }
     if (method === "PUT" && at("mod", "tags", "*")) return json({ tags: await backend.dir("setTags", session, path[2], (await readBody(request)).tags) });
+    if (method === "PUT" && at("mod", "age-assurance")) return json(await backend.dir("setAgeAssurance", session, await readBody(request)));
     if (method === "GET" && at("mod", "infrastructure")) return json(await backend.dir("infrastructure", session));
     if (method === "PUT" && at("mod", "capacity")) {
       const mode = (await readBody(request)).mode;

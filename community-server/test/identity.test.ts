@@ -23,7 +23,9 @@ test("register: signed device, terms, age, handle, avatar; recovery phrase shown
   // The stored row never contains the phrase, the birth year or anything identifying.
   const row = w.directory.sql.exec<any>(`select * from accounts`)[0];
   const stored = JSON.stringify(row);
-  assert.ok(!stored.includes("1994"));
+  // (Checked by column and value, not substring: random hashes can contain "1994" by chance.)
+  assert.ok(Object.keys(row).every((k) => !/birth|year|month|dob/i.test(k)));
+  assert.ok(Object.values(row).every((v) => v !== 1994 && v !== "1994"));
   assert.ok(!stored.includes(res.data.recoveryPhrase.split(" ")[0] + " "));
   const me = await w.call("GET", "/v1/me", undefined, res.data.token);
   assert.equal(me.status, 200);

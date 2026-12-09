@@ -32,6 +32,8 @@ export interface Env {
   WEBAUTHN_ORIGINS?: string;
   /** Turnstile site key (public; the secret is TURNSTILE_SECRET). */
   TURNSTILE_SITE_KEY?: string;
+  /** "1" allows the owner to turn off invite-only sign-up. Unset during closed testing. */
+  ALLOW_PUBLIC_SIGNUP?: string;
   /** Local development only: "1" skips Turnstile. Must never be set on a deployed Worker. */
   DEV_SKIP_TURNSTILE?: string;
 }
@@ -55,7 +57,7 @@ function configFor(env: Env) {
   const rulesUrl = env.RULES_URL && env.RULES_URL.startsWith("https://") ? env.RULES_URL : null;
   const origins = (env.WEBAUTHN_ORIGINS ?? "").split(",").map((o) => o.trim()).filter((o) => o.startsWith("https://") || o.startsWith("android:apk-key-hash:"));
   const webauthn = env.WEBAUTHN_RP_ID && origins.length ? { rpId: env.WEBAUTHN_RP_ID, origins } : null;
-  return { ...DEFAULT_CONFIG, contact: { email, rulesUrl }, webauthn, turnstileSiteKey: env.TURNSTILE_SITE_KEY ?? null };
+  return { ...DEFAULT_CONFIG, contact: { email, rulesUrl }, webauthn, turnstileSiteKey: env.TURNSTILE_SITE_KEY ?? null, allowPublicSignup: env.ALLOW_PUBLIC_SIGNUP === "1" };
 }
 
 /** Next daily cleanup at 03:17 UTC (off the busy hour boundaries). */

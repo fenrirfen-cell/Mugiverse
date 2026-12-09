@@ -13,7 +13,7 @@ export const DIRECTORY_SCHEMA: string[] = [
     handle_key text not null unique,
     avatar text not null,
     adult_declared integer not null default 0,
-    mature_until integer,
+    mature_confirmed_at integer,
     terms_version text not null,
     guidelines_version text not null,
     privacy_version text not null,

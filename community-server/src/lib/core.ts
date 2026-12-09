@@ -93,6 +93,10 @@ export interface CommunityConfig {
   /** Turnstile site key (public). Null = not configured. */
   turnstileSiteKey: string | null;
   freshAuthMs: number;
+  /** Mature Community: account age needed before the 18+ confirmation is accepted. */
+  matureMinAccountAgeMs: number;
+  /** Public sign-up stays off (invite-only) unless the server operator sets ALLOW_PUBLIC_SIGNUP=1. */
+  allowPublicSignup: boolean;
   ownerRecoveryDelayMs: number;
   /** Categories that skip the ladder: priority queue and protective suspension (no automatic restore). */
   urgentCategories: string[];
@@ -160,6 +164,8 @@ export const DEFAULT_CONFIG: CommunityConfig = {
   webauthn: null,
   turnstileSiteKey: null,
   freshAuthMs: 5 * 60_000,
+  matureMinAccountAgeMs: 7 * DAY,
+  allowPublicSignup: false,
   ownerRecoveryDelayMs: 72 * HOUR,
   urgentCategories: ["exploitation", "grooming", "threat", "doxxing"],
   reportCategories: [
