@@ -70,3 +70,9 @@ Claude 3 (community): stay paused; branches feature/private-social and feature/c
   failure shows the shared state. Suspected cause: background coroutines of WatchProgressRepository from earlier
   tests in the same JVM; NOT confirmed, no production change made.
 - Claude 2 / Claude 3: unchanged from the previous section (Claude 2's engine work is his; Claude 3 paused).
+
+## After r634 (owner, 12:16) — Claude 1, on integrate/atlas, not released (waiting for the owner's visual feedback)
+- Rediscover row shows whenever it has eligible stories, including when Continue Reading is empty (regular Library only).
+- Island inset: HomeScreen provides LocalMugiIslandInset (nav bar + 90dp × island shown) to the tabs that run behind
+  the island; the Library grid now ends above it (was a fixed 12dp). List mode already had its own bottom padding.
+- Infuse test: assertions intact, diagnostic messages kept; still considered intermittent / unresolved.
