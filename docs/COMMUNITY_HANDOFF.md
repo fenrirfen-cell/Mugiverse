@@ -169,6 +169,11 @@ until the Community Watch Party replaces it (phase 2). Reusable parts: `PartySyn
   waking it). The free plan's daily duration allowance covers roughly a day of party time in
   total across all parties; fine for closed testing, to be watched before wider use.
 
+## Test setup and integration
+
+- Private test setup (prepared, not deployed): `docs/COMMUNITY_TEST_SETUP.md`.
+- Exact adapters for the main app: `docs/COMMUNITY_INTEGRATION.md`.
+
 ## Known gaps
 
 - Nothing is deployed; passkeys, Turnstile and live chat need the free Cloudflare Pages domain and
