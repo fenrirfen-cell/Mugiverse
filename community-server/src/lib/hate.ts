@@ -255,7 +255,7 @@ export class HateFilter {
     for (let i = 0; i < words.length; i++) {
       if (covered.has(words[i].start)) continue;
       let joined = "";
-      for (let j = i; j < Math.min(words.length, i + 12); j++) {
+      for (let j = i; j < Math.min(words.length, i + 16); j++) {
         const piece = canonical(words[j].raw);
         if (!piece || piece.length > 4) break;
         joined += piece;

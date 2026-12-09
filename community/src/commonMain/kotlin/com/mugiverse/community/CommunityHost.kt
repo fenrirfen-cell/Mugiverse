@@ -50,7 +50,7 @@ interface CommunityHost {
     /**
      * Watch Party: opens the app's normal flow to play this public title (and episode) with the
      * participant's own source, then attaches the player with
-     * `controller.activeParty.value?.attachPlayer(player)`. Community never sees the source.
+     * `controller.activeParty.value?.attachPlayer(player, SourceEligibility.checkSource(key, facts))`. Community never sees the source.
      */
     fun watchTogether(mediaKey: String, mediaType: String, title: String, episode: com.mugiverse.community.model.PartyEpisode?) {}
 

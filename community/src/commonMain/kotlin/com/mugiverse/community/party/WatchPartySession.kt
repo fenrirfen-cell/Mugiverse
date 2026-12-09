@@ -86,7 +86,18 @@ class WatchPartySession(
     private var connection: Job? = null
     private var driving: Job? = null
     private var player: WatchPartyPlayer? = null
-    private var eligibility: Eligibility = Eligibility.Unsupported(Eligibility.Reason.UnknownSource)
+    /** The source that was checked, tied to its local key. Null = nothing checked: nothing syncs. */
+    private var checked: CheckedSource? = null
+    private val eligibility: Eligibility get() = checked?.eligibility ?: Eligibility.Unsupported(Eligibility.Reason.UnknownSource)
+
+    /**
+     * True only while the player is playing exactly the source that was checked and found
+     * supported. A newly selected source (different key, or no key) never inherits an old result.
+     */
+    private fun verified(snapshot: PlayerSnapshot?): Boolean {
+        val c = checked ?: return false
+        return c.eligibility == Eligibility.Supported && snapshot?.sourceKey != null && snapshot.sourceKey == c.key
+    }
     private var lastStatus: String? = null
     private var lastSeekMark: TimeMark? = null
     private var reactionSeq = 0L
@@ -172,12 +183,14 @@ class WatchPartySession(
 
     /**
      * Starts driving the app's player (call when the player opens; null when it closes) with the
-     * source's eligibility, checked on the device by [SourceEligibility]. An unsupported source
-     * isn't synced at all: the player is left alone and the person stays in the party and chat.
+     * source that was checked on the device by [SourceEligibility.checkSource]. Nothing is synced
+     * unless that check said "supported" AND the player reports the same source key. An
+     * unsupported source isn't synced at all: the player is left alone and the person stays in
+     * the party and chat.
      */
-    fun attachPlayer(player: WatchPartyPlayer?, eligibility: Eligibility = this.eligibility) {
+    fun attachPlayer(player: WatchPartyPlayer?, source: CheckedSource?) {
         this.player = player
-        this.eligibility = eligibility
+        this.checked = source
         driving?.cancel()
         driver.reset()
         driver.offsetMs = _view.value.offsetMs
@@ -192,11 +205,30 @@ class WatchPartySession(
             var lastSeek: TimeMark? = null
             var lastCorrection: TimeMark? = null
             var lastHeartbeat = timeSource.markNow()
+            var holding = false
             while (isActive) {
                 val state = _view.value.state
                 val p = this@WatchPartySession.player ?: break
                 if (state != null) {
                     val snapshot = p.snapshot()
+                    if (!verified(snapshot)) {
+                        // The player switched to a source that hasn't been checked (or the key is
+                        // missing): stop syncing at once and wait for updateSource().
+                        if (!holding) {
+                            holding = true
+                            if (driver.correcting) p.apply(PlayerCommand.SetSpeed(state.rate))
+                            driver.reset()
+                            _view.update { it.copy(syncStatus = SyncStatus.UnsupportedSource, unsupported = Eligibility.Reason.SourceChanged, behindMs = null) }
+                            reportStatus(force = true)
+                        }
+                        delay(TICK_MS)
+                        continue
+                    }
+                    if (holding) {
+                        holding = false
+                        _view.update { it.copy(unsupported = null) }
+                        lastStatus = null
+                    }
                     val now = serverNow()
                     val sinceCorrection = lastCorrection?.elapsedNow()?.inWholeMilliseconds
                     val commands = driver.step(state, snapshot, now, lastSeek?.elapsedNow()?.inWholeMilliseconds, sinceCorrection)
@@ -222,9 +254,11 @@ class WatchPartySession(
 
     /** Sends the viewer's status when it changes (and as a slow heartbeat). Returns true if sent. */
     private fun reportStatus(force: Boolean): Boolean {
-        val snapshot = if (eligibility is Eligibility.Unsupported) null else player?.snapshot()
+        val raw = player?.snapshot()
+        // Position and length are only sent for the verified source.
+        val snapshot = if (verified(raw)) raw else null
         val status = when {
-            eligibility is Eligibility.Unsupported && player != null -> "unsupported"
+            player != null && snapshot == null -> "unsupported"
             snapshot == null -> "away"
             snapshot.isLoading && _view.value.state?.playing == true -> "buffering"
             snapshot.isLoading -> "loading"
@@ -244,17 +278,18 @@ class WatchPartySession(
     }
 
     /**
-     * The source changed (another stream, plugin or episode): checked again every time. Switching
-     * to an unsupported source stops sync for this person only.
+     * The source changed (another stream, plugin, quality or episode): call with the new check
+     * every time. Until it arrives, the loop above already holds sync because the player's source
+     * key no longer matches. Switching to an unsupported source stops sync for this person only.
      */
-    fun updateEligibility(eligibility: Eligibility) {
-        if (eligibility == this.eligibility) return
+    fun updateSource(source: CheckedSource) {
+        if (source == checked) return
         val p = player
-        if (p != null && this.eligibility == Eligibility.Supported && eligibility is Eligibility.Unsupported) {
+        if (p != null && eligibility == Eligibility.Supported && source.eligibility is Eligibility.Unsupported) {
             // Hand the player back in a normal state (no leftover speed nudge).
             p.apply(PlayerCommand.SetSpeed(_view.value.state?.rate ?: 1f))
         }
-        attachPlayer(p, eligibility)
+        attachPlayer(p, source)
     }
 
     private fun syncStatusFor(snapshot: PlayerSnapshot, state: PartyState): SyncStatus {

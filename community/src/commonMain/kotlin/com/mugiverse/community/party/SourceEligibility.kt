@@ -55,7 +55,32 @@ data class SourceFacts(
     val personalLibrary: Boolean = false,
     /** Playback is handed to another app. */
     val externalPlayer: Boolean = false,
+    /**
+     * The plugin exists to serve the user's own storage (see [StoragePluginSignals]). Mixed-source
+     * plugins are false here: their streams are judged one by one.
+     */
+    val dedicatedStoragePlugin: Boolean = false,
 )
+
+/**
+ * Signals about one installed plugin, gathered on the device, for telling a dedicated personal-
+ * storage plugin (a Drive/OneDrive/MEGA/Debrid-cloud browser) from a mixed-source plugin that
+ * sometimes returns file-hosted streams. Names are deliberately not a signal.
+ */
+data class StoragePluginSignals(
+    /** The plugin's config asks for a storage provider sign-in or token (OAuth client, refresh token, folder id…). */
+    val requiresStorageCredential: Boolean = false,
+    /** The plugin's catalog items use its own ids rather than public catalog ids (it lists files, not titles). */
+    val catalogUsesPrivateIds: Boolean = false,
+    /** Of the streams it recently returned (counted on the device), how many and how many were on file hosts. */
+    val recentStreams: Int = 0,
+    val recentFileHostStreams: Int = 0,
+    /** The member marked this plugin as personal storage in settings. */
+    val userMarkedPersonal: Boolean = false,
+)
+
+/** A source the app checked, tied to an opaque local key for exactly that source (never sent). */
+data class CheckedSource(val key: String, val eligibility: Eligibility)
 
 sealed interface Eligibility {
     data object Supported : Eligibility
@@ -71,6 +96,7 @@ sealed interface Eligibility {
         AdultTitle("Adult titles can't be used in Watch Party."),
         AdultPlugin("Content from adult sources can't be used in Watch Party."),
         UnknownSource("This source can't be checked, so it can't be synced."),
+        SourceChanged("The source changed. It's being checked before syncing again."),
     }
 }
 
@@ -114,6 +140,7 @@ object SourceEligibility {
             SourceKind.PluginStream, SourceKind.PluginTorrent -> Unit
         }
         if (facts.externalPlayer) return no(Eligibility.Reason.ExternalPlayer)
+        if (facts.dedicatedStoragePlugin) return no(Eligibility.Reason.PersonalCloud)
         // Personal Debrid/cloud items stay excluded even when a plugin delivers them.
         if (facts.personalLibrary) return no(Eligibility.Reason.PersonalCloud)
         if (facts.requestedHost != null && isFileHost(facts.requestedHost)) return no(Eligibility.Reason.FileHost)
@@ -128,6 +155,22 @@ object SourceEligibility {
             null -> no(Eligibility.Reason.Unverified)
             false -> Eligibility.Supported
         }
+    }
+
+    /** Checks a source and ties the result to its local key (see [WatchPartySession.attachPlayer]). */
+    fun checkSource(key: String, facts: SourceFacts): CheckedSource = CheckedSource(key, check(facts))
+
+    /**
+     * Dedicated personal-storage plugin: the member marked it, or it needs a storage sign-in and
+     * lists private items, or nearly everything it returns (at least 10 recent streams, 90%+) is
+     * on file hosts while listing private items. A mixed plugin that sometimes uses file hosts
+     * stays a mixed plugin: only those particular streams are excluded.
+     */
+    fun isDedicatedStoragePlugin(s: StoragePluginSignals): Boolean = when {
+        s.userMarkedPersonal -> true
+        s.requiresStorageCredential && s.catalogUsesPrivateIds -> true
+        s.catalogUsesPrivateIds && s.recentStreams >= 10 && s.recentFileHostStreams * 10 >= s.recentStreams * 9 -> true
+        else -> false
     }
 
     fun isFileHost(host: String): Boolean {

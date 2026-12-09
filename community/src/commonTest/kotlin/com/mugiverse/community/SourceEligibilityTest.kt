@@ -3,6 +3,8 @@ package com.mugiverse.community
 import com.mugiverse.community.model.PartyState
 import com.mugiverse.community.party.Eligibility
 import com.mugiverse.community.party.Eligibility.Reason
+import com.mugiverse.community.party.CheckedSource
+import com.mugiverse.community.party.StoragePluginSignals
 import com.mugiverse.community.party.PartySocketOpener
 import com.mugiverse.community.party.PlayerCommand
 import com.mugiverse.community.party.PlayerSnapshot
@@ -75,10 +77,10 @@ class SourceEligibilityTest {
         assertEquals(Reason.Unverified, reason(ok.copy(catalogAdult = null)))
     }
 
-    private class FakePlayer : WatchPartyPlayer {
+    private class FakePlayer(var key: String? = "src-A") : WatchPartyPlayer {
         var position = 0L
         val applied = mutableListOf<PlayerCommand>()
-        override fun snapshot() = PlayerSnapshot(position, isPlaying = true, durationMs = 8_160_000)
+        override fun snapshot() = PlayerSnapshot(position, isPlaying = true, durationMs = 8_160_000, sourceKey = key)
         override fun apply(command: PlayerCommand) {
             applied += command
         }
@@ -94,14 +96,15 @@ class SourceEligibilityTest {
             requestedHost = "canary-host-7f3a.example", resolvedHost = "canary-resolved-91bd.example",
             resolvedPath = "/token=CANARYTOKEN123/file-CANARYNAME.mkv", debridResolved = true,
         )
-        val player = FakePlayer()
-        session.attachPlayer(player, SourceEligibility.check(canary))
+        val player = FakePlayer("CANARYKEY-src-A")
+        session.attachPlayer(player, SourceEligibility.checkSource("CANARYKEY-src-A", canary))
         scope.advanceTimeBy(1_200)
         var sent = session.drainOutgoing().joinToString("\n")
         assertTrue(sent.contains("\"status\""))
-        for (secret in listOf("canary", "CANARY", "token", "debrid", "example", ".mkv", "tmdb", "provider", "plugin")) assertFalse(sent.contains(secret), secret)
+        for (secret in listOf("canary", "CANARY", "token", "debrid", "example", ".mkv", "tmdb", "provider", "plugin", "src-", "key")) assertFalse(sent.contains(secret), secret)
         // Switching to an unsupported source: sync stops for this person (status only), player left alone.
-        session.updateEligibility(SourceEligibility.check(canary.copy(kind = SourceKind.PersonalCloud)))
+        player.key = "CANARYKEY-src-B"
+        session.updateSource(SourceEligibility.checkSource("CANARYKEY-src-B", canary.copy(kind = SourceKind.PersonalCloud)))
         assertEquals(SyncStatus.UnsupportedSource, session.view.value.syncStatus)
         sent = session.drainOutgoing().joinToString("\n")
         assertTrue(sent.contains("\"unsupported\""))
@@ -111,7 +114,8 @@ class SourceEligibilityTest {
         scope.advanceTimeBy(3_000)
         assertTrue(player.applied.none { it is PlayerCommand.SeekTo || it is PlayerCommand.Play || it is PlayerCommand.Pause })
         // Back to a supported source: syncing resumes.
-        session.updateEligibility(Eligibility.Supported)
+        player.key = "CANARYKEY-src-C"
+        session.updateSource(CheckedSource("CANARYKEY-src-C", Eligibility.Supported))
         scope.advanceTimeBy(1_200)
         assertTrue(player.applied.any { it is PlayerCommand.SeekTo })
         session.stop()
@@ -121,9 +125,62 @@ class SourceEligibilityTest {
     fun withoutAnEligibilityCheckNothingIsSynced() {
         val scope = TestScope()
         val session = WatchPartySession("p1", PartySocketOpener { _, _ -> }, scope)
-        session.attachPlayer(FakePlayer())
+        session.attachPlayer(FakePlayer(), null)
         assertEquals(SyncStatus.UnsupportedSource, session.view.value.syncStatus)
         assertEquals(Reason.UnknownSource, session.view.value.unsupported)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun aNewSourceNeverInheritsAnOldSupportedResult() {
+        val scope = TestScope()
+        val session = WatchPartySession("p1", PartySocketOpener { _, _ -> }, scope)
+        session.handle("""{"t":"hello","you":"me","state":{"playing":true,"positionMs":60000,"at":1,"seq":3,"host":"h"},"presence":[],"serverMs":1}""")
+        val player = FakePlayer("A")
+        session.attachPlayer(player, SourceEligibility.checkSource("A", ok))
+        scope.advanceTimeBy(1_200)
+        assertTrue(player.applied.any { it is PlayerCommand.SeekTo })
+        session.drainOutgoing()
+        // The member picks another stream (a Drive mirror). The app hasn't re-checked yet.
+        player.key = "B"
+        player.applied.clear()
+        scope.advanceTimeBy(3_000)
+        assertTrue(player.applied.none { it is PlayerCommand.SeekTo || it is PlayerCommand.Play || it is PlayerCommand.Pause })
+        assertEquals(SyncStatus.UnsupportedSource, session.view.value.syncStatus)
+        assertEquals(Reason.SourceChanged, session.view.value.unsupported)
+        val sent = session.drainOutgoing().joinToString("\n")
+        assertTrue(sent.contains("\"unsupported\""))
+        assertFalse(sent.contains("positionMs"))
+        // A late, stale "supported" result for the old source changes nothing.
+        session.updateSource(SourceEligibility.checkSource("A", ok))
+        scope.advanceTimeBy(3_000)
+        assertTrue(player.applied.none { it is PlayerCommand.SeekTo })
+        // The real check for B: unsupported. Still nothing synced.
+        session.updateSource(SourceEligibility.checkSource("B", ok.copy(resolvedHost = "drive.google.com")))
+        scope.advanceTimeBy(3_000)
+        assertTrue(player.applied.none { it is PlayerCommand.SeekTo })
+        // A player that reports no key at all is never synced either.
+        player.key = null
+        session.updateSource(SourceEligibility.checkSource("C", ok))
+        scope.advanceTimeBy(3_000)
+        assertTrue(player.applied.none { it is PlayerCommand.SeekTo })
+        session.stop()
+    }
+
+    @Test
+    fun dedicatedStoragePluginsAreExcludedButMixedPluginsKeepTheirEligibleStreams() {
+        // Dedicated: a Drive browser that needs a Drive sign-in and lists the user's files.
+        assertTrue(SourceEligibility.isDedicatedStoragePlugin(StoragePluginSignals(requiresStorageCredential = true, catalogUsesPrivateIds = true)))
+        assertTrue(SourceEligibility.isDedicatedStoragePlugin(StoragePluginSignals(catalogUsesPrivateIds = true, recentStreams = 20, recentFileHostStreams = 19)))
+        assertTrue(SourceEligibility.isDedicatedStoragePlugin(StoragePluginSignals(userMarkedPersonal = true)))
+        // Mixed: public catalog ids, some file-hosted streams. Not dedicated.
+        assertFalse(SourceEligibility.isDedicatedStoragePlugin(StoragePluginSignals(recentStreams = 20, recentFileHostStreams = 19)))
+        assertFalse(SourceEligibility.isDedicatedStoragePlugin(StoragePluginSignals(catalogUsesPrivateIds = true, recentStreams = 20, recentFileHostStreams = 8)))
+        assertFalse(SourceEligibility.isDedicatedStoragePlugin(StoragePluginSignals(requiresStorageCredential = true)))
+        // A dedicated plugin's streams are excluded; a mixed plugin's ordinary stream is fine, its Drive stream isn't.
+        assertEquals(Reason.PersonalCloud, reason(ok.copy(dedicatedStoragePlugin = true)))
+        assertEquals(Eligibility.Supported, SourceEligibility.check(ok))
+        assertEquals(Reason.FileHost, reason(ok.copy(resolvedHost = "drive.google.com")))
     }
 
     @Test

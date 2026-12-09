@@ -331,3 +331,29 @@ test("Watch Party with friends: invitations, friends-only codes, schedules, reac
   send(w, p.roomId, as, { t: "react", emoji: "https://example.com/x.gif" });
   assert.equal(as.last("error").code, "bad_reaction");
 });
+
+test("original web novels with no catalog id: share, recommend, Story Room and Reading Together", async () => {
+  const w = await makeWorld({ privateOnly: true });
+  const a = await register(w, "Alpha");
+  const b = await register(w, "Bravo");
+  await befriend(w, a, b);
+  const novel = { format: "original_web_novel", title: "Lanterns Over Glass Harbor", author: "R. Vale" };
+  const dm = await chat(w, a, { kind: "dm", with: b.publicId });
+  const rec = await say(w, a, dm.id, "you'd love this", { card: { kind: "recommend", titles: [novel] } });
+  assert.equal(rec.status, 201);
+  const seen = (await w.call("GET", `/v1/rooms/${dm.id}/posts`, undefined, b.token)).data.posts[0];
+  assert.deepEqual(seen.card.titles[0], { ...novel, year: null, mediaKey: null });
+  // "Discuss with friends": a Story Room for it, and Reading Together, both without a catalog id.
+  const room = await chat(w, b, { kind: "story", story: novel, members: [a.publicId] });
+  assert.equal(room.story.mediaKey, null);
+  assert.equal(room.title, novel.title);
+  const reading = await chat(w, b, { kind: "reading", story: novel, members: [a.publicId], goal: { unit: "chapter", target: 30 } });
+  assert.equal(reading.goal.target, 30);
+  // Only metadata is accepted: no links, files, sources or private paths.
+  for (const bad of [{ ...novel, url: "https://novels.example/lanterns" }, { ...novel, source: "my-plugin" }, { ...novel, mediaKey: "content://downloads/1" }, { ...novel, title: "read it on lanternsnovel.com" }]) {
+    const r = await say(w, a, dm.id, "", { card: { kind: "share", titles: [bad] } });
+    assert.ok(r.status === 400 || r.status === 422, JSON.stringify(bad));
+  }
+  const stored = JSON.stringify([...w.rooms.values()].map((r) => r.sql.exec(`select * from posts`))) + JSON.stringify(w.directory.sql.exec(`select * from conversations`));
+  assert.ok(!/https?:|content:|file:|plugin/.test(stored));
+});

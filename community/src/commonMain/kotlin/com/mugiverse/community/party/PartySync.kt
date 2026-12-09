@@ -20,6 +20,11 @@ data class PlayerSnapshot(
     val isLoading: Boolean = false,
     val durationMs: Long = 0L,
     val speed: Float = 1f,
+    /**
+     * Opaque local key of the source playing right now (for example a hash the app makes of the
+     * stream it opened). Never sent. Sync runs only while it matches the source that was checked.
+     */
+    val sourceKey: String? = null,
 )
 
 /** What the sync engine asks the player to do. */
