@@ -59,3 +59,14 @@ Claude 2 (data/engines) — NOT started by Claude 1, his to do: live catalogue v
   Files Claude 1 touched in his area: AtlasGraph.kt (AtlasProgress.started, display only), MugiReadingAtlas.kt
   (title choice via his displayName; native title in the AniList query).
 Claude 3 (community): stay paused; branches feature/private-social and feature/community preserved, not merged.
+
+## Round 3 (owner, 2026-12-09 11:13) — Claude 1 status
+- Done on integrate/atlas: compact Modern Continue Reading (≈⅓ shorter; horizontal band on wide screens; book-open
+  Resume icon; whole-book progress labelled), Rediscover as a glass row under the card (hidden when empty; History
+  separate). Release Radar 2.0, Library kit layouts, source-only, original-language titles, progress labels kept.
+- Infuse test (ExternalPlaybackProgressTest.infuseReturnIsSavedForItsOriginalProfile): failed twice, then PASSED on
+  the same production code (diag/infuse run 48346547650) → intermittent, not caused by these changes. Assertions are
+  unchanged; diagnostic messages added (active profile, local slot, profile-99 payload, UI entries) so the next
+  failure shows the shared state. Suspected cause: background coroutines of WatchProgressRepository from earlier
+  tests in the same JVM; NOT confirmed, no production change made.
+- Claude 2 / Claude 3: unchanged from the previous section (Claude 2's engine work is his; Claude 3 paused).
