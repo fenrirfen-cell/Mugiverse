@@ -99,7 +99,7 @@ export interface Device {
 
 export async function newDevice(): Promise<Device> {
   const pair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
-  const spki = b64urlEncode(new Uint8Array(await crypto.subtle.exportKey("spki", pair.publicKey)));
+  const spki = b64urlEncode(new Uint8Array((await crypto.subtle.exportKey("spki", pair.publicKey)) as ArrayBuffer));
   return {
     spki,
     async sign(message: string) {
