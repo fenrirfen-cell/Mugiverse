@@ -148,3 +148,12 @@ Infuse test: intermittent, unresolved (diagnostics in place). Voyage locked; Fri
 - Integrated Claude 2 final engine/r634: tsundoku 11bff5d23, e3e1b5978, 46b429676 (KB v16 data; licences in
   mugi_kb/v1/index.json "licenses" + "attribution"), 95815796b; app 228efb0e0..d8c9adc95.
 - Infuse playback test: still recorded as intermittent / unresolved.
+
+## RELEASED (owner-approved, 2026-12-09 ~16:40) — see the release tag below; Claude 1 PAUSED until usage resets
+- KB licences verified: assets/licenses/kb_anime-offline-database-ODbL.txt, kb_dango-community-mapping-MIT.txt,
+  kb_wikipedia-CC-BY-SA-4.0-notice.txt (+ "licenses"/"attribution" in mugi_kb/v1/index.json). Earlier note saying
+  there were no licence files was wrong.
+- To verify on the Fold: owner PIN persists after restart, update from r645 keeps profiles/settings, recovery code
+  flow, Add profile from Settings. Infuse playback test: intermittent, unresolved.
+- Open polish: remaining Modern dialogs (selection menus, loading, delete/reset confirmations on plain AlertDialog);
+  tsundoku store-level PIN test needs Robolectric.
