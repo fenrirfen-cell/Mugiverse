@@ -91,7 +91,9 @@ the per-profile Keystore key (and the local spoiler-progress picker values, via 
    - `localProfileKey`: an opaque per-profile string (not the profile name).
    - `privateContextActive`: true while the Secret Library is unlocked/open.
    - `confirmedProgress(mediaKey)`: Cinema progress for public ids; **null for anything private**.
-   - `publicTitle`, `openTitle`, `localStore(profileKey)`, `turnstileToken()` (Turnstile widget in a WebView).
+   - `publicTitle`, `openTitle`, `localStore(profileKey)`.
+   - `turnstileToken(siteKey)`: call `AndroidTurnstile.token(activity, siteKey, RULES_URL)` (androidMain).
+   - `saveExport(fileName, json)`: hand the member's data export to the share sheet / file picker.
 3. Create one `CommunityController(host, AndroidCommunityKeysFactory { currentActivity }, httpClient, appScope)`.
 4. Entry points (no island button, no compass change):
    - Profile → "Community": `CommunityRoot(controller, CommunityEntry.Home, onExit = back)`.
@@ -116,13 +118,40 @@ until the Community Watch Party replaces it (phase 2). Reusable parts: `PartySyn
   stickers (owner's art; server accepts preset ids only), keyboard GIFs via GIPHY IDs only
   (G/PG, rating cache, shared blocklist, quota-aware off switch; no files, no user URLs). Gboard/Tenor
   stays planned until a safe free option exists (Tenor's developer API closed on June 30, 2026).
-- Mature Community stays locked until a free, private wallet-based adult proof is approved.
+- Mature Community: approved by declaration (separate 18+ confirmation, 7-day account, no active
+  restriction). Owner can switch either area to "stronger" checks from the Moderation Center.
+- Watch Party (phase 2) chat will use the same server text rules (`checkUserText`: links, contact
+  details, owner filters, hate-speech censoring).
+
+## Phase 1 additions (December 2026)
+
+- **Staff passkeys:** server-verified WebAuthn (ES256, user verification required) via Android
+  Credential Manager; no local-only confirmation path remains. Owner claim = one-time code + passkey,
+  and returns an offline owner recovery code. Moderators enroll with a one-time owner-issued code.
+  Backup passkeys, removal (never the last), fresh passkey (5 min) for bans, roles, emergency,
+  passkeys, holds, age assurance. Owner recovery: code is single-use, 72-hour wait, owner alerted,
+  cancelled by any owner passkey confirmation. Staff act under aliases (`staff:Owner`, `staff:Staff-…`).
+- **Retention (daily alarm):** messages 90 days (each room prunes itself), closed reports 6 months,
+  serious cases 2 years, audit 2 years (pruned from the start with a signed anchor; tampering still
+  detected), inactive accounts 24 months, legal holds pause deletion.
+- **Export and deletion:** `GET /v1/me/export`; deletion closes live sockets and keeps only a
+  restriction marker + device-key fingerprint when the account was restricted.
+- **Invites:** invite-only by default; staff confirm "adult tester in approved location"; public
+  sign-up needs `ALLOW_PUBLIC_SIGNUP=1` on the server as well as the owner's switch.
+- **Hate-speech filter** (`src/lib/hate.ts`): English + Spanish built-in terms stored as hashes;
+  owner terms/allow-list in server settings; censor with asterisks before storage; names refused;
+  flags to moderators; never automatic strikes. Tests use made-up words only.
+- **Staff alerts:** in-app inbox, grouped, no content; live pings over `/v1/staff/live`.
+- **Free infrastructure:** usage counted in memory and batched; conserve at 80%, rest at 95%;
+  owner dashboard at `GET /v1/mod/infrastructure`.
+- **Live chat:** room and staff WebSockets with reconnection (exponential backoff + jitter).
 
 ## Known gaps
 
-- Kotlin module not compiled or run yet (see Evidence).
-- Turnstile widget and server deployment need Jose's free Cloudflare account (not created).
-- Legal texts (Terms, Guidelines, Privacy, disclaimer) not drafted yet; versions are `2026-12-draft1`.
-- Appeals/legal email is a placeholder in the UI copy until Jose provides a dedicated address.
-- Live WebSocket updates exist on the server; phase 1 screens use manual refresh.
-- Avatar art and empty-state art are placeholders.
+- Nothing is deployed; passkeys, Turnstile and live chat need the free Cloudflare Pages domain and
+  Worker (approval needed). Passkeys also need `/.well-known/assetlinks.json` with the app's signing
+  certificate fingerprint on that domain.
+- Module not wired into the app; no device or visual checks yet.
+- Contact email, copyright agent and liability cap are placeholders pending Jose and legal review.
+- Avatar, sticker and discovery art are placeholders.
+- Watch Party is phase 2.

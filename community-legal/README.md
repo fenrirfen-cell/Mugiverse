@@ -1,35 +1,36 @@
-# MugiVerse Community: legal drafts (version 2026-12-draft1)
+# MugiVerse Community: legal drafts (version 2026-12-draft2)
 
-DRAFTS for Jose's review. Not published, not legal advice, not reviewed by a lawyer.
-A qualified lawyer should review them before any public launch.
+Working drafts approved for development only. **Not published, not in force, not legal advice, not
+reviewed by a lawyer.** A qualified lawyer should review them before any public launch. Keep them
+marked as drafts until then.
 
-Written from scratch for MugiVerse (no third-party templates, so no licence or attribution
-obligations). Every statement about data and limits matches what the code actually does on
-`feature/community`; if the code changes, these must change with it.
+Written from scratch for MugiVerse (no third-party templates). Every statement about data, retention
+and features matches the code on `feature/community` as of this version. When a feature changes what
+is collected (keyboard GIFs, Watch Party, public sign-up), update these documents in the same change.
 
 | File | Purpose |
 |---|---|
-| `terms.md` | Terms of Service: the agreement accepted before creating a Community account |
-| `guidelines.md` | Community Guidelines: plain-language rules for General and Mature areas |
-| `privacy.md` | Privacy Policy: what is collected, why, how long, and your choices |
-| `disclaimer.md` | Liability disclaimer (where the law allows) |
-| `account-deletion.md` | How to delete a Community account and what is removed or kept |
+| `terms.md` | Terms of Service |
+| `guidelines.md` | Community Guidelines (General and Mature, automatic filters vs confirmed violations) |
+| `privacy.md` | Privacy Policy |
+| `disclaimer.md` | Liability disclaimer, scoped to Community |
+| `account-deletion.md` | Export and deletion: what is removed and what is kept |
+| `incident-response.md` | Internal security incident procedure (not for publication) |
 
-## Placeholders to fill before publishing
+## Decisions recorded
 
-| Placeholder | Meaning | Status |
+| Item | Value | Status |
 |---|---|---|
-| `{{OPERATOR_NAME}}` | Who runs Community (a project name is fine, but there must be a reachable contact) | Jose to decide |
-| `{{CONTACT_EMAIL}}` | Dedicated appeals/legal address (not a personal email); also set as server setting `CONTACT_EMAIL` | Jose to provide |
-| `{{RULES_URL}}` | Where these pages are published (proposed: a free Cloudflare Pages address); server setting `RULES_URL` | after approval |
-| `{{EFFECTIVE_DATE}}` | Date the approved version takes effect | at publication |
-| `{{GOVERNING_LAW}}` | Law and courts for disputes (e.g. the operator's US state) | Jose / lawyer |
-| `{{COPYRIGHT_AGENT}}` | DMCA designated agent (US Copyright Office, $6 every 3 years) or "not registered" | Jose to decide; not authorized yet |
-| `{{SERIOUS_RETENTION}}` | How long records of serious cases are kept | proposed: 2 years |
-| `{{REPORT_RETENTION}}` | How long closed reports are kept | proposed: 12 months |
-| `{{AUDIT_RETENTION}}` | How long the moderation audit trail is kept | proposed: 2 years |
-| `{{INACTIVE_DELETION}}` | Automatic deletion of unused accounts | proposed: 24 months |
+| Operator | MugiVerse Project | Subject to legal review (how it's identified without exposing personal details) |
+| Governing law | Pennsylvania, United States | Subject to legal review |
+| Effective date | Public launch date | `{{EFFECTIVE_DATE}}` until then |
+| Contact email | Configurable (server setting `CONTACT_EMAIL`) | `{{CONTACT_EMAIL}}` until a dedicated address exists |
+| Legal website | Free Cloudflare Pages (server setting `RULES_URL`) | Not deployed (needs approval) |
+| Copyright agent | Not registered (costs money) | `{{COPYRIGHT_AGENT}}`; DMCA safe harbor may not apply until registered |
+| Age assurance | Declaration: neutral age question; Mature adds an 18+ confirmation, 7-day account age, no restrictions | Stronger checks configurable on the server |
+| Access | Invite-only adult testers in approved US locations | Public sign-up locked on the server (`ALLOW_PUBLIC_SIGNUP` unset) |
+| Retention | Messages 90 days; closed reports 6 months; serious cases and audit 2 years where justified; inactive accounts 24 months; strikes count 90 days | Implemented with automatic daily cleanup and legal holds |
+| Liability cap | US $50 | Placeholder for legal review |
 
-Version strings: the app shows and the server checks `2026-12-draft1`. When the approved text is
-published, bump `versions` in `community-server/src/lib/core.ts`; members are asked to accept again
-before posting.
+Version strings: the app shows and the server checks `2026-12-draft2`. When an approved version is
+published, bump `versions` in `community-server/src/lib/core.ts`; members must accept it before posting.
