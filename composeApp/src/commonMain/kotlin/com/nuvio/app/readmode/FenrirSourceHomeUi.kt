@@ -686,9 +686,10 @@ private fun MenuRow(
             )
             // needs a login: say what to do (it isn't broken and comes back on its own)
             if (info != null && info.health != FenrirSourceHealth.Health.MANUALLY_DISABLED &&
-                (info.health == FenrirSourceHealth.Health.AUTH_REQUIRED || info.needsLogin)
+                (info.health == FenrirSourceHealth.Health.AUTH_REQUIRED || info.health == FenrirSourceHealth.Health.ACCESS_BLOCKED || info.needsLogin)
             ) Text(
-                "Needs a login: open it in WebView · comes back on its own",
+                if (info.health == FenrirSourceHealth.Health.ACCESS_BLOCKED) "Access blocked: try WebView · comes back on its own"
+                else "Needs a login: open it in WebView · comes back on its own",
                 color = Color(0xFFFF9F43), fontSize = if (pc.mugi) 12.sp else 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             ) else if (!rightStatus) Text(
                 when (health) {
