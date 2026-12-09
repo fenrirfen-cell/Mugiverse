@@ -141,7 +141,7 @@ Infuse test: intermittent, unresolved (diagnostics in place). Voyage locked; Fri
   from Settings had no Add profile. Fixed (re-read after changes; Add profile offered there). Set PIN is enabled only
   for matching 4–8 digits (MugiPinRules); messages under their own field; the one-time recovery code shows above any
   page opened right after. Store logic unchanged. Tests: OwnerPinFlowTest (composeApp) and
-  MugiProfileStoreOwnerPinTest (tsundoku: set, check, restart, add profile after, r645 data kept, recovery).
+  (a store-level test in tsundoku was removed: its JVM tests have no Robolectric and android.jar stubs org.json; to add later).
 - Modern dialogs: MugiSecureDialog/MugiSecureField for the local PIN dialogs; the shared DialogSurface (Nuvio
   cloud-profile PIN and other dialogs on it) gets the glass panel in Modern only. Remaining (not done): a full pass
   over every other dialog type (selection menus, loading, delete/reset confirmations built on plain AlertDialog).
