@@ -54,6 +54,14 @@ the optional report; Reading Atlas itself is unchanged (it reads the same `match
 - `MugiBookIdentity.identifiedKind(context, mangaId)`: Smart Sort reads a verified work's type from it.
 - `MugiCatalogs`: the public catalog clients (+ `paced`, `cached`, `anilistText` shared with Smart Sort).
 
+## For the main Claude
+- Library side merged with your `integrate/atlas` (cfbc372e): one conflict in `MugiBookMatches.kt` (Modern), resolved by
+  keeping your `MugiDataSourcesSection` and adding `IdentityReport` under it. Your Atlas tiles keep working
+  (`matched` now includes automatic identifications and source-only stories; `toCheck` = genuine ambiguity only).
+- Your "Data sources & licences" subtitle still says "AniList and the MugiVerse Knowledge Base": the catalogs are now
+  AniList, MangaUpdates, MangaBaka, MangaDex, MyAnimeList, Kitsu, Shikimori, Bangumi, RanobeDB — `MugiCatalogs.CREDIT`
+  has the wording (MangaDex asks for credit). Restyle anything freely.
+
 ## Limits
 - Manual correction is still by AniList entry (a work only on MangaUpdates/MangaDex can be identified automatically
   but not picked by hand yet).
