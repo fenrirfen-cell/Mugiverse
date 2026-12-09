@@ -64,15 +64,15 @@ internal fun HomeScreen(controller: CommunityController, me: Me, config: Communi
             Tab.entries.forEach { t -> GlassPill(t.label, t == tab) { tab = t } }
         }
         when (tab) {
-            Tab.Discover -> Discover(controller, open)
+            Tab.Discover -> Discover(controller, me, open)
             Tab.MyRooms -> MyRooms(controller, open)
-            Tab.WatchParty -> Notice("Private Watch Parties arrive in the next phase. Each person will use their own source; only play, pause and position are shared.")
+            Tab.WatchParty -> WatchPartyTab(controller, open)
         }
     }
 }
 
 @Composable
-private fun Discover(controller: CommunityController, open: (Screen) -> Unit) {
+private fun Discover(controller: CommunityController, me: Me, open: (Screen) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf("all") }
     var rooms by remember { mutableStateOf<List<RoomInfo>?>(null) }
@@ -80,7 +80,7 @@ private fun Discover(controller: CommunityController, open: (Screen) -> Unit) {
     LaunchedEffect(query, filter) {
         if (query.isNotEmpty()) delay(300)
         rooms = try {
-            controller.call { it.rooms(query = query) }
+            controller.call { it.rooms(query = query, area = if (filter == "mature") "mature" else null) }
         } catch (e: CommunityException) {
             error = e.message
             emptyList()
@@ -112,7 +112,8 @@ private fun Discover(controller: CommunityController, open: (Screen) -> Unit) {
         }
         item {
             Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("all" to "All", "cinema" to "Cinema", "library" to "Library").forEach { (key, label) -> GlassPill(label, filter == key) { filter = key } }
+                (listOf("all" to "All", "cinema" to "Cinema", "library" to "Library") + if (me.matureEligible) listOf("mature" to "Mature 18+") else emptyList())
+                    .forEach { (key, label) -> GlassPill(label, filter == key) { filter = key } }
             }
         }
         error?.let { item { Notice(it, warning = true) } }
@@ -130,7 +131,7 @@ private fun Discover(controller: CommunityController, open: (Screen) -> Unit) {
             items(system, key = { it.id }) { room -> RoomRow(room) { open(Screen.Room(room)) } }
         }
         item {
-            // Mature Community: verified adults only; locked until a free, private age check is approved.
+            // Mature Community: 18+ by declaration (separate confirmation, 7-day-old account, no restrictions).
             Row(
                 Modifier.padding(16.dp).fillMaxWidth().smokedGlass().padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -139,7 +140,10 @@ private fun Discover(controller: CommunityController, open: (Screen) -> Unit) {
                 Icon(Icons.Rounded.Lock, contentDescription = null, tint = CommunityGlass.Warning, modifier = Modifier.size(28.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Mature Community · 18+", color = CommunityGlass.Text, fontWeight = FontWeight.SemiBold)
-                    Text("Not available yet. It opens only with a private adult check.", color = CommunityGlass.TextMuted, fontSize = 13.sp)
+                    Text(
+                        if (me.matureEligible) "Tap \"Mature 18+\" above to browse mature rooms." else "Join from your Community profile: confirm you're 18+ (account must be 7 days old).",
+                        color = CommunityGlass.TextMuted, fontSize = 13.sp,
+                    )
                 }
             }
         }

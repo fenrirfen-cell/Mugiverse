@@ -48,6 +48,13 @@ interface CommunityHost {
     fun openTitle(mediaKey: String)
 
     /**
+     * Watch Party: opens the app's normal flow to play this public title (and episode) with the
+     * participant's own source, then attaches the player with
+     * `controller.activeParty.value?.attachPlayer(player)`. Community never sees the source.
+     */
+    fun watchTogether(mediaKey: String, mediaType: String, title: String, episode: com.mugiverse.community.model.PartyEpisode?) {}
+
+    /**
      * The Turnstile bot check before sign-up and recovery; returns a token or null if cancelled.
      * The app can use [com.mugiverse.community.turnstile.AndroidTurnstile] (androidMain).
      * [siteKey] comes from the server's public config.

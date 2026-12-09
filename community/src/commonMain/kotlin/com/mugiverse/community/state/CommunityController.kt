@@ -349,6 +349,37 @@ class CommunityController(
         }
     }.conflate()
 
+    // ------------------------------------------------------------ Watch Party
+
+    private val partyOpener = com.mugiverse.community.party.PartySocketOpener { path, block ->
+        val api = api ?: throw CommunityException(401, "signed_out", "Sign in to Community.")
+        val url = (host.serverUrl ?: throw CommunityException(0, "offline", "Community isn't ready.")).trimEnd('/')
+            .replaceFirst("https://", "wss://").replaceFirst("http://", "ws://") + path
+        liveClient.webSocket(urlString = url, request = { api.token?.let { header("Authorization", "Bearer $it") } }) { block() }
+    }
+
+    private val parties = mutableMapOf<String, com.mugiverse.community.party.WatchPartySession>()
+    private val _activeParty = MutableStateFlow<com.mugiverse.community.party.WatchPartySession?>(null)
+
+    /** The party whose screen is open; the app's player attaches to it with attachPlayer(). */
+    val activeParty: StateFlow<com.mugiverse.community.party.WatchPartySession?> = _activeParty.asStateFlow()
+
+    fun watchParty(partyId: String): com.mugiverse.community.party.WatchPartySession =
+        parties.getOrPut(partyId) { com.mugiverse.community.party.WatchPartySession(partyId, partyOpener, scope) }.also {
+            it.start()
+            _activeParty.value = it
+        }
+
+    /** Asks the app to open its own player for the party's title, with the viewer's own source. */
+    fun watchTogether(party: com.mugiverse.community.model.PartyInfo, episode: com.mugiverse.community.model.PartyEpisode?) {
+        host.watchTogether(party.mediaKey, party.mediaType, party.title, episode)
+    }
+
+    fun closeParty(partyId: String) {
+        parties.remove(partyId)?.stop()
+        if (_activeParty.value?.partyId == partyId) _activeParty.value = null
+    }
+
     fun roomUpdates(roomId: String): Flow<Unit> = live("/v1/rooms/${roomId.encodePath()}/live")
 
     /** Staff inbox pings (no content). */

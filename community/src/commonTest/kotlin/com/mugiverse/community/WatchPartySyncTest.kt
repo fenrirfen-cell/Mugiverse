@@ -1,0 +1,104 @@
+package com.mugiverse.community
+
+import com.mugiverse.community.model.PartyState
+import com.mugiverse.community.party.PartyClock
+import com.mugiverse.community.party.PartySocketOpener
+import com.mugiverse.community.party.PartySync
+import com.mugiverse.community.party.PlayerCommand
+import com.mugiverse.community.party.PlayerSnapshot
+import com.mugiverse.community.party.SyncDriver
+import com.mugiverse.community.party.WatchPartySession
+import kotlinx.coroutines.test.TestScope
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TestTimeSource
+
+class WatchPartySyncTest {
+    private val playing = PartyState(playing = true, positionMs = 60_000, at = 1_000_000, seq = 5, host = "h")
+
+    @Test
+    fun expectedPositionAdvancesOnlyWhilePlaying() {
+        assertEquals(70_000, PartySync.expectedPositionMs(playing, 1_010_000))
+        assertEquals(60_000, PartySync.expectedPositionMs(playing.copy(playing = false), 1_010_000))
+        assertEquals(65_000, PartySync.expectedPositionMs(playing, 1_010_000, durationMs = 65_000))
+    }
+
+    @Test
+    fun newStateAppliesPlayAndSeeksWhenFarAway() {
+        val driver = SyncDriver()
+        val commands = driver.step(playing, PlayerSnapshot(positionMs = 10_000, isPlaying = false), 1_000_000, null, null)
+        assertEquals(listOf(PlayerCommand.Play, PlayerCommand.SeekTo(60_000)), commands)
+        // Same state again: nothing to do while in step.
+        assertTrue(driver.step(playing, PlayerSnapshot(60_000, true), 1_000_000, 5_000, 5_000).isEmpty())
+    }
+
+    @Test
+    fun smallDriftNudgesSpeedLargeDriftSeeks() {
+        val driver = SyncDriver()
+        driver.step(playing, PlayerSnapshot(60_000, true), 1_000_000, null, null)
+        val nudge = driver.step(playing, PlayerSnapshot(60_600, true), 1_000_000, 5_000, 5_000)
+        assertEquals(listOf(PlayerCommand.SetSpeed(0.95f)), nudge)
+        val seek = driver.step(playing, PlayerSnapshot(63_000, true), 1_000_000, 5_000, 5_000)
+        assertEquals(PlayerCommand.SetSpeed(1f), seek.first()) // stop nudging first
+        assertEquals(PlayerCommand.SeekTo(60_000), seek.last())
+        // Right after a seek, nothing happens until the player has settled.
+        assertTrue(driver.step(playing, PlayerSnapshot(63_000, true), 1_000_000, 200, 5_000).isEmpty())
+    }
+
+    @Test
+    fun viewerWithoutControlCanFallBehindAndRejoin() {
+        val driver = SyncDriver()
+        driver.step(playing, PlayerSnapshot(60_000, true), 1_000_000, null, null)
+        driver.goBehind()
+        assertTrue(driver.step(playing, PlayerSnapshot(50_000, false), 1_000_000, 5_000, 5_000).none { it is PlayerCommand.Play })
+        assertTrue(driver.behind)
+        driver.rejoin()
+        assertEquals(listOf(PlayerCommand.Play, PlayerCommand.SeekTo(60_000)), driver.step(playing, PlayerSnapshot(50_000, false), 1_000_000, 5_000, 5_000))
+    }
+
+    @Test
+    fun endedPartyPauses() {
+        assertEquals(listOf(PlayerCommand.Pause), SyncDriver().step(playing.copy(ended = true), PlayerSnapshot(1, true), 1_000_000, null, null))
+    }
+
+    @Test
+    fun clockKeepsTheFastestRoundTrip() {
+        val time = TestTimeSource()
+        val clock = PartyClock(time)
+        assertFalse(clock.isSynced)
+        val slow = clock.mark()
+        time += 400.milliseconds
+        clock.addSample(serverMs = 10_000, sentAt = slow)
+        assertEquals(10_200, clock.nowMs(0))
+        val fast = clock.mark()
+        time += 40.milliseconds
+        clock.addSample(serverMs = 20_000, sentAt = fast)
+        assertEquals(20_020, clock.nowMs(0))
+        time += 1_000.milliseconds
+        assertEquals(21_020, clock.nowMs(0))
+    }
+
+    @Test
+    fun sessionReadsServerMessagesAndIgnoresStaleState() {
+        val session = WatchPartySession("p1", PartySocketOpener { _, _ -> }, TestScope())
+        session.handle("""{"t":"hello","you":"me","state":{"playing":false,"positionMs":0,"at":1,"seq":3,"host":"me"},"presence":[{"id":"me","status":"ready","behindS":0}],"serverMs":1}""")
+        assertTrue(session.view.value.isHost)
+        assertEquals(1, session.view.value.presence.size)
+        session.handle("""{"t":"state","action":"play","state":{"playing":true,"positionMs":5000,"at":2,"seq":4,"host":"me"},"serverMs":2}""")
+        assertTrue(session.view.value.state!!.playing)
+        session.handle("""{"t":"state","action":"pause","state":{"playing":false,"positionMs":1,"at":1,"seq":2,"host":"me"},"serverMs":3}""")
+        assertTrue(session.view.value.state!!.playing) // older seq ignored
+        session.handle("""{"type":"changed"}""")
+        assertEquals(1, session.view.value.chatVersion)
+        session.handle("""{"t":"state","action":"host","state":{"playing":true,"positionMs":5000,"at":2,"seq":5,"host":"other"},"serverMs":4}""")
+        assertFalse(session.view.value.canControl)
+        session.handle("""{"t":"kicked"}""")
+        assertTrue(session.view.value.removed)
+        assertNull(session.view.value.behindMs)
+        session.handle("not json")
+    }
+}

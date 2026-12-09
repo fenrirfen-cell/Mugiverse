@@ -27,6 +27,9 @@ sealed interface CommunityEntry {
     data object Home : CommunityEntry
     /** Story Room for one public title (from title details or Atlas). */
     data class StoryRoom(val mediaKey: String, val mediaType: String, val title: String) : CommunityEntry
+
+    /** "Watch together" from a public title's details (never from the Secret Library or local files). */
+    data class StartWatchParty(val mediaKey: String, val mediaType: String, val title: String, val season: Int? = null, val episode: Int? = null) : CommunityEntry
 }
 
 internal sealed interface Screen {
@@ -35,6 +38,8 @@ internal sealed interface Screen {
     data class OpenStory(val mediaKey: String, val mediaType: String, val title: String) : Screen
     data object Account : Screen
     data object Moderation : Screen
+    data class Party(val partyId: String, val code: String? = null) : Screen
+    data class StartParty(val entry: CommunityEntry.StartWatchParty) : Screen
 }
 
 /**
@@ -49,6 +54,7 @@ fun CommunityRoot(controller: CommunityController, entry: CommunityEntry, onExit
             when (entry) {
                 CommunityEntry.Home -> Screen.Home
                 is CommunityEntry.StoryRoom -> Screen.OpenStory(entry.mediaKey, entry.mediaType, entry.title)
+                is CommunityEntry.StartWatchParty -> Screen.StartParty(entry)
             },
         )
     }
@@ -78,6 +84,8 @@ fun CommunityRoot(controller: CommunityController, entry: CommunityEntry, onExit
                         is Screen.OpenStory -> OpenStoryRoom(controller, top, onOpened = { room -> stack[stack.lastIndex] = Screen.Room(room) }, back = back)
                         Screen.Account -> AccountScreen(controller, s.me, s.config, open, back)
                         Screen.Moderation -> ModerationCenter(controller, s.me, back)
+                        is Screen.Party -> WatchPartyScreen(controller, top.partyId, top.code, s.me, open, back)
+                        is Screen.StartParty -> StartPartyScreen(controller, top.entry, s.me, onStarted = { id, code -> stack[stack.lastIndex] = Screen.Party(id, code) }, back = back)
                     }
                 }
             }

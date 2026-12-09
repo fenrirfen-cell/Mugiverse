@@ -368,3 +368,55 @@ data class Infrastructure(
     val lastCleanup: Long? = null,
     val notes: List<String> = emptyList(),
 )
+
+// ---------------------------------------------------------------- Watch Party
+
+/** A private party. Only public catalog ids and public profiles; never sources, URLs or files. */
+@Serializable
+data class PartyInfo(
+    val id: String,
+    val roomId: String,
+    val area: String = "general",
+    val mediaKey: String,
+    val mediaType: String,
+    val title: String,
+    val host: String? = null,
+    val members: List<String> = emptyList(),
+    val profiles: List<PublicProfile> = emptyList(),
+    val locked: Boolean = false,
+    val maxMembers: Int = 8,
+    val youAreHost: Boolean = false,
+)
+
+@Serializable
+data class PartyEpisode(val season: Int, val episode: Int)
+
+@Serializable
+data class ReadyCheck(val id: Int, val startedAt: Long, val ready: List<String> = emptyList(), val notReady: List<String> = emptyList())
+
+/** Server-authoritative playback state. While [playing], the position advances from [at] (server clock). */
+@Serializable
+data class PartyState(
+    val playing: Boolean = false,
+    val positionMs: Long = 0,
+    val at: Long = 0,
+    val rate: Float = 1f,
+    val seq: Long = 0,
+    val by: String? = null,
+    val episode: PartyEpisode? = null,
+    val readyCheck: ReadyCheck? = null,
+    val everyoneControls: Boolean = false,
+    val host: String = "",
+    val hostAway: Boolean = false,
+    val ended: Boolean = false,
+)
+
+/** Others see a status and a rounded "behind by" only, never exact positions. */
+@Serializable
+data class PartyPresence(val id: String, val status: String, val behindS: Int = 0)
+
+@Serializable
+data class PartyCreated(val party: PartyInfo, val code: String)
+
+@Serializable
+data class PartyJoined(val party: PartyInfo)

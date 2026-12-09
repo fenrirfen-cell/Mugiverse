@@ -47,6 +47,8 @@ private val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encod
 @Serializable private data class AppealList(val appeals: List<AppealItem>)
 @Serializable private data class AuditList(val entries: List<AuditEntry>)
 @Serializable private data class Created(val id: String)
+@Serializable private data class PartyList(val parties: List<PartyInfo>)
+@Serializable private data class HostResult(val code: String? = null)
 @Serializable private data class PasskeyList(val passkeys: List<PasskeyInfo>)
 @Serializable private data class InviteList(val invites: List<InviteInfo>)
 @Serializable private data class HoldList(val holds: List<HoldInfo>)
@@ -135,8 +137,12 @@ class CommunityApi(baseUrl: String, private val http: HttpClient) {
     }
 
     // -------------------------------------------------------------- rooms
-    suspend fun rooms(kind: String? = null, query: String? = null): List<RoomInfo> {
-        val params = listOfNotNull(kind?.let { "kind=${it.encodeURLParameter()}" }, query?.takeIf { it.isNotBlank() }?.let { "q=${it.encodeURLParameter()}" })
+    suspend fun rooms(kind: String? = null, query: String? = null, area: String? = null): List<RoomInfo> {
+        val params = listOfNotNull(
+            kind?.let { "kind=${it.encodeURLParameter()}" },
+            query?.takeIf { it.isNotBlank() }?.let { "q=${it.encodeURLParameter()}" },
+            area?.let { "area=${it.encodeURLParameter()}" },
+        )
         return call(HttpMethod.Get, "/v1/rooms" + if (params.isEmpty()) "" else "?" + params.joinToString("&"), out = RoomList.serializer()).rooms
     }
     suspend fun myRooms(): List<RoomInfo> = call(HttpMethod.Get, "/v1/rooms/mine", out = RoomList.serializer()).rooms
@@ -163,6 +169,24 @@ class CommunityApi(baseUrl: String, private val http: HttpClient) {
         call(if (on) HttpMethod.Put else HttpMethod.Delete, "/v1/relations/${seg(publicId)}/${seg(kind)}", out = Ok.serializer())
     }
     suspend fun hiddenMembers(): List<PublicProfile> = call(HttpMethod.Get, "/v1/relations", out = Relations.serializer()).hidden
+
+    // -------------------------------------------------------------- Watch Party (private, invite-only)
+    /** Starts a party for a public catalog title. The returned code is shown once. */
+    suspend fun createParty(mediaKey: String, mediaType: String, title: String, area: String, episode: PartyEpisode?): PartyCreated =
+        call(HttpMethod.Post, "/v1/parties", obj {
+            put("mediaKey", mediaKey); put("mediaType", mediaType); put("title", title); put("area", area)
+            episode?.let { put("season", it.season); put("episode", it.episode) }
+        }, PartyCreated.serializer())
+    suspend fun joinParty(code: String): PartyInfo = call(HttpMethod.Post, "/v1/parties/join", obj { put("code", code) }, PartyJoined.serializer()).party
+    suspend fun myParties(): List<PartyInfo> = call(HttpMethod.Get, "/v1/parties", out = PartyList.serializer()).parties
+    suspend fun party(id: String): PartyInfo = call(HttpMethod.Get, "/v1/parties/${seg(id)}", out = PartyJoined.serializer()).party
+    suspend fun leaveParty(id: String) { call(HttpMethod.Post, "/v1/parties/${seg(id)}/leave", obj {}, Ok.serializer()) }
+    /** Host: "lock", "unlock", "kick", "transfer", "new_code" or "end". Returns the new code for "new_code". */
+    suspend fun partyHost(id: String, action: String, publicId: String? = null): String? =
+        call(HttpMethod.Post, "/v1/parties/${seg(id)}/host", obj { put("action", action); publicId?.let { put("publicId", it) } }, HostResult.serializer()).code
+    suspend fun endPartyAsStaff(id: String, reason: String) {
+        call(HttpMethod.Post, "/v1/mod/parties/${seg(id)}/end", obj { put("reason", reason) }, Ok.serializer())
+    }
 
     // -------------------------------------------------------------- staff security (passkeys verified by the server)
     suspend fun passkeyOptions(purpose: String, code: String? = null): PasskeyOptions =
