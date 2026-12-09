@@ -463,3 +463,6 @@ Data/engine only; no layouts changed. Details and your guards: docs/BOOK_IDENTIT
   books without AniList (covers / placeholders); MAL-only anime open only if an installed addon serves MAL/Kitsu ids
   (otherwise a "mal:" page Cinema may not resolve); Universe view for TMDB anime stays TMDB-based; search-engine
   fallback (Tavily / Exa) not implemented — decision after real results.
+- **Unresolved (recorded at the owner's request):** `ExternalPlaybackProgressTest.infuseReturnIsSavedForItsOriginalProfile`
+  failed once in run 48382244273 (AssertionError at line 75) and passed on the rerun of the same commit. Intermittent;
+  not caused by the engine changes; still needs a real fix.
