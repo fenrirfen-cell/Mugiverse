@@ -134,6 +134,33 @@ which matches are right; that needs real results.
 - Reading Atlas could show `BookMatchRules.displayName(local, names)` for a work's title so it stays in the book's
   language (it currently shows AniList's titles).
 
+## Provider registry (`MugiCatalogs.registry`, also printed in the matching report)
+| Provider | Access | Live look-ups | Show its text / art | Cache on phone | Bundle into KB | Optional sign-in adds |
+|---|---|---|---|---|---|---|
+| AniList | public GraphQL | yes | yes | 14 d | no | your lists (read-only) |
+| MyAnimeList | official API, app client id | yes | yes | 14 d (only "as long as reasonably necessary") | **no** (no distributing / publishing) | your manga list (read-only) |
+| MangaUpdates | public API v1 | yes | yes | 14–30 d | no | your reading lists |
+| MangaBaka | public API | yes | yes (credit; CC BY-NC-SA) | 14–30 d | no (bulk: its own database download) | your library |
+| MangaDex | public API | yes | yes (credit) | 14–30 d | no | — |
+| Kitsu | public read-only API | yes (id cross-check) | **pending** | 14 d | no | your library |
+| Shikimori | public API | yes (id cross-check) | **pending** | 14 d | no | your lists |
+| Bangumi | public API v0 | yes (CJK titles) | **pending** | 14 d | no | adult entries in search; collections |
+| RanobeDB | public API | yes | yes | 14 d | no | your lists |
+| Novel Updates | no API; installed plugin + tracker | **pending** | **pending** | — | no | your reading list (existing tracker login) |
+| Webnovel | no API; the book's own source | **pending** | **pending** | — | no | locked chapters (not metadata) |
+| Royal Road | no API; the book's own source | **pending** | **pending** | — | no | follows (not needed) |
+| Wikidata (KB) | offline | yes | yes | bundled | yes (CC0) | — |
+
+Catalog data and artwork are never bundled into the Knowledge Base unless the licence allows it (only Wikidata,
+Dango MIT, anime-offline-database ODbL, Wikipedia CC BY-SA today). Pending = not used for that purpose until confirmed.
+
+## Optional sign-in (proposal, not implemented)
+Signing in mostly adds **your own lists**, which are the best identification evidence there is: a Library book that
+matches an entry on your MyAnimeList / AniList / MangaUpdates / Novel Updates list gets that list's exact id.
+Proposed: read-only list matching through the app's existing tracker logins (no new login screens; tokens stay in the
+trackers' existing secure storage; never sent to the Knowledge Base or Friends server; nothing written back), cached
+a day, skipped for Secret Library books and in incognito. Bangumi sign-in also reveals adult entries in its search.
+
 ## Novels: Webnovel, Novel Updates, Royal Road (investigated Dec 9 — not implemented, awaiting approval)
 - None of the three has an official public API; Royal Road staff rejected a request for one. Their terms pages
   couldn't be retrieved for review, so no direct website requests are planned.
