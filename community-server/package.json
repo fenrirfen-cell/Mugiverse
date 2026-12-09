@@ -10,7 +10,8 @@
     "dev": "wrangler dev --local"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20261101.0",
+    "@cloudflare/workers-types": "^4.20250101.0",
+    "@types/node": "^22.0.0",
     "typescript": "^5.9.0",
     "wrangler": "^4.0.0"
   },
