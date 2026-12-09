@@ -79,4 +79,10 @@ class AtlasGraphTest {
             h.path(AtlasView.RELEASE, recaps = false).placed.map { it.key },
         )
     }
+
+    @Test
+    fun startedEntriesCountedApartFromCompleted() {
+        val g = f.copy(entries = f.entries + e("s4", AtlasRole.MAIN, AtlasStatus.STARTED))
+        assertEquals(AtlasProgress(1, 3, started = 1), g.main) // episode 1 watched is "in progress", never "completed"
+    }
 }

@@ -157,7 +157,7 @@ data class AtlasTrack(
     val outline: List<String> = emptyList(),
 )
 
-data class AtlasProgress(val done: Int, val total: Int) {
+data class AtlasProgress(val done: Int, val total: Int, /** Entries begun but not finished (shown apart from completed). */ val started: Int = 0) {
     val complete: Boolean get() = total > 0 && done >= total
 }
 
@@ -183,11 +183,11 @@ data class AtlasFranchise(
 
     /** Main-story completion over released entries only (upcoming never counts against you). */
     val main: AtlasProgress get() = entries.filter { it.role == AtlasRole.MAIN && released(it) }
-        .let { l -> AtlasProgress(l.count { it.status == AtlasStatus.WATCHED }, l.size) }
+        .let { l -> AtlasProgress(l.count { it.status == AtlasStatus.WATCHED }, l.size, l.count { it.status == AtlasStatus.STARTED }) }
 
     /** Optional extras (specials, OVAs, side stories, spin-offs) counted separately. */
     val optional: AtlasProgress get() = entries.filter { it.role == AtlasRole.OPTIONAL && released(it) }
-        .let { l -> AtlasProgress(l.count { it.status == AtlasStatus.WATCHED }, l.size) }
+        .let { l -> AtlasProgress(l.count { it.status == AtlasStatus.WATCHED }, l.size, l.count { it.status == AtlasStatus.STARTED }) }
 
     /** Released main-story entries you haven't finished. */
     private val mainLeft: List<AtlasEntry> get() = entries.filter {

@@ -299,7 +299,7 @@ private fun FranchiseCard(f: AtlasFranchise, open: (AtlasEntry) -> Unit, followe
             if (f.main.total > 0) {
                 val pct = (f.main.done * 100 / f.main.total)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("${f.main.done} / ${f.main.total} completed", color = MugiModern.Text, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    Text("${f.main.done} / ${f.main.total} completed" + (if (f.main.started > 0) " · ${f.main.started} in progress" else ""), color = MugiModern.Text, fontSize = 15.sp, modifier = Modifier.weight(1f))
                     Text("$pct%", color = MugiModern.Text, fontSize = 15.sp)
                 }
                 AtlasProgressBar(f.main.done.toFloat() / f.main.total, Modifier.padding(top = 6.dp))
@@ -452,7 +452,7 @@ private fun StoryPaths(state: AtlasRepository.State, open: (AtlasEntry) -> Unit,
                         Text(
                             buildList {
                                 add(f.kind)
-                                if (f.main.total > 0) add("Main ${f.main.done}/${f.main.total}")
+                                if (f.main.total > 0) add("Main ${f.main.done}/${f.main.total}" + (if (f.main.started > 0) " (${f.main.started} in progress)" else ""))
                                 if (f.optional.total > 0) add("Extras ${f.optional.done}/${f.optional.total}")
                             }.joinToString(" · "),
                             color = MugiModern.Muted, fontSize = 12.sp, maxLines = 1,
@@ -782,7 +782,7 @@ private fun Following(state: AtlasRepository.State, open: (AtlasEntry) -> Unit, 
                         if (f.main.total > 0) {
                             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.weight(1f)) { AtlasProgressBar(f.main.done.toFloat() / f.main.total) }
-                                Text("  ${f.main.done} / ${f.main.total}", color = MugiModern.Text, fontSize = 13.sp)
+                                Text("  ${f.main.done} / ${f.main.total}" + (if (f.main.started > 0) " · ${f.main.started} started" else ""), color = MugiModern.Text, fontSize = 13.sp)
                             }
                         }
                         TimeLeftLine(f)
