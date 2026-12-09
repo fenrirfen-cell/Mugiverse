@@ -1,6 +1,7 @@
 // MugiVerse design kit (adapted to this app: package, back handler, compose resources).
 package com.nuvio.app.mugi
 
+import androidx.compose.ui.draw.shadow
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -574,6 +575,32 @@ object MugiGlass {
     val FrostSheen: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.verticalGradient(
         0f to Color(0x1FFFFFFF), 0.35f to Color(0x00FFFFFF),
     )
+    /** Island glass (premium smoked): a fully opaque deep body, so nothing behind can show through. */
+    val IslandBody: Brush = Brush.verticalGradient(
+        0f to Color(0xFF242832), 0.45f to Color(0xFF191C23), 1f to Color(0xFF111318),
+    )
+    /** Island top reflection: a soft sheen over the upper part (drawn over the body). */
+    val IslandSheen: Brush = Brush.verticalGradient(
+        0f to Color(0x1FFFFFFF), 0.42f to Color(0x05FFFFFF), 0.55f to Color(0x00FFFFFF),
+    )
+    /** Island inner shade: the lower part darkens, for thickness. */
+    val IslandShade: Brush = Brush.verticalGradient(
+        0.55f to Color(0x00000000), 1f to Color(0x59000000),
+    )
+    /** Island reflective edge: brightest at the top-left, a cool ice turn, dim along the bottom (diagonal). */
+    val IslandRim = arrayOf(
+        0f to Color(0x8CFFFFFF), 0.22f to Color(0x407DD3FC), 0.5f to Color(0x1FFFFFFF), 0.8f to Color(0x0FFFFFFF), 1f to Color(0x33FFFFFF),
+    )
+    /** Island inner rim (inset): a dark line along the bottom for a dimensional edge. */
+    val IslandInnerRim: Brush = Brush.verticalGradient(
+        0f to Color(0x14FFFFFF), 0.5f to Color(0x00000000), 1f to Color(0x66000000),
+    )
+    /** Restrained ice light around the compass well (top centre). */
+    val IslandLensGlow = arrayOf(
+        0f to Color(0x267DD3FC), 0.6f to Color(0x0A7DD3FC), 1f to Color(0x007DD3FC),
+    )
+    /** Floating shadow colour under the island. */
+    val IslandShadow = Color(0xFF000000)
     // GLASS-TOKENS-END
 
     /**
@@ -660,13 +687,54 @@ fun androidx.compose.ui.Modifier.mugiGlassCover(enabled: Boolean, radius: androi
         val glint = androidx.compose.ui.graphics.Path().apply {
             moveTo(0f, h * 0.12f); lineTo(w * 0.20f, 0f); lineTo(w * 0.31f, 0f); lineTo(0f, h * 0.19f); close()
         }
+        // small thumbnails (under 64dp): no corner reflection, a softer rim and no inner rim, so they stay crisp
+        val small = minOf(w, h) < 64.dp.toPx()
+        val rimAlpha = if (small) 0.6f else 1f
         onDrawWithContent {
             drawContent()
             if (w > innerInset * 2 && h > innerInset * 2) {
-                drawPath(glint, glintBrush)
-                drawRoundRect(rim, topLeft = androidx.compose.ui.geometry.Offset(inset, inset), size = androidx.compose.ui.geometry.Size(w - 2 * inset, h - 2 * inset), cornerRadius = androidx.compose.ui.geometry.CornerRadius((r - inset).coerceAtLeast(0f)), style = androidx.compose.ui.graphics.drawscope.Stroke(outer))
-                drawRoundRect(inner, topLeft = androidx.compose.ui.geometry.Offset(innerInset, innerInset), size = androidx.compose.ui.geometry.Size(w - 2 * innerInset, h - 2 * innerInset), cornerRadius = androidx.compose.ui.geometry.CornerRadius((r - innerInset).coerceAtLeast(0f)), style = androidx.compose.ui.graphics.drawscope.Stroke(innerW))
+                if (!small) drawPath(glint, glintBrush)
+                drawRoundRect(alpha = rimAlpha, brush = rim, topLeft = androidx.compose.ui.geometry.Offset(inset, inset), size = androidx.compose.ui.geometry.Size(w - 2 * inset, h - 2 * inset), cornerRadius = androidx.compose.ui.geometry.CornerRadius((r - inset).coerceAtLeast(0f)), style = androidx.compose.ui.graphics.drawscope.Stroke(outer))
+                if (!small) drawRoundRect(inner, topLeft = androidx.compose.ui.geometry.Offset(innerInset, innerInset), size = androidx.compose.ui.geometry.Size(w - 2 * innerInset, h - 2 * innerInset), cornerRadius = androidx.compose.ui.geometry.CornerRadius((r - innerInset).coerceAtLeast(0f)), style = androidx.compose.ui.graphics.drawscope.Stroke(innerW))
             }
         }
     }
+}
+
+
+/**
+ * The navigation island's glass (identical in Cinema and Library): soft floating shadow, opaque smoked body,
+ * top reflection, inner shade for thickness, a diagonal reflective edge with a dark inner rim, and a restrained
+ * ice light behind the compass. Static, cached drawing — no blur, nothing behind can show through.
+ */
+fun androidx.compose.ui.Modifier.mugiIslandGlass(radius: androidx.compose.ui.unit.Dp = 32.dp): androidx.compose.ui.Modifier {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(radius)
+    return this
+        .shadow(14.dp, shape, clip = false, ambientColor = MugiGlass.IslandShadow.copy(alpha = 0.55f), spotColor = MugiGlass.IslandShadow.copy(alpha = 0.7f))
+        .clip(shape)
+        .background(MugiGlass.IslandBody)
+        .drawWithCache {
+            val w = size.width
+            val h = size.height
+            val r = radius.toPx().coerceAtMost(h / 2f)
+            val rim = Brush.linearGradient(*MugiGlass.IslandRim, start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset(w * 0.6f, h * 1.6f))
+            val glow = Brush.radialGradient(*MugiGlass.IslandLensGlow, center = androidx.compose.ui.geometry.Offset(w / 2f, 0f), radius = (h * 1.35f).coerceAtLeast(1f))
+            val outer = 1.dp.toPx()
+            val innerInset = 1.6.dp.toPx()
+            onDrawBehind {
+                drawRect(MugiGlass.IslandSheen)
+                drawRect(MugiGlass.IslandShade)
+                drawRect(glow)
+                drawRoundRect(
+                    rim, topLeft = androidx.compose.ui.geometry.Offset(outer / 2f, outer / 2f),
+                    size = androidx.compose.ui.geometry.Size(w - outer, h - outer),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(r - outer / 2f), style = androidx.compose.ui.graphics.drawscope.Stroke(outer),
+                )
+                drawRoundRect(
+                    MugiGlass.IslandInnerRim, topLeft = androidx.compose.ui.geometry.Offset(innerInset, innerInset),
+                    size = androidx.compose.ui.geometry.Size(w - 2 * innerInset, h - 2 * innerInset),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius((r - innerInset).coerceAtLeast(0f)), style = androidx.compose.ui.graphics.drawscope.Stroke(0.8.dp.toPx()),
+                )
+            }
+        }
 }

@@ -472,9 +472,8 @@ fun ClearWaterBar(
                             // Modern: a plain charcoal pill, the world's colour only on icons and the lens
                             // smoked glass: dark translucent body, a restrained light edge on top (static, no blur)
                             // the shared Modern glass (same material as the Library island)
-                            Modifier.clip(RoundedCornerShape(32.dp))
-                                .background(MugiGlass.Island)
-                                .border(1.dp, MugiGlass.Edge, RoundedCornerShape(32.dp))
+                            // premium smoked island glass (opaque body, reflection, depth, floating shadow) — same as Library
+                            Modifier.mugiIslandGlass(32.dp)
                         } else Modifier,
                     )
                     .drawBehind {
