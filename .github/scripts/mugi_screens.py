@@ -1172,6 +1172,12 @@ def visual_screens(f):
             if "compass" in d.lower():
                 adb(f"shell input tap {x} {y}"); break
         time.sleep(6); shot(f, "v34_cinema_atlas")
+        # Atlas kit screens (only where the expansion offers them for the first franchise shown)
+        for label, tag in (("Universe", "v38_universe"), ("Story Memory", "v39_story_memory"), ("Story Bridge", "v40_story_bridge"), ("Planner", "v41_planner")):
+            if tap_scrolling(label):
+                time.sleep(5); shot(f, tag)
+                scroll(900); time.sleep(0.8); shot(f, tag + "b")
+                back(); time.sleep(1.5); scroll(-3000)
         tap_text("Story Paths", exact=True); time.sleep(3); shot(f, "v34b_cinema_atlas_paths")
         tap_text("Following", exact=True); time.sleep(2); shot(f, "v34c_cinema_atlas_following")
         back()

@@ -69,7 +69,13 @@ jobs:
           disable-animations: false
           script: |
             for i in 1 2 3; do timeout 240 adb install -r -g app.apk && break; echo "install retry $i"; sleep 10; done
+            # crash diagnostics: device logcat on the host disk, host memory and emulator process every 15 s
+            mkdir -p /tmp/diag; (adb logcat -v time -b main,crash,system > /tmp/diag/logcat.txt 2>&1 &) ; (while true; do date +%T; free -m | sed -n 2p; ps -o rss=,pcpu=,comm= -C qemu-system-x86_64-headless,qemu-system-x86_64 2>/dev/null; sleep 15; done > /tmp/diag/host.txt 2>&1 &)
             MUGI_ONLY="${{ inputs.only }}" MUGI_SIZE=${{ matrix.size }} timeout 4200 python3 -u .github/scripts/mugi_screens.py || echo "screens script ended early"
+            echo "== host memory / emulator RSS (last 3 min)"; tail -36 /tmp/diag/host.txt || true
+            echo "== device crash / kill lines"; grep -aE "FATAL EXCEPTION|AndroidRuntime|lowmemorykiller|Low on memory|ANR in|SIGSEGV|SIGABRT|OutOfMemory|has died|com.fenrirread" /tmp/diag/logcat.txt | tail -60 || true
+            echo "== logcat tail"; tail -80 /tmp/diag/logcat.txt || true
+            echo "== kernel (host)"; sudo dmesg 2>/dev/null | grep -iE "oom|killed process|qemu" | tail -10 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
