@@ -36,10 +36,14 @@ object FenrirSourceFlags {
     private val _autoOff = MutableStateFlow<Map<String, Flags>>(emptyMap())
     val autoOff: StateFlow<Map<String, Flags>> = _autoOff.asStateFlow()
 
+    /** Where an automatically turned-off source sat in your pinned order, to put it back in the same place. */
+    private val autoPinIndex = HashMap<String, Int>()
+
     /** Checker: turn [key] off everywhere, remembering how it was. */
     fun autoTurnOff(key: String) {
         if (key in _autoOff.value) return
         val before = get(key)
+        _pinOrder.value.indexOf(key).takeIf { it >= 0 }?.let { autoPinIndex[key] = it }
         _autoOff.value = _autoOff.value + (key to before)
         set(key, Flags(home = false, pinned = false, search = false, streams = false), keepAuto = true)
     }
@@ -49,6 +53,14 @@ object FenrirSourceFlags {
         val before = _autoOff.value[key] ?: return false
         _autoOff.value = _autoOff.value - key
         set(key, before, keepAuto = true)
+        // back in its old place among your pins (not at the end)
+        autoPinIndex.remove(key)?.let { idx ->
+            val order = _pinOrder.value - key
+            if (before.pinned) {
+                _pinOrder.value = order.toMutableList().apply { add(idx.coerceIn(0, size), key) }
+                save()
+            }
+        }
         return true
     }
 
@@ -63,7 +75,7 @@ object FenrirSourceFlags {
 
     fun set(key: String, flags: Flags, keepAuto: Boolean = false) {
         // a change made by you (not the checker) ends automatic handling for this source
-        if (!keepAuto && key in _autoOff.value) _autoOff.value = _autoOff.value - key
+        if (!keepAuto && key in _autoOff.value) { _autoOff.value = _autoOff.value - key; autoPinIndex.remove(key) }
         _flags.value = _flags.value + (key to flags)
         val order = _pinOrder.value
         _pinOrder.value = when {
@@ -110,6 +122,8 @@ object FenrirSourceFlags {
             val parts = line.split('\t')
             if (parts.firstOrNull() == "#order") {
                 order = parts.drop(1).filter { it.isNotBlank() }
+            } else if (parts.firstOrNull() == "#autopin" && parts.size >= 3) {
+                parts[2].toIntOrNull()?.let { autoPinIndex[parts[1]] = it }
             } else if (parts.firstOrNull() == "#auto" && parts.size >= 6) {
                 auto[parts[1]] = Flags(parts[2] == "1", parts[3] == "1", parts[4] == "1", parts[5] == "1")
             } else if (parts.size >= 5) {
@@ -137,6 +151,7 @@ object FenrirSourceFlags {
                     .append(if (f.search) "1" else "0").append('\t')
                     .append(if (f.streams) "1" else "0").append('\n')
             }
+            autoPinIndex.forEach { (k, i) -> append("#autopin").append('\t').append(k).append('\t').append(i).append('\n') }
             append("#order")
             _pinOrder.value.forEach { append('\t').append(it) }
         }

@@ -340,6 +340,10 @@ class NuvioReadApplication : App() {
         com.nuvio.app.readmode.FenrirSourceFlags.install(aniDramaPrefs.getString(KEY_SOURCE_FLAGS, null)) { text ->
             aniDramaPrefs.edit().putString(KEY_SOURCE_FLAGS, text).apply()
         }
+        // Source health results (status, when each source was checked, failures in a row, last full check)
+        com.nuvio.app.readmode.FenrirSourceHealth.install(aniDramaPrefs.getString("fenrir_source_health", null)) { text ->
+            aniDramaPrefs.edit().putString("fenrir_source_health", text).apply()
+        }
         // Profiles whose Home lists were already set to Fenrir's picks (then the user decides).
         com.nuvio.app.readmode.FenrirHomeFilter.installCurated(aniDramaPrefs.getString(KEY_CURATED_PROFILES, null)) { text ->
             aniDramaPrefs.edit().putString(KEY_CURATED_PROFILES, text).apply()

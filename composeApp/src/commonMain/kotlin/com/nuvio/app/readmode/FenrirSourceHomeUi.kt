@@ -449,7 +449,7 @@ private fun FenrirSourcePickerPanel(
                     } else {
                     item {
                         // sources turned off earlier get a quiet recheck (at most every 6 hours)
-                        androidx.compose.runtime.LaunchedEffect(Unit) { FenrirSourceHealth.recheckTurnedOff() }
+                        androidx.compose.runtime.LaunchedEffect(Unit) { FenrirSourceHealth.recheckTurnedOff(); FenrirSourceHealth.refreshIfStale() }
                         val back by FenrirSourceHealth.turnedBackOn.collectAsStateWithLifecycle()
                         if (back.isNotEmpty()) {
                             Text(
@@ -509,8 +509,9 @@ private fun FenrirSourcePickerPanel(
                                     )
                                 }
                             }
+                            val prog by FenrirSourceHealth.progress.collectAsStateWithLifecycle()
                             Text(
-                                if (checking) "Checking…" else "Check sources",
+                                if (checking) (if (prog.total > 0) "Checking ${prog.done}/${prog.total}…" else "Checking…") else "Check sources",
                                 color = pc.accent,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
