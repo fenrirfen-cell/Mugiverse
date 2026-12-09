@@ -495,6 +495,10 @@ fun mugiOnFill(fill: Color): Color = if (fill.luminance() > 0.45f) Color(0xFF062
 fun androidx.compose.ui.Modifier.mugiGlassPanel(shape: androidx.compose.ui.graphics.Shape): androidx.compose.ui.Modifier =
     this.clip(shape).background(MugiGlass.Smoke).border(1.dp, MugiGlass.Edge, shape)
 
+/** Frosted glass (Continue cards, featured discovery panels): lighter body, soft top light, same clear rim. */
+fun androidx.compose.ui.Modifier.mugiFrostPanel(shape: androidx.compose.ui.graphics.Shape): androidx.compose.ui.Modifier =
+    this.clip(shape).background(MugiGlass.Frost).background(MugiGlass.FrostSheen).border(1.dp, MugiGlass.Edge, shape)
+
 /** Clear protective edge drawn over opaque artwork (no blur, no allocation per frame). */
 fun androidx.compose.ui.Modifier.mugiCoverEdge(radius: androidx.compose.ui.unit.Dp): androidx.compose.ui.Modifier =
     this.drawWithContent {
@@ -561,6 +565,14 @@ object MugiGlass {
     )
     val CoverGlint = arrayOf(
         0f to Color(0x24FFFFFF), 1f to Color(0x00FFFFFF),
+    )
+    /** Frosted glass (Continue cards, featured discovery): lighter and a little clearer than smoke, no blur. */
+    val Frost: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+        0f to Color(0xD93B4250), 0.45f to Color(0xE0272C36), 1f to Color(0xEB1A1E26),
+    )
+    /** Frost's soft top light (drawn over the body). */
+    val FrostSheen: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+        0f to Color(0x1FFFFFFF), 0.35f to Color(0x00FFFFFF),
     )
     // GLASS-TOKENS-END
 
