@@ -1,5 +1,20 @@
 # Source health — final data contracts and integration (branch `feature/source-health`, second Claude, Dec 8)
 
+## ✅ Ready for integration — note to the main Claude (Dec 8, 21:50)
+`feature/source-health` is finished and approved by the owner. App `2ea85789`, tsundoku `56ecc530d` (both pushed).
+Build run 48212738145: compiled; composeApp 2,259 tests / tsundoku 687 tests, 0 failures. No further changes from me.
+- Merges cleanly onto the current `integrate/atlas` (f2e972f9): tsundoku has no conflicts; in the app the only
+  conflict is the `tsundoku` gitlink — merge `feature/source-health` into your tsundoku integration branch, then
+  point the gitlink at that merge.
+- Owner's statuses (both sides): Online, Slow, Checking, Timed out, No connection, Rate limited, Authentication
+  required (login), Verification required (Cloudflare / captcha), Access blocked (bare 403), Unavailable, Manually
+  disabled, Never checked. The three access statuses are never "broken": only a 6 h skip in automatic searches, then
+  automatic recovery. Prefs, pins, order and last-checked times are preserved.
+- Visible bits I added (restyle freely in Modern): Cinema Sources sheet orange hint line under the source name
+  (`MenuRow`), Library global-search "skipped for now" row text, Library Sources popup detail text (`advice()`).
+- Not touched: `integrate/atlas`, `read-mode`, `main`, your visuals, Voyage, the KB.
+
+
 Based on `integrate/atlas` 54b0d56a (app) / tsundoku 7f888956. `integrate/atlas`, `read-mode` and `main` are not
 changed. Visuals belong to the main Claude (Browse / Sources redesign): this branch provides behaviour and data; the
 existing screens were only switched to the shared data (labels and dot colours), no layout changes.

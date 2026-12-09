@@ -383,3 +383,7 @@ tile is **not** to be placed. Focus is Modern only.
 - Smart sorting doesn't use `malmap.json` yet (only the identity layer does).
 - The trial sync branches (`feature/atlas-expansion-sync`) predate this batch; redo the `MugiReadingAtlas.kt` merge
   (now also: counts row + Book matches + Confirm/Fix) when the owner wants to merge.
+
+## Source health (separate branch, Dec 8)
+`feature/source-health` (app `2ea85789`, tsundoku `56ecc530d`) is ready for the main Claude to integrate — see the top of
+docs/SOURCE_HEALTH.md. Independent of the KB work, which still waits for the owner's approval of KB PRs #1 → #3.
