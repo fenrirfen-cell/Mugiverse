@@ -13,7 +13,8 @@ existing screens were only switched to the shared data (labels and dot colours),
 | Timed out | no answer within 20 s | **no** (temporary) |
 | No connection | couldn't connect / host not found | **no** (temporary) |
 | Rate limited | HTTP 429 / too many requests | **no** (temporary) |
-| Authentication required | 401 / 407, login page, Cloudflare / captcha verification | **no**, on both sides — see "Needs a login" below |
+| Authentication required | 401 / 407, a login page ("log in", "sign in", "unauthorized") | **no**, on both sides — see "Needs a login" below |
+| Verification required | a human check: Cloudflare, captcha, "verify you are human", challenge | **no** — same handling |
 | Access blocked | a bare 403 / "forbidden" with no login or verification words: the site refused access, cause unknown | **no** — handled exactly like a login prompt (temporary skip + automatic recovery) |
 | Unavailable | a real fault (script error, 404/410/5xx, parse error) | **yes** |
 | Manually disabled | you turned it off (read from your settings, never changed by the checker) | never auto-enabled |
@@ -24,7 +25,7 @@ and the most recent ATTEMPT (`lastAttemptAt`) are kept separately. A run where �
 (timeouts / no connection / 429) is treated as an internet outage and discarded — the last valid results stay, also
 across restarts; `lastRunWasOutage` (Library: persisted) tells the UI.
 
-## Needs a login (same on both sides, added Dec 8 evening)
+## Needs a login / verification / access blocked (same on both sides, added Dec 8 evening)
 - Never treated as broken: never counts toward pausing / turning off, never changes your settings, pins or order.
 - After **2 login prompts in a row** the source is only *held back* from automatic searches (Library: global search;
   Cinema: search and stream lookups) for **6 hours**. One prompt alone just shows the status.
@@ -40,10 +41,10 @@ across restarts; `lastRunWasOutage` (Library: persisted) tells the UI.
   `releaseLogin(key)` (persisted as `#login` lines in `fenrir_source_flags`); `Info.needsLogin`.
 
 ### Login vs. access blocked — what can and can't be told apart
-Reliable: 401 / 407, a login page, Cloudflare / captcha → **Authentication required**. A bare **403** says only that the
+Reliable: 401 / 407 or a login page → **Authentication required**; Cloudflare / captcha / a challenge → **Verification required**. A bare **403** says only that the
 site refused access: it may still be a login, but also an IP / region / app block, and the app doesn't see the page body
 to tell which. So it is labelled **Access blocked** (true either way) with advice covering both, instead of claiming a
-login. Both are never counted as broken and are never turned off permanently, however often they repeat: only the
+login. All three are never counted as broken and are never turned off permanently, however often they repeat: only the
 6-hour skip, then automatic retry / recovery.
 
 ## Library (tsundoku) — `eu.kanade.presentation.library.components.MugiSourceHealth`
