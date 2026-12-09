@@ -1,0 +1,28 @@
+# MugiVerse Community: Cloudflare Workers Free only. NOT DEPLOYED.
+# Deploying needs Jose's approval, a free Cloudflare account (no card) and these secrets:
+#   wrangler secret put RECOVERY_PEPPER   (long random string)
+#   wrangler secret put AUDIT_KEY         (long random string)
+#   wrangler secret put OWNER_CLAIM_HASH  (SHA-256 hex of the one-time owner claim code)
+#   wrangler secret put TURNSTILE_SECRET  (free Turnstile widget secret)
+# Never set DEV_SKIP_TURNSTILE on a deployed Worker.
+name = "mugiverse-community"
+main = "src/worker.ts"
+compatibility_date = "2026-11-01"
+# No paid features: Workers Free plan, SQLite-backed Durable Objects only.
+workers_dev = true
+
+[observability]
+# Keep request logs off: they would include network connection details.
+enabled = false
+
+[[durable_objects.bindings]]
+name = "DIRECTORY"
+class_name = "CommunityDirectory"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "CommunityRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["CommunityDirectory", "CommunityRoom"]

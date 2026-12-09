@@ -1,0 +1,296 @@
+// HTTP API. The same handler runs on Cloudflare (Directory and Rooms are Durable Objects) and in
+// local tests (in-process objects on SQLite). Every rule is enforced here or in the objects,
+// never only in the app.
+
+import type { Directory, PublicProfile, RoomInfo, Session } from "./directory.ts";
+import { ApiError, type CommunityConfig, DEFAULT_CONFIG } from "./lib/core.ts";
+import { parseSpoilerScope } from "./lib/media.ts";
+import type { NewPost, PostView, Room } from "./room.ts";
+
+type Methods<T> = { [K in keyof T]: T[K] extends (...args: infer A) => infer R ? (...args: A) => R : never };
+
+/** How the API reaches the Directory and Rooms. Calls may cross into Durable Objects. */
+export interface Backend {
+  dir<K extends keyof Directory>(method: K, ...args: Parameters<Methods<Directory>[K]>): Promise<Awaited<ReturnType<Methods<Directory>[K]>>>;
+  room<K extends keyof Room>(roomId: string, method: K, ...args: Parameters<Methods<Room>[K]>): Promise<Awaited<ReturnType<Methods<Room>[K]>>>;
+  closeLive(roomId: string): Promise<void>;
+  verifyTurnstile(token: unknown): Promise<boolean>;
+  config: CommunityConfig;
+}
+
+const MAX_BODY = 16 * 1024;
+
+function json(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" },
+  });
+}
+
+async function readBody(request: Request): Promise<Record<string, unknown>> {
+  const text = await request.text();
+  if (text.length > MAX_BODY) throw new ApiError(413, "too_large", "That request is too large.");
+  if (!text) return {};
+  try {
+    const parsed = JSON.parse(text);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error();
+    return parsed as Record<string, unknown>;
+  } catch {
+    throw new ApiError(400, "bad_json", "Bad request.");
+  }
+}
+
+function bearer(request: Request): string | null {
+  const header = request.headers.get("authorization");
+  return header && header.startsWith("Bearer ") ? header.slice(7).trim() : null;
+}
+
+async function withAuthors(backend: Backend, posts: PostView[]): Promise<{ posts: PostView[]; authors: PublicProfile[] }> {
+  const authors = await backend.dir("publicProfiles", posts.map((p) => p.author));
+  return { posts, authors };
+}
+
+async function openRoom(backend: Backend, session: Session, roomId: string): Promise<RoomInfo> {
+  const room = await backend.dir("room", roomId);
+  await backend.dir("requireRoomAccess", session, room);
+  return room;
+}
+
+function decodeSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    throw new ApiError(400, "bad_path", "Bad request.");
+  }
+}
+
+export async function handleApi(request: Request, backend: Backend): Promise<Response> {
+  try {
+    return await route(request, backend);
+  } catch (error) {
+    if (error instanceof ApiError) return json({ error: { code: error.code, message: error.message, ...(error.detail ?? {}) } }, error.status);
+    // Never echo internal errors (they could contain private data).
+    return json({ error: { code: "server", message: "Something went wrong. Please try again." } }, 500);
+  }
+}
+
+async function route(request: Request, backend: Backend): Promise<Response> {
+  const url = new URL(request.url);
+  const parts = url.pathname.split("/").filter(Boolean).map(decodeSegment);
+  const method = request.method;
+  if (parts[0] !== "v1") throw new ApiError(404, "not_found", "Not found.");
+  const path = parts.slice(1);
+  const at = (...segments: string[]) => segments.length === path.length && segments.every((s, i) => s === "*" || s === path[i]);
+  const config = backend.config;
+
+  // ---------------------------------------------------------------- public (no account needed)
+  if (method === "GET" && at("status")) return json({ ok: true, paused: await backend.dir("emergency") });
+  if (method === "GET" && at("config")) {
+    return json({
+      versions: config.versions, avatars: config.avatars, reactions: config.reactions, stickers: config.stickers,
+      tags: config.tags, reportCategories: config.reportCategories,
+      limits: { postChars: config.limits.postChars, noteChars: config.limits.noteChars, appealChars: config.limits.appealChars },
+    });
+  }
+  if (method === "POST" && at("auth", "challenge")) {
+    const body = await readBody(request);
+    return json(await backend.dir("issueChallenge", String(body.purpose ?? "")));
+  }
+  if (method === "POST" && at("auth", "register")) {
+    const body = await readBody(request);
+    if (!(await backend.verifyTurnstile(body.turnstile))) throw new ApiError(403, "turnstile", "Please complete the check and try again.");
+    return json(await backend.dir("register", body), 201);
+  }
+  if (method === "POST" && at("auth", "login")) return json(await backend.dir("login", await readBody(request)));
+  if (method === "POST" && at("auth", "recover")) {
+    const body = await readBody(request);
+    if (!(await backend.verifyTurnstile(body.turnstile))) throw new ApiError(403, "turnstile", "Please complete the check and try again.");
+    return json(await backend.dir("recover", body));
+  }
+  if (method === "GET" && at("handles", "available")) {
+    return json(await backend.dir("handleAvailable", url.searchParams.get("handle") ?? ""));
+  }
+
+  // ---------------------------------------------------------------- room content (one Directory call)
+  const token = bearer(request);
+  if (path[0] === "rooms" && path.length >= 3 && path[1] !== "story" && path[1] !== "mine") {
+    return roomRoute(request, backend, url, path, method, token);
+  }
+
+  // ---------------------------------------------------------------- signed in
+  const session = await backend.dir("authenticate", token);
+
+  if (method === "POST" && at("auth", "logout")) {
+    await backend.dir("logout", token!);
+    return json({ ok: true });
+  }
+  if (method === "POST" && at("auth", "revoke-all")) {
+    await backend.dir("revokeAll", session.accountId);
+    return json({ ok: true });
+  }
+  if (method === "GET" && at("me")) return json(await backend.dir("me", session.accountId));
+  if (method === "PATCH" && at("me")) {
+    const body = await readBody(request);
+    if (body.handle !== undefined) await backend.dir("rename", session, body.handle);
+    if (body.avatar !== undefined) await backend.dir("setAvatar", session, body.avatar);
+    return json(await backend.dir("me", session.accountId));
+  }
+  if (method === "POST" && at("me", "terms")) return json(await backend.dir("acceptTerms", session, (await readBody(request)).accepted));
+  if (method === "DELETE" && at("me")) {
+    const rooms = await backend.dir("deleteAccount", session);
+    for (const roomId of rooms) await backend.room(roomId, "purgeAuthor", session.publicId);
+    return json({ ok: true });
+  }
+  if (method === "GET" && at("me", "actions")) return json({ actions: await backend.dir("myActions", session) });
+  if (method === "POST" && at("appeals")) {
+    const body = await readBody(request);
+    await backend.dir("fileAppeal", session, body.actionId, body.text);
+    return json({ ok: true }, 201);
+  }
+
+  // Rooms
+  if (method === "GET" && at("rooms")) {
+    const q = { kind: url.searchParams.get("kind") ?? undefined, q: url.searchParams.get("q") ?? undefined, area: url.searchParams.get("area") ?? undefined };
+    return json({ rooms: await backend.dir("listRooms", session, q) });
+  }
+  if (method === "GET" && at("rooms", "mine")) return json({ rooms: await backend.dir("myRooms", session) });
+  if (method === "POST" && at("rooms", "story")) return json(await backend.dir("ensureStoryRoom", session, await readBody(request)));
+  if (method === "GET" && at("rooms", "*")) return json(await openRoom(backend, session, path[1]));
+  // Reports, blocks and mutes
+  if (method === "POST" && at("reports")) {
+    const body = await readBody(request);
+    let target = typeof body.targetPublicId === "string" ? body.targetPublicId : null;
+    let excerpt: string | null = null;
+    const roomId = typeof body.roomId === "string" ? body.roomId : null;
+    const postId = typeof body.postId === "string" ? body.postId : null;
+    if (roomId && postId) {
+      await openRoom(backend, session, roomId);
+      const found = await backend.room(roomId, "excerpt", postId);
+      if (!found) throw new ApiError(404, "post", "Message not found.");
+      target = found.author; // the author is taken from the server, not from the reporter
+      excerpt = found.text;
+    }
+    const result = await backend.dir("fileReport", session, { targetPublicId: target, roomId, postId, category: body.category, note: body.note }, excerpt);
+    if (result.hideContent && roomId && postId) await backend.room(roomId, "holdForReview", postId);
+    return json({ id: result.id }, 201);
+  }
+  if (method === "GET" && at("relations")) {
+    const relations = await backend.dir("relations", session);
+    // Only what this member chose themselves. Who blocked them is never revealed.
+    return json({ hidden: await backend.dir("publicProfiles", relations.hidden), blocked: relations.blocked });
+  }
+  if ((method === "PUT" || method === "DELETE") && at("relations", "*", "*")) {
+    await backend.dir("setBlock", session, path[1], path[2], method === "PUT");
+    return json({ ok: true });
+  }
+
+  // ---------------------------------------------------------------- owner and moderators
+  if (method === "POST" && at("owner", "claim")) return json(await backend.dir("claimOwner", session, await readBody(request)));
+  if (method === "POST" && at("mod", "key")) {
+    await backend.dir("registerStepUpKey", session, await readBody(request));
+    return json({ ok: true });
+  }
+  if (method === "POST" && at("mod", "step-up")) return json({ elevatedUntil: await backend.dir("stepUp", session, token!, await readBody(request)) });
+  if (path[0] === "mod") {
+    if (method === "GET" && at("mod", "overview")) return json(await backend.dir("overview", session));
+    if (method === "GET" && at("mod", "reports")) return json({ reports: await backend.dir("listReports", session, url.searchParams.get("status") ?? "open") });
+    if (method === "GET" && at("mod", "reports", "*")) return json(await backend.dir("reportDetail", session, path[2]));
+    if (method === "POST" && at("mod", "reports", "*", "decision")) {
+      const result = await backend.dir("decideReport", session, path[2], await readBody(request));
+      if (result.removePost && result.roomId && result.postId) {
+        await backend.room(result.roomId as string, "remove", result.postId as string, "Community rules");
+      }
+      return json({ ok: true, actionId: result.actionId ?? null });
+    }
+    if (method === "GET" && at("mod", "members")) return json({ members: await backend.dir("memberSearch", session, url.searchParams.get("q")) });
+    if (method === "GET" && at("mod", "members", "*")) return json(await backend.dir("memberDetail", session, path[2]));
+    if (method === "POST" && at("mod", "members", "*", "action")) return json(await backend.dir("actOnMember", session, path[2], await readBody(request)));
+    if (method === "PUT" && at("mod", "members", "*", "role")) {
+      await backend.dir("setRole", session, path[2], (await readBody(request)).role);
+      return json({ ok: true });
+    }
+    if (method === "DELETE" && at("mod", "members", "*", "key")) {
+      await backend.dir("resetStepUpKey", session, path[2]);
+      return json({ ok: true });
+    }
+    if (method === "GET" && at("mod", "appeals")) return json({ appeals: await backend.dir("listAppeals", session) });
+    if (method === "POST" && at("mod", "appeals", "*", "decision")) {
+      await backend.dir("decideAppeal", session, path[2], await readBody(request));
+      return json({ ok: true });
+    }
+    if (method === "GET" && at("mod", "filters")) return json(await backend.dir("getFilters", session));
+    if (method === "PUT" && at("mod", "filters", "*")) {
+      await backend.dir("setFilters", session, path[2], await readBody(request));
+      return json({ ok: true });
+    }
+    if (method === "PUT" && at("mod", "rooms", "*")) return json(await backend.dir("setRoomControls", session, path[2], await readBody(request)));
+    if (method === "POST" && at("mod", "rooms", "*", "posts", "*", "approve")) {
+      await backend.dir("requireModerator", session);
+      await backend.room(path[2], "approve", path[4]);
+      return json({ ok: true });
+    }
+    if (method === "POST" && at("mod", "rooms", "*", "posts", "*", "remove")) {
+      await backend.dir("requireModerator", session);
+      const body = await readBody(request);
+      await backend.room(path[2], "remove", path[4], typeof body.reason === "string" ? body.reason : "Community rules");
+      await backend.dir("audit", session.publicId, "post:remove", `${path[2]}/${path[4]}`, null);
+      return json({ ok: true });
+    }
+    if (method === "POST" && at("mod", "emergency")) {
+      const body = await readBody(request);
+      const rooms = body.on === true ? await backend.dir("recentRoomIds") : [];
+      await backend.dir("setEmergency", session, body.on, body.confirm);
+      for (const roomId of rooms) await backend.closeLive(roomId);
+      return json({ ok: true });
+    }
+    if (method === "GET" && at("mod", "audit")) return json({ entries: await backend.dir("auditLog", session, url.searchParams.get("target") ?? undefined) });
+  }
+  throw new ApiError(404, "not_found", "Not found.");
+}
+
+async function roomRoute(request: Request, backend: Backend, url: URL, path: string[], method: string, token: string | null): Promise<Response> {
+  const at = (...segments: string[]) => segments.length === path.length && segments.every((s, i) => s === "*" || s === path[i]);
+  const config = backend.config;
+  if ((method === "PUT" || method === "DELETE") && at("rooms", "*", "follow")) {
+    const session = await backend.dir("authenticate", token);
+    await backend.dir("follow", session, path[1], method === "PUT");
+    return json({ ok: true });
+  }
+  const { session, room, viewer } = await backend.dir("roomContext", token, path[1]);
+  if (method === "GET" && at("rooms", "*", "posts")) {
+    const num = (k: string) => (url.searchParams.get(k) ? Number(url.searchParams.get(k)) : undefined);
+    const posts = await backend.room(room.id, "list", viewer, { before: num("before"), after: num("after"), limit: num("limit") ?? config.limits.pageSize });
+    return json(await withAuthors(backend, posts));
+  }
+  if (method === "POST" && at("rooms", "*", "posts")) {
+    const body = await readBody(request);
+    const allowedTags = config.tags[room.kind] ?? [];
+    const tags = Array.isArray(body.tags) ? [...new Set(body.tags)] : [];
+    if (tags.length > config.limits.maxTagsPerPost || !tags.every((t) => typeof t === "string" && allowedTags.includes(t))) {
+      throw new ApiError(400, "tags", "Choose from this room's tags.");
+    }
+    const sticker = body.sticker ?? null;
+    if (sticker !== null && !(typeof sticker === "string" && config.stickers.includes(sticker))) throw new ApiError(400, "sticker", "That sticker isn't available.");
+    const spoiler = parseSpoilerScope(body.spoiler, room.kind === "story");
+    const prepared = await backend.dir("preparePost", session, room, body.body, sticker !== null);
+    const post: NewPost = {
+      author: session.publicId, body: prepared.text, replyTo: typeof body.replyTo === "string" ? body.replyTo : null,
+      tags: tags as string[], spoiler, sticker: sticker as string | null, review: prepared.review,
+    };
+    const created = await backend.room(room.id, "create", viewer, post);
+    if (prepared.review) await backend.dir("systemReport", room.id, created.id, session.publicId, "filter term", prepared.text);
+    return json({ posts: [created], authors: [prepared.me] }, 201);
+  }
+  if ((method === "PUT" || method === "DELETE") && at("rooms", "*", "posts", "*", "reactions", "*")) {
+    await backend.dir("requireWritable", session);
+    if (!config.reactions.includes(path[5])) throw new ApiError(400, "reaction", "Unknown reaction.");
+    return json(await backend.room(room.id, "react", viewer, path[3], path[5], method === "PUT"));
+  }
+  if (method === "DELETE" && at("rooms", "*", "posts", "*")) {
+    await backend.room(room.id, "deleteOwn", viewer, path[3]);
+    return json({ ok: true });
+  }
+  throw new ApiError(404, "not_found", "Not found.");
+}
+
+export { DEFAULT_CONFIG };

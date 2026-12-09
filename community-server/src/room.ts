@@ -1,0 +1,172 @@
+// One Room object per room: its posts, replies and reactions. Authors are stored only as
+// random public ids; handles are looked up at read time, so a rename never reveals an old name.
+// The Worker has already authenticated the caller and checked access before calling in here.
+
+import { ApiError, type Clock, type Sql } from "./lib/core.ts";
+import { randomId } from "./lib/crypto.ts";
+import type { SpoilerScope } from "./lib/media.ts";
+import { ROOM_SCHEMA } from "./schema.ts";
+
+type Row = Record<string, unknown>;
+
+export interface Viewer {
+  publicId: string | null;
+  /** Members this viewer blocked or muted: their posts are left out for this viewer. */
+  hidden: string[];
+  /** Members who blocked this viewer: the viewer can't reply to or react to them. */
+  blockedBy: string[];
+  moderator: boolean;
+}
+
+export interface PostView {
+  id: string;
+  seq: number;
+  author: string;
+  body: string | null;
+  replyTo: string | null;
+  tags: string[];
+  spoiler: SpoilerScope;
+  sticker: string | null;
+  createdAt: number;
+  reactions: Record<string, number>;
+  mine: string[];
+  /** Set when removed: the text is gone and only the reason shows. */
+  removed: string | null;
+  /** Held for moderator review: only the author and moderators see the text. */
+  pendingReview: boolean;
+}
+
+export interface NewPost {
+  author: string;
+  body: string;
+  replyTo: string | null;
+  tags: string[];
+  spoiler: SpoilerScope;
+  sticker: string | null;
+  review: boolean;
+}
+
+export class Room {
+  readonly sql: Sql;
+  readonly clock: Clock;
+
+  constructor(sql: Sql, clock: Clock) {
+    this.sql = sql;
+    this.clock = clock;
+    for (const statement of ROOM_SCHEMA) this.sql.exec(statement);
+  }
+
+  private nextSeq(): number {
+    const row = this.sql.exec<Row>(`select coalesce(max(seq), 0) + 1 as n from posts`)[0];
+    return Number(row.n);
+  }
+
+  private view(r: Row, viewer: Viewer): PostView {
+    const id = r.id as string;
+    const counts = this.sql.exec<Row>(`select reaction, count(*) as n from reactions where post_id = ? group by reaction`, id);
+    const mine = viewer.publicId
+      ? this.sql.exec<Row>(`select reaction from reactions where post_id = ? and public_id = ?`, id, viewer.publicId).map((x) => x.reaction as string)
+      : [];
+    const removed = (r.removed as string | null) ?? null;
+    const pending = Number(r.pending_review) === 1;
+    const canSeePending = viewer.moderator || viewer.publicId === r.author;
+    return {
+      id,
+      seq: Number(r.seq),
+      author: r.author as string,
+      body: removed || (pending && !canSeePending) ? null : (r.body as string),
+      replyTo: (r.reply_to as string | null) ?? null,
+      tags: JSON.parse(r.tags as string) as string[],
+      spoiler: JSON.parse(r.spoiler as string) as SpoilerScope,
+      sticker: (r.sticker as string | null) ?? null,
+      createdAt: Number(r.created_at),
+      reactions: Object.fromEntries(counts.map((c) => [c.reaction as string, Number(c.n)])),
+      mine,
+      removed,
+      pendingReview: pending,
+    };
+  }
+
+  /** Newest first. `before` pages backwards; `after` fetches anything newer (catch-up after reconnect). */
+  list(viewer: Viewer, opts: { before?: number; after?: number; limit: number }): PostView[] {
+    const limit = Math.max(1, Math.min(opts.limit, 100));
+    const hidden = viewer.hidden.length ? ` and author not in (${viewer.hidden.map(() => "?").join(",")})` : "";
+    // Posts held for review stay out of everyone else's feed entirely.
+    const pending = viewer.moderator ? "" : ` and (pending_review = 0 or author = ?)`;
+    const params: unknown[] = [...viewer.hidden];
+    if (!viewer.moderator) params.push(viewer.publicId ?? "");
+    let range = "";
+    if (opts.after !== undefined) {
+      range = ` and seq > ?`;
+      params.push(opts.after);
+    } else if (opts.before !== undefined) {
+      range = ` and seq < ?`;
+      params.push(opts.before);
+    }
+    const order = opts.after !== undefined ? "asc" : "desc";
+    const rows = this.sql.exec<Row>(`select * from posts where 1 = 1${hidden}${pending}${range} order by seq ${order} limit ${limit}`, ...params);
+    return rows.map((r) => this.view(r, viewer));
+  }
+
+  get(postId: string): Row | undefined {
+    return this.sql.exec<Row>(`select * from posts where id = ?`, postId)[0];
+  }
+
+  create(viewer: Viewer, post: NewPost): PostView {
+    if (post.replyTo) {
+      const parent = this.get(post.replyTo);
+      if (!parent || parent.removed) throw new ApiError(404, "reply", "That message is no longer available.");
+      if (viewer.blockedBy.includes(parent.author as string)) throw new ApiError(403, "blocked", "You can't reply to this member.");
+    }
+    const id = randomId();
+    this.sql.exec(
+      `insert into posts(id, seq, author, body, reply_to, tags, spoiler, sticker, created_at, pending_review) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      id, this.nextSeq(), post.author, post.body, post.replyTo, JSON.stringify(post.tags), JSON.stringify(post.spoiler), post.sticker,
+      this.clock.now(), post.review ? 1 : 0,
+    );
+    return this.view(this.get(id)!, viewer);
+  }
+
+  react(viewer: Viewer, postId: string, reaction: string, on: boolean): PostView {
+    const post = this.get(postId);
+    if (!post || post.removed) throw new ApiError(404, "post", "That message is no longer available.");
+    if (viewer.blockedBy.includes(post.author as string)) throw new ApiError(403, "blocked", "You can't react to this member.");
+    if (on) this.sql.exec(`insert or ignore into reactions(post_id, public_id, reaction) values (?, ?, ?)`, postId, viewer.publicId, reaction);
+    else this.sql.exec(`delete from reactions where post_id = ? and public_id = ? and reaction = ?`, postId, viewer.publicId, reaction);
+    return this.view(this.get(postId)!, viewer);
+  }
+
+  /** The author removes their own post. */
+  deleteOwn(viewer: Viewer, postId: string): void {
+    const post = this.get(postId);
+    if (!post || post.author !== viewer.publicId) throw new ApiError(404, "post", "Message not found.");
+    this.sql.exec(`update posts set body = null, removed = 'deleted by author' where id = ?`, postId);
+    this.sql.exec(`delete from reactions where post_id = ?`, postId);
+  }
+
+  /** Moderator removal: text deleted, only the reason remains. */
+  remove(postId: string, reason: string): void {
+    this.sql.exec(`update posts set body = null, removed = ? where id = ?`, `removed: ${reason.slice(0, 80)}`, postId);
+    this.sql.exec(`delete from reactions where post_id = ?`, postId);
+  }
+
+  holdForReview(postId: string): void {
+    this.sql.exec(`update posts set pending_review = 1 where id = ? and removed is null`, postId);
+  }
+
+  approve(postId: string): void {
+    this.sql.exec(`update posts set pending_review = 0 where id = ?`, postId);
+  }
+
+  /** Account deletion: every post by this author loses its text; their reactions disappear. */
+  purgeAuthor(publicId: string): void {
+    this.sql.exec(`update posts set body = null, removed = 'deleted account' where author = ?`, publicId);
+    this.sql.exec(`delete from reactions where public_id = ?`, publicId);
+  }
+
+  /** Text excerpt for a report, captured by the server (the reporter can't supply it). */
+  excerpt(postId: string): { author: string; text: string | null } | null {
+    const post = this.get(postId);
+    return post ? { author: post.author as string, text: (post.body as string | null) ?? null } : null;
+  }
+}

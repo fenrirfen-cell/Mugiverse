@@ -1,0 +1,126 @@
+// Shared plumbing: the SQL interface (Durable Object SQLite in production, node:sqlite in tests),
+// the clock, API errors and the default configuration.
+
+export interface Sql {
+  /** Runs one statement with positional `?` parameters and returns all rows. */
+  exec<T = Record<string, unknown>>(query: string, ...params: unknown[]): T[];
+}
+
+export interface Clock {
+  now(): number;
+}
+
+export const systemClock: Clock = { now: () => Date.now() };
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly detail?: Record<string, unknown>;
+  constructor(status: number, code: string, message: string, detail?: Record<string, unknown>) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.detail = detail;
+  }
+}
+
+export const HOUR = 3_600_000;
+export const DAY = 24 * HOUR;
+
+export interface LadderStep {
+  /** Number of active confirmed ordinary strikes that triggers this step. */
+  strikes: number;
+  action: "warn" | "mute" | "suspend" | "ban_review";
+  durationMs?: number;
+}
+
+export interface CommunityConfig {
+  versions: { terms: string; guidelines: string; privacy: string; ageQuestion: string };
+  avatars: string[];
+  reactions: string[];
+  /** Original MugiVerse stickers (phase 3). Server accepts only these ids. */
+  stickers: string[];
+  /** Approved hashtags per room kind; story rooms share one list. */
+  tags: Record<string, string[]>;
+  limits: {
+    postChars: number;
+    noteChars: number;
+    appealChars: number;
+    postIntervalMs: number;
+    newAccountIntervalMs: number;
+    newAccountAgeMs: number;
+    postsPerDay: number;
+    reportsPerDay: number;
+    renameEveryMs: number;
+    oldHandleReservedMs: number;
+    sessionMs: number;
+    elevatedMs: number;
+    challengeMs: number;
+    pageSize: number;
+    maxTagsPerPost: number;
+  };
+  ladder: LadderStep[];
+  strikeExpiryMs: number;
+  /** Categories that skip the ladder: priority queue and protective suspension (no automatic restore). */
+  urgentCategories: string[];
+  reportCategories: string[];
+}
+
+export const DEFAULT_CONFIG: CommunityConfig = {
+  versions: { terms: "2026-12-draft1", guidelines: "2026-12-draft1", privacy: "2026-12-draft1", ageQuestion: "1" },
+  // Placeholders until the owner's original avatar art arrives (ids stay stable).
+  avatars: Array.from({ length: 24 }, (_, i) => `avatar_${String(i + 1).padStart(2, "0")}`),
+  reactions: ["like", "love", "laugh", "wow", "sad", "fire", "clap", "think"],
+  stickers: [],
+  tags: {
+    lounge: ["intro", "chat", "question", "fun"],
+    cinema: ["movies", "tv", "anime", "asian-drama", "news", "question"],
+    library: ["manga", "manhwa", "manhua", "webtoon", "novels", "comics", "question"],
+    recommendations: ["looking-for", "hidden-gem", "must-watch", "must-read", "underrated"],
+    feedback: ["idea", "bug", "design", "question"],
+    story: ["theory", "review", "question", "favorite-moment", "discussion"],
+  },
+  limits: {
+    postChars: 2000,
+    noteChars: 500,
+    appealChars: 1000,
+    postIntervalMs: 3_000,
+    newAccountIntervalMs: 30_000,
+    newAccountAgeMs: DAY,
+    postsPerDay: 300,
+    reportsPerDay: 30,
+    renameEveryMs: 30 * DAY,
+    oldHandleReservedMs: 90 * DAY,
+    sessionMs: 12 * HOUR,
+    elevatedMs: 10 * 60_000,
+    challengeMs: 2 * 60_000,
+    pageSize: 50,
+    maxTagsPerPost: 3,
+  },
+  ladder: [
+    { strikes: 1, action: "warn" },
+    { strikes: 2, action: "mute", durationMs: DAY },
+    { strikes: 3, action: "suspend", durationMs: 7 * DAY },
+    { strikes: 4, action: "ban_review" },
+  ],
+  strikeExpiryMs: 90 * DAY,
+  urgentCategories: ["exploitation", "grooming", "threat", "doxxing"],
+  reportCategories: [
+    "spam", "harassment", "hate", "spoiler_untagged", "spoiler_mislabeled", "sexual_content", "violence_gore",
+    "self_harm", "links_or_sources", "personal_info", "impersonation", "underage", "exploitation", "grooming",
+    "threat", "doxxing", "other",
+  ],
+};
+
+/** The age question: only "adult or not" is derived; the year and month are never stored. */
+export function isAdult(birthYear: number, birthMonth: number, now: number): boolean {
+  if (!Number.isInteger(birthYear) || !Number.isInteger(birthMonth)) return false;
+  if (birthMonth < 1 || birthMonth > 12) return false;
+  const today = new Date(now);
+  const year = today.getUTCFullYear();
+  if (birthYear < year - 120 || birthYear > year) return false;
+  const age = year - birthYear - (today.getUTCMonth() + 1 < birthMonth ? 1 : 0);
+  // Without a day, someone born this month counts as not yet 18 (conservative).
+  if (year - birthYear === 18 && today.getUTCMonth() + 1 === birthMonth) return false;
+  return age >= 18;
+}
