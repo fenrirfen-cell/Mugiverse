@@ -75,9 +75,11 @@ class ExternalPlaybackProgressTest {
     fun infuseReturnIsSavedForItsOriginalProfile() = runBlocking {
         val original = session(profileId = 99)
         recordExternalPlaybackProgress(infuseResult(1800, null, original), fallbackSession = session())
-        val entries = WatchProgressCodec.decodeEntries(assertNotNull(WatchProgressStorage.loadPayload(99)))
-        assertEquals(1_800_000L, entries.single().lastPositionMs)
-        assertTrue(WatchProgressRepository.uiState.value.entries.isEmpty())
+        val state = "active=${ProfileRepository.activeProfileId} slot=${com.nuvio.app.core.storage.MugiLocalProfileGate.localSlot} " +
+            "payload99=${WatchProgressStorage.loadPayload(99)?.take(300)} ui=${WatchProgressRepository.uiState.value.entries.map { it.videoId }}"
+        val entries = WatchProgressCodec.decodeEntries(assertNotNull(WatchProgressStorage.loadPayload(99), state))
+        assertEquals(1_800_000L, entries.single().lastPositionMs, state)
+        assertTrue(WatchProgressRepository.uiState.value.entries.isEmpty(), state)
     }
 
     @Test
