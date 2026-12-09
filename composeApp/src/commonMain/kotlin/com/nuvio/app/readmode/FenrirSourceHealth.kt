@@ -74,6 +74,8 @@ object FenrirSourceHealth {
         /** turned off automatically after real failures (comes back on by itself when it works) */
         val autoDisabled: Boolean,
         val lastStatus: Health?,
+        /** held back from automatic searches / stream lookups because it needs a login (not broken, not turned off) */
+        val needsLogin: Boolean = false,
     )
     data class Progress(val running: Boolean, val done: Int, val total: Int, val background: Boolean)
 
@@ -176,11 +178,28 @@ object FenrirSourceHealth {
         val f = flagKey?.let { FenrirSourceFlags.get(it) }
         val auto = flagKey != null && flagKey in FenrirSourceFlags.autoOff.value
         val manual = f != null && !auto && !f.home && !f.search && !f.streams
-        return infoFrom(sourceId, _entries.value[sourceId], manual, sourceId in _checkingIds.value, auto, now())
+        val held = flagKey != null && FenrirSourceFlags.isHeldForLogin(flagKey, now())
+        return infoFrom(sourceId, _entries.value[sourceId], manual, sourceId in _checkingIds.value, auto, now(), held)
+    }
+
+    /** What you can do about it, in plain words (same wording as the Library's MugiSourceHealth.advice). */
+    fun advice(i: Info): String? = when {
+        i.health == Health.MANUALLY_DISABLED -> null
+        i.health == Health.AUTH_REQUIRED || i.needsLogin ->
+            "This source needs you to sign in or pass a verification. Open it, use WebView to sign in or complete the " +
+                "check, then search again. It isn't broken: it's only skipped in searches for a few hours and comes " +
+                "back on its own as soon as it answers."
+        i.autoDisabled ->
+            "Turned off after repeated errors. It's retried automatically and comes back with its old settings as " +
+                "soon as it works; updating the plugin often fixes it."
+        i.health == Health.RATE_LIMITED -> "The site asked to slow down. Nothing to do: it's tried again later."
+        i.health == Health.TIMED_OUT || i.health == Health.NO_CONNECTION ->
+            "Couldn't reach it last time. Usually your connection or a short outage; it doesn't count against the source."
+        else -> null
     }
 
     /** Pure (tested): manual off wins, then Checking, then the last attempt; old results stay with [Info.stale]. */
-    internal fun infoFrom(id: String, e: Entry?, manual: Boolean, checking: Boolean, auto: Boolean, now: Long): Info = Info(
+    internal fun infoFrom(id: String, e: Entry?, manual: Boolean, checking: Boolean, auto: Boolean, now: Long, needsLogin: Boolean = false): Info = Info(
         id,
         when {
             manual -> Health.MANUALLY_DISABLED
@@ -191,6 +210,7 @@ object FenrirSourceHealth {
         stale = e != null && now - e.at >= STALE_MS,
         lastAttemptAt = e?.at, lastSuccessAt = e?.lastOk?.takeIf { it > 0 }, ms = e?.ms,
         failuresInARow = e?.strikes ?: 0, temporaryInARow = e?.temp ?: 0, autoDisabled = auto, lastStatus = e?.health,
+        needsLogin = needsLogin,
     )
 
     /** What the last check turned off: flag key, name, and its settings before (for Undo). */
@@ -228,12 +248,25 @@ object FenrirSourceHealth {
             error == null && !gotNothing -> Failure.NONE
             "timeout" in name || "timed out" in msg -> Failure.TIMEOUT
             "429" in msg || "too many requests" in msg -> Failure.RATE_LIMIT
-            "401" in msg || "unauthorized" in msg || "login" in msg || "cloudflare" in msg -> Failure.AUTH
+            authMessage(msg) -> Failure.AUTH
             "unknownhost" in name || "connect" in name || "socket" in name || "unresolved" in msg ||
                 "unable to resolve host" in msg || "network" in msg -> Failure.NETWORK
             else -> Failure.SOURCE
         }
     }
+
+    /** Login / verification answers (same rule as the Library): 401 / 403 / 407, Cloudflare, captcha, log in. */
+    internal fun authMessage(m: String): Boolean {
+        if ("referenceerror" in m || "typeerror" in m || "syntaxerror" in m || "is not defined" in m) return false
+        val http = Regex("""\b(401|403|407)\b""").containsMatchIn(m)
+        return http || "unauthorized" in m || "forbidden" in m || "cloudflare" in m || "captcha" in m ||
+            "login" in m || "log in" in m || "sign in" in m || "verify you are human" in m
+    }
+
+    /** Held back from automatic searches after this many login prompts in a row, for [LOGIN_HOLD_MS]. */
+    internal fun shouldHoldForLogin(previous: Health?, failure: Failure): Boolean =
+        failure == Failure.AUTH && previous == Health.AUTH_REQUIRED
+    internal const val LOGIN_HOLD_MS = 6 * 60 * 60 * 1000L
 
     internal fun healthOf(failure: Failure, ms: Long): Health = when (failure) {
         Failure.NONE -> if (ms > 8_000) Health.SLOW else Health.ONLINE
@@ -260,10 +293,10 @@ object FenrirSourceHealth {
      * start: called when the Sources sheet opens). Ones that work again are turned back on.
      */
     fun recheckTurnedOff() {
-        if (_running.value || FenrirSourceFlags.autoOff.value.isEmpty()) return
+        if (_running.value || (FenrirSourceFlags.autoOff.value.isEmpty() && FenrirSourceFlags.loginHold.value.isEmpty())) return
         if (lastRecheck?.let { it.elapsedNow() < kotlin.time.Duration.parse("6h") } == true) return
         lastRecheck = TimeSource.Monotonic.markNow()
-        val off = FenrirSourceFlags.autoOff.value.keys
+        val off = recoveryKeys()
         val targets = FenrirPlugins.all.flatMap { host -> host.homeSources().map { host to it } }
             .filter { (host, source) -> FenrirSourceFlags.key(host.id, source.name) in off }
         launchRun(targets, background = true, full = false)
@@ -346,6 +379,14 @@ object FenrirSourceHealth {
                 FenrirSourceFlags.autoTurnOff(key)
                 TurnedOff(key, source.name, before)
             }
+        // needs a login: never turned off; after two in a row it's only held back from automatic searches for a while
+        outcomes.forEach { (host, source, r) ->
+            val key = FenrirSourceFlags.key(host.id, source.name)
+            when {
+                r.second == Failure.NONE -> FenrirSourceFlags.releaseLogin(key)
+                shouldHoldForLogin(prev[source.id]?.health, r.second) -> FenrirSourceFlags.holdForLogin(key, t + LOGIN_HOLD_MS)
+            }
+        }
         val back = outcomes.filter { it.third.second == Failure.NONE }.mapNotNull { (host, source, _) ->
             if (FenrirSourceFlags.autoTurnBackOn(FenrirSourceFlags.key(host.id, source.name))) source.name else null
         }
@@ -371,6 +412,9 @@ object FenrirSourceHealth {
 
     // ---------------------------------------------------------------- recovery without opening Sources
 
+    /** Automatically turned-off sources plus those held back for a login (never ones you turned off yourself). */
+    private fun recoveryKeys(): Set<String> = FenrirSourceFlags.autoOff.value.keys + FenrirSourceFlags.loginHold.value.keys
+
     private var players = 0
     fun playerOpened() { players++ }
     fun playerClosed() { players = maxOf(0, players - 1) }
@@ -390,7 +434,7 @@ object FenrirSourceHealth {
                 var waited = 0
                 while ((players > 0 || _running.value) && waited < 30) { kotlinx.coroutines.delay(60_000L); waited++ }
                 if (players == 0 && !_running.value) {
-                    val off = FenrirSourceFlags.autoOff.value.keys
+                    val off = recoveryKeys()
                     val targets = runCatching { FenrirPlugins.all.flatMap { host -> host.homeSources().map { host to it } } }.getOrDefault(emptyList())
                         .filter { (host, source) -> FenrirSourceFlags.key(host.id, source.name) in off }
                     if (targets.isNotEmpty()) launchRun(targets, background = true, full = false)

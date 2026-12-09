@@ -13,7 +13,7 @@ existing screens were only switched to the shared data (labels and dot colours),
 | Timed out | no answer within 20 s | **no** (temporary) |
 | No connection | couldn't connect / host not found | **no** (temporary) |
 | Rate limited | HTTP 429 / too many requests | **no** (temporary) |
-| Authentication required | 401 / login / Cloudflare verification | Cinema: no. Library: the existing pause rule is unchanged (403 counts there) |
+| Authentication required | 401 / 403 / 407, login page, Cloudflare / captcha verification | **no**, on both sides — see "Needs a login" below |
 | Unavailable | a real fault (script error, 404/410/5xx, parse error) | **yes** |
 | Manually disabled | you turned it off (read from your settings, never changed by the checker) | never auto-enabled |
 | Never checked | no result yet | — |
@@ -22,6 +22,21 @@ Old results are never hidden: `Info.stale` (> 24 h) plus the real `lastAttemptAt
 and the most recent ATTEMPT (`lastAttemptAt`) are kept separately. A run where ≥ 80 % of ≥ 3 sources can't be reached
 (timeouts / no connection / 429) is treated as an internet outage and discarded — the last valid results stay, also
 across restarts; `lastRunWasOutage` (Library: persisted) tells the UI.
+
+## Needs a login (same on both sides, added Dec 8 evening)
+- Never treated as broken: never counts toward pausing / turning off, never changes your settings, pins or order.
+- After **2 login prompts in a row** the source is only *held back* from automatic searches (Library: global search;
+  Cinema: search and stream lookups) for **6 hours**. One prompt alone just shows the status.
+- Released automatically: any successful answer (a search, a check, the background recovery every 6 h — which now
+  also covers held sources) or when the hold ends; on Cinema also when you change the source yourself.
+- Manually disabled sources are never touched; the existing pause (Library) / automatic off (Cinema) rules are
+  unchanged, except that 403 now counts as a login prompt rather than a broken source.
+- Explained in plain words: `advice(info)` (identical wording on both sides). Library: shown in the Sources popup
+  detail, and the global-search row says "N skipped: need a login (open them in WebView)". Cinema: an orange line under
+  the source name in the Sources sheet. Book pages show it as a warning (orange), not "down".
+- Data: Library `MugiSourcePause.needsLogin(id)`, `needsLoginIds()`, `skippedIds()` (= paused + held; what searches
+  skip), `recordNeedsLogin(id)`; `Info.needsLogin`. Cinema `FenrirSourceFlags.loginHold` / `isHeldForLogin(key)` /
+  `releaseLogin(key)` (persisted as `#login` lines in `fenrir_source_flags`); `Info.needsLogin`.
 
 ## Library (tsundoku) — `eu.kanade.presentation.library.components.MugiSourceHealth`
 - `info(id): Info` — `health`, `stale`, `lastAttemptAt`, `lastSuccessAt`, `ms`, `error` (short type), `failuresInARow`,
@@ -61,6 +76,8 @@ across restarts; `lastRunWasOutage` (Library: persisted) tells the UI.
   `progress` while running, `lastFullCheck` / `lastChecked` as the overall time, and `lastRunWasOutage` as a calm note.
 - Call `MugiSourceHealth.refreshStaleIfDue(enabledIds)` when Browse → Sources / Discover opens (the existing
   `FenrirReadHealth.checkIfDue()` call in `FenrirRepoHealthCard` / `FenrirSourceDownChip` already does it).
+
+- Show `advice(info)` where a source's detail is shown (it is null when there's nothing to do).
 
 ## Tests
 `MugiSourceHealthTest` (tsundoku) and `FenrirSourceHealthTest` (composeApp): every status, outage rule, temporary

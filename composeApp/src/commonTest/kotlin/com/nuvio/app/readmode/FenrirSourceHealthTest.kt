@@ -61,4 +61,33 @@ class FenrirSourceHealthTest {
         FenrirSourceFlags.set("h:C", FenrirSourceFlags.Flags(home = false, pinned = false, search = false, streams = false))
         assertFalse(FenrirSourceFlags.autoTurnBackOn("h:C"))
     }
+
+    @Test
+    fun loginPromptsAreNeverBrokenAndOnlyHoldASourceBack() {
+        assertEquals(Failure.AUTH, FenrirSourceHealth.failureOf(Exception("HTTP 403 Forbidden"), false, true))
+        assertEquals(Failure.AUTH, FenrirSourceHealth.failureOf(Exception("Failed to bypass Cloudflare"), false, true))
+        assertEquals(Failure.SOURCE, FenrirSourceHealth.failureOf(Exception("ReferenceError: login is not defined"), false, true))
+        assertEquals(0, FenrirSourceHealth.strikesAfter(0, Failure.AUTH))
+        // one prompt: shown, not held; two in a row: held back from automatic searches
+        assertFalse(FenrirSourceHealth.shouldHoldForLogin(Health.ONLINE, Failure.AUTH))
+        assertTrue(FenrirSourceHealth.shouldHoldForLogin(Health.AUTH_REQUIRED, Failure.AUTH))
+
+        val key = "h:LoginSite"
+        FenrirSourceFlags.set(key, FenrirSourceFlags.Flags(home = true, pinned = true, search = true, streams = true))
+        val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
+        FenrirSourceFlags.holdForLogin(key, now + FenrirSourceHealth.LOGIN_HOLD_MS)
+        assertFalse(FenrirSourceFlags.usedInSearch("h", "LoginSite"))
+        assertFalse(FenrirSourceFlags.usedForStreams("h", "LoginSite"))
+        // not turned off: settings and pin are untouched
+        assertEquals(FenrirSourceFlags.Flags(home = true, pinned = true, search = true, streams = true), FenrirSourceFlags.get(key))
+        assertTrue(key in FenrirSourceFlags.pinOrder.value)
+        assertFalse(key in FenrirSourceFlags.autoOff.value)
+        // works again -> back in searches
+        assertTrue(FenrirSourceFlags.releaseLogin(key))
+        assertTrue(FenrirSourceFlags.usedInSearch("h", "LoginSite"))
+
+        val info = FenrirSourceHealth.infoFrom("x", null, manual = false, checking = false, auto = false, now = now, needsLogin = true)
+        assertTrue(FenrirSourceHealth.advice(info)!!.contains("sign in"))
+        assertNull(FenrirSourceHealth.advice(FenrirSourceHealth.infoFrom("x", null, true, false, false, now, true)))
+    }
 }

@@ -684,7 +684,13 @@ private fun MenuRow(
                 fontFamily = if (pc.mugi) com.nuvio.app.mugi.MugiPlayfair else null,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            if (!rightStatus) Text(
+            // needs a login: say what to do (it isn't broken and comes back on its own)
+            if (info != null && info.health != FenrirSourceHealth.Health.MANUALLY_DISABLED &&
+                (info.health == FenrirSourceHealth.Health.AUTH_REQUIRED || info.needsLogin)
+            ) Text(
+                "Needs a login: open it in WebView · comes back on its own",
+                color = Color(0xFFFF9F43), fontSize = if (pc.mugi) 12.sp else 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            ) else if (!rightStatus) Text(
                 when (health) {
                     FenrirSourceHealth.Status.Broken -> "Not working right now"
                     FenrirSourceHealth.Status.Slow -> "$subtitle · slow"
