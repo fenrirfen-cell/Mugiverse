@@ -43,3 +43,19 @@ r630 = read-mode @ 89065a541 (tsundoku @ 794ab00e2). Checked by commit content (
 - Category turn while swiping; compact header; island on Fold inner; Continue Reading card on Fold inner.
 - Book identification accuracy on the real library; Book matches Confirm/Not this/Choose.
 - Source health statuses with real sources.
+
+## Approved round (owner, 2026-12-09 09:57) — ownership and status
+Claude 1 (design/UI) — done on integrate/atlas, built in the next release:
+- Release Radar 2.0 (compact filters, next-release card, groups, no duplicate titles, ⋮ menu with Undo, bell reminder).
+- Library Universe / Story Bridge / Planner on the full kit layouts.
+- Reading Atlas: "Source only" count; related works named in the book's own language (BookMatchRules.displayName).
+- 0/16 label: Atlas counted only finished entries; begun entries now show "in progress" (AtlasProgress.started).
+- Legacy Nuvio Watch Party off in every build (LEGACY_WATCH_PARTY_ENABLED = false; no request; entry points hidden;
+  invite links inert; code kept; LegacyWatchPartyOffTest).
+Claude 2 (data/engines) — NOT started by Claude 1, his to do: live catalogue verification (respect limits);
+  Webnovel / Novel Updates / Royal Road identification via installed plugins; Atlas story features without AniList
+  (never fabricate); explain KB #1–#4 and optional tracker sign-in to the owner BEFORE implementing.
+  All enrichment async + cached; never block opening books, chapters, browsing, search or playback.
+  Files Claude 1 touched in his area: AtlasGraph.kt (AtlasProgress.started, display only), MugiReadingAtlas.kt
+  (title choice via his displayName; native title in the AniList query).
+Claude 3 (community): stay paused; branches feature/private-social and feature/community preserved, not merged.
