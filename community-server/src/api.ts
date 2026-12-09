@@ -6,6 +6,7 @@ import type { Directory, PublicProfile, RoomInfo, Session } from "./directory.ts
 import { ApiError, type CommunityConfig, DEFAULT_CONFIG } from "./lib/core.ts";
 import { parseSpoilerScope } from "./lib/media.ts";
 import type { NewPost, PostView, Room } from "./room.ts";
+import type { PartyHub } from "./party.ts";
 
 type Methods<T> = { [K in keyof T]: T[K] extends (...args: infer A) => infer R ? (...args: A) => R : never };
 
@@ -13,6 +14,8 @@ type Methods<T> = { [K in keyof T]: T[K] extends (...args: infer A) => infer R ?
 export interface Backend {
   dir<K extends keyof Directory>(method: K, ...args: Parameters<Methods<Directory>[K]>): Promise<Awaited<ReturnType<Methods<Directory>[K]>>>;
   room<K extends keyof Room>(roomId: string, method: K, ...args: Parameters<Methods<Room>[K]>): Promise<Awaited<ReturnType<Methods<Room>[K]>>>;
+  /** Party hub calls on "party:<id>" objects (playback state and live connections). */
+  room<K extends keyof PartyHub & `party${string}`>(roomId: string, method: K, ...args: Parameters<Methods<PartyHub>[K]>): Promise<Awaited<ReturnType<Methods<PartyHub>[K]>>>;
   closeLive(roomId: string): Promise<void>;
   /** Closes one member's live connections in a room (account deleted or suspended). */
   closeLiveFor?(roomId: string, publicId: string): Promise<void>;
@@ -53,9 +56,8 @@ async function withAuthors(backend: Backend, posts: PostView[]): Promise<{ posts
 }
 
 async function openRoom(backend: Backend, session: Session, roomId: string): Promise<RoomInfo> {
-  const room = await backend.dir("room", roomId);
-  await backend.dir("requireRoomAccess", session, room);
-  return room;
+  // Party chats ("party:<id>") are open to their members only.
+  return backend.dir("openRoom", session, roomId);
 }
 
 function decodeSegment(segment: string): string {
@@ -174,6 +176,34 @@ async function route(request: Request, backend: Backend): Promise<Response> {
   if (method === "GET" && at("rooms", "mine")) return json({ rooms: await backend.dir("myRooms", session) });
   if (method === "POST" && at("rooms", "story")) return json(await backend.dir("ensureStoryRoom", session, await readBody(request)));
   if (method === "GET" && at("rooms", "*")) return json(await openRoom(backend, session, path[1]));
+  // Watch Party (private, invite-only). Chat uses /v1/rooms/party:<id>/posts like any room.
+  if (method === "POST" && at("parties")) {
+    const created = await backend.dir("createParty", session, await readBody(request));
+    const state = await backend.room(created.party.roomId as string, "partyInit", session.publicId, created.episode);
+    return json({ party: created.party, code: created.code, state }, 201);
+  }
+  if (method === "POST" && at("parties", "join")) return json({ party: await backend.dir("joinParty", session, (await readBody(request)).code) });
+  if (method === "GET" && at("parties")) return json({ parties: await backend.dir("myParties", session) });
+  if (method === "GET" && at("parties", "*")) {
+    const party = await backend.dir("partyInfo", session, path[1]);
+    return json({ party, snapshot: await backend.room(party.roomId as string, "partySnapshot") });
+  }
+  if (method === "POST" && at("parties", "*", "leave")) {
+    const result = await backend.dir("leaveParty", session, path[1]);
+    const roomId = `party:${path[1]}`;
+    await backend.room(roomId, "partyKick", session.publicId); // closes this member's live connections
+    if (result.newHost) await backend.room(roomId, "partySetHost", result.newHost);
+    if (result.ended) await backend.room(roomId, "partyEnd");
+    return json({ ok: true });
+  }
+  if (method === "POST" && at("parties", "*", "host")) {
+    const result = await backend.dir("partyHostAction", session, path[1], await readBody(request));
+    const roomId = `party:${path[1]}`;
+    if (typeof result.kicked === "string") await backend.room(roomId, "partyKick", result.kicked);
+    if (typeof result.newHost === "string") await backend.room(roomId, "partySetHost", result.newHost);
+    if (result.ended === true) await backend.room(roomId, "partyEnd");
+    return json(result);
+  }
   // Reports, blocks and mutes
   if (method === "POST" && at("reports")) {
     const body = await readBody(request);
@@ -273,6 +303,12 @@ async function route(request: Request, backend: Backend): Promise<Response> {
     }
     if (method === "PUT" && at("mod", "tags", "*")) return json({ tags: await backend.dir("setTags", session, path[2], (await readBody(request)).tags) });
     if (method === "PUT" && at("mod", "age-assurance")) return json(await backend.dir("setAgeAssurance", session, await readBody(request)));
+    if (method === "POST" && at("mod", "parties", "*", "end")) {
+      const reason = (await readBody(request)).reason;
+      await backend.dir("staffEndParty", session, path[2], typeof reason === "string" ? reason : undefined);
+      await backend.room(`party:${path[2]}`, "partyEnd");
+      return json({ ok: true });
+    }
     if (method === "GET" && at("mod", "hate-terms")) return json(await backend.dir("getHateTerms", session));
     if (method === "PUT" && at("mod", "hate-terms")) return json(await backend.dir("setHateTerms", session, await readBody(request)));
     if (method === "POST" && at("mod", "hate-terms", "test")) return json(await backend.dir("testHate", session, (await readBody(request)).text));

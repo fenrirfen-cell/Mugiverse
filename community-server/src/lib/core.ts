@@ -95,6 +95,16 @@ export interface CommunityConfig {
   freshAuthMs: number;
   /** Mature Community: account age needed before the 18+ confirmation is accepted. */
   matureMinAccountAgeMs: number;
+  party: {
+    maxMembers: number;
+    perDay: number;
+    /** A party with nobody connected ends after this long. */
+    idleEndMs: number;
+    /** Party chat is deleted this long after the party ends (time to report something). */
+    chatKeepMs: number;
+    /** Playback pauses when the host has been disconnected this long. */
+    hostAwayMs: number;
+  };
   /** Public sign-up stays off (invite-only) unless the server operator sets ALLOW_PUBLIC_SIGNUP=1. */
   allowPublicSignup: boolean;
   ownerRecoveryDelayMs: number;
@@ -165,6 +175,7 @@ export const DEFAULT_CONFIG: CommunityConfig = {
   turnstileSiteKey: null,
   freshAuthMs: 5 * 60_000,
   matureMinAccountAgeMs: 7 * DAY,
+  party: { maxMembers: 8, perDay: 6, idleEndMs: 12 * HOUR, chatKeepMs: DAY, hostAwayMs: 60_000 },
   allowPublicSignup: false,
   ownerRecoveryDelayMs: 72 * HOUR,
   urgentCategories: ["exploitation", "grooming", "threat", "doxxing"],

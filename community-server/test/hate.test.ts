@@ -99,3 +99,50 @@ test("server: censored before anyone sees it, flagged for review, never an autom
   const again = await w.call("POST", "/v1/rooms/lounge/posts", { body: "zorblax", spoiler: null, filter: false }, other.token);
   assert.equal(again.data.posts[0].body, "*******");
 });
+
+test("multi-word phrases, disguised the same ways, without catching ordinary word pairs", () => {
+  const f = new HateFilter([{ term: "glorp zank", tier: "censor", lang: "en" }, { term: "vex de flarn", tier: "censor", lang: "es" }]);
+  for (const text of ["you glorp zank", "GL0RP  Z@NK!", "glorp zanks", "eres un vex de flarn", "V3X DE FLARN"]) assert.equal(f.censor(text).censored, 1, text);
+  for (const text of ["glorp and zank", "zank glorp", "vex de la flarn", "glorpzank? no"]) assert.equal(f.censor(text).censored, 0, text);
+  assert.equal(f.censor("ok glorp zank, bye").text, "ok ***** ****, bye");
+});
+
+test("mandatory protections: built-in terms can't be allow-listed or downgraded, even by the owner", async () => {
+  // "canaryslurtest" is a harmless built-in test entry (tier "censor").
+  assert.equal(new HateFilter().censor("canaryslurtest").censored, 1);
+  assert.equal(HateFilter.weakensBuiltIn("canaryslurtest"), true);
+  assert.equal(HateFilter.weakensBuiltIn("xxcanaryslurtestxx"), true);
+  assert.equal(HateFilter.weakensBuiltIn("spicy"), false);
+  // Even if a bad list reached the filter, it would be ignored.
+  const weakened = new HateFilter([{ term: "canaryslurtest", tier: "review", lang: "en" }], ["canaryslurtest"]);
+  assert.equal(weakened.censor("c4naryslurtest").censored, 1);
+  const w = await makeWorld();
+  const owner = await register(w, "Captain");
+  await makeOwner(w, owner);
+  const refused = await w.call("PUT", "/v1/mod/hate-terms", { custom: [], allow: ["canaryslurtest"] }, owner.token);
+  assert.equal(refused.status, 400);
+  assert.equal(refused.data.error.code, "protected");
+  // The owner's own terms can still be allow-listed or changed freely.
+  assert.equal((await w.call("PUT", "/v1/mod/hate-terms", { custom: [{ term: "zorblax", tier: "review", lang: "en" }], allow: ["zorblaxite"] }, owner.token)).status, 200);
+  // Moderators can't change the lists at all.
+  const helper = await register(w, "Helper");
+  assert.equal((await w.call("PUT", "/v1/mod/hate-terms", { custom: [], allow: [] }, helper.token)).status, 404);
+});
+
+test("replies and alerts never show uncensored text", async () => {
+  const w = await makeWorld();
+  const owner = await register(w, "Captain");
+  await makeOwner(w, owner);
+  const a = await register(w, "Alpha");
+  const b = await register(w, "Bravo");
+  const first = await w.call("POST", "/v1/rooms/lounge/posts", { body: "canaryslurtest here" }, a.token);
+  w.clock.advance(31_000);
+  await w.call("POST", "/v1/rooms/lounge/posts", { body: "replying", replyTo: first.data.posts[0].id }, b.token);
+  const everything = JSON.stringify([
+    (await w.call("GET", "/v1/rooms/lounge/posts", undefined, b.token)).data,
+    (await w.call("GET", "/v1/staff/inbox", undefined, owner.token)).data,
+    (await w.call("GET", "/v1/me/export", undefined, a.token)).data,
+  ]);
+  assert.ok(!everything.includes("canaryslurtest"));
+  assert.ok(everything.includes("************** here"));
+});

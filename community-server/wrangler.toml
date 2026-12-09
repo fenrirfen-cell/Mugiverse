@@ -33,9 +33,13 @@ name = "ROOMS"
 class_name = "CommunityRoom"
 
 [[durable_objects.bindings]]
+name = "PARTIES"
+class_name = "CommunityParty"
+
+[[durable_objects.bindings]]
 name = "AUDIT_CHECKPOINTS"
 class_name = "CommunityAuditCheckpoints"
 
 [[migrations]]
 tag = "v1"
-new_sqlite_classes = ["CommunityDirectory", "CommunityRoom", "CommunityAuditCheckpoints"]
+new_sqlite_classes = ["CommunityDirectory", "CommunityRoom", "CommunityParty", "CommunityAuditCheckpoints"]

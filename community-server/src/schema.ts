@@ -164,6 +164,28 @@ export const DIRECTORY_SCHEMA: string[] = [
   // Legal holds pause automatic deletion for one account's records (owner only, audited).
   `create table if not exists holds(id text primary key, account_id text not null, reason text not null, created_at integer not null, until integer not null)`,
   `create table if not exists usage(day text not null, metric text not null, value integer not null, primary key(day, metric))`,
+  // Watch Parties (private, invite-only). Only public media ids and titles; never sources or files.
+  `create table if not exists parties(
+    id text primary key,
+    host_account_id text not null,
+    code_hash text not null unique,
+    area text not null,
+    media_key text not null,
+    media_type text not null,
+    title text not null,
+    locked integer not null default 0,
+    created_at integer not null,
+    ended_at integer
+  )`,
+  `create table if not exists party_members(
+    party_id text not null,
+    account_id text not null,
+    joined_at integer not null,
+    left_at integer,
+    kicked integer not null default 0,
+    primary key(party_id, account_id)
+  )`,
+  `create index if not exists party_members_account on party_members(account_id)`,
   `create table if not exists room_stats(room_id text primary key, bytes integer not null, live integer not null, updated_at integer not null)`,
   `create table if not exists rate(key text primary key, window_start integer not null, count integer not null)`,
 ];

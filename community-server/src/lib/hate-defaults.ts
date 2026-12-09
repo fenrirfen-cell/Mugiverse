@@ -2,7 +2,8 @@
 // so the public repository and the app contain no slurs. Generated from a list kept outside the
 // repository; the owner adds, retiers or allow-lists words from the Moderation Center without a
 // new release. "censor" = replaced with asterisks; "review" = often innocent, flagged only.
-// 89 terms: en 67, es 22.
+// Includes the harmless test word "canaryslurtest" so tests can check built-in protections.
+// 131 entries: en 68 words + 26 phrases, es 22 words + 15 phrases.
 
 export const DEFAULT_HATE_HASHES: Record<string, ["censor" | "review", string]> = {
   "5d9475c3c60d2a67": ["censor", "en"],
@@ -67,6 +68,7 @@ export const DEFAULT_HATE_HASHES: Record<string, ["censor" | "review", string]> 
   "7bb27af37d6cf2b8": ["review", "en"],
   "a1aca2f9bef09d3e": ["censor", "en"],
   "7f786259002d0c10": ["review", "en"],
+  "d9c3a500f6f3867f": ["censor", "en"],
   "17d189ba2e036108": ["censor", "en"],
   "ec07b6b1cee6067e": ["review", "en"],
   "b64116fbf4ec5233": ["censor", "en"],
@@ -94,6 +96,47 @@ export const DEFAULT_HATE_HASHES: Record<string, ["censor" | "review", string]> 
   "6a166b710f856efc": ["censor", "es"],
   "19b1634bf89b5e00": ["censor", "es"],
   "c6978ad4ce0cdeb4": ["review", "es"],
+  "ef4c68446f50c6d2": ["censor", "en"],
+  "ba4455cb006b5f98": ["censor", "en"],
+  "c4c68d5bb291ac79": ["censor", "en"],
+  "f04219a4b64ba00c": ["censor", "en"],
+  "6cbf663a171f8091": ["censor", "en"],
+  "abf1896ac056f583": ["censor", "en"],
+  "6d097b70f8e23c06": ["censor", "en"],
+  "5b17da782c7a1555": ["censor", "en"],
+  "e72292102ad74092": ["censor", "en"],
+  "96ff1278cbc33e53": ["censor", "en"],
+  "e33922b82fb0de52": ["censor", "en"],
+  "c40c97687732737d": ["censor", "en"],
+  "afc6ea75abaccfb6": ["censor", "en"],
+  "f48a7c81909b11dd": ["censor", "en"],
+  "1d0165a14b2b280c": ["censor", "en"],
+  "c28becbb4d23481d": ["censor", "en"],
+  "4f7be81c66f2cc06": ["censor", "en"],
+  "3ddb5adecad89a04": ["review", "en"],
+  "6c84b3478d9a4464": ["review", "en"],
+  "902d119d04f80a02": ["review", "en"],
+  "c02ec48ed48ca2ab": ["review", "en"],
+  "6f587609ad4b7283": ["censor", "en"],
+  "9155bab849479f72": ["censor", "en"],
+  "1df4952f51668ebe": ["censor", "en"],
+  "24b724581734fa3a": ["censor", "en"],
+  "dad2776708c07235": ["censor", "en"],
+  "6866f4276f885a55": ["censor", "es"],
+  "008e4e6f2c3be1a1": ["censor", "es"],
+  "47bca53380047395": ["censor", "es"],
+  "64d75a4433bb55f9": ["censor", "es"],
+  "612c4e988099094d": ["censor", "es"],
+  "13dafe20ec51df4f": ["censor", "es"],
+  "149a1dfaa840c6ae": ["censor", "es"],
+  "8da7141a91c76c54": ["censor", "es"],
+  "8c1e4204f7c20992": ["censor", "es"],
+  "b3b3b84ae47a1bea": ["censor", "es"],
+  "4ad62f267b16f02d": ["censor", "es"],
+  "5c48c2f5926aa787": ["censor", "es"],
+  "f611a90b30ec5ce5": ["review", "es"],
+  "11506bbe7bddbd3f": ["censor", "es"],
+  "2b877e439d0612fb": ["censor", "es"],
 };
 
 /** Innocent words that look like slurs (never matched). The owner can add more. */

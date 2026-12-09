@@ -5,6 +5,8 @@ import { DatabaseSync } from "node:sqlite";
 import { type Backend, handleApi } from "../src/api.ts";
 import { MemoryCheckpointStore } from "../src/audit.ts";
 import { Directory } from "../src/directory.ts";
+import { PartyHub, PartyRoom, type PartySocket, type SocketStore } from "../src/party.ts";
+import type { Presence } from "../src/party-session.ts";
 import { ApiError, type Clock, type CommunityConfig, DEFAULT_CONFIG, type Sql } from "../src/lib/core.ts";
 import { b64urlEncode, challengeMessage, sha256, sha256Hex, utf8 } from "../src/lib/crypto.ts";
 import { Room } from "../src/room.ts";
@@ -35,6 +37,8 @@ export interface World {
   clock: TestClock;
   directory: Directory;
   rooms: Map<string, Room>;
+  /** Watch Party hubs with fake sockets (see FakeSocket). */
+  parties: Map<string, { hub: PartyHub; sockets: FakeSocket[] }>;
   call(method: string, path: string, body?: unknown, token?: string | null): Promise<{ status: number; data: any }>;
   turnstileOk: boolean;
   closedLive: string[];
@@ -60,7 +64,21 @@ export async function makeWorld(options: { inviteOnly?: boolean } = {}): Promise
   // Most tests don't need invites; invite tests turn invite-only back on.
   if (!options.inviteOnly) directory.sql.exec(`insert or replace into settings(key, value) values ('invite_only', '0')`);
   const rooms = new Map<string, Room>();
-  const roomFor = (id: string) => {
+  const parties = new Map<string, { hub: PartyHub; sockets: FakeSocket[] }>();
+  const partyFor = (id: string) => {
+    let p = parties.get(id);
+    if (!p) {
+      const sockets: FakeSocket[] = [];
+      const room = new PartyRoom(memorySql(), clock);
+      rooms.set(id, room);
+      const store: SocketStore = { all: () => sockets.filter((x) => x.open), forMember: (pid) => sockets.filter((x) => x.open && x.publicId === pid) };
+      p = { hub: new PartyHub(room, clock, store, DEFAULT_CONFIG.party), sockets };
+      parties.set(id, p);
+    }
+    return p;
+  };
+  const roomFor = (id: string): any => {
+    if (id.startsWith("party:")) return partyFor(id).hub.room;
     let r = rooms.get(id);
     if (!r) {
       r = new Room(memorySql(), clock);
@@ -72,6 +90,7 @@ export async function makeWorld(options: { inviteOnly?: boolean } = {}): Promise
     clock,
     directory,
     rooms,
+    parties,
     turnstileOk: true,
     closedLive: [],
     inbox,
@@ -96,7 +115,12 @@ export async function makeWorld(options: { inviteOnly?: boolean } = {}): Promise
         throw e;
       }
     }) as Backend["dir"],
-    room: (async (roomId: string, method: string, ...args: unknown[]) => wire(await (roomFor(roomId) as any)[method](...wire(args)))) as Backend["room"],
+    room: (async (roomId: string, method: string, ...args: unknown[]) => {
+      const target = roomId.startsWith("party:") && method.startsWith("party") ? partyFor(roomId).hub : roomFor(roomId);
+      const result = wire(await (target as any)[method](...wire(args)));
+      if (roomId.startsWith("party:") && ["create", "react", "deleteOwn", "remove", "approve", "holdForReview", "purgeAuthor"].includes(method)) partyFor(roomId).hub.chatChanged();
+      return result;
+    }) as Backend["room"],
     closeLive: async () => {},
     closeLiveFor: async (roomId, publicId) => {
       world.closedLive.push(`${roomId}:${publicId}`);
@@ -282,4 +306,43 @@ export async function relogin(world: World, ...members: Member[]): Promise<void>
     if (res.status !== 200) throw new Error(`login ${member.handle}: ${res.status}`);
     member.token = res.data.token;
   }
+}
+
+
+/** A test stand-in for a party WebSocket: records what it receives. */
+export class FakeSocket implements PartySocket {
+  presence: Presence = { status: "loading", behindS: 0 };
+  windowStart = 0;
+  count = 0;
+  open = true;
+  received: any[] = [];
+  closedWith: number | null = null;
+  readonly publicId: string;
+  constructor(publicId: string) {
+    this.publicId = publicId;
+  }
+  send(text: string): void {
+    if (this.open) this.received.push(JSON.parse(text));
+  }
+  close(code: number): void {
+    this.open = false;
+    this.closedWith = code;
+  }
+  save(): void {}
+  last(t: string): any {
+    return [...this.received].reverse().find((m) => m.t === t);
+  }
+}
+
+/** Connects a member to a party over a fake WebSocket. */
+export function connect(world: World, partyRoomId: string, publicId: string): FakeSocket {
+  const p = world.parties.get(partyRoomId)!;
+  const socket = new FakeSocket(publicId);
+  p.sockets.push(socket);
+  p.hub.connected(socket);
+  return socket;
+}
+
+export function send(world: World, partyRoomId: string, socket: FakeSocket, msg: Record<string, unknown>): void {
+  world.parties.get(partyRoomId)!.hub.message(socket, JSON.stringify(msg));
 }

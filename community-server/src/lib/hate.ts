@@ -100,6 +100,17 @@ export function termHash(canonicalTerm: string): string {
 // Common inflections removed before lookup (English and Spanish plurals and diminutives).
 const SUFFIXES = ["", "s", "es", "z", "as", "os", "itas", "itos", "ita", "ito", "ish", "y", "ie", "ies"];
 
+/** The word and its likely stems ("bunnies" → "bunny"), for phrase lookups. */
+function stems(word: string): string[] {
+  const out: string[] = [];
+  for (const suffix of SUFFIXES) {
+    if (suffix && (!word.endsWith(suffix) || word.length - suffix.length < 3)) continue;
+    out.push(suffix ? word.slice(0, word.length - suffix.length) : word);
+  }
+  if (word.endsWith("ies") && word.length > 4) out.push(word.slice(0, -3) + "y");
+  return out;
+}
+
 export class HateFilter {
   private readonly table = new Map<string, { tier: HateTier; lang: string }>();
   private readonly allow: Set<string>;
@@ -109,11 +120,54 @@ export class HateFilter {
     for (const [hash, [tier, lang]] of Object.entries(DEFAULT_HATE_HASHES)) this.table.set(hash, { tier, lang });
     // The owner's terms win over the built-in tier for the same word.
     for (const t of custom) {
-      const c = canonical(t.term);
-      if (c.length >= 2) this.table.set(termHash(c), { tier: t.tier, lang: t.lang });
+      const key = HateFilter.keyFor(t.term);
+      if (!key) continue;
+      // The owner's terms can add or tighten, never loosen a built-in "censor" term.
+      if (this.table.get(key)?.tier === "censor" && DEFAULT_HATE_HASHES[key]) continue;
+      this.table.set(key, { tier: t.tier, lang: t.lang });
     }
-    this.allow = new Set([...DEFAULT_HATE_ALLOW, ...allow].map(canonical).filter(Boolean));
+    // Allow-list entries can't switch off built-in protections (checked again when saved).
+    const safeAllow = allow.filter((w) => !HateFilter.weakensBuiltIn(w));
+    this.allow = new Set([...DEFAULT_HATE_ALLOW, ...safeAllow].map(canonical).filter(Boolean));
     this.size = this.table.size;
+  }
+
+  /** Lookup key for a term: single words by their canonical form, phrases as "p:" + words. */
+  static keyFor(term: string): string | null {
+    const words = term.trim().split(/\s+/).map(canonical).filter(Boolean);
+    if (!words.length || words.join("").length < 2) return null;
+    return termHash(words.length === 1 ? words[0] : `p:${words.join(" ")}`);
+  }
+
+  /**
+   * True when a never-flag word would hide a built-in "censor" term (the word itself, or a
+   * built-in slur inside it), unless it's one of the built-in innocent look-alikes.
+   */
+  static weakensBuiltIn(word: string): boolean {
+    const c = canonical(word);
+    if (!c || DEFAULT_HATE_ALLOW.map(canonical).includes(c)) return false;
+    const builtIn = (h: string) => DEFAULT_HATE_HASHES[h]?.[0] === "censor";
+    for (const form of forms(word)) {
+      for (const suffix of SUFFIXES) {
+        if (suffix && (!form.endsWith(suffix) || form.length - suffix.length < 3)) continue;
+        if (builtIn(termHash(suffix ? form.slice(0, form.length - suffix.length) : form))) return true;
+      }
+    }
+    for (let len = Math.min(c.length, 20); len >= 4; len--) {
+      for (let i = 0; i + len <= c.length; i++) if (builtIn(termHash(c.slice(i, i + len)))) return true;
+    }
+    return false;
+  }
+
+  /** Phrase lookup over consecutive words (inflections tried on the last word). */
+  private lookupPhrase(words: string[]): { tier: HateTier; lang: string } | null {
+    const canon = words.map((w) => canonical(w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "")));
+    if (canon.some((w) => !w)) return null;
+    for (const tail of stems(canon[canon.length - 1])) {
+      const hit = this.table.get(termHash(`p:${[...canon.slice(0, -1), tail].join(" ")}`));
+      if (hit) return hit;
+    }
+    return null;
   }
 
   /** Looks one canonical candidate up, trying common inflections; allow-listed words never match. */
@@ -125,6 +179,10 @@ export class HateFilter {
       if (this.allow.has(stem)) continue;
       const hit = this.table.get(termHash(stem));
       if (hit) return hit;
+    }
+    if (c.endsWith("ies") && c.length > 4) {
+      const y = c.slice(0, -3) + "y";
+      if (!this.allow.has(y)) return this.table.get(termHash(y)) ?? null;
     }
     return null;
   }
@@ -174,7 +232,25 @@ export class HateFilter {
       }
     }
 
-    // 2) Spaced-out spellings across words: "n a m e" or "na me". Only "censor" terms, and only
+    // 2) Multi-word phrases (2 to 4 words), each word folded the same way ("p0rch m0nkey").
+    for (let i = 0; i < words.length; i++) {
+      for (let n = 4; n >= 2; n--) {
+        if (i + n > words.length) continue;
+        const span = words.slice(i, i + n);
+        if (covered.has(span[0].start) && covered.has(span[n - 1].start)) continue;
+        const hit = this.lookupPhrase(span.map((x) => x.raw));
+        if (hit) {
+          const first = span[0].raw;
+          const last = span[n - 1].raw;
+          const lead = first.length - first.replace(/^[^\p{L}\p{N}]+/u, "").length;
+          const trail = last.length - last.replace(/[^\p{L}\p{N}]+$/u, "").length;
+          add(span[0].start + (lead < first.length ? lead : 0), span[n - 1].end - (trail < last.length ? trail : 0), hit);
+          break;
+        }
+      }
+    }
+
+    // 3) Spaced-out spellings across words: "n a m e" or "na me". Only "censor" terms, and only
     //    when every piece is short, so two ordinary words don't combine into a false match.
     for (let i = 0; i < words.length; i++) {
       if (covered.has(words[i].start)) continue;

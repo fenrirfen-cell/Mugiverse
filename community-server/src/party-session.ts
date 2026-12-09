@@ -1,0 +1,202 @@
+// Watch Party playback state: server-authoritative, pure logic (no I/O), so it can be tested in
+// Node and used by the CommunityParty Durable Object.
+//
+// What is shared between participants: play/pause, a position in milliseconds, the episode
+// number (for series), readiness and a coarse "behind by about N seconds" status. Never stream
+// URLs, request headers, file names, torrent hashes, sources, accounts or profile data. Each
+// participant plays the title from their own authorized source.
+
+export interface Episode {
+  season: number;
+  episode: number;
+}
+
+export interface PlaybackState {
+  playing: boolean;
+  /** Position at `at` (server clock, ms). While playing, position advances in real time. */
+  positionMs: number;
+  at: number;
+  rate: number;
+  /** Increases with every change; clients ignore older states. */
+  seq: number;
+  /** Public id of whoever made the last change (null = the server, e.g. auto-pause). */
+  by: string | null;
+  episode: Episode | null;
+  readyCheck: { id: number; startedAt: number; ready: string[]; notReady: string[] } | null;
+  /** When false (default) only the host controls playback. */
+  everyoneControls: boolean;
+  host: string;
+  hostAway: boolean;
+  ended: boolean;
+  endedAt?: number;
+}
+
+export type MemberStatus = "loading" | "buffering" | "ready" | "playing" | "paused" | "away";
+const STATUSES: MemberStatus[] = ["loading", "buffering", "ready", "playing", "paused", "away"];
+
+export interface Presence {
+  status: MemberStatus;
+  /** Rounded "behind the party by" in seconds (0 = in step). Exact positions aren't shared. */
+  behindS: number;
+}
+
+export interface Outcome {
+  /** Sent back to the sender only. */
+  reply?: Record<string, unknown>;
+  /** Sent to everyone in the party (including the sender). */
+  broadcast?: Record<string, unknown>;
+  /** New presence for the sender, if it changed. */
+  presence?: Presence;
+}
+
+export const MAX_POSITION_MS = 24 * 3_600_000;
+const BEHIND_STEP_S = 5;
+
+export function newState(host: string, now: number, episode: Episode | null): PlaybackState {
+  return {
+    playing: false, positionMs: 0, at: now, rate: 1, seq: 1, by: null, episode, readyCheck: null,
+    everyoneControls: false, host, hostAway: false, ended: false,
+  };
+}
+
+/** Where the party is now. */
+export function positionAt(state: PlaybackState, now: number): number {
+  const pos = state.playing ? state.positionMs + Math.max(0, now - state.at) * state.rate : state.positionMs;
+  return Math.min(MAX_POSITION_MS, Math.max(0, Math.round(pos)));
+}
+
+function validPosition(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= MAX_POSITION_MS ? Math.round(value) : null;
+}
+
+function error(code: string, message: string): Outcome {
+  return { reply: { t: "error", code, message } };
+}
+
+/** The view sent to clients (no private data: only public ids). */
+export function publicState(state: PlaybackState): Record<string, unknown> {
+  return { ...state };
+}
+
+/**
+ * Applies one message from a participant. `state` is changed in place when the message is
+ * accepted. Unknown or malformed messages are refused politely and change nothing.
+ */
+export function apply(state: PlaybackState, from: string, msg: Record<string, unknown>, now: number): Outcome {
+  if (state.ended) return error("ended", "This party has ended.");
+  const isHost = from === state.host;
+  const canControl = isHost || state.everyoneControls;
+  const change = (action: string, mutate: () => void): Outcome => {
+    mutate();
+    state.seq += 1;
+    state.by = from;
+    state.at = now;
+    return { broadcast: { t: "state", action, state: publicState(state), serverMs: now } };
+  };
+
+  switch (msg.t) {
+    case "sync":
+      // Clock sample: the client measures the round trip and estimates the server clock.
+      return { reply: { t: "sync", n: typeof msg.n === "number" ? msg.n : 0, serverMs: now } };
+
+    case "control": {
+      if (!canControl) return error("not_host", "Only the host controls playback in this party.");
+      const action = msg.action;
+      const position = msg.positionMs === undefined ? positionAt(state, now) : validPosition(msg.positionMs);
+      if (position === null) return error("bad_position", "That position isn't valid.");
+      if (action === "play") return change("play", () => { state.positionMs = position; state.playing = true; state.readyCheck = null; });
+      if (action === "pause") return change("pause", () => { state.positionMs = position; state.playing = false; });
+      if (action === "seek") return change("seek", () => { state.positionMs = position; });
+      return error("bad_action", "Unknown action.");
+    }
+
+    case "episode": {
+      if (!isHost) return error("not_host", "Only the host can change the episode.");
+      const season = msg.season;
+      const episode = msg.episode;
+      if (!Number.isInteger(season) || !Number.isInteger(episode) || (season as number) < 0 || (season as number) > 200 || (episode as number) < 0 || (episode as number) > 5000) {
+        return error("bad_episode", "That episode isn't valid.");
+      }
+      return change("episode", () => {
+        state.episode = { season: season as number, episode: episode as number };
+        state.positionMs = 0;
+        state.playing = false;
+        state.readyCheck = null;
+      });
+    }
+
+    case "ready_check": {
+      if (!isHost) return error("not_host", "Only the host can start a ready check.");
+      return change("ready_check", () => {
+        state.playing = false;
+        state.positionMs = positionAt(state, now);
+        state.readyCheck = { id: (state.readyCheck?.id ?? 0) + 1, startedAt: now, ready: [], notReady: [] };
+      });
+    }
+
+    case "ready": {
+      const check = state.readyCheck;
+      if (!check) return error("no_check", "There's no ready check right now.");
+      const ready = msg.ready === true;
+      check.ready = check.ready.filter((p) => p !== from);
+      check.notReady = check.notReady.filter((p) => p !== from);
+      (ready ? check.ready : check.notReady).push(from);
+      state.seq += 1;
+      return { broadcast: { t: "state", action: "ready", state: publicState(state), serverMs: now } };
+    }
+
+    case "settings": {
+      if (!isHost) return error("not_host", "Only the host can change party settings.");
+      if (typeof msg.everyoneControls !== "boolean") return error("bad_settings", "Unknown setting.");
+      const value = msg.everyoneControls;
+      return change("settings", () => { state.everyoneControls = value; });
+    }
+
+    case "status": {
+      const status = msg.status as MemberStatus;
+      if (!STATUSES.includes(status)) return error("bad_status", "Unknown status.");
+      const position = validPosition(msg.positionMs);
+      const gap = position === null ? 0 : Math.max(0, positionAt(state, now) - position);
+      // Rounded to 5-second steps: enough for "behind" notices without sharing exact positions.
+      const behindS = gap < 2_000 ? 0 : Math.max(BEHIND_STEP_S, Math.round(gap / 1000 / BEHIND_STEP_S) * BEHIND_STEP_S);
+      return { presence: { status, behindS } };
+    }
+
+    default:
+      return error("bad_message", "Unknown message.");
+  }
+}
+
+/** Host left (or came back). Playback pauses while the host is away, so nobody runs ahead. */
+export function hostAway(state: PlaybackState, away: boolean, now: number): Record<string, unknown> | null {
+  if (state.ended || state.hostAway === away) return null;
+  state.hostAway = away;
+  if (away && state.playing) {
+    state.positionMs = positionAt(state, now);
+    state.playing = false;
+  }
+  state.seq += 1;
+  state.by = null;
+  state.at = now;
+  return { t: "state", action: away ? "host_away" : "host_back", state: publicState(state), serverMs: now };
+}
+
+export function transferHost(state: PlaybackState, to: string, now: number): Record<string, unknown> {
+  state.host = to;
+  state.hostAway = false;
+  state.seq += 1;
+  state.by = null;
+  state.at = now;
+  return { t: "state", action: "host", state: publicState(state), serverMs: now };
+}
+
+/** Parses a client message safely (small JSON objects only). */
+export function parseMessage(raw: string | ArrayBuffer): Record<string, unknown> | null {
+  if (typeof raw !== "string" || raw.length > 1024) return null;
+  try {
+    const value = JSON.parse(raw) as unknown;
+    return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}

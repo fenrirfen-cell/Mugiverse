@@ -485,6 +485,8 @@ export class Directory {
         deleted_at = ?, enforcement = ?, role = 'member' where id = ?`,
       `deleted:${id}`, `deleted:${id}`, this.config.avatars[0], now, enforcement, id,
     );
+    this.sql.exec(`update parties set ended_at = ? where host_account_id = ? and ended_at is null`, now, id);
+    this.sql.exec(`update party_members set left_at = ? where account_id = ? and left_at is null`, now, id);
     for (const table of ["sessions", "follows", "account_rooms", "blocks", "passkeys", "enrollments", "handle_reservations", "notifications", "owner_recovery"]) {
       this.sql.exec(`delete from ${table} where account_id = ?`, id);
     }
@@ -572,7 +574,7 @@ export class Directory {
       now, dayKey, dayPosts + 1, dayKey, session.accountId,
     );
     this.sql.exec(`insert or ignore into account_rooms(account_id, room_id) values (?, ?)`, session.accountId, room.id);
-    this.sql.exec(`update rooms set last_activity = ? where id = ?`, now, room.id);
+    if (room.kind !== "party") this.sql.exec(`update rooms set last_activity = ? where id = ?`, now, room.id);
   }
 
   /**
@@ -618,7 +620,7 @@ export class Directory {
    */
   async roomContext(token: string | null, roomId: string): Promise<{ session: Session; room: RoomInfo; viewer: { publicId: string; hidden: string[]; blockedBy: string[]; moderator: boolean } }> {
     const session = await this.authenticate(token);
-    const room = this.room(roomId);
+    const room = this.roomFor(session, roomId);
     this.requireRoomAccess(session, room);
     const relations = this.relations(session);
     return { session, room, viewer: { publicId: session.publicId, hidden: relations.hidden, blockedBy: relations.blockedBy, moderator: session.role !== "member" } };
@@ -1636,6 +1638,204 @@ export class Directory {
     return this.me(session.accountId);
   }
 
+  // ------------------------------------------------------------------ Watch Party (private, invite-only)
+
+  /** Rooms and party chats share the same chat rules. A party's chat id is "party:<id>". */
+  roomFor(session: Session, roomId: string): RoomInfo {
+    if (!roomId.startsWith("party:")) return this.room(roomId);
+    const party = this.partyRow(roomId.slice(6));
+    // Members only (staff reach party messages through reports, never by browsing).
+    this.requirePartyMember(session, party);
+    return {
+      id: roomId, kind: "party", area: str(party, "area") as Area, mediaKey: str(party, "media_key"), mediaType: str(party, "media_type"),
+      title: str(party, "title"), locked: false, slowModeMs: 0, followers: "<10", recentlyActive: true, system: false,
+    };
+  }
+
+  /** For report checks: the room (or party chat) the reporter can see. */
+  openRoom(session: Session, roomId: string): RoomInfo {
+    const room = this.roomFor(session, roomId);
+    this.requireRoomAccess(session, room);
+    return room;
+  }
+
+  private partyRow(partyId: string): Row {
+    const row = this.sql.exec<Row>(`select * from parties where id = ?`, partyId)[0];
+    if (!row || row.ended_at != null) throw new ApiError(404, "party", "This party has ended or doesn't exist.");
+    return row;
+  }
+
+  private requirePartyMember(session: Session, party: Row): void {
+    const m = this.sql.exec<Row>(`select kicked, left_at from party_members where party_id = ? and account_id = ?`, str(party, "id"), session.accountId)[0];
+    if (!m || num(m, "kicked") === 1 || m.left_at != null) throw new ApiError(404, "party", "This party has ended or doesn't exist.");
+  }
+
+  private partyMembers(partyId: string): Row[] {
+    return this.sql.exec<Row>(
+      `select a.public_id, m.account_id, m.joined_at from party_members m join accounts a on a.id = m.account_id
+       where m.party_id = ? and m.kicked = 0 and m.left_at is null and a.status != 'deleted' order by m.joined_at asc`, partyId,
+    );
+  }
+
+  /** What members see: public ids only (names and avatars come from public profiles). */
+  partyInfo(session: Session, partyId: string): Record<string, unknown> {
+    const party = this.partyRow(partyId);
+    this.requirePartyMember(session, party);
+    const members = this.partyMembers(partyId).map((m) => str(m, "public_id"));
+    const host = this.sql.exec<Row>(`select public_id from accounts where id = ?`, str(party, "host_account_id"))[0];
+    return {
+      id: partyId, roomId: `party:${partyId}`, area: party.area, mediaKey: party.media_key, mediaType: party.media_type, title: party.title,
+      host: host ? str(host, "public_id") : null, members, profiles: this.publicProfiles(members), locked: num(party, "locked") === 1,
+      maxMembers: this.config.party.maxMembers, youAreHost: str(party, "host_account_id") === session.accountId,
+    };
+  }
+
+  /**
+   * Starts a private party for a public title. The invitation code is shown to the host once;
+   * only its hash is stored. Private (Secret Library) and local titles can't be used: the app
+   * only offers parties for public catalog ids, and the server accepts nothing else.
+   */
+  async createParty(session: Session, input: Record<string, unknown>): Promise<{ party: Record<string, unknown>; code: string; episode: { season: number; episode: number } | null }> {
+    this.requireWritable(session);
+    this.requireCapacity("conserve");
+    if (session.status !== "active") throw new ApiError(403, "restricted", "You can't start a party while your account is restricted.");
+    const mediaKey = typeof input.mediaKey === "string" ? input.mediaKey : "";
+    const mediaType = typeof input.mediaType === "string" ? input.mediaType : "";
+    if (!validMediaKey(mediaKey) || !(MEDIA_TYPES as readonly string[]).includes(mediaType)) throw new ApiError(400, "media", "Watch Parties are only for titles from the public catalog.");
+    const area: Area = input.area === "mature" ? "mature" : "general";
+    if (area === "mature" && !session.matureEligible) throw new ApiError(403, "mature", "Mature parties need Mature Community access.");
+    if (typeof input.title !== "string" || this.hate().nameProblem(input.title) === "censor") throw new ApiError(400, "title", "That title isn't allowed.");
+    const title = this.checkUserText(input.title, area, 120).text.replace(/\n/g, " ");
+    if (!this.rate(`parties:${session.accountId}`, DAY, this.config.party.perDay)) throw new ApiError(429, "slow_down", "You've started a lot of parties today.");
+    const now = this.clock.now();
+    // One active party per host keeps things simple (and cheap).
+    for (const old of this.sql.exec<Row>(`select id from parties where host_account_id = ? and ended_at is null`, session.accountId)) {
+      this.sql.exec(`update parties set ended_at = ? where id = ?`, now, str(old, "id"));
+    }
+    const id = randomId();
+    const code = this.newCode(3);
+    this.sql.exec(
+      `insert into parties(id, host_account_id, code_hash, area, media_key, media_type, title, created_at) values (?, ?, ?, ?, ?, ?, ?, ?)`,
+      id, session.accountId, await this.codeHash(code), area, mediaKey, mediaType, title, now,
+    );
+    this.sql.exec(`insert into party_members(party_id, account_id, joined_at) values (?, ?, ?)`, id, session.accountId, now);
+    const season = Number.isInteger(input.season) ? (input.season as number) : null;
+    const ep = Number.isInteger(input.episode) ? (input.episode as number) : null;
+    const episode = season !== null && ep !== null && season >= 0 && season <= 200 && ep >= 0 && ep <= 5000 ? { season, episode: ep } : null;
+    return { party: this.partyInfo(session, id), code, episode };
+  }
+
+  /** Joins with a private invitation code. */
+  async joinParty(session: Session, code: unknown): Promise<Record<string, unknown>> {
+    if (this.emergency()) throw new ApiError(503, "paused", "Community is paused right now.");
+    if (["suspended", "protective", "banned"].includes(session.status)) throw new ApiError(403, "suspended", "Your Community account is suspended.");
+    if (!this.rate(`party_join:${session.accountId}`, HOUR, 20)) throw new ApiError(429, "slow_down", "Too many attempts. Try again later.");
+    const party = this.sql.exec<Row>(`select * from parties where code_hash = ? and ended_at is null`, await this.codeHash(code))[0];
+    const nope = new ApiError(404, "party", "That invitation isn't valid, or the party is full or has ended.");
+    if (!party) throw nope;
+    const id = str(party, "id");
+    const existing = this.sql.exec<Row>(`select kicked from party_members where party_id = ? and account_id = ?`, id, session.accountId)[0];
+    if (existing && num(existing, "kicked") === 1) throw nope;
+    if (str(party, "area") === "mature" && !session.matureEligible) throw nope;
+    if (!existing || existing.left_at != null) {
+      if (num(party, "locked") === 1) throw new ApiError(403, "locked", "The host has locked this party.");
+      if (this.partyMembers(id).length >= this.config.party.maxMembers) throw nope;
+    }
+    // People who blocked each other aren't put in the same private party.
+    const host = this.sql.exec<Row>(`select public_id from accounts where id = ?`, str(party, "host_account_id"))[0];
+    const blocked = this.sql.exec<Row>(
+      `select 1 from blocks where kind = 'block' and ((account_id = ? and target_public_id = ?) or (account_id = ? and target_public_id = ?))`,
+      session.accountId, str(host, "public_id"), str(party, "host_account_id"), session.publicId,
+    )[0];
+    if (blocked) throw nope;
+    this.sql.exec(
+      `insert into party_members(party_id, account_id, joined_at) values (?, ?, ?) on conflict(party_id, account_id) do update set left_at = null`,
+      id, session.accountId, this.clock.now(),
+    );
+    return this.partyInfo(session, id);
+  }
+
+  myParties(session: Session): Record<string, unknown>[] {
+    return this.sql.exec<Row>(
+      `select p.id from parties p join party_members m on m.party_id = p.id
+       where m.account_id = ? and m.kicked = 0 and m.left_at is null and p.ended_at is null order by p.created_at desc`, session.accountId,
+    ).map((r) => this.partyInfo(session, str(r, "id")));
+  }
+
+  /**
+   * Leaving. If the host leaves, the longest-present member becomes host; an empty party ends.
+   * Returns what the party object must be told.
+   */
+  leaveParty(session: Session, partyId: string): { newHost: string | null; ended: boolean } {
+    const party = this.partyRow(partyId);
+    this.requirePartyMember(session, party);
+    this.sql.exec(`update party_members set left_at = ? where party_id = ? and account_id = ?`, this.clock.now(), partyId, session.accountId);
+    if (str(party, "host_account_id") !== session.accountId) return { newHost: null, ended: false };
+    const next = this.partyMembers(partyId)[0];
+    if (!next) {
+      this.sql.exec(`update parties set ended_at = ? where id = ?`, this.clock.now(), partyId);
+      return { newHost: null, ended: true };
+    }
+    this.sql.exec(`update parties set host_account_id = ? where id = ?`, str(next, "account_id"), partyId);
+    return { newHost: str(next, "public_id"), ended: false };
+  }
+
+  /** Host controls: lock/unlock, remove someone, hand over host, new invitation code, end. */
+  async partyHostAction(session: Session, partyId: string, input: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const party = this.partyRow(partyId);
+    if (str(party, "host_account_id") !== session.accountId) throw new ApiError(403, "not_host", "Only the host can do that.");
+    const now = this.clock.now();
+    const target = typeof input.publicId === "string" ? this.sql.exec<Row>(`select id, public_id from accounts where public_id = ?`, input.publicId)[0] : undefined;
+    switch (input.action) {
+      case "lock":
+      case "unlock":
+        this.sql.exec(`update parties set locked = ? where id = ?`, input.action === "lock" ? 1 : 0, partyId);
+        return { ok: true };
+      case "kick":
+        if (!target || str(target, "id") === session.accountId) throw new ApiError(400, "member", "Choose a member.");
+        this.sql.exec(`update party_members set kicked = 1 where party_id = ? and account_id = ?`, partyId, str(target, "id"));
+        return { kicked: str(target, "public_id") };
+      case "transfer": {
+        if (!target || !this.partyMembers(partyId).some((m) => str(m, "account_id") === str(target, "id"))) throw new ApiError(400, "member", "Choose someone in the party.");
+        this.sql.exec(`update parties set host_account_id = ? where id = ?`, str(target, "id"), partyId);
+        return { newHost: str(target, "public_id") };
+      }
+      case "new_code": {
+        const code = this.newCode(3);
+        this.sql.exec(`update parties set code_hash = ? where id = ?`, await this.codeHash(code), partyId);
+        return { code };
+      }
+      case "end":
+        this.sql.exec(`update parties set ended_at = ? where id = ?`, now, partyId);
+        return { ended: true };
+      default:
+        throw new ApiError(400, "action", "Unknown action.");
+    }
+  }
+
+  /** WebSocket access check: member of an active party. */
+  async partyAccess(token: string | null, partyId: string): Promise<{ publicId: string; area: string }> {
+    const session = await this.authenticate(token);
+    if (["suspended", "protective", "banned"].includes(session.status)) throw new ApiError(403, "suspended", "Your Community account is suspended.");
+    const party = this.partyRow(partyId);
+    this.requirePartyMember(session, party);
+    if (str(party, "area") === "mature" && !session.matureEligible) throw new ApiError(404, "party", "This party has ended or doesn't exist.");
+    return { publicId: session.publicId, area: str(party, "area") };
+  }
+
+  /** Called by the party object when it ends by itself (nobody connected for 12 hours). */
+  partyEnded(partyId: string): void {
+    this.sql.exec(`update parties set ended_at = ? where id = ? and ended_at is null`, this.clock.now(), partyId);
+  }
+
+  /** Staff can end a party that a report shows is breaking the rules. */
+  async staffEndParty(session: Session, partyId: string, reason?: string): Promise<void> {
+    this.requireModerator(session);
+    this.partyRow(partyId);
+    this.sql.exec(`update parties set ended_at = ? where id = ?`, this.clock.now(), partyId);
+    await this.audit(this.actorOf(session), "party:end", `party:${partyId}`, reason ?? "Party ended by staff");
+  }
+
   // ------------------------------------------------------------------ hate-speech filter (owner-managed terms)
 
   private hateCache: { key: string; filter: HateFilter } | null = null;
@@ -1686,6 +1886,11 @@ export class Directory {
       if (term.length >= 2) custom.push({ term, tier, lang });
     }
     const allow = (Array.isArray(input.allow) ? input.allow : []).filter((x): x is string => typeof x === "string").map((x) => x.trim().slice(0, 60)).filter((x) => x.length >= 2).slice(0, 2000);
+    // Mandatory protections: never-flag words can't switch off a built-in slur.
+    const weakening = allow.filter((w) => HateFilter.weakensBuiltIn(w));
+    if (weakening.length) {
+      throw new ApiError(400, "protected", "Some never-flag words would switch off built-in hate-speech protections, so they weren't saved.", { refused: weakening });
+    }
     this.putSetting("hate_terms", JSON.stringify(custom));
     this.putSetting("hate_allow", JSON.stringify(allow));
     // The audit record has counts only; the words themselves stay out of the permanent record.
@@ -2101,6 +2306,8 @@ export class Directory {
     this.sql.exec(`delete from usage where day < ?`, new Date(now - 35 * DAY).toISOString().slice(0, 10));
     this.sql.exec(`delete from notifications where (read_at is not null and read_at < ?) or updated_at < ?`, now - 30 * DAY, now - 90 * DAY);
     this.sql.exec(`delete from owner_recovery where status != 'pending' and requested_at < ?`, now - 30 * DAY);
+    this.sql.exec(`delete from party_members where party_id in (select id from parties where ended_at is not null and ended_at < ?)`, now - this.config.party.chatKeepMs);
+    this.sql.exec(`delete from parties where ended_at is not null and ended_at < ?`, now - this.config.party.chatKeepMs);
 
     // Closed reports: 6 months; reports confirmed as serious: 2 years.
     purge("reports",

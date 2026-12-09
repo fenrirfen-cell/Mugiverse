@@ -7,10 +7,12 @@ import { auditKeysFromEnv, type Checkpoint, type CheckpointStore } from "./audit
 import { Directory, type DirectorySecrets } from "./directory.ts";
 import { ApiError, DAY, DEFAULT_CONFIG, type Sql, systemClock } from "./lib/core.ts";
 import { Room } from "./room.ts";
+import { PartyHub, PartyRoom, type PartySocket, type SocketStore } from "./party.ts";
 
 export interface Env {
   DIRECTORY: DurableObjectNamespace<CommunityDirectory>;
   ROOMS: DurableObjectNamespace<CommunityRoom>;
+  PARTIES: DurableObjectNamespace<CommunityParty>;
   /** Independent store for signed audit checkpoints (detects removed records). */
   AUDIT_CHECKPOINTS: DurableObjectNamespace<CommunityAuditCheckpoints>;
   /** Secrets (wrangler secret put). Never committed, never logged, never sent to the app. */
@@ -288,13 +290,139 @@ export class CommunityRoom extends DurableObject<Env> {
   }
 }
 
+interface SocketAttachment {
+  publicId: string;
+  presence: { status: "loading" | "buffering" | "ready" | "playing" | "paused" | "away"; behindS: number };
+  windowStart: number;
+  count: number;
+}
+
+/** One Watch Party: its chat (a Room) and its live playback hub. */
+export class CommunityParty extends DurableObject<Env> {
+  private party: PartyRoom;
+  private hub: PartyHub;
+  private name = "unknown";
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    this.party = new PartyRoom(sqlOf(ctx.storage, () => undefined), systemClock);
+    const wrap = (ws: WebSocket): PartySocket => {
+      const a = (ws.deserializeAttachment() ?? { publicId: "unknown", presence: { status: "loading", behindS: 0 }, windowStart: 0, count: 0 }) as SocketAttachment;
+      const socket: PartySocket = {
+        publicId: a.publicId, presence: a.presence, windowStart: a.windowStart, count: a.count,
+        send: (text) => ws.send(text),
+        close: (code, reason) => ws.close(code, reason),
+        save: () => ws.serializeAttachment({ publicId: socket.publicId, presence: socket.presence, windowStart: socket.windowStart, count: socket.count }),
+      };
+      return socket;
+    };
+    const store: SocketStore = {
+      all: () => ctx.getWebSockets().map(wrap),
+      forMember: (publicId) => ctx.getWebSockets(`member:${publicId}`).map(wrap),
+    };
+    this.hub = new PartyHub(this.party, systemClock, store, DEFAULT_CONFIG.party);
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+  }
+
+  private async schedule(at: number | null): Promise<void> {
+    if (at === null) return;
+    const current = await this.ctx.storage.getAlarm();
+    if (!current || at < current) await this.ctx.storage.setAlarm(at);
+  }
+
+  /** Chat methods (same as rooms) and party controls, called by the Worker after its checks. */
+  async call(method: string, args: unknown[], roomId?: string): Promise<Wire> {
+    if (roomId && this.name === "unknown") {
+      this.name = roomId;
+      await this.ctx.storage.put("name", roomId);
+    }
+    if (method.startsWith("party")) {
+      const fn = (this.hub as unknown as Record<string, unknown>)[method];
+      if (typeof fn !== "function") return { ok: false, error: { status: 404, code: "not_found", message: "Not found." } };
+      const result = await wrap(() => (fn as (...a: unknown[]) => unknown).apply(this.hub, args));
+      if (result.ok && method === "partyEnd") await this.ctx.storage.setAlarm(result.value as number);
+      return result;
+    }
+    const fn = (this.party as unknown as Record<string, unknown>)[method];
+    const allowed = ["list", "get", "create", "react", "deleteOwn", "remove", "holdForReview", "approve", "purgeAuthor", "excerpt", "exportAuthor"];
+    if (typeof fn !== "function" || !allowed.includes(method)) return { ok: false, error: { status: 404, code: "not_found", message: "Not found." } };
+    const result = await wrap(() => (fn as (...a: unknown[]) => unknown).apply(this.party, args));
+    // New or changed chat: a tiny ping; clients re-read through the API with their own filters.
+    if (result.ok && CHANGES.has(method)) this.hub.chatChanged();
+    return result;
+  }
+
+  /** Live connection; the Worker has checked the session and membership. */
+  async fetch(request: Request): Promise<Response> {
+    const member = request.headers.get("x-member");
+    if (request.headers.get("upgrade") !== "websocket" || !member) return new Response("Not found", { status: 404 });
+    const pair = new WebSocketPair();
+    this.ctx.acceptWebSocket(pair[1], [`member:${member}`]);
+    const attachment: SocketAttachment = { publicId: member, presence: { status: "loading", behindS: 0 }, windowStart: 0, count: 0 };
+    pair[1].serializeAttachment(attachment);
+    await this.schedule(this.hub.connected({
+      ...attachment,
+      send: (text) => pair[1].send(text),
+      close: (code, reason) => pair[1].close(code, reason),
+      save: () => pair[1].serializeAttachment(attachment),
+    }));
+    return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+
+  async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    const a = ws.deserializeAttachment() as SocketAttachment;
+    const socket: PartySocket = {
+      ...a,
+      send: (text) => ws.send(text),
+      close: (code, reason) => ws.close(code, reason),
+      save: () => ws.serializeAttachment({ publicId: socket.publicId, presence: socket.presence, windowStart: socket.windowStart, count: socket.count }),
+    };
+    this.hub.message(socket, message);
+  }
+
+  async webSocketClose(ws: WebSocket, code: number): Promise<void> {
+    const a = ws.deserializeAttachment() as SocketAttachment;
+    try {
+      ws.close(code, "bye");
+    } catch {
+      // closed
+    }
+    await this.schedule(this.hub.disconnected({ ...a, send: () => undefined, close: () => undefined, save: () => undefined }));
+  }
+
+  async closeLive(): Promise<void> {
+    for (const ws of this.ctx.getWebSockets()) {
+      try {
+        ws.close(4003, "paused");
+      } catch {
+        // closed
+      }
+    }
+  }
+
+  async closeLiveFor(publicId: string): Promise<void> {
+    this.hub.partyKick(publicId);
+  }
+
+  async alarm(): Promise<void> {
+    if (this.name === "unknown") this.name = (await this.ctx.storage.get<string>("name")) ?? "unknown";
+    const result = this.hub.alarm();
+    if (result.endedNow && this.name.startsWith("party:")) {
+      await this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory")).call("partyEnded", [this.name.slice(6)]);
+    }
+    if (result.next !== null) await this.ctx.storage.setAlarm(result.next);
+  }
+}
+
 /** Requests counted in this Worker instance, sent to the Directory every 50 (estimate). */
 let workerRequests = 0;
 let workerErrors = 0;
 
 function backendFor(env: Env): Backend {
   const directory = () => env.DIRECTORY.get(env.DIRECTORY.idFromName("directory"));
-  const room = (id: string) => env.ROOMS.get(env.ROOMS.idFromName(id));
+  // Party chats ("party:<id>") live in their own objects with the playback hub.
+  const room = (id: string) =>
+    (id.startsWith("party:") ? env.PARTIES.get(env.PARTIES.idFromName(id)) : env.ROOMS.get(env.ROOMS.idFromName(id))) as unknown as DurableObjectStub<CommunityRoom>;
   return {
     config: configFor(env),
     dir: (async (method: string, ...args: unknown[]) => unwrap(await directory().call(method, args))) as Backend["dir"],
@@ -341,6 +469,12 @@ async function upgrade(request: Request, env: Env, backend: Backend, url: URL): 
     const info = await backend.dir("room", roomId);
     await backend.dir("requireRoomAccess", session, info);
     return env.ROOMS.get(env.ROOMS.idFromName(info.id)).fetch(new Request("https://room/live", { headers: { upgrade: "websocket", "x-member": session.publicId } }));
+  }
+  // Watch Party live connection: membership checked here, then handed to the party object.
+  const party = url.pathname.match(/^\/v1\/parties\/([A-Za-z0-9_-]{1,64})\/live$/);
+  if (party) {
+    const access = await backend.dir("partyAccess", token, party[1]);
+    return env.PARTIES.get(env.PARTIES.idFromName(`party:${party[1]}`)).fetch(new Request("https://party/live", { headers: { upgrade: "websocket", "x-member": access.publicId } }));
   }
   // Staff inbox pings (no content; the app then reads the inbox).
   if (url.pathname === "/v1/staff/live") {
