@@ -134,34 +134,62 @@ which matches are right; that needs real results.
 - Reading Atlas could show `BookMatchRules.displayName(local, names)` for a work's title so it stays in the book's
   language (it currently shows AniList's titles).
 
-## Novels: Webnovel, Novel Updates, Royal Road (investigated Dec 9 — not implemented, awaiting approval)
-- None of the three has an official public API; Royal Road staff rejected a request for one. Their terms pages
-  couldn't be retrieved for review, so no direct website requests are planned.
-- Permitted route: the reading-source plugins you install (the Novel Updates plugin Smart Sort already uses — search +
-  details — and Webnovel / Royal Road sources if installed). Proposed: a "plugin metadata" provider in
-  `MugiCatalogs` that asks an installed plugin for search results and details (associated names, authors, genres,
-  status, cover, type), paced (≥ 3 s), cached, never during chapter loading, and simply silent when the plugin is
-  missing or blocked (no Cloudflare / login / captcha workarounds). Books read *from* Webnovel / Royal Road already
-  carry that site's metadata (the source *is* the identity): they become source-only stories with full details.
-- Priority once approved: Webnovel source / plugin first for Webnovel originals; Novel Updates plugin first for
-  translated Chinese / Korean / Japanese novels; RanobeDB, MyAnimeList, AniList for light novels (already).
+## Live catalog verification (Dec 9, after r634)
+Probe from a GitHub runner (`mugiverse-kb` branch `probe-catalogs`, runs 48360030153 and 48360390510): the app's
+exact requests, headers and pace for 9 titles (manga, manhwa, manhua, Korean title, light novel, Chinese web novel in
+English and Chinese). **All 9 catalogs answered HTTP 200 and every field the parsers read was present** — AniList,
+MangaUpdates (+ series details), MangaBaka (`source.anilist / my_anime_list / manga_updates` ids), MangaDex (links,
+original language, authors), MyAnimeList (client id only, no sign-in), Kitsu (mappings), Shikimori (`shikimori.io`),
+Bangumi, RanobeDB. Findings acted on:
+- "Lord of the Mysteries" (Chinese web novel) isn't on AniList; MangaUpdates, MangaBaka and MyAnimeList have it.
+- MangaUpdates' top hit for "Mushoku Tensei" was a **doujinshi** → doujinshi is now its own type and is never the
+  work it's based on (`kindOf("Doujinshi") = DOUJINSHI`, always rejected).
+- Bangumi returns unrelated results for Latin titles (it's only asked for CJK titles — confirmed right).
+Still needed: your real library (accuracy; the matching report shows each catalog's availability on the phone).
 
-## Story Intelligence without AniList (proposal for the main Claude — nothing changed in Cinema yet)
-Today Story Bridge, Universe Explorer, Release Radar and Story Memory key works by AniList id. What other permitted
-sources can give, when a book has no AniList entry (to be added as optional fields, never replacing verified data):
-- **Related works / prequels / sequels / adaptations:** MyAnimeList (`related_manga`, `related_anime`, official API,
-  app client id), MangaUpdates (`related_series` with relation types; `anime` start / end note — community text, shown
-  as "community note", never as a verified continuation point), MangaDex (`related`), MangaBaka (attribution, CC
-  BY-NC-SA), Wikidata (series / based on / followed by, CC0 via the Knowledge Base).
-- **Publication info:** status, years, volumes / chapters, publishers — MangaUpdates, MyAnimeList, MangaBaka,
-  MangaDex, RanobeDB.
-- **Covers:** MangaUpdates, MangaDex (credit), MangaBaka, MyAnimeList, RanobeDB. **Banners:** AniList only (Kitsu
-  is "awaiting approval" in StoryIntel's registry).
-- **Character names / portraits:** no reliable permitted source besides AniList (MyAnimeList's official API has no
-  characters; Jikan is excluded; Wikimedia Commons doesn't host copyrighted character art). Without AniList: show none.
-- **Release Radar:** anime adaptations via MyAnimeList ids → anime-offline-database (KB #2, offline); new chapters
-  only from your own sources (already).
-- **Unchanged and strict:** chapter mappings, recaps and continuation points need exact links + cited sources.
+## Novels: Webnovel, Novel Updates, Royal Road (implemented Dec 9, through installed plugins)
+- No public APIs; reached **only through the reading-source plugin you installed** for that site
+  (`MugiCatalogs.novelPlugin`): search + details of the closest result (other names from "Associated Names",
+  authors, genres, status, cover). One request every 3 s per site, cached two weeks, background only (never during
+  reading / chapter loading), silent when the plugin isn't installed, never past Cloudflare / logins / captchas.
+- Order for novels (`providerOrder`, `novelFlavor` from the book's own title script, genres and description):
+  translated Chinese / Korean / Japanese → Novel Updates, MangaUpdates, MangaBaka, MyAnimeList, AniList, Webnovel…;
+  English originals (LitRPG, progression…) → Royal Road, Webnovel, MangaUpdates…; other web novels → Webnovel,
+  Novel Updates, MangaUpdates, MangaBaka, Royal Road…; light novels → RanobeDB, MyAnimeList, AniList, Novel Updates….
+- A book read **from** the Novel Updates source is that entry (exact id `nu`). A book read from Webnovel or Royal
+  Road that no catalog lists is a source-only story named after its site ("Original story on Royal Road …").
+- Manual search also asks your installed novel plugins for novels.
+
+## Story information without AniList (implemented Dec 9: `MugiWorkInfo`)
+For identified books AniList doesn't list, by exact ids only (never titles), in the background after identification,
+cached two weeks; screens read the cache only:
+- **Related works** with their relation (Sequel, Prequel, Side story, Spin-off, Alternative version, Main story,
+  Source): MyAnimeList `related_manga`, MangaUpdates `related_series`; non-story relations (character, summary,
+  doujinshi…) left out.
+- **Anime adaptations:** MyAnimeList `related_anime` → AniList anime by the same MyAnimeList id (exact) — with
+  status, date, episodes and cover, so Watch / Release Radar work. An adaptation AniList doesn't list under that id is
+  named but gets no Watch button.
+- **Publication info:** status, years, volumes, chapters, original publishers, cover (MyAnimeList, MangaBaka,
+  MangaUpdates). MangaUpdates' anime coverage note is kept as `animeNote` — a *community note*, never a verified
+  continuation point.
+- **Reading Atlas** (`MugiReadingAtlas.load`): these books now appear with their related works and adaptations
+  (`bookFromCatalogs`), credited ("Story details from MyAnimeList, MangaUpdates"). Exact links (trackers, MangaDex,
+  Novel Updates source, your choice) get the Atlas tools (Universe, Story Memory, Planner; Story Bridge when an anime
+  is linked) — the KB-backed parts (Wikipedia recaps, verified episode ↔ chapter points) simply stay empty without an
+  AniList id. Unconfirmed books show Confirm / Fix like before; Confirm now uses the work's catalog ids.
+- **Not available without AniList:** character names / portraits, banners (no permitted source). Not invented.
+
+## For Claude 1 (UI) — what changed in your area and what you can use
+- `MugiReadingAtlas.kt` (data only): `Book.ids`; `bookFromCatalogs()`; books without AniList appended to the list;
+  the Confirm action calls `confirmIds` when `aniListId == 0`. No layout, colour or text style changed.
+- Related-manga items of these books use **negative ids** (never AniList ids); anime works always carry exact
+  AniList ids. If a screen opens an AniList page from `Item.id` / `AtlasPlusWork.id`, guard `id > 0`.
+- New data you can show (optional): `MugiWorkInfo.cached(context, mangaId)` → `status`, `years`, `volumes`,
+  `chapters`, `publishers`, `cover`, `related`, `animeNote` (label it "community note"), `providers` (credit line).
+- Cinema-side Story Intelligence (StoryIntel / Story Memory / Bridge / Universe / Release Radar in composeApp) still
+  keys on AniList; the same data could feed it through the Library bridge — not done (your screens; tell me the shape
+  you want).
+- Wording: the interface shouldn't call AniList the only catalog; credits stay in your Data sources section.
 
 ## Knowledge Base (separate; merge order unchanged)
 `mugiverse-kb` PRs: #1 types → #2 anime-offline-database + MAL map → #3 Wikipedia volume summaries → #4 multilingual
@@ -169,9 +197,8 @@ title and author index (Wikidata CC0: 10,189 works, 45,567 names; mostly Japanes
 previous one; "Create a merge commit". After approval: bundle with `scripts/refresh_kb_bundle.py` (one data-only commit).
 
 ## Remaining limits
-- Live catalog answers are untested (no network from the build machine): parsers are unit-tested against documented
-  response shapes; a catalog that changes its format simply gives no answers (the report shows it).
+- Live answers verified once from a GitHub runner (all 9 catalogs); accuracy on your real library not yet measured.
 - Wikidata (KB #4) covers few manhwa / manhua; those rely on MangaUpdates, MangaBaka and MangaDex.
-- Story tools (episode / chapter links, recaps) still need an AniList entry; a work only on other catalogs is
-  identified but has less story information.
+- Verified episode ↔ chapter points and Wikipedia recaps still key on AniList ids (KB); books without AniList get
+  related works, adaptations and publication info, not those.
 - No accuracy figure until real results come in.

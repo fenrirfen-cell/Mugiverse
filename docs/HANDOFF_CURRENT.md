@@ -428,3 +428,15 @@ data, matching engine, metadata and story-intelligence logic. Please read before
   Use that renderer for captures. No app feature was removed or downgraded for the emulator.
 - Atlas kit screens (Universe, Story Memory, Story Bridge, Planner) can't be captured on the emulator: it has no
   watch history, so Atlas shows its empty state and the tool tiles never appear. These need a real device.
+
+## Engine round after r634 (second Claude, 2026-12-09) — branch `engine/r634` (app) / `engine/r634` (tsundoku)
+Data/engine only; no layouts changed. Details and your guards: docs/BOOK_IDENTITY.md ("For Claude 1").
+- Live catalog verification: all 9 catalogs answered with every parsed field (GitHub runner probe).
+- Doujinshi never matched as the work; novel identification through installed Novel Updates / Webnovel / Royal Road
+  plugins (paced 3 s, cached, background only); novel order by flavour (translated / English original / web / light).
+- Books without AniList in Reading Atlas: related works, adaptations (exact AniList anime ids via MyAnimeList ids),
+  publication info (`MugiWorkInfo`, async, cached two weeks). `MugiReadingAtlas.kt`: `Book.ids`, `bookFromCatalogs`,
+  Confirm via `confirmIds` when `aniListId == 0`; related-manga items have **negative ids** — guard `id > 0` before
+  opening AniList pages.
+- Not implemented, awaiting the owner: Knowledge Base PRs #1–#4 bundle; optional tracker sign-in (read-only lists).
+
