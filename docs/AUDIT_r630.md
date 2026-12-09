@@ -96,3 +96,12 @@ decision). Claude 3 owns this round only; no engine code of Claude 2 touched (Sm
   mugiIslandBottomInset(), fallback 104 dp + navigation bar before the first measurement.
 - Not verified on device / not done: scrolling glitch at the very top (needs the r634 recording, not attached);
   the approved Fold mockup (not attached) — compared against code only; no build run locally (no Android SDK here).
+
+## Checkpoint (Claude 1, 2026-12-09 ~14:30) — integrate/atlas ready, NOT released (needs owner approval)
+- Integrated: feature/library-r634 (Continue Reading by real category membership, Rediscover placed by LibraryContent,
+  steady card height) and engine/r634 (novel plugins, doujinshi safeguard, story info without AniList). Fixed their
+  compile error (maxWidth out of scope in LibraryContent). Removed my duplicate Rediscover calls from the card.
+- Combined build + full tests: run 48373235654 — success (Infuse test passed; assertions and diagnostics intact).
+- To release after approval: fast-forward tsundoku nuvio-embed and app read-mode to integrate/atlas, then
+  `gh workflow run fenrir-build.yml --ref read-mode -f force=true -f beta=true`.
+- Visual checks (Rediscover, island insets, Continue Reading, Radar, Atlas) left to the owner's Fold and tablet.
