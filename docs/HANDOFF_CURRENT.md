@@ -1,5 +1,9 @@
 # MugiVerse — current handoff (Dec 7, 2026)
 
+> **Dec 9 (Claude 3): Library fixes after r634** on `fix/library-r634` (app + tsundoku). Summary and limits in
+> `docs/AUDIT_r630.md` → "Library fixes after r634". Friends/Community/new Watch Party stay paused; legacy Nuvio
+> Watch Party stays disabled; Voyage stays locked.
+
 **Start here.** Then read `docs/atlas/ATLAS_HANDOFF.md`, `docs/ATLAS_FEASIBILITY.md` (v3 = binding), `docs/AETHER_HANDOFF.md` (checkpoints 1–8).
 Repo `fenrirfen-cell/Mugiverse`, branch `read-mode`. Read engine submodule `tsundoku` → `fenrirfen-cell/tsundoku1.0.0` `nuvio-embed`.
 Rules: Modern first, Voyage stays "under construction", Kids security stays postponed, no new APIs without licence check,

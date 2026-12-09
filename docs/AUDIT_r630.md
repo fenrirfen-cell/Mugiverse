@@ -70,3 +70,24 @@ Claude 3 (community): stay paused; branches feature/private-social and feature/c
   failure shows the shared state. Suspected cause: background coroutines of WatchProgressRepository from earlier
   tests in the same JVM; NOT confirmed, no production change made.
 - Claude 2 / Claude 3: unchanged from the previous section (Claude 2's engine work is his; Claude 3 paused).
+
+## Library fixes after r634 (Claude 3, 2026-12-09) — branch fix/library-r634 (app) + fix/library-r634 (tsundoku)
+Base: r634 (read-mode 5f8e04d7, tsundoku af2ddddb). tsundoku commit a68279ecc (local; push pending owner's access
+decision). Claude 3 owns this round only; no engine code of Claude 2 touched (SmartCategories, identification, Atlas).
+- Continue Reading filtering: a category shows only saved books assigned to it (existing category assignments are the
+  only source of truth; the auto-sorter is no longer used for unsaved books). Unsaved books appear only under All.
+  "All" = no categories, a single page, or your own category named "All". Root cause of "manga under Novels": unsaved
+  books the sorter wasn't sure about went to the first tab. While a category's queue loads, no other category's books
+  are shown (old "last loaded card" fallback removed); cache keyed by membership too.
+- Rediscover: moved out of the card into LibraryContent right under the Continue Reading slot → stays when Continue
+  Reading is empty; visible only when eligible stories exist; cached per profile (no pop-in); never in Secret mode;
+  private books still excluded by Vault.isPrivate. History unchanged.
+- Card height: Modern title always reserves two lines; dots row kept for a single book.
+- Shelf turn: the approved drum (mugiShelfTurn) kept; books now also turn on their own spine (bookTurnYaw, ≤22°,
+  0 at rest, off with reduced motion); the per-book dark overlay is gone. Continue Reading carousel unchanged.
+- Responsive: compact horizontal band whenever the window is ≥600 dp (unfolded Fold, tablet, landscape) or the card
+  ≥520 dp; Continue slot height memory per width (no folded-height gap after unfolding) and only while loading.
+- Bottom insets: Library page padding and floating bars use the island's measured height (MugiReadBarSpace) via
+  mugiIslandBottomInset(), fallback 104 dp + navigation bar before the first measurement.
+- Not verified on device / not done: scrolling glitch at the very top (needs the r634 recording, not attached);
+  the approved Fold mockup (not attached) — compared against code only; no build run locally (no Android SDK here).
