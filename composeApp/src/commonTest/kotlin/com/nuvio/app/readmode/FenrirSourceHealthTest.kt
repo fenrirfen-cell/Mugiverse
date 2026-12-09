@@ -70,7 +70,11 @@ class FenrirSourceHealthTest {
         assertEquals(0, FenrirSourceHealth.strikesAfter(0, Failure.BLOCKED))
         assertTrue(FenrirSourceHealth.shouldHoldForLogin(Health.ACCESS_BLOCKED, Failure.BLOCKED))
         assertEquals(Failure.AUTH, FenrirSourceHealth.failureOf(Exception("HTTP 403: please log in"), false, true))
-        assertEquals(Failure.AUTH, FenrirSourceHealth.failureOf(Exception("Failed to bypass Cloudflare"), false, true))
+        assertEquals(Failure.VERIFICATION, FenrirSourceHealth.failureOf(Exception("Failed to bypass Cloudflare"), false, true))
+        assertEquals(Failure.VERIFICATION, FenrirSourceHealth.failureOf(Exception("HTTP 403: captcha"), false, true))
+        assertEquals(Health.VERIFICATION_REQUIRED, FenrirSourceHealth.healthOf(Failure.VERIFICATION, 100))
+        assertEquals(0, FenrirSourceHealth.strikesAfter(0, Failure.VERIFICATION))
+        assertTrue(FenrirSourceHealth.shouldHoldForLogin(Health.VERIFICATION_REQUIRED, Failure.AUTH))
         assertEquals(Failure.SOURCE, FenrirSourceHealth.failureOf(Exception("ReferenceError: login is not defined"), false, true))
         assertEquals(0, FenrirSourceHealth.strikesAfter(0, Failure.AUTH))
         // one prompt: shown, not held; two in a row: held back from automatic searches

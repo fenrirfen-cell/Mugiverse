@@ -42,12 +42,16 @@ object FenrirSourceHealth {
     enum class Health(val label: String, val temporary: Boolean = false) {
         ONLINE("Online"), SLOW("Slow"), CHECKING("Checking"),
         TIMED_OUT("Timed out", true), NO_CONNECTION("No connection", true), RATE_LIMITED("Rate limited", true),
-        AUTH_REQUIRED("Authentication required"), ACCESS_BLOCKED("Access blocked"), UNAVAILABLE("Unavailable"),
+        AUTH_REQUIRED("Authentication required"), VERIFICATION_REQUIRED("Verification required"), ACCESS_BLOCKED("Access blocked"), UNAVAILABLE("Unavailable"),
         MANUALLY_DISABLED("Manually disabled"), NEVER_CHECKED("Never checked"),
     }
 
     /** Kind of failure for one source in one check. */
-    enum class Failure { NONE, SOURCE, NETWORK, TIMEOUT, RATE_LIMIT, AUTH, BLOCKED }
+    enum class Failure { NONE, SOURCE, NETWORK, TIMEOUT, RATE_LIMIT, AUTH, VERIFICATION, BLOCKED }
+
+    /** Login, human check or refused access: never broken, only held back for a while. */
+    private val LOGIN_KIND = setOf(Failure.AUTH, Failure.VERIFICATION, Failure.BLOCKED)
+    private val LOGIN_HEALTH = setOf(Health.AUTH_REQUIRED, Health.VERIFICATION_REQUIRED, Health.ACCESS_BLOCKED)
 
     /**
      * Saved per source. [health]/[at]/[ms] = most recent attempt; [lastOk] = last success (0 = never); [strikes] = real
@@ -160,7 +164,7 @@ object FenrirSourceHealth {
         _checkingIds.value = checking
         // old results are not hidden; temporary problems and login / refused answers aren't shown as "broken" in this older view
         _status.value = _entries.value.filterValues {
-            !it.health.temporary && it.health != Health.AUTH_REQUIRED && it.health != Health.ACCESS_BLOCKED
+            !it.health.temporary && it.health !in LOGIN_HEALTH
         }.mapValues { it.value.status } + checking.associateWith { Status.Checking }
     }
 
@@ -170,7 +174,7 @@ object FenrirSourceHealth {
         Health.SLOW -> 0xFFFFB547
         Health.CHECKING -> 0xFF8E8E99
         Health.TIMED_OUT, Health.NO_CONNECTION, Health.RATE_LIMITED -> 0xFFB39DDB
-        Health.AUTH_REQUIRED, Health.ACCESS_BLOCKED -> 0xFFFF9F43
+        Health.AUTH_REQUIRED, Health.VERIFICATION_REQUIRED, Health.ACCESS_BLOCKED -> 0xFFFF9F43
         Health.UNAVAILABLE -> 0xFFFF4D57
         Health.MANUALLY_DISABLED, Health.NEVER_CHECKED -> 0xFF6E6E78
     }
@@ -187,13 +191,17 @@ object FenrirSourceHealth {
     /** What you can do about it, in plain words (same wording as the Library's MugiSourceHealth.advice). */
     fun advice(i: Info): String? = when {
         i.health == Health.MANUALLY_DISABLED -> null
+        i.health == Health.VERIFICATION_REQUIRED ->
+            "The site wants a quick check that you're human (Cloudflare or a captcha). Open it in WebView and complete " +
+                "the check, then search again. It isn't broken: it's only skipped in searches for a few hours and " +
+                "comes back on its own as soon as it answers."
         i.health == Health.ACCESS_BLOCKED ->
             "The site refused access (HTTP 403). It may want you to sign in or pass a check: try opening it in WebView. " +
                 "If that doesn't help, the site may be blocking the app or your region. It isn't counted as broken: " +
                 "it's only skipped in searches for a few hours and comes back on its own as soon as it answers."
         i.health == Health.AUTH_REQUIRED || i.needsLogin ->
-            "This source needs you to sign in or pass a verification. Open it, use WebView to sign in or complete the " +
-                "check, then search again. It isn't broken: it's only skipped in searches for a few hours and comes " +
+            "This source needs you to sign in. Open it and use WebView to log in to the site, " +
+                "then search again. It isn't broken: it's only skipped in searches for a few hours and comes " +
                 "back on its own as soon as it answers."
         i.autoDisabled ->
             "Turned off after repeated errors. It's retried automatically and comes back with its old settings as " +
@@ -254,6 +262,7 @@ object FenrirSourceHealth {
             error == null && !gotNothing -> Failure.NONE
             "timeout" in name || "timed out" in msg -> Failure.TIMEOUT
             "429" in msg || "too many requests" in msg -> Failure.RATE_LIMIT
+            verificationMessage(msg) -> Failure.VERIFICATION
             blockedMessage(msg) -> Failure.BLOCKED
             authMessage(msg) -> Failure.AUTH
             "unknownhost" in name || "connect" in name || "socket" in name || "unresolved" in msg ||
@@ -270,6 +279,12 @@ object FenrirSourceHealth {
             "login" in m || "log in" in m || "sign in" in m || "verify you are human" in m
     }
 
+    /** A human check (Cloudflare, captcha), as opposed to an account login (same rule as the Library). */
+    internal fun verificationMessage(m: String): Boolean {
+        if ("referenceerror" in m || "typeerror" in m || "syntaxerror" in m || "is not defined" in m) return false
+        return "cloudflare" in m || "captcha" in m || "verify you are human" in m || "challenge" in m
+    }
+
     /** A bare 403 / "forbidden" without login words: the site refused access, cause unknown ("Access blocked"). */
     internal fun blockedMessage(m: String): Boolean {
         if ("referenceerror" in m || "typeerror" in m || "syntaxerror" in m || "is not defined" in m) return false
@@ -280,8 +295,7 @@ object FenrirSourceHealth {
 
     /** Held back from automatic searches after this many login prompts in a row, for [LOGIN_HOLD_MS]. */
     internal fun shouldHoldForLogin(previous: Health?, failure: Failure): Boolean =
-        (failure == Failure.AUTH || failure == Failure.BLOCKED) &&
-            (previous == Health.AUTH_REQUIRED || previous == Health.ACCESS_BLOCKED)
+        failure in LOGIN_KIND && previous in LOGIN_HEALTH
     internal const val LOGIN_HOLD_MS = 6 * 60 * 60 * 1000L
 
     internal fun healthOf(failure: Failure, ms: Long): Health = when (failure) {
@@ -290,6 +304,7 @@ object FenrirSourceHealth {
         Failure.NETWORK -> Health.NO_CONNECTION
         Failure.RATE_LIMIT -> Health.RATE_LIMITED
         Failure.AUTH -> Health.AUTH_REQUIRED
+        Failure.VERIFICATION -> Health.VERIFICATION_REQUIRED
         Failure.BLOCKED -> Health.ACCESS_BLOCKED
         Failure.SOURCE -> Health.UNAVAILABLE
     }
