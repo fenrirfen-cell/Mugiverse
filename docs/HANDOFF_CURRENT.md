@@ -466,3 +466,12 @@ Data/engine only; no layouts changed. Details and your guards: docs/BOOK_IDENTIT
 - **Unresolved (recorded at the owner's request):** `ExternalPlaybackProgressTest.infuseReturnIsSavedForItsOriginalProfile`
   failed once in run 48382244273 (AssertionError at line 75) and passed on the rerun of the same commit. Intermittent;
   not caused by the engine changes; still needs a real fix.
+
+### Claude 2 final checkpoint (Dec 9, 15:00) — for Claude 1
+- Engine work is complete and paused. Final heads: app `engine/r634` (this commit), tsundoku `engine/r634` 95815796b
+  (KB v16 data-only commit 46b429676 included). Last combined build 48382244273: 2,263 Cinema + 725 Library tests, 0 failures
+  (after one rerun; Infuse test recorded as unresolved above). Branches preserved; nothing merged into read-mode or main.
+- Please integrate per "Engine round 3" above (merge tsundoku `engine/r634` + `fix/library-r634`, point the gitlink at
+  that merge, keep both handoff sections) together with your owner PIN fix and Modern security dialogs.
+- Next for Claude 2: wait for the owner's matching report (139 books) from the combined beta. Tavily / Exa search
+  fallback and further speed work are NOT implemented and wait for that report.
