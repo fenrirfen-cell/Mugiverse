@@ -436,3 +436,12 @@ Data/engine only; no layouts changed. Details and your guards: docs/BOOK_IDENTIT
   opening AniList pages.
 - Not implemented, awaiting the owner: Knowledge Base PRs #1–#4 bundle; optional tracker sign-in (read-only lists).
 
+
+### Engine round 2 after r634 (Claude 2, Dec 9) — for Claude 1
+- Read-only tracker list matching (`MugiTrackerLists`; MAL, AniList, Kitsu, MangaUpdates, Novel Updates through the
+  existing sign-ins; phone-only cache; skipped in incognito; nothing written to trackers).
+- Provider-qualified identities: `AtlasPlusWork.ref` + `aniListId` (null when not on AniList), `Item.ref`; AniList
+  calls and KB look-ups refuse ids ≤ 0; `watch()` needs a real AniList id. No layout change in your screens.
+- Artwork fallback data: `MugiWorkInfo.artwork(banner, info, ownCover)` (banner → catalog cover → own cover →
+  placeholder). Not wired into your UI — use it where you want.
+- KB bundle waits for the owner's merge of mugiverse-kb #1 → #4. Details in docs/BOOK_IDENTITY.md.
