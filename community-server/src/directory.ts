@@ -1770,7 +1770,7 @@ export class Directory {
     return room;
   }
 
-  private partyRow(partyId: string): Row {
+  partyRow(partyId: string): Row {
     const row = this.sql.exec<Row>(`select * from parties where id = ?`, partyId)[0];
     if (!row || row.ended_at != null) throw new ApiError(404, "party", "This party has ended or doesn't exist.");
     return row;
@@ -1781,7 +1781,7 @@ export class Directory {
     if (!m || num(m, "kicked") === 1 || m.left_at != null) throw new ApiError(404, "party", "This party has ended or doesn't exist.");
   }
 
-  private partyMembers(partyId: string): Row[] {
+  partyMembers(partyId: string): Row[] {
     return this.sql.exec<Row>(
       `select a.public_id, m.account_id, m.joined_at from party_members m join accounts a on a.id = m.account_id
        where m.party_id = ? and m.kicked = 0 and m.left_at is null and a.status != 'deleted' order by m.joined_at asc`, partyId,
@@ -1798,6 +1798,8 @@ export class Directory {
       id: partyId, roomId: `party:${partyId}`, area: party.area, mediaKey: party.media_key, mediaType: party.media_type, title: party.title,
       host: host ? str(host, "public_id") : null, members, profiles: this.publicProfiles(members), locked: num(party, "locked") === 1,
       maxMembers: this.config.party.maxMembers, youAreHost: str(party, "host_account_id") === session.accountId,
+      scheduledAt: party.scheduled_at ?? null,
+      invited: this.publicProfiles(this.sql.exec<Row>(`select a.public_id from party_invites i join accounts a on a.id = i.account_id where i.party_id = ?`, partyId).map((r) => str(r, "public_id"))),
     };
   }
 
@@ -1814,7 +1816,15 @@ export class Directory {
     const mediaKey = typeof input.mediaKey === "string" ? input.mediaKey : "";
     const mediaType = typeof input.mediaType === "string" ? input.mediaType : "";
     if (!validMediaKey(mediaKey) || !(MEDIA_TYPES as readonly string[]).includes(mediaType)) throw new ApiError(400, "media", "Watch Parties are only for titles from the public catalog.");
-    const area: Area = input.area === "mature" ? "mature" : "general";
+    const area: Area = input.area === "mature" && !this.config.privateOnly ? "mature" : "general";
+    // Scheduled parties: up to two weeks ahead. Invitations go to friends only.
+    let scheduledAt: number | null = null;
+    if (input.scheduledAt !== undefined && input.scheduledAt !== null) {
+      const at = Number(input.scheduledAt);
+      if (!Number.isFinite(at) || at < this.clock.now() - 60_000 || at > this.clock.now() + 14 * DAY) throw new ApiError(400, "schedule", "Choose a time within the next two weeks.");
+      scheduledAt = Math.round(at);
+    }
+    const invitees = input.invite === undefined ? [] : this.partyInvitees(session, input.invite, 1);
     if (area === "mature" && !session.matureEligible) throw new ApiError(403, "mature", "Mature parties need Mature Community access.");
     if (typeof input.title !== "string" || this.hate().nameProblem(input.title) === "censor") throw new ApiError(400, "title", "That title isn't allowed.");
     const title = this.checkUserText(input.title, area, 120).text.replace(/\n/g, " ");
@@ -1833,10 +1843,13 @@ export class Directory {
     const id = randomId();
     const code = this.newCode(3);
     this.sql.exec(
-      `insert into parties(id, host_account_id, code_hash, area, media_key, media_type, title, created_at) values (?, ?, ?, ?, ?, ?, ?, ?)`,
-      id, session.accountId, await this.codeHash(code), area, mediaKey, mediaType, title, now,
+      `insert into parties(id, host_account_id, code_hash, area, media_key, media_type, title, created_at, scheduled_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      id, session.accountId, await this.codeHash(code), area, mediaKey, mediaType, title, now, scheduledAt,
     );
     this.sql.exec(`insert into party_members(party_id, account_id, joined_at) values (?, ?, ?)`, id, session.accountId, now);
+    for (const friend of invitees) {
+      this.sql.exec(`insert or ignore into party_invites(party_id, account_id, invited_by, created_at) values (?, ?, ?, ?)`, id, friend, session.accountId, now);
+    }
     this.count("party_starts");
     const season = Number.isInteger(input.season) ? (input.season as number) : null;
     const ep = Number.isInteger(input.episode) ? (input.episode as number) : null;
@@ -1868,6 +1881,9 @@ export class Directory {
       session.accountId, str(host, "public_id"), str(party, "host_account_id"), session.publicId,
     )[0];
     if (blocked) throw nope;
+    // Friends only: a code passed outside MugiVerse doesn't let strangers in.
+    if (this.config.privateOnly && str(party, "host_account_id") !== session.accountId && !this.areFriends(session.accountId, str(party, "host_account_id"))) throw nope;
+    this.sql.exec(`delete from party_invites where party_id = ? and account_id = ?`, id, session.accountId);
     this.sql.exec(
       `insert into party_members(party_id, account_id, joined_at) values (?, ?, ?) on conflict(party_id, account_id) do update set left_at = null`,
       id, session.accountId, this.clock.now(),
@@ -1877,7 +1893,11 @@ export class Directory {
 
   /** Parties still open (an idle party ends itself after 12 hours; anything older is stale). */
   activePartyCount(): number {
-    return num(this.sql.exec<Row>(`select count(*) as n from parties where ended_at is null and created_at > ?`, this.clock.now() - DAY)[0], "n");
+    const now = this.clock.now();
+    // Scheduled parties count from an hour before they start.
+    return num(this.sql.exec<Row>(
+      `select count(*) as n from parties where ended_at is null and coalesce(scheduled_at, created_at) > ? and coalesce(scheduled_at, 0) < ?`, now - DAY, now + HOUR,
+    )[0], "n");
   }
 
   myParties(session: Session): Record<string, unknown>[] {
@@ -2513,6 +2533,9 @@ export class Directory {
 
     this.putSetting("last_retention", String(now));
     this.flushUsage();
+    // Parties nobody used: end them two days after their (scheduled) start.
+    this.sql.exec(`update parties set ended_at = ? where ended_at is null and coalesce(scheduled_at, created_at) < ?`, now, now - 2 * DAY);
+    this.sql.exec(`delete from party_invites where party_id in (select id from parties where ended_at is not null)`);
     const social = this.socialRetention();
     removed.storyRoomsDeleted = social.deleted.length;
     return { more, removed, auditProblem: audit.problem };

@@ -31,13 +31,27 @@ export interface PlaybackState {
   endedAt?: number;
 }
 
-export type MemberStatus = "loading" | "buffering" | "ready" | "playing" | "paused" | "away";
-const STATUSES: MemberStatus[] = ["loading", "buffering", "ready", "playing", "paused", "away"];
+export type MemberStatus = "loading" | "buffering" | "ready" | "playing" | "paused" | "away" | "unsupported";
+const STATUSES: MemberStatus[] = ["loading", "buffering", "ready", "playing", "paused", "away", "unsupported"];
 
 export interface Presence {
   status: MemberStatus;
   /** Rounded "behind the party by" in seconds (0 = in step). Exact positions aren't shared. */
   behindS: number;
+  /**
+   * The video's length rounded to 10 seconds (kept on the server, never sent to others): used only
+   * to tell members "same version" / "different version" (e.g. an extended cut). Null = unknown.
+   */
+  runtimeS?: number | null;
+}
+
+/** Emoji reactions during playback (the same set as chat reactions). */
+export const PARTY_REACTIONS = ["like", "love", "laugh", "wow", "sad", "fire", "clap", "think"];
+
+/** Same version if the lengths are within 15 seconds; unknown if either side didn't say. */
+export function versionMatch(host: number | null | undefined, mine: number | null | undefined): "same" | "different" | "unknown" {
+  if (host == null || mine == null) return "unknown";
+  return Math.abs(host - mine) <= 15 ? "same" : "different";
 }
 
 export interface Outcome {
@@ -155,11 +169,20 @@ export function apply(state: PlaybackState, from: string, msg: Record<string, un
     case "status": {
       const status = msg.status as MemberStatus;
       if (!STATUSES.includes(status)) return error("bad_status", "Unknown status.");
+      const durationMs = validPosition(msg.durationMs);
+      const runtimeS = durationMs === null || durationMs === 0 ? null : Math.round(durationMs / 10_000) * 10;
+      // An unsupported source (checked on the device): out of sync for this person only; they stay in the party and chat.
+      if (status === "unsupported") return { presence: { status, behindS: 0, runtimeS: null } };
       const position = validPosition(msg.positionMs);
       const gap = position === null ? 0 : Math.max(0, positionAt(state, now) - position);
       // Rounded to 5-second steps: enough for "behind" notices without sharing exact positions.
       const behindS = gap < 2_000 ? 0 : Math.max(BEHIND_STEP_S, Math.round(gap / 1000 / BEHIND_STEP_S) * BEHIND_STEP_S);
-      return { presence: { status, behindS } };
+      return { presence: { status, behindS, runtimeS } };
+    }
+
+    case "react": {
+      if (typeof msg.emoji !== "string" || !PARTY_REACTIONS.includes(msg.emoji)) return error("bad_reaction", "Unknown reaction.");
+      return { broadcast: { t: "reaction", from, emoji: msg.emoji, serverMs: now } };
     }
 
     default:

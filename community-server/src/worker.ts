@@ -9,6 +9,7 @@ import { ApiError, DAY, DEFAULT_CONFIG, type Sql, systemClock } from "./lib/core
 import { Room } from "./room.ts";
 import { keepsMessages, SOCIAL_LIMITS } from "./social.ts";
 import { PartyHub, PartyRoom, type PartySocket, type SocketStore } from "./party.ts";
+import type { Presence } from "./party-session.ts";
 
 export interface Env {
   DIRECTORY: DurableObjectNamespace<CommunityDirectory>;
@@ -301,7 +302,7 @@ export class CommunityRoom extends DurableObject<Env> {
 
 interface SocketAttachment {
   publicId: string;
-  presence: { status: "loading" | "buffering" | "ready" | "playing" | "paused" | "away"; behindS: number };
+  presence: Presence;
   windowStart: number;
   count: number;
 }

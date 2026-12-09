@@ -612,6 +612,73 @@ export const SOCIAL = {
     return this.sql.exec<Row>(`select post_id from conversation_pins where conversation_id = ? order by pinned_at desc`, conversationId).map((r) => str(r, "post_id"));
   },
 
+  // ---------------------------------------------------------------- Watch Party invitations (friends only)
+
+  /** Friends you can invite (not blocked, not already in), within the 8-person limit. */
+  partyInvitees(this: Directory, session: Session, members: unknown, current: number): string[] {
+    const list = Array.isArray(members) ? [...new Set(members.filter((x): x is string => typeof x === "string"))] : [];
+    if (current + list.length > this.config.party.maxMembers) throw new ApiError(400, "too_many", `Up to ${this.config.party.maxMembers} people can watch together.`);
+    return list.map((publicId) => {
+      const id = this.accountIdFor(publicId);
+      if (id === session.accountId) throw new ApiError(400, "self", "You're already in it.");
+      if (!this.areFriends(session.accountId, id) || this.eitherBlocked(session.accountId, id)) throw new ApiError(403, "not_friends", "You can only invite your friends.");
+      return id;
+    });
+  },
+
+  /** The host invites more friends (host only, even when controls are shared). */
+  inviteToParty(this: Directory, session: Session, partyId: string, members: unknown): Record<string, unknown> {
+    this.requireFeature("watchParty");
+    const party = this.partyRow(partyId);
+    if (str(party, "host_account_id") !== session.accountId) throw new ApiError(403, "not_host", "Only the host can invite people.");
+    if (num(party, "locked") === 1) throw new ApiError(403, "locked", "Unlock the party to invite people.");
+    const pending = num(this.sql.exec<Row>(`select count(*) as n from party_invites where party_id = ?`, partyId)[0], "n");
+    const now = this.clock.now();
+    for (const id of this.partyInvitees(session, members, this.partyMembers(partyId).length + pending)) {
+      this.sql.exec(`insert or ignore into party_invites(party_id, account_id, invited_by, created_at) values (?, ?, ?, ?)`, partyId, id, session.accountId, now);
+    }
+    return this.partyInfo(session, partyId);
+  },
+
+  /** Invitations waiting for you: title, host and time only. */
+  partyInvitations(this: Directory, session: Session): Record<string, unknown>[] {
+    const rows = this.sql.exec<Row>(
+      `select p.id, p.title, p.media_key, p.media_type, p.scheduled_at, i.created_at, a.public_id as host from party_invites i
+       join parties p on p.id = i.party_id join accounts a on a.id = p.host_account_id
+       where i.account_id = ? and p.ended_at is null order by coalesce(p.scheduled_at, i.created_at) asc`, session.accountId,
+    );
+    const hosts = new Map(this.publicProfiles(rows.map((r) => str(r, "host"))).map((p) => [p.id, p]));
+    return rows.map((r) => ({
+      partyId: r.id, title: r.title, mediaKey: r.media_key, mediaType: r.media_type, scheduledAt: r.scheduled_at ?? null,
+      invitedAt: r.created_at, host: hosts.get(str(r, "host")) ?? null,
+    }));
+  },
+
+  /** Accept (join without a code) or decline an invitation. */
+  answerPartyInvite(this: Directory, session: Session, partyId: string, accept: boolean): Record<string, unknown> {
+    const invite = this.sql.exec<Row>(`select 1 from party_invites where party_id = ? and account_id = ?`, partyId, session.accountId)[0];
+    const nope = new ApiError(404, "party", "That invitation isn't valid, or the party is full or has ended.");
+    if (!invite) throw nope;
+    this.sql.exec(`delete from party_invites where party_id = ? and account_id = ?`, partyId, session.accountId);
+    if (!accept) return { ok: true };
+    this.requireFeature("watchParty");
+    if (["suspended", "protective", "banned"].includes(session.status)) throw new ApiError(403, "suspended", "Your account is restricted.");
+    const party = this.sql.exec<Row>(`select * from parties where id = ? and ended_at is null`, partyId)[0];
+    if (!party) throw nope;
+    const existing = this.sql.exec<Row>(`select kicked, left_at from party_members where party_id = ? and account_id = ?`, partyId, session.accountId)[0];
+    if (existing && num(existing, "kicked") === 1) throw nope;
+    if (!existing || existing.left_at != null) {
+      if (num(party, "locked") === 1) throw new ApiError(403, "locked", "The host has locked this party.");
+      if (this.partyMembers(partyId).length >= this.config.party.maxMembers) throw nope;
+    }
+    if (this.eitherBlocked(session.accountId, str(party, "host_account_id"))) throw nope;
+    this.sql.exec(
+      `insert into party_members(party_id, account_id, joined_at) values (?, ?, ?) on conflict(party_id, account_id) do update set left_at = null`,
+      partyId, session.accountId, this.clock.now(),
+    );
+    return this.partyInfo(session, partyId);
+  },
+
   // ---------------------------------------------------------------- sharing titles
 
   /**

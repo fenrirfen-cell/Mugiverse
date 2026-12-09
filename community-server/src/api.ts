@@ -186,6 +186,10 @@ async function route(request: Request, backend: Backend): Promise<Response> {
   }
   if (method === "POST" && at("parties", "join")) return json({ party: await backend.dir("joinParty", session, (await readBody(request)).code) });
   if (method === "GET" && at("parties")) return json({ parties: await backend.dir("myParties", session) });
+  if (method === "GET" && at("parties", "invitations")) return json({ invitations: await backend.dir("partyInvitations", session) });
+  if (method === "POST" && at("parties", "*", "invite")) return json({ party: await backend.dir("inviteToParty", session, path[1], (await readBody(request)).members) });
+  if (method === "POST" && at("parties", "*", "accept")) return json({ party: await backend.dir("answerPartyInvite", session, path[1], true) });
+  if (method === "POST" && at("parties", "*", "decline")) return json(await backend.dir("answerPartyInvite", session, path[1], false));
   if (method === "GET" && at("parties", "*")) {
     const party = await backend.dir("partyInfo", session, path[1]);
     return json({ party, snapshot: await backend.room(party.roomId as string, "partySnapshot") });

@@ -2,16 +2,7 @@
 // Together, retention and privacy. Everything is checked on the server.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DAY, makeOwner, makeWorld, register, relogin, stepUp } from "./harness.ts";
-
-async function befriend(w: any, a: any, b: any): Promise<void> {
-  const code = (await w.call("GET", "/v1/friends", undefined, b.token)).data.code;
-  const sent = await w.call("POST", "/v1/friends/requests", { code }, a.token);
-  assert.equal(sent.status, 201, JSON.stringify(sent.data));
-  const incoming = (await w.call("GET", "/v1/friends", undefined, b.token)).data.incoming;
-  const req = incoming.find((r: any) => r.from.id === a.publicId);
-  assert.equal((await w.call("POST", `/v1/friends/requests/${req.id}/accept`, undefined, b.token)).data.status, "friends");
-}
+import { befriend, connect, DAY, makeOwner, makeWorld, register, relogin, send, stepUp } from "./harness.ts";
 
 async function chat(w: any, member: any, body: Record<string, unknown>) {
   const res = await w.call("POST", "/v1/conversations", body, member.token);
@@ -283,4 +274,57 @@ test("sharing titles: metadata-only cards in private chats; no links, files or e
     const r = await say(w, a, dm.id, "", { card: bad });
     assert.ok(r.status === 400 || r.status === 422, JSON.stringify(bad));
   }
+});
+
+test("Watch Party with friends: invitations, friends-only codes, schedules, reactions, version and unsupported status", async () => {
+  const w = await makeWorld({ privateOnly: true });
+  const host = await register(w, "Host");
+  const a = await register(w, "Alpha");
+  const b = await register(w, "Bravo");
+  const stranger = await register(w, "Stranger");
+  await befriend(w, host, a);
+  await befriend(w, host, b);
+  const MOVIE = { mediaKey: "tmdb:movie:603", mediaType: "movie", title: "A Film" };
+  // Only friends can be invited; at most 8 people.
+  assert.equal((await w.call("POST", "/v1/parties", { ...MOVIE, invite: [stranger.publicId] }, host.token)).status, 403);
+  assert.equal((await w.call("POST", "/v1/parties", { ...MOVIE, invite: Array.from({ length: 8 }, (_, i) => `x${i}`) }, host.token)).status, 400);
+  // Scheduled up to two weeks ahead.
+  assert.equal((await w.call("POST", "/v1/parties", { ...MOVIE, scheduledAt: w.clock.now() + 20 * DAY }, host.token)).status, 400);
+  const at = w.clock.now() + 2 * 3_600_000;
+  const created = await w.call("POST", "/v1/parties", { ...MOVIE, scheduledAt: at, invite: [a.publicId] }, host.token);
+  assert.equal(created.status, 201);
+  assert.equal(created.data.party.scheduledAt, at);
+  const p = created.data.party;
+  // The invitee sees title, host and time; nothing else.
+  const inv = (await w.call("GET", "/v1/parties/invitations", undefined, a.token)).data.invitations;
+  assert.equal(inv.length, 1);
+  assert.equal(inv[0].host.id, host.publicId);
+  assert.deepEqual(Object.keys(inv[0]).sort(), ["host", "invitedAt", "mediaKey", "mediaType", "partyId", "scheduledAt", "title"]);
+  assert.equal((await w.call("POST", `/v1/parties/${p.id}/accept`, undefined, a.token)).status, 200);
+  // Codes passed outside MugiVerse don't let strangers in.
+  assert.equal((await w.call("POST", "/v1/parties/join", { code: created.data.code }, stranger.token)).status, 404);
+  assert.equal((await w.call("POST", `/v1/parties/${p.id}/accept`, undefined, stranger.token)).status, 404);
+  // The host invites another friend later.
+  await w.call("POST", `/v1/parties/${p.id}/invite`, { members: [b.publicId] }, host.token);
+  assert.equal((await w.call("POST", `/v1/parties/${p.id}/invite`, { members: [b.publicId] }, a.token)).status, 403);
+  assert.equal((await w.call("POST", `/v1/parties/${p.id}/accept`, undefined, b.token)).status, 200);
+  // Live: reactions, versions and an unsupported source for one person only.
+  const hs = connect(w, p.roomId, host.publicId);
+  const as = connect(w, p.roomId, a.publicId);
+  const bs = connect(w, p.roomId, b.publicId);
+  send(w, p.roomId, hs, { t: "status", status: "ready", positionMs: 0, durationMs: 8_160_000 });
+  send(w, p.roomId, as, { t: "status", status: "ready", positionMs: 0, durationMs: 8_165_000 });
+  send(w, p.roomId, bs, { t: "status", status: "ready", positionMs: 0, durationMs: 9_000_000 });
+  const members = bs.last("presence").members;
+  assert.equal(members.find((m: any) => m.id === a.publicId).version, "same");
+  assert.equal(members.find((m: any) => m.id === b.publicId).version, "different");
+  assert.ok(!JSON.stringify(members).includes("8160") && !JSON.stringify(members).includes("runtime"));
+  send(w, p.roomId, bs, { t: "status", status: "unsupported" });
+  assert.equal(hs.last("presence").members.find((m: any) => m.id === b.publicId).status, "unsupported");
+  // Unsupported people stay in the party and its chat.
+  assert.equal((await w.call("POST", `/v1/rooms/${p.roomId}/posts`, { body: "my source isn't supported, chatting along" }, b.token)).status, 201);
+  send(w, p.roomId, as, { t: "react", emoji: "laugh" });
+  assert.deepEqual({ ...hs.last("reaction"), serverMs: 0 }, { t: "reaction", from: a.publicId, emoji: "laugh", serverMs: 0 });
+  send(w, p.roomId, as, { t: "react", emoji: "https://example.com/x.gif" });
+  assert.equal(as.last("error").code, "bad_reaction");
 });

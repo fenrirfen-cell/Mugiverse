@@ -177,8 +177,11 @@ export const DIRECTORY_SCHEMA: string[] = [
     title text not null,
     locked integer not null default 0,
     created_at integer not null,
+    scheduled_at integer,
     ended_at integer
   )`,
+  `create table if not exists party_invites(party_id text not null, account_id text not null, invited_by text not null, created_at integer not null, primary key(party_id, account_id))`,
+  `create index if not exists party_invites_account on party_invites(account_id)`,
   `create table if not exists party_members(
     party_id text not null,
     account_id text not null,

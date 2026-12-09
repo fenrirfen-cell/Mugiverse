@@ -2,13 +2,14 @@
 // owner-only invitations, no staff powers inside private chats, reporter-chosen evidence.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { makeOwner, makeWorld, register, relogin, stepUp } from "./harness.ts";
+import { befriend, makeOwner, makeWorld, register, relogin, stepUp } from "./harness.ts";
 
 const MOVIE = { mediaKey: "tmdb:movie:603", mediaType: "movie", title: "A Film" };
 
 async function partyWith(w: any, host: any, ...guests: any[]) {
   const res = await w.call("POST", "/v1/parties", MOVIE, host.token);
   assert.equal(res.status, 201, JSON.stringify(res.data));
+  for (const g of guests) await befriend(w, host, g);
   for (const g of guests) assert.equal((await w.call("POST", "/v1/parties/join", { code: res.data.code }, g.token)).status, 200);
   return res.data.party as { id: string; roomId: string };
 }

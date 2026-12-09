@@ -4,7 +4,7 @@
 
 import type { Clock, Sql } from "./lib/core.ts";
 import { Room } from "./room.ts";
-import { apply, type Episode, hostAway, newState, parseMessage, type PlaybackState, positionAt, type Presence, publicState, transferHost } from "./party-session.ts";
+import { apply, type Episode, hostAway, newState, parseMessage, type PlaybackState, positionAt, type Presence, publicState, transferHost, versionMatch } from "./party-session.ts";
 
 export const PARTY_SCHEMA = `create table if not exists party_state(id integer primary key check (id = 1), json text not null)`;
 
@@ -100,7 +100,12 @@ export class PartyHub {
   private presence(): Record<string, unknown>[] {
     const byMember = new Map<string, Presence>();
     for (const s of this.sockets.all()) byMember.set(s.publicId, s.presence);
-    return [...byMember].map(([id, p]) => ({ id, status: p.status, behindS: p.behindS }));
+    const host = this.room.state()?.host;
+    const hostRuntime = host ? byMember.get(host)?.runtimeS : null;
+    return [...byMember].map(([id, p]) => ({
+      id, status: p.status, behindS: p.behindS,
+      version: p.status === "unsupported" ? "unknown" : id === host ? "same" : versionMatch(hostRuntime, p.runtimeS),
+    }));
   }
 
   private snapshotEvent(t: string): Record<string, unknown> | null {
@@ -209,7 +214,7 @@ export class PartyHub {
     if (outcome.reply) socket.send(JSON.stringify(outcome.reply));
     if (outcome.broadcast) this.broadcast(outcome.broadcast);
     if (outcome.presence) {
-      const changed = outcome.presence.status !== socket.presence.status || outcome.presence.behindS !== socket.presence.behindS;
+      const changed = outcome.presence.status !== socket.presence.status || outcome.presence.behindS !== socket.presence.behindS || outcome.presence.runtimeS !== socket.presence.runtimeS;
       socket.presence = outcome.presence;
       socket.save();
       if (changed) this.broadcast({ t: "presence", members: this.presence() });

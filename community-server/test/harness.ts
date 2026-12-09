@@ -350,3 +350,14 @@ export function connect(world: World, partyRoomId: string, publicId: string): Fa
 export function send(world: World, partyRoomId: string, socket: FakeSocket, msg: Record<string, unknown>): void {
   world.parties.get(partyRoomId)!.hub.message(socket, JSON.stringify(msg));
 }
+
+/** Makes two members friends through the real friend-code flow. */
+export async function befriend(world: World, a: Member, b: Member): Promise<void> {
+  const code = (await world.call("GET", "/v1/friends", undefined, b.token)).data.code;
+  const sent = await world.call("POST", "/v1/friends/requests", { code }, a.token);
+  if (sent.status !== 201) throw new Error(`friend request: ${sent.status} ${JSON.stringify(sent.data)}`);
+  if (sent.data.status === "friends") return;
+  const req = (await world.call("GET", "/v1/friends", undefined, b.token)).data.incoming.find((r: any) => r.from.id === a.publicId);
+  const ok = await world.call("POST", `/v1/friends/requests/${req.id}/accept`, undefined, b.token);
+  if (ok.data?.status !== "friends") throw new Error(`accept: ${ok.status}`);
+}
