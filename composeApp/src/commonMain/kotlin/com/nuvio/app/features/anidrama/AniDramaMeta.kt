@@ -52,6 +52,27 @@ private fun AniDramaSource.AniList.preferredId(): Pair<String, String> {
     return "anime" to aniListId
 }
 
+/**
+ * Atlas: open an anime AniList doesn't list, by its exact catalog ids ("kitsu", "mal", "imdb", "tmdbTv",
+ * "tmdbMovie"), preferring an id an installed addon serves. Null when no id is given (never by title).
+ */
+fun atlasCatalogPreview(ids: Map<String, String>, isMovie: Boolean, title: String, poster: String?): com.nuvio.app.features.home.MetaPreview? {
+    val manifests = AddonRepository.uiState.value.addons.enabledAddons().mapNotNull { it.manifest }
+    val typeOrder = if (isMovie) listOf("movie", "anime", "series") else listOf("anime", "series", "movie")
+    fun addonType(id: String): String? = typeOrder.firstOrNull { type -> manifests.any { it.supportsResource("meta", type, id) } }
+    val defaultType = if (isMovie) "movie" else "series"
+    val candidates = listOfNotNull(
+        ids["kitsu"]?.let { "kitsu:$it" }, ids["mal"]?.let { "mal:$it" }, ids["imdb"],
+        ids["tmdbTv"]?.let { "tmdb:$it" }, ids["tmdbMovie"]?.let { "tmdb:$it" },
+    )
+    if (candidates.isEmpty()) return null
+    val (type, id) = candidates.firstNotNullOfOrNull { c -> addonType(c)?.let { it to c } }
+        ?: ids["imdb"]?.let { defaultType to it }
+        ?: (ids["tmdbTv"] ?: ids["tmdbMovie"])?.let { defaultType to "tmdb:$it" }
+        ?: ("anime" to candidates.first())
+    return com.nuvio.app.features.home.MetaPreview(id = id, type = type, name = title, poster = poster, rawPosterUrl = poster)
+}
+
 /** Atlas: open an AniList entry the same way Ani-Drama does (its own addon id matching). */
 fun atlasAniListPreview(aniListId: Int, malId: Int?, isMovie: Boolean, title: String, poster: String?): com.nuvio.app.features.home.MetaPreview =
     AniDramaItem(

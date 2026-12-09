@@ -39,6 +39,16 @@ internal object AtlasExpansionWiring {
                     .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
             )
         }
+        // same, with the work's exact public catalog ids: your identified copy opens directly, else the search
+        AtlasXHooks.findInLibraryIds = { title, ids ->
+            modes.startFromCurrent(
+                modes.readActivityIntent(app)
+                    .setAction("eu.kanade.tachiyomi.SEARCH")
+                    .putExtra("query", title)
+                    .putExtra("mugi_ids", ids.entries.joinToString(",") { "${it.key}:${it.value}" })
+                    .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+            )
+        }
         // Cinema assistant → Library's Reading Assistant (only the typed/spoken request is passed; switch on tap)
         com.nuvio.app.assistant.AssistantLibraryBridge.askLibrary = { query ->
             modes.startFromCurrent(
@@ -52,6 +62,13 @@ internal object AtlasExpansionWiring {
         EmbeddedHost.openWatchTitle = { activity, aniListId, malId, isMovie, title, cover ->
             AtlasXNav.pendingOpen.value = com.nuvio.app.features.anidrama.atlasAniListPreview(aniListId, malId, isMovie, title, cover)
             modes.openWatch(activity)
+        }
+        // Reading Atlas: an anime AniList doesn't list, by its exact catalog ids (MyAnimeList / Kitsu / TMDB / IMDb)
+        EmbeddedHost.openWatchIds = { activity, ids, isMovie, title, cover ->
+            com.nuvio.app.features.anidrama.atlasCatalogPreview(ids, isMovie, title, cover)?.let { preview ->
+                AtlasXNav.pendingOpen.value = preview
+                modes.openWatch(activity)
+            }
         }
     }
 }

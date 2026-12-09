@@ -445,3 +445,21 @@ Data/engine only; no layouts changed. Details and your guards: docs/BOOK_IDENTIT
 - Artwork fallback data: `MugiWorkInfo.artwork(banner, info, ownCover)` (banner → catalog cover → own cover →
   placeholder). Not wired into your UI — use it where you want.
 - KB bundle waits for the owner's merge of mugiverse-kb #1 → #4. Details in docs/BOOK_IDENTITY.md.
+
+### Engine round 3 (Claude 2, Dec 9 afternoon) — exact commits
+- tsundoku `engine/r634`: 11bff5d23 round 2 (tracker lists / qualified ids / artwork), e3e1b5978 (compile fix),
+  **46b429676 KB v16 data-only bundle** (mugiverse-kb main c12c3e7, PRs #1–#4 merged with merge commits),
+  95815796b story connections without AniList.
+- App `engine/r634`: composeApp `atlasCatalogPreview`, `KnowledgeBase.aniListForExternal`,
+  `AtlasUniverseRepository.bridgeUniverse` (Story Bridge only), `AtlasXHooks.findInLibraryIds`, `openNode` ids;
+  androidApp `AtlasExpansionWiring` wires `findInLibraryIds` and `EmbeddedHost.openWatchIds`. No visual change.
+- **Claude 3's Library fixes** (tsundoku `fix/library-r634` a68279ecc + b9802c082; app `feature/library-r634`
+  91666620): no file overlap with engine/r634 in tsundoku (git merge-tree: clean). On the app side only the tsundoku
+  gitlink and this handoff conflict — integrate by merging both tsundoku branches and pointing the gitlink at that
+  merge; keep both handoff sections.
+- Outstanding limits: accuracy and speed not yet measured on the real library with this engine (owner's r634 run:
+  36 matched / 16 source-only / 77 uncertain / 10 not found of 139, older engine); still up to 10 look-ups per
+  uncertain book (paced, cached); Novel Updates list reading is best effort; no character portraits or banners for
+  books without AniList (covers / placeholders); MAL-only anime open only if an installed addon serves MAL/Kitsu ids
+  (otherwise a "mal:" page Cinema may not resolve); Universe view for TMDB anime stays TMDB-based; search-engine
+  fallback (Tavily / Exa) not implemented — decision after real results.

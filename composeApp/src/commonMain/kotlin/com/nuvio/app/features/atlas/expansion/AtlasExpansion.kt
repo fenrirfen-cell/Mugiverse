@@ -53,6 +53,12 @@ object AtlasXHooks {
     /** Opens the Library's own source search for a title (the Library's lock rules apply there). */
     var findInLibrary: ((title: String) -> Unit)? = null
 
+    /**
+     * Same, with the work's exact catalog ids ("al", "mal"): the Library opens your identified copy directly, or
+     * falls back to the search. Only public catalog ids are passed.
+     */
+    var findInLibraryIds: ((title: String, ids: Map<String, String>) -> Unit)? = null
+
     /** Optional on-device condensing (Android, ML Kit GenAI). Text in, bullets out, or a reason it couldn't. */
     data class CondenseResult(val text: String?, val reason: String?)
     var condense: (suspend (String) -> CondenseResult)? = null

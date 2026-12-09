@@ -95,7 +95,8 @@ internal fun StoryBridge(seed: AtlasSeed, onBack: () -> Unit, onOpen: (MetaPrevi
     var coverage by remember(seed) { mutableStateOf<Map<Int, KnowledgeBase.Coverage>>(emptyMap()) }
     var corroborated by remember(seed) { mutableStateOf<Set<Int>>(emptySet()) }
     LaunchedEffect(seed) {
-        universe = runCatching { AtlasUniverseRepository.universe(seed) }.getOrNull()
+        // AniList directly, or a TMDB / IMDb anime through its Wikidata id link (KB; one-to-one, never by title)
+        universe = runCatching { AtlasUniverseRepository.bridgeUniverse(seed) }.getOrNull()
         loading = false
         val u0 = universe ?: return@LaunchedEffect
         // everything below fills in after the page is already showing (no extra wait to open Story Bridge)

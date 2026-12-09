@@ -222,10 +222,24 @@ cached two weeks; screens read the cache only:
   gives the fallback: AniList banner → catalog cover (blurred backdrop, credited) → your own copy's cover →
   `placeholder = true` (Claude 1's plain placeholder). Nothing generated, no spoiler data added.
 
+## Cross-platform story connections (Dec 9)
+- Reading → Cinema: AniList anime open as before. Anime only MyAnimeList relates to a book (AniList lacks them) are now
+  kept with their exact MAL id (`Related.anime`, `aniListId = null`; no format/status/date filled in) and open through
+  `EmbeddedHost.openWatchIds` → `atlasCatalogPreview` (an addon-served Kitsu / MAL / IMDb / TMDB id; never by title).
+- Cinema → Reading: Universe / Story Bridge "Find in Library" passes the work's AniList / MAL ids
+  (`AtlasXHooks.findInLibraryIds`, intent extra `mugi_ids`). The Library opens your one identified regular-Library
+  copy (`MugiBookIdentity.bookForIds`), otherwise the usual search. Secret Library books are never returned.
+- Story Bridge for TMDB / IMDb anime: `AtlasUniverseRepository.bridgeUniverse` resolves the AniList entry through the
+  KB's Wikidata ids (`KnowledgeBase.aniListForExternal`, one-to-one links only: 3,831 of 3,858 TMDB shows), so its
+  source manga / novels show. Other Universe views are unchanged (still TMDB-based for those titles).
+- Data for Claude 1's interface: `AtlasPlusWork` cover, format, relation, status, dateText, units, ref, aniListId;
+  `MugiWorkInfo.artwork(...)` for headers. No relationship or continuation point is added that a source doesn't state.
+
 ## Knowledge Base (separate; merge order unchanged)
-`mugiverse-kb` PRs: #1 types → #2 anime-offline-database + MAL map → #3 Wikipedia volume summaries → #4 multilingual
-title and author index (Wikidata CC0: 10,189 works, 45,567 names; mostly Japanese works). Each is based on the
-previous one; "Create a merge commit". After approval: bundle with `scripts/refresh_kb_bundle.py` (one data-only commit).
+Merged Dec 9 with the owner's approval (merge commits; heads as reviewed, checks passing): #1 types, #2
+anime-offline-database + MAL map, #3 Wikipedia volume summaries, #4 multilingual title/author index → mugiverse-kb
+main c12c3e7. Bundled as KB v16 in tsundoku 46b429676 (data-only: assets/mugi_kb/v1 + assets/licenses/kb_*.txt:
+ODbL, MIT, CC BY-SA notice; Wikidata CC0). Read from assets only when needed.
 
 ## Remaining limits
 - Live answers verified once from a GitHub runner (all 9 catalogs); accuracy on your real library not yet measured.
