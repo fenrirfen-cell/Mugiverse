@@ -148,7 +148,7 @@ fun MugiSearchField(
     fieldModifier: Modifier = Modifier,
 ) {
     val c = MugiScreenColors
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(if (MugiAppStyle.modern) 18.dp else 24.dp)
     Row(
         modifier
             .fillMaxWidth()
@@ -156,8 +156,8 @@ fun MugiSearchField(
             .clip(shape)
             .then(
                 if (MugiAppStyle.modern) {
-                    // Modern: dark field with the world's colour as its outline
-                    Modifier.background(MugiModern.Surface).border(1.5.dp, if (ani) MugiMode.ANI_DRAMA.accent else MugiMode.WATCH.accent, shape)
+                    // Modern: frosted-glass search panel (the shared Frost material, clear rim)
+                    Modifier.mugiFrostPanel(shape)
                 } else {
                     Modifier.background(Brush.verticalGradient(if (ani) listOf(Color(0xFF4A1D70), c.DarkPurple) else listOf(Color(0xFF6E1820), c.DarkRed)))
                         .border(1.5.dp, c.Gold, shape)
@@ -170,7 +170,7 @@ fun MugiSearchField(
         Spacer(Modifier.width(12.dp))
         Box(Modifier.weight(1f)) {
             if (query.isEmpty()) {
-                Text(placeholder, color = c.Secondary, fontFamily = MugiPlayfair, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(placeholder, color = c.Secondary, fontFamily = if (MugiAppStyle.modern) null else MugiPlayfair, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             BasicTextField(
                 value = query,
@@ -258,10 +258,12 @@ fun MugiSegmentedSelector(
         modifier
             .fillMaxWidth()
             .heightIn(min = 44.dp)
-            .height(44.dp)
-            .clip(shape)
-            .background(if (modern) MugiModern.Surface else surface)
-            .border(1.dp, if (modern) MugiModern.Border else MugiScreenColors.Gold, shape),
+            .height(if (modern) 48.dp else 44.dp)
+            .then(
+                // Modern: smoked-glass control; the picked option is an inset ice pill with dark text
+                if (modern) Modifier.mugiGlassPanel(RoundedCornerShape(16.dp)).padding(3.dp)
+                else Modifier.clip(shape).background(surface).border(1.dp, MugiScreenColors.Gold, shape),
+            ),
     ) {
         options.forEachIndexed { i, label ->
             val selected = i == selectedIndex
@@ -271,9 +273,11 @@ fun MugiSegmentedSelector(
                 Modifier
                     .weight(1f)
                     .fillMaxHeight()
+                    .then(if (modern) Modifier.clip(RoundedCornerShape(13.dp)) else Modifier)
                     .drawBehind {
                         if (a > 0f) {
-                            drawRect(Brush.verticalGradient(listOf(selectedColor, selectedColor.copy(alpha = 0.75f))), alpha = a)
+                            if (modern) drawRect(selectedColor, alpha = a)
+                            else drawRect(Brush.verticalGradient(listOf(selectedColor, selectedColor.copy(alpha = 0.75f))), alpha = a)
                         }
                     }
                     .selectable(selected = selected, role = Role.Tab, onClick = { MugiMotion.tap(haptic); onSelected(i) }),

@@ -1,5 +1,6 @@
 package com.nuvio.app.features.library
 
+import com.nuvio.app.mugi.mugiGlassPanel
 import com.nuvio.app.mugi.mugiGlassCover
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -273,6 +274,15 @@ internal fun MugiShipWheel(modifier: Modifier = Modifier, color: Color = MugiLis
 
 @Composable
 internal fun MugiGoldIconButton(icon: ImageVector, description: String, onClick: () -> Unit) {
+    if (com.nuvio.app.mugi.MugiAppStyle.modern) {
+        // Modern: smoked-glass rounded control with a white icon (Search, Downloads, …)
+        Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).clickable(onClickLabel = description, onClick = onClick), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(44.dp).mugiGlassPanel(RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = description, tint = MugiList.Ivory, modifier = Modifier.size(24.dp))
+            }
+        }
+        return
+    }
     Box(
         Modifier.size(48.dp).clip(RoundedCornerShape(24.dp)).clickable(onClickLabel = description, onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -300,9 +310,10 @@ internal fun MugiListHeader(
                 Modifier
                     .weight(1f)
                     .height(46.dp)
-                    .clip(RoundedCornerShape(23.dp))
-                    .background(MugiList.Surface.copy(alpha = 0.85f))
-                    .border(1.dp, MugiList.Gold.copy(alpha = 0.8f), RoundedCornerShape(23.dp))
+                    .then(
+                        if (com.nuvio.app.mugi.MugiAppStyle.modern) Modifier.mugiGlassPanel(RoundedCornerShape(16.dp))
+                        else Modifier.clip(RoundedCornerShape(23.dp)).background(MugiList.Surface.copy(alpha = 0.85f)).border(1.dp, MugiList.Gold.copy(alpha = 0.8f), RoundedCornerShape(23.dp)),
+                    )
                     .padding(start = 14.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -364,13 +375,12 @@ internal fun MugiSourceSwitch(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(22.dp)
+    val modern = com.nuvio.app.mugi.MugiAppStyle.modern
+    val shape = RoundedCornerShape(if (modern) 16.dp else 22.dp)
     Row(
         modifier
-            .height(42.dp)
-            .clip(shape)
-            .background(MugiList.Surface.copy(alpha = 0.6f))
-            .border(1.dp, MugiList.Gold.copy(alpha = 0.75f), shape)
+            .height(if (modern) 46.dp else 42.dp)
+            .then(if (modern) Modifier.mugiGlassPanel(shape) else Modifier.clip(shape).background(MugiList.Surface.copy(alpha = 0.6f)).border(1.dp, MugiList.Gold.copy(alpha = 0.75f), shape))
             .padding(2.dp),
     ) {
         labels.forEachIndexed { i, label ->
@@ -378,11 +388,14 @@ internal fun MugiSourceSwitch(
             val a by animateFloatAsState(if (on) 1f else 0f, tween(200), label = "mugiSwitch")
             Box(
                 Modifier
-                    .widthIn(min = 104.dp)
+                    .then(if (modern) Modifier.weight(1f) else Modifier.widthIn(min = 104.dp))
                     .fillMaxHeight()
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(if (modern) 14.dp else 20.dp))
                     .drawBehind {
-                        if (a > 0f) {
+                        if (a > 0f && modern) {
+                            // Modern: the picked half in ice blue (dark text below)
+                            drawRoundRect(MugiList.Gold, cornerRadius = androidx.compose.ui.geometry.CornerRadius(14.dp.toPx()), alpha = a)
+                        } else if (a > 0f) {
                             drawRoundRect(
                                 if (i == 0) MugiList.SavedGradient else MugiList.CloudGradient,
                                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(20.dp.toPx()),
@@ -401,10 +414,10 @@ internal fun MugiSourceSwitch(
             ) {
                 Text(
                     label,
-                    color = if (on) MugiList.Ivory else MugiList.Secondary,
+                    color = if (on && modern) Color(0xFF06222E) else if (on) MugiList.Ivory else if (modern) MugiList.Ivory else MugiList.Secondary,
                     fontFamily = MugiList.Serif,
                     fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
-                    fontSize = 15.sp,
+                    fontSize = if (modern) 16.sp else 15.sp,
                     maxLines = 1,
                 )
             }
@@ -415,25 +428,26 @@ internal fun MugiSourceSwitch(
 /** A 36dp chip: antique gold when picked, dark see-through otherwise. */
 @Composable
 internal fun MugiChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(18.dp)
+    val modern = com.nuvio.app.mugi.MugiAppStyle.modern
+    val shape = RoundedCornerShape(if (modern) 14.dp else 18.dp)
     val a by animateFloatAsState(if (selected) 1f else 0f, tween(180), label = "mugiChip")
     Box(
         Modifier
-            .height(36.dp)
-            .clip(shape)
-            .background(MugiList.Surface.copy(alpha = 0.55f))
+            .height(if (modern) 40.dp else 36.dp)
+            .then(if (modern) Modifier.mugiGlassPanel(shape) else Modifier.clip(shape).background(MugiList.Surface.copy(alpha = 0.55f)))
             .drawBehind { if (a > 0f) drawRect(MugiList.GoldGradient, alpha = a) }
-            .border(1.dp, if (selected) MugiList.GoldLight.copy(alpha = 0.8f) else MugiList.MutedBorder.copy(alpha = 0.8f), shape)
+            .then(if (modern) Modifier else Modifier.border(1.dp, if (selected) MugiList.GoldLight.copy(alpha = 0.8f) else MugiList.MutedBorder.copy(alpha = 0.8f), shape))
             .clickable(onClick = onClick)
             .padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             label,
-            color = MugiList.Ivory,
+            // dark text on the selected ice blue (Modern)
+            color = if (selected && modern) Color(0xFF06222E) else MugiList.Ivory,
             fontFamily = MugiList.Serif,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            fontSize = 14.sp,
+            fontSize = if (modern) 15.sp else 14.sp,
             maxLines = 1,
         )
     }
@@ -459,9 +473,10 @@ internal fun MugiSortDropdown(selected: MugiSort, onSelect: (MugiSort) -> Unit, 
         Row(
             Modifier
                 .height(42.dp)
-                .clip(shape)
-                .background(MugiList.Surface.copy(alpha = 0.6f))
-                .border(1.dp, if (com.nuvio.app.mugi.MugiAppStyle.modern) MugiList.MutedBorder else MugiList.Gold.copy(alpha = 0.85f), shape)
+                .then(
+                    if (com.nuvio.app.mugi.MugiAppStyle.modern) Modifier.mugiGlassPanel(RoundedCornerShape(14.dp))
+                    else Modifier.clip(shape).background(MugiList.Surface.copy(alpha = 0.6f)).border(1.dp, MugiList.Gold.copy(alpha = 0.85f), shape),
+                )
                 .clickable(onClickLabel = "Sort") { open = true }
                 .padding(start = 18.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,

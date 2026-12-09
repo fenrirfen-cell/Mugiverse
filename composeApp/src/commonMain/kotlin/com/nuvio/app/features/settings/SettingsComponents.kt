@@ -1,5 +1,6 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.mugi.mugiGlassPanel
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -76,6 +77,11 @@ private fun SettingsCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val tokens = MaterialTheme.nuvio
+    if (com.nuvio.app.mugi.MugiAppStyle.modern && com.nuvio.app.core.ui.LocalMugiSettingsLook.current) {
+        // Modern settings groups: the shared smoked glass (same material as Library settings)
+        Column(modifier.fillMaxWidth().mugiGlassPanel(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)), content = content)
+        return
+    }
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = tokens.colors.surface,

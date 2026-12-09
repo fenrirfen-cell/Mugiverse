@@ -1,5 +1,6 @@
 package com.nuvio.app.features.search
 
+import com.nuvio.app.mugi.mugiGlassPanel
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.ui.unit.sp
@@ -745,8 +746,8 @@ private fun ModernRecentChips(
         ) {
             recent.take(8).forEach { q ->
                 Row(
-                    Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(50))
-                        .border(1.dp, com.nuvio.app.mugi.MugiModern.Border, RoundedCornerShape(50))
+                    // smoked-glass recent-search chip (same as Library's)
+                    Modifier.heightIn(min = 40.dp).mugiGlassPanel(RoundedCornerShape(14.dp))
                         .clickable { onSearch(q) }.padding(start = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

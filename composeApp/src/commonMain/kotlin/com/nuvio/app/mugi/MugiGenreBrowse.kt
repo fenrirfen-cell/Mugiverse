@@ -1,5 +1,6 @@
 package com.nuvio.app.mugi
 
+import androidx.compose.ui.draw.drawWithCache
 import com.nuvio.app.mugi.mugiGlassCover
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -86,18 +87,42 @@ object MugiGenreBrowse {
 
     @Composable
     private fun Card(label: String, tint: Color, modifier: Modifier, onClick: () -> Unit) {
-        val shape = RoundedCornerShape(14.dp)
+        val shape = RoundedCornerShape(16.dp)
         Box(
             modifier
-                .height(64.dp)
+                .height(88.dp)
                 .clip(shape)
-                .background(Brush.linearGradient(listOf(tint.copy(alpha = 0.32f), MugiModern.Surface)))
-                .border(1.dp, tint.copy(alpha = 0.35f), shape)
+                .background(Color(0xFF101318))
+                // subtle cinematic art, drawn (no images, no network): a coloured key light, two soft
+                // projector beams and a dark foot so the title stays crisp; cached per size
+                .drawWithCache {
+                    val w = size.width
+                    val h = size.height
+                    val glow = Brush.radialGradient(
+                        listOf(tint.copy(alpha = 0.55f), tint.copy(alpha = 0.12f), Color.Transparent),
+                        center = androidx.compose.ui.geometry.Offset(w * 0.78f, h * 0.18f), radius = w * 0.75f,
+                    )
+                    val beam = { x0: Float, x1: Float, a: Float ->
+                        androidx.compose.ui.graphics.Path().apply {
+                            moveTo(w * x0, 0f); lineTo(w * (x0 + 0.08f), 0f); lineTo(w * x1, h); lineTo(w * (x1 - 0.22f), h); close()
+                        } to Brush.verticalGradient(listOf(Color.White.copy(alpha = a), Color.Transparent))
+                    }
+                    val beams = listOf(beam(0.62f, 0.32f, 0.10f), beam(0.80f, 0.62f, 0.07f))
+                    val foot = Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color(0xD90A0C10))
+                    onDrawBehind {
+                        drawRect(glow)
+                        beams.forEach { (path, brush) -> drawPath(path, brush) }
+                        drawRect(foot)
+                    }
+                }
+                // polished glass edge and the soft top light
+                .background(MugiGlass.FrostSheen)
+                .border(1.dp, MugiGlass.Edge, shape)
                 .clickable(role = Role.Button, onClick = onClick)
-                .padding(horizontal = 14.dp),
-            contentAlignment = Alignment.CenterStart,
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            contentAlignment = Alignment.BottomStart,
         ) {
-            Text(label, color = MugiModern.Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(label, color = MugiModern.Text, fontWeight = FontWeight.Bold, fontSize = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 
