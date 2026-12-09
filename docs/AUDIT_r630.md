@@ -134,3 +134,17 @@ Infuse test: intermittent, unresolved (diagnostics in place). Voyage locked; Fri
   text/label/cursor colours explicitly. Verify on the Fold.
 - Not changed: Nuvio's cloud-profile PinEntryDialog/PinSetupDialog (features/profiles) use the app-wide
   DialogSurface; restyling that would change every dialog in the app — left for an explicit decision.
+
+## Combined round after r645 (Claude 1, 2026-12-09) — on integrate/atlas, waiting for the owner's release approval
+- OWNER PIN (functional): root cause found in Settings → Family controls: the owner was read once and remembered, so
+  after "Set an owner PIN first" it still had hasPin = false and asked again every time; and Manage profiles opened
+  from Settings had no Add profile. Fixed (re-read after changes; Add profile offered there). Set PIN is enabled only
+  for matching 4–8 digits (MugiPinRules); messages under their own field; the one-time recovery code shows above any
+  page opened right after. Store logic unchanged. Tests: OwnerPinFlowTest (composeApp) and
+  MugiProfileStoreOwnerPinTest (tsundoku: set, check, restart, add profile after, r645 data kept, recovery).
+- Modern dialogs: MugiSecureDialog/MugiSecureField for the local PIN dialogs; the shared DialogSurface (Nuvio
+  cloud-profile PIN and other dialogs on it) gets the glass panel in Modern only. Remaining (not done): a full pass
+  over every other dialog type (selection menus, loading, delete/reset confirmations built on plain AlertDialog).
+- Integrated Claude 2 final engine/r634: tsundoku 11bff5d23, e3e1b5978, 46b429676 (KB v16 data; licences in
+  mugi_kb/v1/index.json "licenses" + "attribution"), 95815796b; app 228efb0e0..d8c9adc95.
+- Infuse playback test: still recorded as intermittent / unresolved.

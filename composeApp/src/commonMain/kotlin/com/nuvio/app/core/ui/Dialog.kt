@@ -1,5 +1,7 @@
 package com.nuvio.app.core.ui
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -54,14 +56,23 @@ fun DialogSurface(
 ) {
     val tokens = MaterialTheme.nuvio
     BasicAlertDialog(onDismissRequest = onDismissRequest, properties = properties) {
+        // MugiVerse Modern: the shared Liquid Glass panel (smoked body, top sheen, glass edge) for every dialog built
+        // on this frame (cloud-profile PIN, confirmations, errors…); Voyage / Nuvio keep their surface
+        val modernGlass = com.nuvio.app.mugi.MugiAppStyle.modern
         Surface(
             modifier = modifier
                 .fillMaxWidth()
-                .widthIn(max = tokens.components.dialogMaxWidth),
+                .widthIn(max = tokens.components.dialogMaxWidth)
+                .then(
+                    if (modernGlass) Modifier.clip(tokens.shapes.dialog)
+                        .background(com.nuvio.app.mugi.MugiGlass.Smoke).background(com.nuvio.app.mugi.MugiGlass.FrostSheen)
+                        .border(1.dp, com.nuvio.app.mugi.MugiGlass.Edge, tokens.shapes.dialog)
+                    else Modifier,
+                ),
             shape = tokens.shapes.dialog,
-            color = tokens.colors.surfaceDialog,
+            color = if (modernGlass) androidx.compose.ui.graphics.Color.Transparent else tokens.colors.surfaceDialog,
             contentColor = tokens.colors.textPrimary,
-            border = BorderStroke(tokens.borders.thin, SurfaceEdge),
+            border = if (modernGlass) null else BorderStroke(tokens.borders.thin, SurfaceEdge),
         ) {
             Column(
                 modifier = Modifier.padding(tokens.spacing.dialogPadding),
