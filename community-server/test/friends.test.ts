@@ -167,6 +167,9 @@ test("groups: friends only, size limit, roles, removal, ownership hand-over, del
   await stepUp(w, owner, key);
   await w.call("PUT", "/v1/mod/features", { groups: false }, owner.token);
   assert.equal((await say(w, b, g.id, "hello?")).status, 503);
+  // Reporting still works while groups are paused.
+  const earlier = w.rooms.get(g.id)!.sql.exec<any>(`select id from posts`)[0].id;
+  assert.equal((await w.call("POST", "/v1/reports/preview", { roomId: g.id, postId: earlier }, b.token)).status, 200);
   const dm = await chat(w, a, { kind: "dm", with: b.publicId });
   assert.equal((await say(w, a, dm.id, "still here")).status, 201);
   await w.call("PUT", "/v1/mod/features", { groups: true }, owner.token);

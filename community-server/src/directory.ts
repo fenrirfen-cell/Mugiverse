@@ -840,6 +840,10 @@ export class Directory {
       const member = party ? this.sql.exec<Row>(`select account_id from party_members where party_id = ? and account_id = ?`, str(party, "id"), session.accountId)[0] : undefined;
       const gone = party && party.ended_at != null && num(party, "ended_at") + this.config.party.chatKeepMs < this.clock.now();
       if (!party || !member || gone) throw new ApiError(404, "room", "Chat not found.");
+    } else if (roomId.startsWith("conv:")) {
+      // Members can report even while the owner has paused that kind of chat.
+      const member = this.sql.exec<Row>(`select 1 from conversation_members where conversation_id = ? and account_id = ?`, roomId, session.accountId)[0];
+      if (!member) throw new ApiError(404, "room", "Chat not found.");
     } else {
       this.openRoom(session, roomId);
     }
