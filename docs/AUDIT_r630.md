@@ -114,3 +114,10 @@ Royal Road, background + cached), story information without AniList, doujinshi s
 OUTSTANDING (Claude 2, awaiting owner approval; not implemented): Knowledge Base PRs #1–#4 bundle; read-only tracker
 list matching (optional sign-in). Accuracy on the real library still to be measured.
 Infuse test: intermittent, unresolved (diagnostics in place). Voyage locked; Friends/Community paused (Claude 3).
+
+## Correction (owner, 14:45)
+- Read-only tracker list matching is DONE by Claude 2 on engine/r634 (his build: 2,263 Cinema + 725 Library tests,
+  0 failures). KB PRs #1–#4 merge + offline bundle APPROVED by the owner.
+- Not in r645: tsundoku engine/r634 commits 11bff5d23 (read-only tracker lists), e3e1b5978, 46b429676 (KB v16 bundle),
+  95815796b (story connections without AniList). Claude 1 waits for Claude 2's final handoff and exact commits before
+  integrating; nothing to implement on Claude 1's side.
