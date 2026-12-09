@@ -320,77 +320,40 @@ internal fun PinDialog(title: String, onDismiss: () -> Unit, canRecover: Boolean
         )
         return
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = pin,
-                    onValueChange = { pin = it.filter(Char::isDigit).take(8); error = null },
-                    label = { Text("PIN") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                )
-                error?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
-                if (canRecover && MugiLocalProfiles.hasRecoveryCode?.invoke() == true) {
-                    TextButton(onClick = { recovering = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Forgot PIN?") }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                if (!onPin(pin)) {
-                    val wait = MugiLocalProfiles.lockedSeconds?.invoke() ?: 0L
-                    error = if (wait > 0) "Too many tries. Wait ${wait}s." else "Wrong PIN"
-                    pin = ""
-                }
-            }, modifier = Modifier.heightIn(min = 48.dp)) { Text("OK") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel") } },
-    )
+    val check = {
+        if (!onPin(pin)) {
+            val wait = MugiLocalProfiles.lockedSeconds?.invoke() ?: 0L
+            error = if (wait > 0) "Too many tries. Wait ${wait}s." else "Wrong PIN"
+            pin = ""
+        }
+    }
+    MugiSecureDialog(title = title, onDismiss = onDismiss, confirmLabel = "OK", onConfirm = check) {
+        MugiSecureField(pin, { pin = it.filter(Char::isDigit).take(8); error = null }, "PIN", error)
+        if (canRecover && MugiLocalProfiles.hasRecoveryCode?.invoke() == true) {
+            TextButton(onClick = { recovering = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Forgot PIN?", color = if (MugiLookChoice.isModern()) Color(0xFF7DD3FC) else Color.Unspecified) }
+        }
+    }
 }
 
 @Composable
 internal fun NewPinDialog(title: String, message: String, onDismiss: () -> Unit, onSet: (String) -> Unit) {
     var pin by remember { mutableStateOf("") }
     var again by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column {
-                Text(message, fontSize = 14.sp)
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = pin, onValueChange = { pin = it.filter(Char::isDigit).take(8); error = null },
-                    label = { Text("New PIN (4–8 digits)") }, singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                )
-                OutlinedTextField(
-                    value = again, onValueChange = { again = it.filter(Char::isDigit).take(8); error = null },
-                    label = { Text("Repeat PIN") }, singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                )
-                error?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
-            }
+    // each message sits under the field it's about
+    var pinError by remember { mutableStateOf<String?>(null) }
+    var againError by remember { mutableStateOf<String?>(null) }
+    MugiSecureDialog(
+        title = title, onDismiss = onDismiss, confirmLabel = "Set PIN",
+        onConfirm = {
+            pinError = if (pin.length < 4) "New PIN: use 4–8 digits" else null
+            againError = if (pinError == null && pin != again) "Repeat PIN doesn't match the new PIN" else null
+            if (pinError == null && againError == null) onSet(pin)
         },
-        confirmButton = {
-            TextButton(onClick = {
-                error = when {
-                    pin.length < 4 -> "Use at least 4 digits"
-                    pin != again -> "The PINs don't match"
-                    else -> null
-                }
-                if (error == null) onSet(pin)
-            }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Set PIN") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel") } },
-    )
+    ) {
+        Text(message, fontSize = 14.sp, color = if (MugiLookChoice.isModern()) MugiModern.Muted else Color.Unspecified)
+        MugiSecureField(pin, { pin = it.filter(Char::isDigit).take(8); pinError = null }, "New PIN (4–8 digits)", pinError)
+        MugiSecureField(again, { again = it.filter(Char::isDigit).take(8); againError = null }, "Repeat PIN", againError)
+    }
 }
 
 @Composable
@@ -525,51 +488,29 @@ private fun RecoverOwnerDialog(onDismiss: () -> Unit, onRecovered: (String) -> U
     var code by remember { mutableStateOf("") }
     var pin by remember { mutableStateOf("") }
     var again by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Reset the owner PIN") },
-        text = {
-            Column {
-                Text("Enter the recovery code you wrote down when you set the owner PIN.", fontSize = 14.sp)
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = code, onValueChange = { code = it.uppercase().filter { c -> c.isLetterOrDigit() || c == '-' }.take(14); error = null },
-                    label = { Text("Recovery code") }, singleLine = true,
-                )
-                OutlinedTextField(
-                    value = pin, onValueChange = { pin = it.filter(Char::isDigit).take(8); error = null },
-                    label = { Text("New PIN (4–8 digits)") }, singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                )
-                OutlinedTextField(
-                    value = again, onValueChange = { again = it.filter(Char::isDigit).take(8); error = null },
-                    label = { Text("Repeat PIN") }, singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                )
-                error?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                error = when {
-                    pin.length < 4 -> "Use at least 4 digits"
-                    pin != again -> "The PINs don't match"
-                    else -> null
-                }
-                if (error != null) return@TextButton
+    var codeError by remember { mutableStateOf<String?>(null) }
+    var pinError by remember { mutableStateOf<String?>(null) }
+    var againError by remember { mutableStateOf<String?>(null) }
+    MugiSecureDialog(
+        title = "Reset the owner PIN", onDismiss = onDismiss, confirmLabel = "Reset PIN",
+        onConfirm = {
+            pinError = if (pin.length < 4) "New PIN: use 4–8 digits" else null
+            againError = if (pinError == null && pin != again) "Repeat PIN doesn't match the new PIN" else null
+            if (pinError == null && againError == null) {
                 if (MugiLocalProfiles.recoverOwner?.invoke(code, pin) == true) {
                     // the old code is used up; give the owner a new one
                     MugiLocalProfiles.createRecoveryCode?.invoke()?.let { MugiLocalProfiles.pendingRecoveryCode.value = it }
                     onRecovered(pin)
                 } else {
                     val wait = MugiLocalProfiles.lockedSeconds?.invoke() ?: 0L
-                    error = if (wait > 0) "Too many tries. Wait ${wait}s." else "That code doesn't match"
+                    codeError = if (wait > 0) "Too many tries. Wait ${wait}s." else "That code doesn't match"
                 }
-            }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Reset PIN") }
+            }
         },
-        dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel") } },
-    )
+    ) {
+        Text("Enter the recovery code you wrote down when you set the owner PIN.", fontSize = 14.sp, color = if (MugiLookChoice.isModern()) MugiModern.Muted else Color.Unspecified)
+        MugiSecureField(code, { code = it.uppercase().filter { c -> c.isLetterOrDigit() || c == '-' }.take(14); codeError = null }, "Recovery code", codeError, secret = false, numeric = false)
+        MugiSecureField(pin, { pin = it.filter(Char::isDigit).take(8); pinError = null }, "New PIN (4–8 digits)", pinError)
+        MugiSecureField(again, { again = it.filter(Char::isDigit).take(8); againError = null }, "Repeat PIN", againError)
+    }
 }

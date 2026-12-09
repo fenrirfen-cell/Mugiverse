@@ -121,3 +121,16 @@ Infuse test: intermittent, unresolved (diagnostics in place). Voyage locked; Fri
 - Not in r645: tsundoku engine/r634 commits 11bff5d23 (read-only tracker lists), e3e1b5978, 46b429676 (KB v16 bundle),
   95815796b (story connections without AniList). Claude 1 waits for Claude 2's final handoff and exact commits before
   integrating; nothing to implement on Claude 1's side.
+
+## Bug list for the next combined build (after r645) — Claude 1
+- [done on integrate/atlas, NOT built yet] Profile security dialogs in Modern Liquid Glass: owner PIN set/confirm,
+  enter PIN, change PIN (NewPinDialog), incorrect PIN, owner recovery — shared MugiSecureDialog + MugiSecureField
+  (mugi/MugiSecureDialogs.kt): smoked glass panel, shared edge, ice accents, explicit light text in fields; each
+  validation message now sits under its own field ("New PIN: use 4–8 digits", "Repeat PIN doesn't match the new
+  PIN", recovery code errors under the code). Voyage keeps the Material dialog. PIN checks, storage, lockout and
+  profile data unchanged.
+- New PIN field: no state bug found in code (values kept in remember inside the dialog); the likely cause of an
+  "empty" field was the Material dialog's default text colours on the Modern dark theme — fields now set their
+  text/label/cursor colours explicitly. Verify on the Fold.
+- Not changed: Nuvio's cloud-profile PinEntryDialog/PinSetupDialog (features/profiles) use the app-wide
+  DialogSurface; restyling that would change every dialog in the app — left for an explicit decision.
