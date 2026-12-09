@@ -3,7 +3,7 @@
 // repository; the owner adds, retiers or allow-lists words from the Moderation Center without a
 // new release. "censor" = replaced with asterisks; "review" = often innocent, flagged only.
 // Includes the harmless test word "canaryslurtest" so tests can check built-in protections.
-// 131 entries: en 68 words + 26 phrases, es 22 words + 15 phrases.
+// 130 entries: en 68 words + 26 phrases, es 21 words + 15 phrases.
 
 export const DEFAULT_HATE_HASHES: Record<string, ["censor" | "review", string]> = {
   "5d9475c3c60d2a67": ["censor", "en"],
@@ -80,7 +80,6 @@ export const DEFAULT_HATE_HASHES: Record<string, ["censor" | "review", string]> 
   "717c12f34b947e44": ["censor", "es"],
   "6a5258696d5258df": ["censor", "es"],
   "0ede04008f2e4228": ["review", "es"],
-  "f021f570e72bb2cd": ["review", "es"],
   "7277f04747c72890": ["censor", "es"],
   "42597f0fa540ab3a": ["censor", "es"],
   "799f3307d4a4093b": ["review", "es"],

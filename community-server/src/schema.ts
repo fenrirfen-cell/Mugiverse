@@ -75,6 +75,8 @@ export const DIRECTORY_SCHEMA: string[] = [
     category text not null,
     note text,
     excerpt text,
+    evidence text,
+    evidence_mac text,
     status text not null default 'open',
     priority integer not null,
     created_at integer not null,

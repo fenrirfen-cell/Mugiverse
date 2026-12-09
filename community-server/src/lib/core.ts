@@ -25,6 +25,15 @@ export class ApiError extends Error {
 }
 
 export const HOUR = 3_600_000;
+
+/** Owner switches that pause one social feature without an app update ("all" pauses every one). */
+export const FEATURES = ["registration", "messages", "groups", "storyRooms", "watchParty", "readingTogether", "all"] as const;
+export type Feature = (typeof FEATURES)[number];
+
+/** Chats that only their members can open: party chats and private conversations. */
+export function isPrivateChat(roomId: string): boolean {
+  return roomId.startsWith("party:") || roomId.startsWith("conv:");
+}
 export const DAY = 24 * HOUR;
 
 export interface LadderStep {
@@ -113,6 +122,11 @@ export interface CommunityConfig {
   };
   /** Public sign-up stays off (invite-only) unless the server operator sets ALLOW_PUBLIC_SIGNUP=1. */
   allowPublicSignup: boolean;
+  /**
+   * MugiVerse Friends: private social only. Public rooms, lounges, discovery, public story rooms
+   * and the Mature area are switched off server-side (their code is kept for later).
+   */
+  privateOnly: boolean;
   ownerRecoveryDelayMs: number;
   /** Categories that skip the ladder: priority queue and protective suspension (no automatic restore). */
   urgentCategories: string[];
@@ -183,6 +197,7 @@ export const DEFAULT_CONFIG: CommunityConfig = {
   matureMinAccountAgeMs: 7 * DAY,
   party: { maxMembers: 8, perDay: 6, idleEndMs: 12 * HOUR, chatKeepMs: DAY, hostAwayMs: 60_000, maxActive: 20, startsPerDay: 40, stopNewAt: 0.7 },
   allowPublicSignup: false,
+  privateOnly: true,
   ownerRecoveryDelayMs: 72 * HOUR,
   urgentCategories: ["exploitation", "grooming", "threat", "doxxing"],
   reportCategories: [

@@ -54,7 +54,7 @@ test("built-in list: English and Spanish, hashes only, allow-list of look-alikes
   assert.ok(DEFAULT_HATE_ALLOW.includes("nigeria") && DEFAULT_HATE_ALLOW.includes("pakistan"));
 });
 
-test("server: censored before anyone sees it, flagged for review, never an automatic strike; owner manages terms live", async () => {
+test("server: clear slurs are blocked before delivery, privately; nothing reported, stored or counted; owner manages terms live", async () => {
   const w = await makeWorld();
   const owner = await register(w, "Captain");
   await makeOwner(w, owner);
@@ -67,27 +67,35 @@ test("server: censored before anyone sees it, flagged for review, never an autom
   const set = await w.call("PUT", "/v1/mod/hate-terms", { custom: [{ term: "zorblax", tier: "censor", lang: "en" }], allow: ["zorblaxite"] }, owner.token);
   assert.equal(set.status, 200);
   assert.ok(set.data.builtIn >= 80);
-  const sent = await w.call("POST", "/v1/rooms/lounge/posts", { body: "you z0rb1ax".replace("1", "l") }, m.token);
-  assert.equal(sent.status, 201);
-  assert.equal(sent.data.censored, true);
-  assert.equal(sent.data.posts[0].body, "you *******");
-  const seen = await w.call("GET", "/v1/rooms/lounge/posts", undefined, other.token);
-  assert.equal(seen.data.posts[0].body, "you *******");
-  // The room itself never stores the uncensored text.
-  assert.ok(!JSON.stringify(w.rooms.get("lounge")!.sql.exec(`select * from posts`)).includes("z0rb"));
-  // Moderators get a Hate Speech & Discrimination flag with the original wording.
-  const reports = (await w.call("GET", "/v1/mod/reports", undefined, owner.token)).data.reports;
-  const flag = reports.find((r: any) => r.category === "hate");
-  assert.ok(flag);
-  const detail = await w.call("GET", `/v1/mod/reports/${flag.id}`, undefined, owner.token);
-  assert.equal(detail.data.excerpt, "you z0rblax");
-  assert.equal(detail.data.targetActiveStrikes, 0); // no automatic strike or ban
+  const reportsBefore = w.directory.sql.exec<any>(`select count(*) as n from reports`)[0].n;
+  const blocked = await w.call("POST", "/v1/rooms/lounge/posts", { body: "you z0rblax" }, m.token);
+  assert.equal(blocked.status, 422);
+  assert.equal(blocked.data.error.code, "blocked_hate");
+  // Only the sender is told, with the spans of their own text so the app can highlight them.
+  assert.deepEqual(blocked.data.error.spans, [[4, 11]]);
+  // Nobody else sees anything; the room has nothing stored.
+  assert.equal((await w.call("GET", "/v1/rooms/lounge/posts", undefined, other.token)).data.posts.length, 0);
+  assert.equal(w.rooms.get("lounge")?.sql.exec(`select * from posts`).length ?? 0, 0);
+  // No automatic report, no evidence, no strike, and the text is nowhere in the database.
+  assert.equal(w.directory.sql.exec<any>(`select count(*) as n from reports`)[0].n, reportsBefore);
+  assert.equal(w.directory.sql.exec<any>(`select count(*) as n from strikes`)[0].n, 0);
+  for (const table of ["reports", "audit", "settings", "usage", "notifications"]) {
+    try {
+      assert.ok(!JSON.stringify(w.directory.sql.exec(`select * from ${table}`)).includes("z0rblax"), table);
+    } catch (e) {
+      if (!String(e).includes("no such table")) throw e;
+    }
+  }
+  // The sender edits and sends; that goes through normally.
+  assert.equal((await w.call("POST", "/v1/rooms/lounge/posts", { body: "you rascal" }, m.token)).status, 201);
+  // "Allowed" words that merely contain a term still go through.
+  assert.equal((await w.call("POST", "/v1/rooms/lounge/posts", { body: "zorblaxite is a mineral" }, other.token)).status, 201);
   // Usernames, story room names, hashtags, report notes and appeals are covered too.
   assert.equal((await w.call("GET", "/v1/handles/available?handle=ZorblaxKing")).data.available, false);
   assert.equal((await w.call("POST", "/v1/rooms/story", { mediaKey: "tmdb:movie:9", mediaType: "movie", title: "The Zorblax" }, m.token)).status, 400);
   assert.equal((await w.call("PUT", "/v1/mod/tags/lounge", { tags: ["chat", "zorblax"] }, owner.token)).status, 400);
-  const postId = (await w.call("GET", "/v1/rooms/lounge/posts", undefined, other.token)).data.posts[0].id;
-  await w.call("POST", "/v1/reports", { roomId: "lounge", postId, category: "hate", note: "they said zorblax" }, other.token);
+  const postId = (await w.call("GET", "/v1/rooms/lounge/posts", undefined, other.token)).data.posts.find((p: any) => p.author === m.publicId).id;
+  assert.equal((await w.call("POST", "/v1/reports", { roomId: "lounge", postId, category: "hate", note: "they said zorblax" }, other.token)).status, 201);
   const userReport = w.directory.sql.exec<any>(`select note from reports where reporter_id != 'system'`)[0];
   assert.equal(userReport.note, "they said *******");
   // Staff can test phrases; the audit trail records counts, never the words.
@@ -95,9 +103,11 @@ test("server: censored before anyone sees it, flagged for review, never an autom
   assert.equal(tested.data.censoredCount, 1);
   const audit = JSON.stringify((await w.call("GET", "/v1/mod/audit", undefined, owner.token)).data);
   assert.ok(!audit.includes("zorblax"));
-  // There's no member setting that turns the filter off: the same text from any account is censored.
-  const again = await w.call("POST", "/v1/rooms/lounge/posts", { body: "zorblax", spoiler: null, filter: false }, other.token);
-  assert.equal(again.data.posts[0].body, "*******");
+  // There's no member setting that turns the filter off.
+  assert.equal((await w.call("POST", "/v1/rooms/lounge/posts", { body: "zorblax", spoiler: null, filter: false }, other.token)).status, 422);
+  // Ordinary cursing is allowed.
+  w.clock.advance(31_000);
+  assert.equal((await w.call("POST", "/v1/rooms/lounge/posts", { body: "this damn show is fucking great" }, other.token)).status, 201);
 });
 
 test("multi-word phrases, disguised the same ways, without catching ordinary word pairs", () => {
@@ -129,20 +139,24 @@ test("mandatory protections: built-in terms can't be allow-listed or downgraded,
   assert.equal((await w.call("PUT", "/v1/mod/hate-terms", { custom: [], allow: [] }, helper.token)).status, 404);
 });
 
-test("replies and alerts never show uncensored text", async () => {
+test("blocked messages never reach replies, alerts, staff inbox, exports or logs", async () => {
   const w = await makeWorld();
   const owner = await register(w, "Captain");
   await makeOwner(w, owner);
   const a = await register(w, "Alpha");
   const b = await register(w, "Bravo");
   const first = await w.call("POST", "/v1/rooms/lounge/posts", { body: "canaryslurtest here" }, a.token);
+  assert.equal(first.status, 422);
+  // A "review" word (often innocent) is delivered unchanged and nobody is alerted.
+  const ok = await w.call("POST", "/v1/rooms/lounge/posts", { body: "hello there" }, a.token);
   w.clock.advance(31_000);
-  await w.call("POST", "/v1/rooms/lounge/posts", { body: "replying", replyTo: first.data.posts[0].id }, b.token);
+  await w.call("POST", "/v1/rooms/lounge/posts", { body: "replying", replyTo: ok.data.posts[0].id }, b.token);
   const everything = JSON.stringify([
     (await w.call("GET", "/v1/rooms/lounge/posts", undefined, b.token)).data,
     (await w.call("GET", "/v1/staff/inbox", undefined, owner.token)).data,
+    (await w.call("GET", "/v1/mod/reports", undefined, owner.token)).data,
     (await w.call("GET", "/v1/me/export", undefined, a.token)).data,
   ]);
   assert.ok(!everything.includes("canaryslurtest"));
-  assert.ok(everything.includes("************** here"));
+  assert.ok(!JSON.stringify(w.directory.sql.exec(`select * from reports`)).includes("canaryslurtest"));
 });

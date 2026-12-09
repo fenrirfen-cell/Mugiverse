@@ -50,9 +50,13 @@ export const TEST_AUDIT_KEY = "test-audit-key-test-audit-key-test-audit-key";
 
 export const RP_ID = "community.test";
 export const ORIGIN = "https://community.test";
-export const TEST_CONFIG: CommunityConfig = { ...DEFAULT_CONFIG, webauthn: { rpId: RP_ID, origins: [ORIGIN, "android:apk-key-hash:dGVzdA"] } };
+// The older public-Community tests keep exercising the (switched-off) public code; private tests
+// use makeWorld({ privateOnly: true }), which is the production default.
+export const TEST_CONFIG: CommunityConfig = { ...DEFAULT_CONFIG, privateOnly: false, webauthn: { rpId: RP_ID, origins: [ORIGIN, "android:apk-key-hash:dGVzdA"] } };
+export const PRIVATE_CONFIG: CommunityConfig = { ...TEST_CONFIG, privateOnly: true };
 
-export async function makeWorld(options: { inviteOnly?: boolean } = {}): Promise<World> {
+export async function makeWorld(options: { inviteOnly?: boolean; privateOnly?: boolean } = {}): Promise<World> {
+  const config = options.privateOnly ? PRIVATE_CONFIG : TEST_CONFIG;
   const clock = new TestClock();
   const checkpoints = new MemoryCheckpointStore();
   const inbox: string[] = [];
@@ -60,7 +64,7 @@ export async function makeWorld(options: { inviteOnly?: boolean } = {}): Promise
     recoveryPepper: "test-pepper",
     auditKeys: { keys: { k1: TEST_AUDIT_KEY }, currentId: "k1" },
     ownerClaimHash: await sha256Hex(OWNER_CODE),
-  }, checkpoints, TEST_CONFIG, { inboxChanged: (ids) => inbox.push(...ids), databaseSize: () => 4096 });
+  }, checkpoints, config, { inboxChanged: (ids) => inbox.push(...ids), databaseSize: () => 4096 });
   // Most tests don't need invites; invite tests turn invite-only back on.
   if (!options.inviteOnly) directory.sql.exec(`insert or replace into settings(key, value) values ('invite_only', '0')`);
   const rooms = new Map<string, Room>();
@@ -106,7 +110,7 @@ export async function makeWorld(options: { inviteOnly?: boolean } = {}): Promise
     },
   };
   const backend: Backend = {
-    config: TEST_CONFIG,
+    config,
     dir: (async (method: string, ...args: unknown[]) => {
       try {
         return wire(await (directory as any)[method](...wire(args)));

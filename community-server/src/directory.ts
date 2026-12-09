@@ -7,7 +7,15 @@
 //    The device key is a per-install public key used only to sign in.
 //  - Internal account ids never leave this object; only random public ids do.
 
-import { ApiError, type Clock, type CommunityConfig, DAY, DEFAULT_CONFIG, HOUR, isAdult, type Sql } from "./lib/core.ts";
+import { ApiError, type Clock, type CommunityConfig, DAY, DEFAULT_CONFIG, type Feature, FEATURES, HOUR, isAdult, isPrivateChat, type Sql } from "./lib/core.ts";
+
+function parseJson<T>(raw: string | null, fallback: T): T {
+  try {
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
 import {
   b64Decode, b64urlEncode, challengeMessage, hmacHex, randomBytes, randomId, randomToken, safeEqual, sha256Hex, verifyDeviceSignature,
 } from "./lib/crypto.ts";
@@ -150,6 +158,54 @@ export class Directory {
     return this.setting("emergency") === "1";
   }
 
+  privateOnly(): boolean {
+    return this.config.privateOnly;
+  }
+
+  /** Owner feature switches (all on unless the owner pauses one). */
+  features(): Record<Feature, boolean> {
+    const saved = parseJson<Partial<Record<Feature, boolean>>>(this.setting("features"), {});
+    const out = {} as Record<Feature, boolean>;
+    for (const f of FEATURES) out[f] = saved[f] !== false;
+    return out;
+  }
+
+  /** Throws when the owner has paused this feature (or all social features). */
+  requireFeature(feature: Feature): void {
+    const f = this.features();
+    if (!f.all || !f[feature]) throw new ApiError(503, "feature_paused", "This feature is paused right now. Try again later.", { feature });
+  }
+
+  async setFeatures(session: Session, input: Record<string, unknown>): Promise<Record<Feature, boolean>> {
+    this.requireModerator(session, true);
+    this.requireFresh(session);
+    const next = this.features();
+    const changed: string[] = [];
+    for (const f of FEATURES) {
+      if (typeof input[f] === "boolean" && input[f] !== next[f]) {
+        next[f] = input[f] as boolean;
+        changed.push(`${f}:${next[f] ? "on" : "off"}`);
+      }
+    }
+    this.putSetting("features", JSON.stringify(next));
+    if (changed.length) await this.audit(this.actorOf(session), "features:update", null, changed.join(", "));
+    return next;
+  }
+
+  /** How many invitations each member may create per 30 days (0 = owner-only invitations). */
+  memberInvites(): number {
+    return Math.max(0, Math.min(Number(this.setting("member_invites") ?? "0") || 0, 10));
+  }
+
+  async setMemberInvites(session: Session, count: unknown): Promise<number> {
+    this.requireModerator(session, true);
+    this.requireFresh(session);
+    const n = Math.max(0, Math.min(Math.floor(Number(count) || 0), 10));
+    this.putSetting("member_invites", String(n));
+    await this.audit(this.actorOf(session), "invites:member_limit", null, `Member invitations per 30 days: ${n}`);
+    return n;
+  }
+
   filters(area: Area): FilterTerms {
     const raw = this.setting(`filters:${area}`);
     if (!raw) return { block: [], review: [] };
@@ -269,6 +325,7 @@ export class Directory {
 
   async register(input: Record<string, unknown>): Promise<{ token: string; expiresAt: number; me: Record<string, unknown>; recoveryPhrase: string }> {
     if (this.emergency()) throw new ApiError(503, "paused", "Community is paused right now.");
+    if (this.setting("owner_claimed") === "1") this.requireFeature("registration");
     this.requireCapacity("rest");
     const deviceKey = input.deviceKey;
     await this.requireSignature(input.challengeId, "register", deviceKey, input.signature);
@@ -579,11 +636,10 @@ export class Directory {
 
   /**
    * Server-side text rules for every message, note and appeal: links and contact details are
-   * refused; the owner's filter terms block or flag; slurs are replaced with asterisks before
-   * anything is stored or shown (the uncensored original is only returned for the moderators'
-   * flag and never stored in the room).
+   * refused; the owner's filter terms block; clear slurs block the message privately (the sender
+   * can edit it). Blocked text is never stored, logged or reported.
    */
-  checkUserText(text: unknown, area: Area, maxLength: number): { text: string; review: boolean; hate: { censored: number; review: number; original: string | null } } {
+  checkUserText(text: unknown, area: Area, maxLength: number): { text: string; review: boolean } {
     if (typeof text !== "string") throw new ApiError(400, "text", "Write something first.");
     let clean: string;
     try {
@@ -600,13 +656,15 @@ export class Directory {
         : "That message breaks the Community rules.";
       throw new ApiError(422, `blocked_${verdict.reason}`, message);
     }
-    const hate = this.hate().censor(clean);
-    if (hate.censored) this.count("hate_censored", hate.censored);
-    return {
-      text: hate.text,
-      review: verdict.result === "review",
-      hate: { censored: hate.censored, review: hate.review, original: hate.censored || hate.review ? clean : null },
-    };
+    // Clear slurs are blocked before delivery. Only the sender is told (with the spans of their own
+    // text so the app can highlight them); nothing is reported, stored, logged or counted as a strike.
+    // "Review"-tier words are often innocent and are delivered unchanged.
+    const spans = this.hate().scan(clean).filter((m) => m.tier === "censor").map((m) => [m.start, m.end]);
+    if (spans.length) {
+      this.count("hate_blocked");
+      throw new ApiError(422, "blocked_hate", "This message wasn't sent because it includes a slur. Edit it and try again.", { spans });
+    }
+    return { text: clean, review: verdict.result === "review" };
   }
 
   /** Censors free text that isn't a post (report notes, appeals, hold reasons). */
@@ -623,11 +681,14 @@ export class Directory {
     const room = this.roomFor(session, roomId);
     this.requireRoomAccess(session, room);
     const relations = this.relations(session);
-    return { session, room, viewer: { publicId: session.publicId, hidden: relations.hidden, blockedBy: relations.blockedBy, moderator: session.role !== "member" } };
+    // Staff have no extra powers in private chats: they see exactly what any member sees, and
+    // only if they are a member. Reported messages reach them as evidence copies, never by browsing.
+    const moderator = !isPrivateChat(room.id) && session.role !== "member";
+    return { session, room, viewer: { publicId: session.publicId, hidden: relations.hidden, blockedBy: relations.blockedBy, moderator } };
   }
 
   /** Text checks, pacing and room bookkeeping for a new post, in one call. */
-  preparePost(session: Session, room: RoomInfo, body: unknown, stickerOnly: boolean, tags: unknown = []): { text: string; review: boolean; me: PublicProfile; tags: string[]; hate: { censored: number; review: number; original: string | null } } {
+  preparePost(session: Session, room: RoomInfo, body: unknown, stickerOnly: boolean, tags: unknown = []): { text: string; review: boolean; me: PublicProfile; tags: string[] } {
     this.requireWritable(session);
     const allowed = this.tagsFor(room.kind);
     const chosen = Array.isArray(tags) ? [...new Set(tags)] : [];
@@ -635,10 +696,12 @@ export class Directory {
       throw new ApiError(400, "tags", "Choose from this room's tags.");
     }
     const text = stickerOnly && (body === undefined || body === "")
-      ? { text: "", review: false, hate: { censored: 0, review: 0, original: null } }
+      ? { text: "", review: false }
       : this.checkUserText(body, room.area, this.config.limits.postChars);
     this.notePost(session, room);
-    return { ...text, me: this.publicProfiles([session.publicId])[0], tags: chosen as string[] };
+    // Nothing in a private chat is ever held for staff review.
+    const review = isPrivateChat(room.id) ? false : text.review;
+    return { text: text.text, review, me: this.publicProfiles([session.publicId])[0], tags: chosen as string[] };
   }
 
   // ------------------------------------------------------------------ rooms index
@@ -661,6 +724,8 @@ export class Directory {
   }
 
   room(id: string): RoomInfo {
+    // Private-only: public rooms aren't reachable at all (not just hidden in the app).
+    if (this.config.privateOnly) throw new ApiError(404, "room", "Room not found.");
     const row = this.sql.exec<Row>(`select * from rooms where id = ?`, id)[0];
     if (!row) throw new ApiError(404, "room", "Room not found.");
     return this.roomFromRow(row);
@@ -668,6 +733,7 @@ export class Directory {
 
   /** Discovery and search: public titles only. Mature rooms are invisible unless eligible. */
   listRooms(session: Session | null, query: { kind?: string; q?: string; area?: string }): RoomInfo[] {
+    if (this.config.privateOnly) return [];
     const area: Area = query.area === "mature" && session?.matureEligible ? "mature" : "general";
     const params: unknown[] = [area];
     let where = `area = ?`;
@@ -685,6 +751,7 @@ export class Directory {
 
   /** Story room for one public catalog title. The first person to open it sets the title text. */
   ensureStoryRoom(session: Session, input: Record<string, unknown>): RoomInfo {
+    if (this.config.privateOnly) throw new ApiError(404, "not_found", "Not found.");
     this.requireWritable(session);
     const mediaKey = input.mediaKey;
     const mediaType = input.mediaType;
@@ -747,6 +814,38 @@ export class Directory {
   // ------------------------------------------------------------------ reports
 
   /**
+   * Who may report from a chat: its members only (checked here, on the server). Party chats stay
+   * reportable by anyone who was in the party until the chat is deleted. Returns the reporter's
+   * own view filters so evidence matches what they actually saw.
+   */
+  reportContext(session: Session, roomId: unknown): { roomId: string; viewer: { publicId: string; hidden: string[]; blockedBy: string[]; moderator: boolean } } {
+    if (typeof roomId !== "string" || !roomId) throw new ApiError(400, "room", "Choose a message to report.");
+    if (roomId.startsWith("party:")) {
+      const party = this.sql.exec<Row>(`select * from parties where id = ?`, roomId.slice(6))[0];
+      const member = party ? this.sql.exec<Row>(`select account_id from party_members where party_id = ? and account_id = ?`, str(party, "id"), session.accountId)[0] : undefined;
+      const gone = party && party.ended_at != null && num(party, "ended_at") + this.config.party.chatKeepMs < this.clock.now();
+      if (!party || !member || gone) throw new ApiError(404, "room", "Chat not found.");
+    } else {
+      this.openRoom(session, roomId);
+    }
+    const relations = this.relations(session);
+    return { roomId, viewer: { publicId: session.publicId, hidden: relations.hidden, blockedBy: relations.blockedBy, moderator: false } };
+  }
+
+  private async evidenceMac(reportId: string, evidence: string): Promise<string> {
+    const keys = this.secrets.auditKeys;
+    return `${keys.currentId}:${await hmacHex(keys.keys[keys.currentId], `mugiverse-evidence-v1:${reportId}:${evidence}`)}`;
+  }
+
+  private async evidenceIntact(reportId: string, evidence: string, mac: string | null): Promise<boolean> {
+    if (!mac) return false;
+    const [keyId, value] = mac.split(":");
+    const key = this.secrets.auditKeys.keys[keyId];
+    if (!key || !value) return false;
+    return safeEqual(await hmacHex(key, `mugiverse-evidence-v1:${reportId}:${evidence}`), value);
+  }
+
+  /**
    * Files a report. The reported text excerpt is captured by the server from the room, never
    * supplied by the reporter. Urgent categories go to the top of the queue; repeated urgent
    * reports from established accounts hide the content and protectively suspend the account
@@ -756,6 +855,7 @@ export class Directory {
     session: Session,
     input: { targetPublicId?: string | null; roomId?: string | null; postId?: string | null; category: unknown; note?: unknown },
     excerpt: string | null,
+    evidence: unknown[] | null = null,
   ): Promise<{ id: string; hideContent: boolean }> {
     if (this.emergency()) throw new ApiError(503, "paused", "Community is paused right now.");
     const category = input.category;
@@ -781,11 +881,14 @@ export class Directory {
       session.accountId, input.postId ?? "", target ?? "", category,
     )[0];
     if (existing) return { id: str(existing, "id"), hideContent: false };
+    // Evidence is a copy of what the reporter saw, sealed so later changes would show.
+    const evidenceJson = evidence && evidence.length ? JSON.stringify(evidence) : null;
+    const mac = evidenceJson ? await this.evidenceMac(id, evidenceJson) : null;
     this.sql.exec(
-      `insert into reports(id, reporter_id, target_account_id, room_id, post_id, category, note, excerpt, priority, created_at)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `insert into reports(id, reporter_id, target_account_id, room_id, post_id, category, note, excerpt, evidence, evidence_mac, priority, created_at)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       id, session.accountId, target, input.roomId ?? null, input.postId ?? null, category, note, excerpt ? excerpt.slice(0, 2000) : null,
-      urgent ? 0 : 1, now,
+      evidenceJson, mac, urgent ? 0 : 1, now,
     );
     if (urgent) this.notifyStaff("urgent", "Urgent report waiting for review", `urgent:${id}`);
     else this.notifyStaff("reports", "New reports waiting for review");
@@ -812,22 +915,6 @@ export class Directory {
       }
     }
     return { id, hideContent };
-  }
-
-  /**
-   * A post where slurs were censored (or a "review" word appeared) goes to the moderators as a
-   * Hate Speech & Discrimination flag with the original text. Censored = normal priority; review
-   * words only = low priority without an alert (they're often innocent). Never an automatic strike.
-   */
-  hateReport(roomId: string, postId: string, authorPublicId: string, original: string, censored: boolean): void {
-    const target = this.sql.exec<Row>(`select id from accounts where public_id = ?`, authorPublicId)[0];
-    this.sql.exec(
-      `insert or ignore into reports(id, reporter_id, target_account_id, room_id, post_id, category, note, excerpt, priority, created_at)
-       values (?, 'system', ?, ?, ?, 'hate', ?, ?, ?, ?)`,
-      randomId(), target ? str(target, "id") : null, roomId, postId,
-      censored ? "Automatic filter: slur censored" : "Automatic filter: possible slur (often innocent)", original.slice(0, 2000), censored ? 1 : 2, this.clock.now(),
-    );
-    if (censored) this.notifyStaff("reports", "New reports waiting for review");
   }
 
   /** A post held by the filter goes to the queue as a system report (no member is blamed yet). */
@@ -1268,15 +1355,23 @@ export class Directory {
   }
 
   /** Report detail: the reported context and the member's enforcement summary. No private account data. */
-  reportDetail(session: Session, reportId: string): Record<string, unknown> {
+  async reportDetail(session: Session, reportId: string): Promise<Record<string, unknown>> {
     this.requireModerator(session);
     const r = this.sql.exec<Row>(`select * from reports where id = ?`, reportId)[0];
     if (!r) throw new ApiError(404, "report", "Report not found.");
     const targetId = r.target_account_id as string | null;
     const others = targetId ? num(this.sql.exec<Row>(`select count(*) as n from reports where target_account_id = ? and id != ?`, targetId, reportId)[0], "n") : 0;
+    const evidenceJson = (r.evidence as string | null) ?? null;
+    const items = evidenceJson ? (JSON.parse(evidenceJson) as { author: string }[]) : [];
+    // Every time staff open reported content it is recorded in the audit log (owner included).
+    await this.audit(this.actorOf(session), "report:view", reportId, "Viewed reported content", { messages: items.length });
+    const authors = [...new Set(items.map((i) => i.author))];
     return {
       id: r.id, category: r.category, urgent: num(r, "priority") === 0, createdAt: r.created_at, status: r.status,
       roomId: r.room_id, postId: r.post_id, excerpt: r.excerpt, note: r.note, resolution: r.resolution,
+      evidence: items,
+      evidenceAuthors: this.publicProfiles(authors),
+      evidenceIntact: evidenceJson ? await this.evidenceIntact(reportId, evidenceJson, (r.evidence_mac as string | null) ?? null) : null,
       target: targetId ? this.publicProfiles([this.publicIdOf(targetId)])[0] : null,
       targetActiveStrikes: targetId ? this.activeStrikes(targetId) : 0,
       targetOtherReports: others,
@@ -1374,7 +1469,7 @@ export class Directory {
       id: row.public_id, handle: row.handle, avatar: row.avatar, status: row.status, statusUntil: row.status_until,
       role: session.role === "owner" ? row.role : "member", joined: row.created_at,
       invite: this.inviteSummary(id),
-      hateFlags: num(this.sql.exec<Row>(`select count(*) as n from reports where target_account_id = ? and category = 'hate' and created_at > ?`, id, this.clock.now() - 90 * DAY)[0], "n"), activeStrikes: this.activeStrikes(id), suggestion: this.ladderSuggestion(id),
+      activeStrikes: this.activeStrikes(id), suggestion: this.ladderSuggestion(id),
       history: history.map((h) => ({ id: h.id, kind: h.kind, reason: h.reason, rule: h.rule, at: h.created_at, until: h.until, reversed: num(h, "reversed") === 1 })),
     };
   }
@@ -1696,6 +1791,7 @@ export class Directory {
    * only offers parties for public catalog ids, and the server accepts nothing else.
    */
   async createParty(session: Session, input: Record<string, unknown>): Promise<{ party: Record<string, unknown>; code: string; episode: { season: number; episode: number } | null }> {
+    this.requireFeature("watchParty");
     this.requireWritable(session);
     this.requireCapacity("conserve");
     if (session.status !== "active") throw new ApiError(403, "restricted", "You can't start a party while your account is restricted.");
@@ -1735,6 +1831,7 @@ export class Directory {
   /** Joins with a private invitation code. */
   async joinParty(session: Session, code: unknown): Promise<Record<string, unknown>> {
     if (this.emergency()) throw new ApiError(503, "paused", "Community is paused right now.");
+    this.requireFeature("watchParty");
     if (["suspended", "protective", "banned"].includes(session.status)) throw new ApiError(403, "suspended", "Your Community account is suspended.");
     if (!this.rate(`party_join:${session.accountId}`, HOUR, 20)) throw new ApiError(429, "slow_down", "Too many attempts. Try again later.");
     const party = this.sql.exec<Row>(`select * from parties where code_hash = ? and ended_at is null`, await this.codeHash(code))[0];
@@ -1828,6 +1925,7 @@ export class Directory {
   /** WebSocket access check: member of an active party. */
   async partyAccess(token: string | null, partyId: string): Promise<{ publicId: string; area: string }> {
     const session = await this.authenticate(token);
+    this.requireFeature("watchParty");
     if (["suspended", "protective", "banned"].includes(session.status)) throw new ApiError(403, "suspended", "Your Community account is suspended.");
     const party = this.partyRow(partyId);
     this.requirePartyMember(session, party);
@@ -1944,12 +2042,23 @@ export class Directory {
 
   /** Staff create invite codes (shown once; only a hash is stored). */
   async createInvite(session: Session, input: Record<string, unknown>): Promise<{ id: string; code: string; uses: number; expiresAt: number }> {
-    this.requireModerator(session);
-    // Closed testing: staff confirm the invitee is an adult in an approved US location (nothing else is recorded).
+    this.requireFeature("registration");
+    const owner = session.role === "owner";
+    if (owner) {
+      this.requireModerator(session, true);
+    } else {
+      // Members (and moderators, who are ordinary members here) only when the owner allows it.
+      this.requireWritable(session);
+      const allowed = this.memberInvites();
+      if (allowed === 0) throw new ApiError(403, "invites_owner_only", "Only the owner can invite people right now.");
+      const used = num(this.sql.exec<Row>(`select count(*) as n from invites where created_by = ? and created_at > ?`, session.accountId, this.clock.now() - 30 * DAY)[0], "n");
+      if (used >= allowed) throw new ApiError(429, "invites_used", "You've used your invitations for now.");
+    }
+    // Closed testing: the inviter confirms the invitee is an adult in an approved US location (nothing else is recorded).
     if (input.adultInApprovedLocation !== true) {
       throw new ApiError(400, "confirm", "Confirm the person is an adult tester in an approved location.");
     }
-    const uses = Math.max(1, Math.min(Number(input.uses) || 1, 10));
+    const uses = owner ? Math.max(1, Math.min(Number(input.uses) || 1, 10)) : 1;
     const days = Math.max(1, Math.min(Number(input.days) || 7, 30));
     const code = this.newCode(3);
     const id = randomId();
@@ -1958,14 +2067,14 @@ export class Directory {
       `insert into invites(id, code_hash, created_by, created_at, expires_at, uses_left) values (?, ?, ?, ?, ?, ?)`,
       id, await this.codeHash(code), session.accountId, this.clock.now(), expiresAt, uses,
     );
-    await this.audit(this.actorOf(session), "invite:create", id, `Invite for ${uses} ${uses === 1 ? "person" : "people"}`);
+    await this.audit(owner ? this.actorOf(session) : "member", "invite:create", id, `Invite for ${uses} ${uses === 1 ? "person" : "people"}`);
     return { id, code, uses, expiresAt };
   }
 
   listInvites(session: Session): Record<string, unknown>[] {
     this.requireModerator(session);
     return this.sql.exec<Row>(`select i.*, a.staff_alias from invites i left join accounts a on a.id = i.created_by order by i.created_at desc limit 200`).map((r) => ({
-      id: r.id, by: r.staff_alias ?? "former staff", createdAt: r.created_at, expiresAt: r.expires_at, usesLeft: r.uses_left,
+      id: r.id, by: r.staff_alias ?? "a member", createdAt: r.created_at, expiresAt: r.expires_at, usesLeft: r.uses_left,
       revoked: num(r, "revoked") === 1,
       joined: num(this.sql.exec<Row>(`select count(*) as n from accounts where invite_id = ?`, str(r, "id"))[0], "n"),
     }));
@@ -2205,7 +2314,7 @@ export class Directory {
   }
 
   publicConfig(): Record<string, unknown> {
-    return { tags: this.allTags(), inviteOnly: this.inviteOnly(), load: this.loadLevel().level, ageAssurance: this.ageAssurance() };
+    return { tags: this.allTags(), inviteOnly: this.inviteOnly(), load: this.loadLevel().level, ageAssurance: this.ageAssurance(), features: this.features(), memberInvites: this.memberInvites() };
   }
 
   /** Owner-only free-plan overview. Figures are Community's own counts (estimates), not Cloudflare billing data. */

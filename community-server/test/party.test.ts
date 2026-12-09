@@ -156,7 +156,7 @@ test("ready checks, episodes, host away and back, host handover, kicks and leavi
   assert.equal(h2.last("state").state.host, host.publicId);
 });
 
-test("party chat follows Community rules: hate-speech censoring, no links, reports, Spoiler Shield, blocks", async () => {
+test("party chat follows the rules: slurs blocked, no links, reports, Spoiler Shield, blocks", async () => {
   const w = await makeWorld();
   const owner = await register(w, "Captain");
   await makeOwner(w, owner);
@@ -167,9 +167,8 @@ test("party chat follows Community rules: hate-speech censoring, no links, repor
   await w.call("POST", "/v1/parties/join", { code }, guest.token);
   const g = connect(w, p.roomId, guest.publicId);
   const sent = await w.call("POST", `/v1/rooms/${p.roomId}/posts`, { body: "you z0rblax" }, host.token);
-  assert.equal(sent.status, 201);
-  assert.equal(sent.data.posts[0].body, "you *******");
-  assert.equal(sent.data.censored, true);
+  assert.equal(sent.status, 422);
+  assert.equal(sent.data.error.code, "blocked_hate");
   assert.equal((await w.call("POST", `/v1/rooms/${p.roomId}/posts`, { body: "watch at example.com" }, host.token)).status, 422);
   // Spoiler marks work the same way as in rooms.
   w.clock.advance(31_000); // new accounts post at most every 30 seconds
@@ -183,7 +182,7 @@ test("party chat follows Community rules: hate-speech censoring, no links, repor
   // Blocking hides the host's messages for the guest.
   await w.call("PUT", `/v1/relations/${host.publicId}/mute`, undefined, guest.token);
   assert.equal((await w.call("GET", `/v1/rooms/${p.roomId}/posts`, undefined, guest.token)).data.posts.length, 0);
-  // Reply quotes are built from stored (already censored) text.
+  // Blocked text is never stored anywhere.
   const quoted = await w.call("GET", `/v1/rooms/${p.roomId}/posts`, undefined, host.token);
   assert.ok(!JSON.stringify(quoted.data).includes("z0rb"));
 });

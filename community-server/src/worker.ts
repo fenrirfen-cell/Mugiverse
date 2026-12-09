@@ -360,7 +360,7 @@ export class CommunityParty extends DurableObject<Env> {
       return result;
     }
     const fn = (this.party as unknown as Record<string, unknown>)[method];
-    const allowed = ["list", "get", "create", "react", "deleteOwn", "remove", "holdForReview", "approve", "purgeAuthor", "excerpt", "exportAuthor"];
+    const allowed = ["list", "get", "create", "react", "deleteOwn", "remove", "holdForReview", "approve", "purgeAuthor", "excerpt", "evidence", "exportAuthor"];
     if (typeof fn !== "function" || !allowed.includes(method)) return { ok: false, error: { status: 404, code: "not_found", message: "Not found." } };
     const result = await wrap(() => (fn as (...a: unknown[]) => unknown).apply(this.party, args));
     // New or changed chat: a tiny ping; clients re-read through the API with their own filters.

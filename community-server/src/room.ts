@@ -36,6 +36,21 @@ export interface PostView {
   pendingReview: boolean;
 }
 
+/** One message exactly as the reporter could see it, copied into a report. */
+export interface EvidenceItem {
+  id: string;
+  seq: number;
+  author: string;
+  at: number;
+  text: string | null;
+  sticker: string | null;
+  replyTo: string | null;
+  spoiler: SpoilerScope;
+  removed: string | null;
+  /** The message the report is about (the rest are extra context the reporter chose). */
+  reported: boolean;
+}
+
 export interface NewPost {
   author: string;
   body: string;
@@ -192,6 +207,49 @@ export class Room {
       })),
       reactions: reactions.map((r) => ({ post: r.post_id, reaction: r.reaction })),
     };
+  }
+
+  /**
+   * Evidence for a report, read by the server (the reporter can't supply text): the reported
+   * message, any extra messages the reporter picked, and (only when the reporter explicitly
+   * authorized it) a capped run of messages between two they chose. Nothing around them is added.
+   */
+  evidence(viewer: Viewer, reportedId: string, extra: string[], snapshot: { from: string; to: string } | null, cap: number): EvidenceItem[] {
+    // Messages the reporter picked by id were delivered to them (ids are random and only reach
+    // people who received the message), even if they later muted the author or it was held.
+    // A snapshot range only includes what was in the reporter's own feed.
+    const visible = (r: Row | undefined): r is Row =>
+      !!r && !viewer.hidden.includes(r.author as string) && (Number(r.pending_review) === 0 || r.author === viewer.publicId);
+    const picked = new Map<string, Row>();
+    const reported = this.get(reportedId);
+    if (!reported) return [];
+    picked.set(reportedId, reported);
+    for (const id of extra) {
+      const r = this.get(id);
+      if (r) picked.set(id, r);
+    }
+    if (snapshot) {
+      const a = this.get(snapshot.from);
+      const b = this.get(snapshot.to);
+      if (a && b) {
+        const lo = Math.min(Number(a.seq), Number(b.seq));
+        const hi = Math.max(Number(a.seq), Number(b.seq));
+        for (const r of this.sql.exec<Row>(`select * from posts where seq >= ? and seq <= ? order by seq asc limit ?`, lo, hi, cap)) {
+          if (visible(r)) picked.set(r.id as string, r);
+        }
+      }
+    }
+    return [...picked.values()]
+      .sort((x, y) => Number(x.seq) - Number(y.seq))
+      .map((r) => {
+        const removed = (r.removed as string | null) ?? null;
+        return {
+          id: r.id as string, seq: Number(r.seq), author: r.author as string, at: Number(r.created_at),
+          text: removed ? null : ((r.body as string | null) ?? null), sticker: (r.sticker as string | null) ?? null,
+          replyTo: (r.reply_to as string | null) ?? null, spoiler: JSON.parse(r.spoiler as string) as SpoilerScope,
+          removed, reported: r.id === reportedId,
+        };
+      });
   }
 
   /** Text excerpt for a report, captured by the server (the reporter can't supply it). */

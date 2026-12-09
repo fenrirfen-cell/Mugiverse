@@ -3,9 +3,9 @@
 // never only in the app.
 
 import type { Directory, PublicProfile, RoomInfo, Session } from "./directory.ts";
-import { ApiError, type CommunityConfig, DEFAULT_CONFIG } from "./lib/core.ts";
+import { ApiError, type CommunityConfig, DEFAULT_CONFIG, isPrivateChat } from "./lib/core.ts";
 import { parseSpoilerScope } from "./lib/media.ts";
-import type { NewPost, PostView, Room } from "./room.ts";
+import type { EvidenceItem, NewPost, PostView, Room } from "./room.ts";
 import type { PartyHub } from "./party.ts";
 
 type Methods<T> = { [K in keyof T]: T[K] extends (...args: infer A) => infer R ? (...args: A) => R : never };
@@ -95,6 +95,7 @@ async function route(request: Request, backend: Backend): Promise<Response> {
       contact: config.contact,
       versions: config.versions, avatars: config.avatars, reactions: config.reactions, stickers: config.stickers,
       tags: live.tags, inviteOnly: live.inviteOnly, load: live.load, ageAssurance: live.ageAssurance, reportCategories: config.reportCategories,
+      privateOnly: config.privateOnly, features: live.features, memberInvites: live.memberInvites,
       turnstileSiteKey: config.turnstileSiteKey,
       limits: { postChars: config.limits.postChars, noteChars: config.limits.noteChars, appealChars: config.limits.appealChars },
     });
@@ -205,20 +206,31 @@ async function route(request: Request, backend: Backend): Promise<Response> {
     return json(result);
   }
   // Reports, blocks and mutes
-  if (method === "POST" && at("reports")) {
+  if (method === "POST" && (at("reports") || at("reports", "preview"))) {
     const body = await readBody(request);
     let target = typeof body.targetPublicId === "string" ? body.targetPublicId : null;
     let excerpt: string | null = null;
+    let evidence: EvidenceItem[] | null = null;
     const roomId = typeof body.roomId === "string" ? body.roomId : null;
     const postId = typeof body.postId === "string" ? body.postId : null;
     if (roomId && postId) {
-      await openRoom(backend, session, roomId);
-      const found = await backend.room(roomId, "excerpt", postId);
-      if (!found) throw new ApiError(404, "post", "Message not found.");
-      target = found.author; // the author is taken from the server, not from the reporter
-      excerpt = found.text;
+      // Members only; the server reads the messages itself (the reporter never supplies text).
+      const context = await backend.dir("reportContext", session, roomId);
+      const extra = Array.isArray(body.extra) ? body.extra.filter((x): x is string => typeof x === "string").slice(0, 9) : [];
+      const snap = body.snapshot as Record<string, unknown> | undefined;
+      // A run of messages is only included when the reporter explicitly authorized it.
+      const snapshot = snap && snap.authorized === true && typeof snap.from === "string" && typeof snap.to === "string" ? { from: snap.from, to: snap.to } : null;
+      evidence = await backend.room(roomId, "evidence", context.viewer, postId, extra, snapshot, 30);
+      const reported = evidence.find((e) => e.reported);
+      if (!reported) throw new ApiError(404, "post", "Message not found.");
+      target = reported.author; // the author is taken from the server, not from the reporter
+      excerpt = reported.text;
     }
-    const result = await backend.dir("fileReport", session, { targetPublicId: target, roomId, postId, category: body.category, note: body.note }, excerpt);
+    if (at("reports", "preview")) {
+      // Exactly what moderators would receive. Nothing is stored.
+      return json({ evidence: evidence ?? [], authors: evidence ? await backend.dir("publicProfiles", [...new Set(evidence.map((e) => e.author))]) : [] });
+    }
+    const result = await backend.dir("fileReport", session, { targetPublicId: target, roomId, postId, category: body.category, note: body.note }, excerpt, evidence);
     if (result.hideContent && roomId && postId) await backend.room(roomId, "holdForReview", postId);
     return json({ id: result.id }, 201);
   }
@@ -328,6 +340,13 @@ async function route(request: Request, backend: Backend): Promise<Response> {
       await backend.dir("setFilters", session, path[2], await readBody(request));
       return json({ ok: true });
     }
+    if (method === "PUT" && at("mod", "features")) return json({ features: await backend.dir("setFeatures", session, await readBody(request)) });
+    if (method === "PUT" && at("mod", "member-invites")) return json({ memberInvites: await backend.dir("setMemberInvites", session, (await readBody(request)).count) });
+    // Public-room tools: never for private chats (404, not just a hidden button).
+    if (at("mod", "rooms", "*") || at("mod", "rooms", "*", "posts", "*", "approve") || at("mod", "rooms", "*", "posts", "*", "remove")) {
+      if (isPrivateChat(path[2])) throw new ApiError(404, "not_found", "Not found.");
+      await backend.dir("room", path[2]);
+    }
     if (method === "PUT" && at("mod", "rooms", "*")) return json(await backend.dir("setRoomControls", session, path[2], await readBody(request)));
     if (method === "POST" && at("mod", "rooms", "*", "posts", "*", "approve")) {
       await backend.dir("requireModerator", session);
@@ -385,9 +404,7 @@ async function roomRoute(request: Request, backend: Backend, url: URL, path: str
     };
     const created = await backend.room(room.id, "create", viewer, post);
     if (prepared.review) await backend.dir("systemReport", room.id, created.id, session.publicId, "filter term", prepared.text);
-    if (prepared.hate.original) await backend.dir("hateReport", room.id, created.id, session.publicId, prepared.hate.original, prepared.hate.censored > 0);
-    // The app tells the author that some words were hidden.
-    return json({ posts: [created], authors: [prepared.me], censored: prepared.hate.censored > 0 }, 201);
+    return json({ posts: [created], authors: [prepared.me] }, 201);
   }
   if ((method === "PUT" || method === "DELETE") && at("rooms", "*", "posts", "*", "reactions", "*")) {
     await backend.dir("requireWritable", session);

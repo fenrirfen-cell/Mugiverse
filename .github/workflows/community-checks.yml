@@ -1,10 +1,10 @@
-# MugiVerse Community checks: runs only for the feature/community branch. Builds nothing for
+# MugiVerse Community / Friends checks: runs only for feature/community and feature/private-social. Builds nothing for
 # release, publishes nothing, deploys nothing, needs no secrets.
 name: community-checks
 
 on:
   push:
-    branches: [feature/community]
+    branches: [feature/community, feature/private-social]
   workflow_dispatch:
 
 permissions:
