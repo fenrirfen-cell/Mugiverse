@@ -66,7 +66,9 @@ internal fun ProfileAvatar(name: String, colorHex: String, size: Dp, ring: Color
         Box(
             Modifier.size(size).clip(CircleShape)
                 .background(Brush.verticalGradient(listOf(hexColor(colorHex), hexColor(colorHex).copy(alpha = 0.78f))))
-                .border(if (ring == Color.Transparent) 1.dp else 2.5.dp, if (ring == Color.Transparent) Color(0x33FFFFFF) else ring, CircleShape),
+                // clear glass rim (same material as covers and posters); the in-use ring on top
+                .mugiGlassCover(true, size / 2)
+                .then(if (ring == Color.Transparent) Modifier else Modifier.border(2.5.dp, ring, CircleShape)),
             contentAlignment = Alignment.Center,
         ) {
             Text(name.take(1).uppercase().ifBlank { "?" }, color = Color.White, fontSize = (size.value * 0.4f).sp, fontWeight = FontWeight.Bold)

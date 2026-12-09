@@ -247,6 +247,36 @@ For the second Claude (separate branch/worktree, seven new features): this branc
 MugiDiscover, MugiServices, MugiCatalogs, MugiGenreBrowse, AtlasScreen, CinemaCalendar, FenrirHomeParts.
 Rebase onto read-mode after this merges; use `MugiGlass` for new Modern surfaces instead of new colours.
 
+## Dec 8 (19:15+) — Final Modern Polish on integrate/atlas (NOT merged, NOT released)
+
+Owner's 19:13 message. Implemented on `integrate/atlas` (app + tsundoku):
+- **Browse (Modern)**: Discover = frosted discovery panel (mugi_compass art at 32 %, search, Manga/Novels), shortcuts
+  Pinned (filters to pinned) / Popular / Latest (which list a source opens on; Latest only where the source has it),
+  glass recent searches, "All sources" health summary (tap = All sources page, ↻ = check), source rows with the
+  original icon in clear glass + status + checked time. Sources tab: "Sources health" summary replaces the old
+  Check-sources line (Modern only), glass rows with status (Latest stays inside each source's Popular/Latest switch).
+  Library Sources popup: health summary on top, same status words. Browse tabs + Manga/Novels: smoked glass, dark
+  text on selected ice blue (`MugiBrowse.OnIce`), red update badge.
+- **Three materials**: tokens `Frost` + `FrostSheen` added to both glass blocks (parity script: 16 tokens);
+  helpers `mugiFrostPanel` / `mugiReadFrostPanel`. Clear = covers/posters/avatars/source icons (`mugiGlassCover`,
+  `MugiSourceIconGlass`); Frosted = Continue Reading/Watching (art backdrop + FrostSheen), Discover panel, Reading Atlas
+  featured card; Smoked = islands, headers, menus, dialogs, control panels (`Smoke`/`Island`/`Panel`).
+- **Book matches** (Modern): "Review matches" page — summary, Suggested / Ambiguous / Unmatched tabs, your book beside
+  the AniList entry (format, author, year, evidence), Confirm / Not this / Correct, bulk confirm strong only.
+- **Reading Atlas**: per-book AniList tracking line restored ("AniList · Reading · ch 42", from tracker data).
+
+### For the second Claude (source health checker = yours)
+UI reads only: `MugiSourceHealth.results` / `.checking` / `check(ids)` and `MugiSourcePause.pausedIds()` / `.version`,
+plus `SourcePreferences.disabledSources`. Mapping lives in `tsundoku/.../presentation/browse/MugiSourceStatusUi.kt`
+(`MugiSourceStatusUi.of`): Working/Slow → Online, Unavailable/Offline → Offline, result older than 24 h → Stale,
+none → Never checked, paused → Offline + "Auto-disabled", disabled → Disabled. If your checker changes or adds data,
+change `of()` (or tell me) — no other UI file needs to know. I did not change any checker code.
+FenrirReadHealth (old "Check sources") is still called for its startup restore; its card shows only in Voyage.
+
+### Knowledge Base bundle
+Still waiting for the owner's dataset approval. After approval the second Claude runs `scripts/refresh_kb_bundle.py`
+on his branch; I bring in that commit only (no re-integration) before the combined beta.
+
 ## Dec 8 (evening) — integrate/atlas: Atlas + Profiles redesign (NOT merged, NOT released)
 
 Branch `integrate/atlas` (app + tsundoku) = read-mode + glass covers + feature/atlas-expansion + feature/atlas-expansion-2.

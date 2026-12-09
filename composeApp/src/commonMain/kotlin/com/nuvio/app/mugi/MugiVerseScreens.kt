@@ -127,7 +127,8 @@ fun MugiRopeResumeCard(item: ResumeUi, mode: MugiMode, modifier: Modifier = Modi
         Box(Modifier.matchParentSize().background(if (mugiBlurSupported) MugiGlass.Tint else MugiGlass.TintNoBlur))
         Box(
             Modifier.matchParentSize()
-                .background(Brush.verticalGradient(0f to Color(0x24FFFFFF), 0.35f to Color.Transparent))
+                // frosted material: the shared soft top light (same token as Continue Reading)
+                .background(MugiGlass.FrostSheen)
                 .border(1.dp, MugiGlass.Edge, RoundedCornerShape(14.dp)),
         )
         Row(
