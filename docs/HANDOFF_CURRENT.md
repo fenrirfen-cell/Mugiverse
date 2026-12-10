@@ -1,5 +1,8 @@
 # MugiVerse — current handoff (Dec 7, 2026)
 
+> **Dec 10 evening: final stabilization APK = build run 48668660497 (not published).** Results, emulator checks and known
+> issues: end of `docs/stabilization/MASTER_CHECKLIST.md`. KB PR #7 reviewed, awaits the owner.
+
 > **Dec 10 afternoon (Claude 4): Atlas stabilization pass** on the same `feature/chapter-ending` branches. The live
 > status of every item (CODE / UNIT / CI / EMU / DEVICE) is `docs/stabilization/MASTER_CHECKLIST.md` — read it first.
 > KB PR `mugiverse-kb#7` (reference orders, Beyblade) is open and **awaits the owner**. Nothing merged, nothing

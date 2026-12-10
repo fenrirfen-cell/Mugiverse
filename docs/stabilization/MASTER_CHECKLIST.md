@@ -16,8 +16,8 @@ checked) · DEVICE (owner's phone). Only what is marked is claimed.
 | 4 | Reading Atlas Discovery cold load | CODE+CI (partial results per batch) |
 | 5 | App-wide performance measurements | NOT STARTED (needs device/emulator profiling) |
 | 6 | Beyblade order — general reference-order engine | CODE+UNIT (hybrid shipped + KB `orders.json`; KB PR #7 awaits owner) |
-| 7 | Complete Franchise redesign | CODE+UNIT (seasons under series, orderings, counts, mockup hero + status marks) — screenshots pending |
-| 8 | Universe Explorer / Story Paths | CODE+UNIT (membership vs sequel labels, kept zoom, reviewed marks) |
+| 7 | Complete Franchise redesign | CODE+UNIT+CI+EMU (hero, orderings, season under series, ✓ marks) — header counts Specials as a season (fix next) |
+| 8 | Universe Explorer / Story Paths | CODE+UNIT+CI+EMU (opens from details; "Season"/"Specials" badges, "Seasons of this series") |
 | 9 | Story Memory characters | CODE+UNIT (all categories; only FINISHED seasons count whole, skipped/partly watched seasons only by watched episodes; portraits from Wikidata/Commons, never actor photos) |
 | 10 | Recaps follow verified history | CODE+UNIT (TV and anime: watched episodes only; a single tracker progress mark counts as 1..N) |
 | 11 | Progress / planner numbering | CODE+UNIT+CI (real S/E numbers, gaps, no date with unknown lengths, entries vs episodes) |
@@ -214,3 +214,24 @@ Same dataset as the earlier run (131 works, 122 confirmed by a catalog; 9 Wester
 - Portrait placeholders: tinted card with initials and a faint figure, "no portrait available" for TalkBack. CODE+UNIT.
 - KB PR #7 reviewed (comment on the PR): validator green, 22 works identical to the pinned reference. Awaits owner.
 - Navigation together: emulator flow `navigation` step (fling to top, Back from Universe, rotation, compass tap).
+
+
+## FINAL build for the owner's Fold (Dec 10 evening)
+- **APK: build run 48668660497** (`feature/chapter-ending`, app + tsundoku eda… → head at that run), beta, publish=false,
+  APK kept with the run. composeApp **2325 tests / 0 failures**, tsundoku **876 / 0 failures**.
+- Emulator, atlasx flow on that APK (run 48672400212; screenshots on branch `mugi-screens-chapter-ending`, run 104):
+  - PASS on phone, Fold cover, tablet: Story tools → Universe, Franchise (all 5 orderings), Story Memory open from a
+    details page (they opened NOTHING before this build — bug found and fixed today: the expansion host only lived
+    in the main tabs); Back from each returns to the details page (the next chip is found and opens each time).
+  - PASS: Reading Atlas four tabs open; tab kept through rotation (phone, Fold cover, tablet); compass tap in the
+    Library opens Reading Atlas, never Cinema (all four sizes).
+  - Emulator limits: library empty (Reading Atlas shows empty states), no watch history (Story Memory empty state),
+    no Play services models for OCR; the scripted "fling to top" ran in the Library, so the scroll fix is DEVICE-only.
+  - Fold inner emulator: the details step didn't reach Story tools and rotation failed there (flow timing on that
+    size; not reproduced on the other three) — check on the real Fold.
+  - Reader flow (run 48654503507, previous APK, same reader code): all pass on phone / Fold cover / tablet; Fold inner
+    failed LTR labels and edge taps in that run (earlier runs passed there) — check on the Fold.
+- Known, small, not in this APK: Complete Franchise header counts Specials as a season ("2 seasons" for Season 1 +
+  Specials); long page titles truncate on the Fold cover ("Complete Franchi…").
+- Still needs the owner's device: OCR (models download), Discovery timings with 139 books, scroll-at-top, Companion
+  backfill on real read chapters, portraits on a TV show with Wikidata images.
