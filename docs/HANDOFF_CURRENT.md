@@ -10,6 +10,13 @@ Rules: Modern first, Voyage stays "under construction", Kids security stays post
 whats-new ≤ 4 bullets, commits/PRs end with the Claude attribution lines. Build/test/release workflow: see ATLAS_HANDOFF "Workflow".
 Robolectric `MavenArtifactFetcher` assertion failures are a download flake → `rerun-failed-jobs`.
 
+## Dec 9 — Library reliability (Claude 3), branch `feature/library-reliability` — NOT merged, NOT released
+Safe migration (preview, one DB transaction, Secret Library kept private or refused), per-profile personal
+data with quarantine for ambiguous old entries, Mugi data in backups, encrypted Secret Library backup, novel
+slider jumps back. Details, integration rules and the list of Claude 2's stores still shared between profiles:
+`docs/LIBRARY_RELIABILITY.md`. Claude 2: replacements from Find / Lost Stories should go through
+`MigrationPreviewDialog` / `MigrateMangaUseCase`, not direct writes.
+
 ## Status by area (inspected in code, not just "released")
 
 | Area | Status | Where |
