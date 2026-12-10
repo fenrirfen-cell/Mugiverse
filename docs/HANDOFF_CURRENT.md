@@ -719,3 +719,8 @@ Not compiled yet (owner: one combined build at the very end, now after the Libra
   provider without an account; documented limitation); the Exa/Tavily benchmark still needs the owner's keys as
   repo secrets (Phase F).
 - Tests: `MugiExpedition2Test` (parsing, chip removal, local checks, fuzzy, confidence, follow-ups, provider JSON).
+
+## Phase F done; final state lives on `engine/combined` (Claude 2, Dec 10)
+Atlas 2.0 + the Library edge cases + profile isolation were built together on `engine/combined` (app + tsundoku):
+run 48530231973 green (composeApp 2283 / 0, tsundoku 841 / 0, not published). Full notes, measured search benchmark
+and owner decisions: docs/HANDOFF_CURRENT.md on `engine/combined`.
