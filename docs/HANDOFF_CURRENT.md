@@ -479,3 +479,39 @@ Data/engine only; no layouts changed. Details and your guards: docs/BOOK_IDENTIT
   that merge, keep both handoff sections) together with your owner PIN fix and Modern security dialogs.
 - Next for Claude 2: wait for the owner's matching report (139 books) from the combined beta. Tavily / Exa search
   fallback and further speed work are NOT implemented and wait for that report.
+
+## Reading Atlas 2.0 — engine round (Claude 2, Dec 9 evening; branch `engine/atlas2`, based on read-mode ef6e01b2)
+Owner approved: four tabs (Discovery / Story Paths / Expedition / Companion), Following → Calendar, spoiler modes,
+the seven additions (Wikipedia search, optional Tavily/Exa with the user's own key, wiki debuts/adapted chapters,
+cover similarity, Korean/Chinese KB titles, franchise model, spoiler data model). Order: 1 Find → 2 Discovery →
+3 Story Memory/Bridge → 4 Franchise → 5 Companion → 6 Expedition/Detective → 7 Calendar. Claude 1 may start UI work
+whenever his usage allows; nothing below needs him now.
+
+### Done: 1. Source-aware Find (tsundoku 95d6b809f)
+- `MugiSourceFind` (tsundoku `presentation/more`): `check(context, work, deep)`, `cached(context, work)`,
+  `openableMangaId(result)`, `State` with labels: In your Library · Found in your sources · Possible match ·
+  Not checked · Not found after searching · Sources temporarily unavailable · Coming soon.
+- `sourceWork(context, title, aniListId, ref, novel, releaseStatus)` builds the work (KB + AniList names, authors);
+  `findInSources(scope, context, navigator, …)` is the Find action (Reading Atlas rows/cards already use it).
+- For status labels on cards (UI, Claude 1): `MugiSourceFind.cached(context, work)` is instant (null = Not checked);
+  `check(deep = false)` is the capped background check (call from a LaunchedEffect for visible cards only).
+- Never changes source health or pausing; cache in files/mugi_find, invalidated when extensions/versions/languages/
+  disabled sources change.
+
+### Investigations (measured)
+- Shiratorizawa (Haikyu!! S3E1): TMDB guest casts are per-episode voice credits; S3E1 introduces both starting
+  lineups, so those names are correct, not a leak. Credits miss silent appearances; used as supporting evidence.
+- Wikidata franchises (probe on mugiverse-kb `probe-catalogs`, no data changes): membership found for Beyblade (14
+  main works), Pokémon (93), Digimon (25), Gundam (55), Yu-Gi-Oh! (38). Generations partly grouped (Yu-Gi-Oh! fully;
+  Beyblade partly — Metal Masters/Fury/Shogun Steel and Beyblade X missing; Gundam ungrouped). Random 300 AniList
+  anime: 32% have any series/franchise/follows statement. Model: generations = AniList story groups, franchise =
+  Wikidata umbrella, reboots only from AniList "alternate version"; user groupings marked personal.
+
+### For Claude 1 (when convenient) — Story Memory / Story Bridge split
+- UI: Story Bridge cards print `n.kind.label` ("Anime") instead of the title; "Other adaptations" is plain text;
+  unreleased entries should show Follow, not Open; character cards need a detail page.
+- Engine (Claude 2, step 3): AniList characters with images/roles/aliases, "(voice)" removed, unnamed extras hidden,
+  dedupe; spoiler data model (`establishedAt` per fact; modes Spoiler-safe / Reveal one / Full story, reset on
+  leaving; spoiler-safe data only in notifications, previews, recommendations, accessibility text); Bridge groups:
+  original first, main-series adaptations, continuation films, recap films (AniList SUMMARY), OVAs/specials,
+  alternate versions; cited continuation points with source count.
