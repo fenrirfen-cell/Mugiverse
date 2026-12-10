@@ -68,3 +68,18 @@ class AnimeRecapWithinTest {
         kotlin.test.assertEquals(listOf(1), animeWithin(eps, setOf(1), 1).map { it.episode })
     }
 }
+
+class HistoryNoteTest {
+    @kotlin.test.Test fun trackerCountIsLabelledApartFromVerifiedHistory() {
+        kotlin.test.assertTrue("tracker" in historyNote(setOf(12), 12))
+        kotlin.test.assertTrue("episode-by-episode" in historyNote(setOf(1, 2, 5), 5))
+    }
+}
+
+class PlaceholderInitialsTest {
+    @kotlin.test.Test fun initials() {
+        kotlin.test.assertEquals("HH", initialsOf("Hong Hae-in"))
+        kotlin.test.assertEquals("S", initialsOf("Squidward"))
+        kotlin.test.assertEquals("?", initialsOf("#2"))
+    }
+}

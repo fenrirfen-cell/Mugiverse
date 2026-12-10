@@ -1,6 +1,9 @@
 package com.nuvio.app.features.atlas.expansion
 
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
@@ -129,6 +132,14 @@ fun animeWithin(eps: List<EpisodeInfo>, watchedEps: Set<Int>, lastEp: Int): List
     if (watchedEps.size >= 2 || lastEp <= 1) eps.filter { it.episode in watchedEps }.sortedBy { it.episode }
     else eps.filter { it.episode in 1..lastEp }.sortedBy { it.episode }
 
+/**
+ * Pure (tested): how the watched episodes are known, said plainly — episode-by-episode history, or a tracker's
+ * progress count read as episodes 1..N (the tracker's own statement, not individually verified viewing).
+ */
+fun historyNote(watchedEps: Set<Int>, lastEp: Int): String =
+    if (watchedEps.size >= 2 || lastEp <= 1) " · from your episode-by-episode history"
+    else " · episodes 1–$lastEp from your tracker's progress count (not individually verified)"
+
 /** Only episodes up to and including the boundary: nothing after it can appear in a recap. */
 fun withinBoundary(eps: List<EpisodeInfo>, b: Pair<Int, Int>): List<EpisodeInfo> =
     eps.filter { it.season > 0 && (it.season < b.first || (it.season == b.first && it.episode <= b.second)) }
@@ -253,7 +264,8 @@ internal object StoryMemoryRepository {
         return base.copy(
             boundary = b, within = within,
             recapSource = "Episode summaries: " + within.mapNotNull { it.source }.distinct().joinToString(" and ") { if (it == "TVmaze") "TVmaze (CC BY-SA 4.0)" else it } +
-                " · matched through ARM id map → TMDB (first season, ${s1.episodes.size} episodes on both)",
+                " · matched through ARM id map → TMDB (first season, ${s1.episodes.size} episodes on both)" +
+                historyNote(watchedEps, lastEp),
             unavailable = if (within.none { it.overview != null }) "No summaries exist for the episodes you've watched." else null,
         )
     }
@@ -314,7 +326,7 @@ internal object StoryMemoryRepository {
         return base.copy(
             boundary = target, within = eps,
             recapSource = "Episode summaries: " + eps.mapNotNull { it.source }.distinct().joinToString(" and ") { if (it == "TVmaze") "TVmaze (CC BY-SA 4.0)" else it } +
-                " · matched to TMDB by original air date (${m.note})",
+                " · matched to TMDB by original air date (${m.note})" + historyNote(watched, lastEp),
             unavailable = if (eps.none { it.overview != null }) "No summaries exist for the episodes you've watched." else null,
         )
     }
@@ -745,9 +757,7 @@ private fun CharacterGallery(seed: AtlasSeed, d: MemoryData) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     if (c.image != null) XArt(c.image, Modifier.fillMaxWidth().height(104.dp), radius = 12.dp)
-                    else Box(Modifier.fillMaxWidth().height(104.dp).xGlass(radius = 12.dp), contentAlignment = Alignment.Center) {
-                        Text(c.name.take(1).uppercase(), color = X.Accent.copy(alpha = 0.5f), fontSize = 34.sp, fontWeight = FontWeight.Bold)
-                    }
+                    else CharacterPlaceholder(c.name, Modifier.fillMaxWidth().height(104.dp))
                     Text(c.name, color = X.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                     val sub = c.role?.lowercase()?.replaceFirstChar { it.uppercase() } ?: c.playedBy?.let { "Played by $it" }
                     sub?.let { Text(it, color = X.Muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
@@ -773,6 +783,7 @@ private fun CharacterSheet(c: StoryCharacters.StoryCharacter, mode: StoryCharact
         Glass(Modifier.fillMaxWidth(), padding = 16.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (c.image != null) XArt(c.image, Modifier.width(84.dp).height(118.dp), radius = 12.dp, contentDescription = c.name)
+                else CharacterPlaceholder(c.name, Modifier.width(84.dp).height(118.dp))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(c.name, color = X.Text, fontSize = 19.sp, fontWeight = FontWeight.Bold)
@@ -802,5 +813,39 @@ private fun CharacterSheet(c: StoryCharacters.StoryCharacter, mode: StoryCharact
             Text("Source: " + c.sources.joinToString(), color = X.Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
             Row(Modifier.fillMaxWidth().padding(top = 8.dp)) { Spacer(Modifier.weight(1f)); GhostButton("Close") { onClose() } }
         }
+    }
+}
+
+
+/** Pure (tested): up to two initials for a placeholder ("Hong Hae-in" → "HH", "Squidward" → "S"). */
+internal fun initialsOf(name: String): String =
+    name.split(' ', '-').filter { w -> w.firstOrNull()?.isLetter() == true }.take(2).joinToString("") { it.first().uppercase() }.ifEmpty { "?" }
+
+private val PlaceholderTones = listOf(
+    androidx.compose.ui.graphics.Color(0xFF1E3A4C) to androidx.compose.ui.graphics.Color(0xFF12202B),
+    androidx.compose.ui.graphics.Color(0xFF2B2A4C) to androidx.compose.ui.graphics.Color(0xFF17162B),
+    androidx.compose.ui.graphics.Color(0xFF1F3F38) to androidx.compose.ui.graphics.Color(0xFF122520),
+    androidx.compose.ui.graphics.Color(0xFF3F2B3A) to androidx.compose.ui.graphics.Color(0xFF241722),
+    androidx.compose.ui.graphics.Color(0xFF3A3424) to androidx.compose.ui.graphics.Color(0xFF221E14),
+)
+
+/**
+ * A character without a reliable portrait: a calm tinted card (the tone follows the name, so it's stable) with the
+ * initials and a faint figure — clearly "no portrait", never someone else's image.
+ */
+@Composable
+internal fun CharacterPlaceholder(name: String, modifier: Modifier) {
+    val (top, bottom) = PlaceholderTones[(name.hashCode() and 0x7fffffff) % PlaceholderTones.size]
+    Box(
+        modifier.clip(RoundedCornerShape(12.dp)).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(top, bottom)))
+            .border(1.dp, X.Accent.copy(alpha = 0.18f), RoundedCornerShape(12.dp))
+            .semantics { contentDescription = "$name, no portrait available" },
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.material3.Icon(
+            androidx.compose.material.icons.Icons.Rounded.Person, contentDescription = null,
+            tint = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.07f), modifier = Modifier.fillMaxSize(0.9f),
+        )
+        Text(initialsOf(name), color = X.Accent.copy(alpha = 0.85f), fontSize = 28.sp, fontWeight = FontWeight.Bold)
     }
 }
