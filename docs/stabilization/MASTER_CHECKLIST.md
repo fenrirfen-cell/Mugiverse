@@ -16,16 +16,16 @@ checked) · DEVICE (owner's phone). Only what is marked is claimed.
 | 4 | Reading Atlas Discovery cold load | CODE+CI (partial results per batch) |
 | 5 | App-wide performance measurements | NOT STARTED (needs device/emulator profiling) |
 | 6 | Beyblade order — general reference-order engine | CODE+UNIT (hybrid shipped + KB `orders.json`; KB PR #7 awaits owner) |
-| 7 | Complete Franchise redesign | CODE+UNIT (seasons under series, orderings, counts) — visual check pending |
+| 7 | Complete Franchise redesign | CODE+UNIT (seasons under series, orderings, counts, mockup hero + status marks) — screenshots pending |
 | 8 | Universe Explorer / Story Paths | CODE+UNIT (membership vs sequel labels, kept zoom, reviewed marks) |
-| 9 | Story Memory characters | CODE+UNIT (all categories: TMDB regulars of met seasons, episode/movie casts, Played by; anime via AniList) |
+| 9 | Story Memory characters | CODE+UNIT (all categories; only FINISHED seasons count whole, skipped/partly watched seasons only by watched episodes; portraits from Wikidata/Commons, never actor photos) |
 | 10 | Recaps follow verified history | CODE+UNIT (TV and anime: watched episodes only; a single tracker progress mark counts as 1..N) |
 | 11 | Progress / planner numbering | CODE+UNIT+CI (real S/E numbers, gaps, no date with unknown lengths, entries vs episodes) |
-| 12 | Discovery / From Page to Screen | CODE+UNIT (uncrowded cards, one work once, kinds alternate) |
-| 13 | Reading Story Paths | CODE (book counted in its main story, cover art, searchable picker, kept selection/scroll) — Confirm/Fix wording not yet |
+| 12 | Discovery / From Page to Screen | CODE+UNIT (uncrowded cards, one work once, kinds alternate; load timings shown + logged) |
+| 13 | Reading Story Paths | CODE (book in its main story, covers, searchable picker, kept place, clearer Confirm/Fix) |
 | 14 | Adaptation / source search by every title | CODE+UNIT (MugiTitleQueries + Find-this-work screen) |
 | 15 | Story Detective / Expedition | CODE+UNIT (MangaUpdates title search as evidence; genre-only results dropped, clue prompts) — combined benchmark NOT run (needs network device run) |
-| 16 | Companion for previously read chapters | CODE+UNIT (backfill: read chapters only, offline first, source on request, pause/resume/cancel/retry; OCR not available) |
+| 16 | Companion for previously read chapters | CODE+UNIT (novels: text; manga/manhwa/manhua/webtoons: optional on-device OCR of downloaded read chapters via ML Kit/Play services) — DEVICE check needed |
 | 17 | Visual pass | NOT STARTED |
 | 18 | Chapter ending (Phase 6) | CODE+UNIT+CI (earlier batches) — label fit fix CODE |
 
@@ -151,3 +151,25 @@ checked) · DEVICE (owner's phone). Only what is marked is claimed.
   Companion on for a book with read chapters starts the offline pass. First/last meeting now order-independent.
 - Image books (manga/manhwa/manhua/webtoons): no OCR in this build → reported, not processed.
 - Picker: searchable, Novels/All, recently read first. Tests: `MugiCompanionBackfillTest`.
+
+
+## Owner's clarifications (Dec 10, 14:38) and how they're handled
+- "Seasons you've finished or passed": changed. Only seasons where every aired episode is in your viewing history count
+  as met whole. A season you skipped or partly watched — earlier or current — counts only through the episodes your
+  history confirms (episode credits). Anime recaps: per-episode history; when the history holds a single tracker
+  progress mark N (a tracker count, not a guess), episodes 1..N — that is the tracker's own statement.
+- Character portraits (TV / movies / Western animation / dramas): `CharacterPortraits` — Wikidata by exact TMDB id,
+  fictional-character items only, P18 image on Commons, rejected when the same image is any human's image (actor
+  photo). Investigation: TMDB has no character images; Fandom is not permitted; most live-action characters have no
+  free image → letter placeholder stays (honest). Anime: AniList character images.
+- Beyblade: three copies checked identical (docs reference, shipped `BUNDLED`, KB `reviewed/orders.json`): 22 works,
+  same order and IMDb ids; regression test pins all 22. IMDb is now blocked in this environment, so the live list
+  could not be re-read today; the copy was taken from it earlier in this session.
+- Companion OCR: `MugiOcr` (ML Kit via Google Play services, on-device; models downloaded by Play services on first
+  use). Optional per run ("Recognise text in read chapters"), downloaded chapters only, all-caps bubbles normalised,
+  tall strips sliced. Licence note for the owner: ML Kit is Google's SDK under the ML Kit terms (no API key, no data
+  sent); please confirm it's acceptable.
+- Story Detective combined benchmark: `mugiverse-kb` probe-catalogs, `combined` provider ranked like detective2;
+  run 48633393535 (results added below when finished).
+- Discovery measurements: each load records first content / complete / scenario (cold, warm, refresh, offline) /
+  book count, shown in the tab and logged as `MugiPerf`. Large-library numbers need the owner's Fold (139 books).
