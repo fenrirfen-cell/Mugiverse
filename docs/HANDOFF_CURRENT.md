@@ -22,6 +22,9 @@ between profiles and the agreed isolation convention are in `docs/LIBRARY_RELIAB
 Round 3: cross-profile audit of all jobs/caches. **Claude 2, action needed before final device testing:** scope
 the stores in "Request to Claude 2" (incl. `mugi_discovery.json` on `engine/atlas2`); `ProfileStoreGuardTest`
 tracks what's left. Claude 1: one combined phone/foldable/tablet pass after that, checklist in the same doc.
+CI note (run 48459305569): all 789 Read-side tests pass; one Watch-side test failed,
+`ExternalPlaybackProgressTest.infuseReturnIsSavedForItsOriginalProfile` (composeApp, untouched by this branch;
+it passed in the two previous runs on the same base, so it looks order-dependent). Owner of the Watch side, please check.
 
 ## Status by area (inspected in code, not just "released")
 
