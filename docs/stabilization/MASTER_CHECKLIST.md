@@ -19,7 +19,7 @@ checked) · DEVICE (owner's phone). Only what is marked is claimed.
 | 7 | Complete Franchise redesign | CODE+UNIT (seasons under series, orderings, counts) — visual check pending |
 | 8 | Universe Explorer / Story Paths | CODE+UNIT (membership vs sequel labels, kept zoom, reviewed marks) |
 | 9 | Story Memory characters | CODE+UNIT (all categories: TMDB regulars of met seasons, episode/movie casts, Played by; anime via AniList) |
-| 10 | Recaps follow verified history | CODE+UNIT+CI (TV: watched episodes only) |
+| 10 | Recaps follow verified history | CODE+UNIT (TV and anime: watched episodes only; a single tracker progress mark counts as 1..N) |
 | 11 | Progress / planner numbering | CODE+UNIT+CI (real S/E numbers, gaps, no date with unknown lengths, entries vs episodes) |
 | 12 | Discovery / From Page to Screen | CODE+UNIT (uncrowded cards, one work once, kinds alternate) |
 | 13 | Reading Story Paths | CODE (book counted in its main story, cover art, searchable picker, kept selection/scroll) — Confirm/Fix wording not yet |
