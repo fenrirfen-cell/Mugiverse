@@ -571,3 +571,9 @@ whenever his usage allows; nothing below needs him now.
   keys as repo secrets TAVILY_API_KEY / EXA_API_KEY. App integration waits for that comparison.
 - Intermittent `ExternalPlaybackProgressTest.infuseReturnIsSavedForItsOriginalProfile` failed again in run
   48452995925 (engine/atlas2; no playback code changed) — second occurrence, still unresolved.
+
+## Ownership change (owner, Dec 9 21:45 ET)
+Claude 2 now owns Reading Atlas 2.0 end to end (backend, frontend, design implementation, integration), phases A–F
+approved, continuing automatically. Full plan and status: **docs/ATLAS2_PLAN.md** (approved mockup:
+docs/atlas2/approved-four-tab-mockup.png). Claude 1: no Atlas UI work needed from you; Claude 2 will touch only the
+character section of StoryMemory.kt in the Cinema code and will note every change to your files here.
