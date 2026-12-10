@@ -192,3 +192,25 @@ Same dataset as the earlier run (131 works, 122 confirmed by a catalog; 9 Wester
   benchmark (v2: the description itself, titles verified via MangaUpdates then AniList); v2 run 48641852610.
 - Still weak: plot descriptions for manhwa / manhua / web novels (Wikipedia rarely covers them). Tavily / Exa remain
   unmeasured (no keys). Installed plugins can't be benchmarked on a runner.
+
+### Plot-description benchmark, corrected (combined v2 run 48641852610, v3 run 48646566679)
+| combined version | Plot top-1 (all / manga / manhwa / manhua / LN / web) | Titles top-1 | plot median / p95 |
+|---|---|---|---|
+| v1 keyword list | 11/91 · 5 · 2 · 1 · 2 · 1 | 88/92 | 5.4 s / 8.1 s |
+| v2 description + format word, strict title check | 12/91 · 5 · 3 · 1 · 2 · 1 | 88/92 | 3.0 s / 14.1 s |
+| **v3 description alone, same-title check (shipped)** | **20/91 · 10 · 3 · 1 · 5 · 1** | **88/92** | 3.2 s / 13.7 s |
+- v3 reaches Wikipedia's own 22/91 while every answer is confirmed by a catalog (MangaUpdates or AniList), which the
+  raw Wikipedia row doesn't require. Manhwa / manhua / web-novel plots stay weak (1–3/20): Wikipedia rarely describes
+  them; a semantic provider (Tavily / Exa, owner's keys) is the remaining option. Slow plots (p95 ~14 s) come from
+  checking up to 5 articles; the app shows candidates as they're confirmed.
+
+## Owner's 15:58 requirements — status
+- ML Kit approved (on-device only). OCR runs in the background, caches per chapter per profile, waits while you read
+  (`MugiSourceHealth.busy`), pause / resume / cancel / retry; not-downloaded image chapters only on explicit "fetch";
+  no Play services / models missing / offline → plain message; profile-isolated cache cleared with Companion data.
+  CODE (+ pure tests); DEVICE check needed (models, speed on the Fold).
+- Tracker progress: a single progress count N → episodes 1..N, labelled "from your tracker's progress count (not
+  individually verified)"; per-episode history with gaps is never filled in. CODE+UNIT.
+- Portrait placeholders: tinted card with initials and a faint figure, "no portrait available" for TalkBack. CODE+UNIT.
+- KB PR #7 reviewed (comment on the PR): validator green, 22 works identical to the pinned reference. Awaits owner.
+- Navigation together: emulator flow `navigation` step (fling to top, Back from Universe, rotation, compass tap).
