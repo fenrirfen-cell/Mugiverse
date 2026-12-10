@@ -1350,8 +1350,54 @@ def atlasx_checks(f):
             if tap_text("Appearance & Layout") and tap_text("Modern", exact=True):
                 time.sleep(3); back()
 
+    def navigation():
+        """Scrolling at the top, rotation, Back and the compass together (owner: verify them together)."""
+        home()
+        # 1. a fast fling that reaches the top: the hero should settle at once (no big stretch)
+        scroll(2500); time.sleep(1)
+        adb(f"shell input swipe {w // 2} {int(h * 0.3)} {w // 2} {int(h * 0.9)} 60"); time.sleep(0.25)
+        shot(f, "x20_fling_top_250ms")
+        time.sleep(0.8); shot(f, "x21_fling_top_1s")
+        # 2. details → Universe → Back returns to the same details page (Story tools still there)
+        details_ok = False
+        tap_text("Search", exact=True); time.sleep(3)
+        type_into_first_field("Frieren"); adb("shell input keyevent KEYCODE_ENTER"); time.sleep(8)
+        for t, d, x, y in nodes():
+            if "Frieren" in t and y > h * 0.25:
+                adb(f"shell input tap {x} {y}"); break
+        time.sleep(8)
+        if scroll_to("Story tools") and tap_text("Universe", exact=True):
+            time.sleep(8); back()
+            details_ok = any("Story tools" in t for t in texts())
+        flog(details_ok, "Back from Universe returns to the same details page")
+        shot(f, "x22_back_from_universe")
+        back(); back()
+        # 3. rotation: Reading Atlas keeps its tab
+        go_mode("Read"); time.sleep(6)
+        tap_text("Profile", exact=True) or tap_text("More", exact=True); time.sleep(2.5)
+        scroll(-3000)
+        if tap_scrolling("Reading Atlas"):
+            time.sleep(5)
+            tap_text("Companion", exact=True); time.sleep(3)
+            adb("shell settings put system accelerometer_rotation 0"); adb("shell settings put system user_rotation 1"); time.sleep(4)
+            shot(f, "x23_rotated_companion")
+            kept = any("Companion" in t for t in texts())
+            adb("shell settings put system user_rotation 0"); time.sleep(4)
+            flog(kept, "Reading Atlas keeps its tab through rotation")
+            back()
+        # 4. compass from the Library never switches mode by a tap (a hold opens it)
+        tap_text("Library", exact=True); time.sleep(2)
+        before = texts()
+        for t, d, x, y in nodes():
+            if "compass" in d.lower():
+                adb(f"shell input tap {x} {y}"); break
+        time.sleep(2.5)
+        shot(f, "x24_compass_tap_library")
+        flog(not any("Cinema" == t for t in texts()) or any("Library" in t for t in texts()), "Compass tap in the Library stays in the Library")
+        go_mode("Watch"); time.sleep(5)
+
     for name, fn in [("details", details_tools), ("log", captains_log), ("alerts", alerts), ("calendar", calendar),
-                     ("atlas", atlas), ("settings", settings), ("library", library), ("voyage", voyage)]:
+                     ("atlas", atlas), ("settings", settings), ("library", library), ("navigation", navigation), ("voyage", voyage)]:
         step(name, fn)
 
 
