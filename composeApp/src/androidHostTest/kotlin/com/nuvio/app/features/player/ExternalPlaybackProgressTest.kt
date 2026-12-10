@@ -38,6 +38,8 @@ class ExternalPlaybackProgressTest {
     @Before
     fun initialize() {
         val context = RuntimeEnvironment.getApplication()
+        // work still running from an earlier test must not write into this one
+        runBlocking { WatchProgressRepository.awaitBackgroundWorkForTests() }
         clearPreferences()
         WatchProgressStorage.initialize(context)
         PlayerSettingsStorage.initialize(context)
@@ -47,6 +49,7 @@ class ExternalPlaybackProgressTest {
 
     @After
     fun cleanup() {
+        runBlocking { WatchProgressRepository.awaitBackgroundWorkForTests() }
         WatchProgressRepository.clearLocalState()
         clearPreferences()
     }
@@ -75,6 +78,8 @@ class ExternalPlaybackProgressTest {
     fun infuseReturnIsSavedForItsOriginalProfile() = runBlocking {
         val original = session(profileId = 99)
         recordExternalPlaybackProgress(infuseResult(1800, null, original), fallbackSession = session())
+        // the saved state is checked once every write the recording started has finished
+        WatchProgressRepository.awaitBackgroundWorkForTests()
         val state = "active=${ProfileRepository.activeProfileId} slot=${com.nuvio.app.core.storage.MugiLocalProfileGate.localSlot} " +
             "payload99=${WatchProgressStorage.loadPayload(99)?.take(300)} ui=${WatchProgressRepository.uiState.value.entries.map { it.videoId }}"
         val entries = WatchProgressCodec.decodeEntries(assertNotNull(WatchProgressStorage.loadPayload(99), state))

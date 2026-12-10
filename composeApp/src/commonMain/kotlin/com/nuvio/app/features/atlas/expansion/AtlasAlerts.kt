@@ -36,13 +36,21 @@ object AtlasAlerts {
                 )
             }
         }.take(30)
-        return releases + reminders
+        // anime followed in Reading Atlas with an exact future date (books: Library chapter alerts already cover them)
+        val reading = x.readingFollows.values.filter { f ->
+            f.isAnime && f.aniListId != null && f.dateText != null && Regex("\\d{4}-\\d{2}-\\d{2}").matches(f.dateText) && f.dateText > today &&
+                "read:${f.ref}" !in x.radarMuted && "read:${f.ref}" !in x.radarHidden
+        }.map { f ->
+            val p = com.nuvio.app.features.anidrama.atlasAniListPreview(f.aniListId!!, f.malId, f.isMovie, f.title, f.cover)
+            AtlasStore.Alert(id = "atlas:read:${f.ref}", title = "From your Library", body = "${f.title} is out today", dateIso = f.dateText!!, type = p.type, metaId = p.id)
+        }.take(30)
+        return releases + reminders + reading
     }
 
     /** Recomputes and hands the alerts to the scheduler when anything changed (cheap; local data only). */
     fun publish() {
         val franchises = AtlasRepository.state.value.franchises
-        if (franchises.isEmpty()) return
+        if (franchises.isEmpty() && AtlasXStore.data.value.readingFollows.isEmpty()) return
         runCatching {
             AtlasStore.ensureProfile(com.nuvio.app.features.profiles.ProfileRepository.activeProfileId)
             val alerts = build(franchises, AtlasStore.data.value.follows, AtlasXStore.data.value, AniDramaTime.todayIso())

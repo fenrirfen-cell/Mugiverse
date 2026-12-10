@@ -101,6 +101,14 @@ object MugiLocalProfiles {
 
     val available: Boolean get() = list != null && switchTo != null
 
+    /**
+     * True once "Who's exploring?" has been passed in this app process (PIN entered if the profile has
+     * one, or a PIN-verified switch just restarted the app). Until then, screens opened from outside
+     * (links, notifications, shortcuts, file opens) are sent back to the chooser instead.
+     */
+    @kotlin.concurrent.Volatile
+    var unlocked: Boolean = false
+
     fun active(): Profile? {
         val id = activeId?.invoke() ?: return null
         return list?.invoke()?.firstOrNull { it.id == id }

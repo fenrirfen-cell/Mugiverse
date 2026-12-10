@@ -96,6 +96,10 @@ internal data class MemoryData(
     val unavailable: String?,
     val open: MetaPreview?,
     val movies: Boolean = false,
+    /** The anime entry (AniList) the characters come from; null for TMDB-only titles. */
+    val aniListId: Int? = null,
+    /** AniList entries of this story you've finished (id → title): their casts count as met. */
+    val finishedEntries: List<Pair<Int, String>> = emptyList(),
 )
 
 internal object StoryMemoryRepository {
@@ -134,6 +138,9 @@ internal object StoryMemoryRepository {
             title = root.title, poster = root.cover, kindLabel = listOfNotNull(root.kind.label, root.format).distinct().joinToString(" · "),
             lastText = last, progress = root.episodes?.let { (lastEp ?: root.watchedUnits).coerceAtMost(it) to it }, boundary = null, within = emptyList(),
             recapSource = null, unavailable = null, open = open,
+            aniListId = id,
+            finishedEntries = u.nodes.values.filter { it.progress == NodeProgress.WATCHED && it.key.startsWith("anilist:") }
+                .mapNotNull { n -> n.key.removePrefix("anilist:").toIntOrNull()?.let { it to n.title } }.take(4),
         )
         val first = u.neighbours(root.key).none { it.first.type == LinkType.PREQUEL }
         val tmdb = ids.tmdbTv
@@ -419,39 +426,7 @@ internal fun StoryMemory(seed: AtlasSeed, onBack: () -> Unit, onOpen: (MetaPrevi
                         if (shown.isNotEmpty()) item(key = "src") { Note(d.recapSource ?: "") }
                         if (shown.isNotEmpty()) item(key = "ai-${revealed}") { CondenseCard(shown.mapNotNull { it.overview }.joinToString("\n\n"), d.recapSource) }
                     }
-                    item(key = "chars") {
-                        // characters: only episode guest casts (TMDB) of episodes inside your progress, revealed on
-                        // request; names only (no source gives spoiler-safe portraits), deduplicated
-                        val met = d.within.flatMap { it.guests }.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-                        var showChars by remember(seed) { mutableStateOf(false) }
-                        var all by remember(seed) { mutableStateOf(false) }
-                        if (met.isNotEmpty()) {
-                            SectionTitle("Characters you've met") {
-                                if (showChars && met.size > 6) Text(
-                                    if (all) "Show less" else "See all ›", color = X.Accent, fontSize = 14.sp,
-                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { all = !all }.padding(8.dp),
-                                )
-                            }
-                            if (!showChars) GhostButton("Show ${met.size} characters", Modifier.padding(horizontal = 16.dp)) { showChars = true }
-                            else {
-                                (if (all) met.take(40) else met.take(6)).chunked(3).forEach { trio ->
-                                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        trio.forEach { name ->
-                                            Box(Modifier.weight(1f).height(84.dp).xGlass(radius = 16.dp).padding(10.dp), contentAlignment = Alignment.BottomStart) {
-                                                Text(
-                                                    name.take(1).uppercase(), color = X.Accent.copy(alpha = 0.35f), fontSize = 34.sp, fontWeight = FontWeight.Bold,
-                                                    modifier = Modifier.align(Alignment.TopEnd),
-                                                )
-                                                Text(name, color = X.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                            }
-                                        }
-                                        repeat(3 - trio.size) { Spacer(Modifier.weight(1f)) }
-                                    }
-                                }
-                                Note("From TMDB guest casts of episodes you've watched; main cast isn't listed (it can include later arrivals).")
-                            }
-                        } else Note("Characters aren't listed: no connected source limits them to what you've watched here.", Modifier.padding(top = 6.dp))
-                    }
+                    item(key = "chars") { Column { CharacterGallery(seed, d) } }
                     // Your journey: seasons up to where you are (from your own progress)
                     if (!d.movies && b != null && b.first >= 1) item(key = "journey") {
                         val finished = d.progress?.let { (done, total) -> total > 0 && done >= total } ?: false
@@ -523,6 +498,134 @@ private fun CondenseCard(source: String, credit: String?) {
             Text("Condensed on this phone (AI) from the summaries below — may leave details out", color = X.Muted, fontSize = 11.sp)
             Text(r, color = X.Text, fontSize = 14.sp, lineHeight = 20.sp)
             Text("Based on: ${credit ?: "the summaries shown"}", color = X.Muted, fontSize = 11.sp)
+        }
+    }
+}
+
+/* ───────────── Characters (Atlas 2.0, Claude 2 — character section only) ───────────── */
+
+/**
+ * Character gallery with portraits (AniList character images, never voice actors), most important first, unnamed
+ * extras hidden. Spoiler Shield: Spoiler-safe (default; reset when you leave this story) shows only characters credited
+ * in episodes you've watched or in the casts of entries you've finished; Reveal one shows a single character's
+ * biography after a warning; Full story shows everything after a warning.
+ */
+@Composable
+private fun CharacterGallery(seed: AtlasSeed, d: MemoryData) {
+    // reset to Spoiler-safe whenever the story changes (remember(seed))
+    var mode by remember(seed) { mutableStateOf(StoryCharacters.SpoilerMode.SPOILER_SAFE) }
+    var confirmFull by remember(seed) { mutableStateOf(false) }
+    var open by remember(seed) { mutableStateOf<StoryCharacters.StoryCharacter?>(null) }
+    var all by remember(seed) { mutableStateOf(false) }
+    var cast by remember(seed) { mutableStateOf<List<StoryCharacters.StoryCharacter>?>(null) }
+    // credits only from episodes inside your progress
+    val credited = remember(d) {
+        val m = LinkedHashMap<String, String>()
+        d.within.forEach { e ->
+            e.guests.flatMap { StoryCharacters.creditNames(it) }.forEach { n ->
+                if (m.keys.none { StoryCharacters.sameName(it, n) }) m[n] = if (d.movies) e.name else "Season ${e.season} · Episode ${e.episode}"
+            }
+        }
+        m
+    }
+    LaunchedEffect(seed, d.aniListId) {
+        val ids = (listOfNotNull(d.aniListId) + d.finishedEntries.map { it.first }).distinct().take(5)
+        val finished = HashMap<Int, String>()
+        val casts = ids.flatMap { id ->
+            val c = runCatching { StoryCharacters.aniListCast(id) }.getOrDefault(emptyList())
+            d.finishedEntries.firstOrNull { it.first == id }?.let { (_, title) -> c.forEach { ch -> ch.aniListId?.let { finished[it] = title } } }
+            c
+        }
+        cast = StoryCharacters.merge(casts, credited, finished).filter { !StoryCharacters.isUnnamed(it.name) }
+    }
+    val list = cast
+    if (list == null) {
+        if (d.aniListId != null) Note("Loading characters…", Modifier.padding(top = 6.dp))
+        else if (credited.isEmpty()) Note("Characters aren't listed: no connected source limits them to what you've watched here.", Modifier.padding(top = 6.dp))
+        if (d.aniListId != null || credited.isEmpty()) return
+    }
+    val everyone = list ?: credited.map { (n, at) -> StoryCharacters.StoryCharacter(null, n, established = StoryCharacters.Established.EPISODE, establishedAt = at, sources = listOf("TMDB episode credits")) }
+    val visible = everyone.filter { it.visibleIn(mode) }
+    val hidden = everyone.size - visible.size
+    if (everyone.isEmpty()) { Note("No characters are listed for this title.", Modifier.padding(top = 6.dp)); return }
+    SectionTitle("Characters you've met") {
+        if (visible.size > 6) Text(
+            if (all) "Show less" else "See all ›", color = X.Accent, fontSize = 14.sp,
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { all = !all }.padding(8.dp),
+        )
+    }
+    ChipRow {
+        XChip("🛡 Spoiler-safe", mode != StoryCharacters.SpoilerMode.FULL_STORY) { mode = StoryCharacters.SpoilerMode.SPOILER_SAFE }
+        XChip("Full story", mode == StoryCharacters.SpoilerMode.FULL_STORY) { if (mode != StoryCharacters.SpoilerMode.FULL_STORY) confirmFull = true }
+    }
+    if (confirmFull) Glass(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+        Text("Show the full story?", color = X.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text("Every listed character, their other names and biographies — including people and events you haven't reached yet.", color = X.Muted, fontSize = 13.sp)
+        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AccentButton("Show everything") { mode = StoryCharacters.SpoilerMode.FULL_STORY; confirmFull = false }
+            GhostButton("Stay spoiler-safe") { confirmFull = false }
+        }
+    }
+    (if (all) visible.take(60) else visible.take(6)).chunked(3).forEach { trio ->
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            trio.forEach { c ->
+                Column(
+                    Modifier.weight(1f).xGlass(radius = 16.dp).clickable(role = Role.Button, onClickLabel = "Open ${c.name}") { open = c }.padding(8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    if (c.image != null) XArt(c.image, Modifier.fillMaxWidth().height(104.dp), radius = 12.dp)
+                    else Box(Modifier.fillMaxWidth().height(104.dp).xGlass(radius = 12.dp), contentAlignment = Alignment.Center) {
+                        Text(c.name.take(1).uppercase(), color = X.Accent.copy(alpha = 0.5f), fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text(c.name, color = X.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                    c.role?.let { r -> Text(r.lowercase().replaceFirstChar { it.uppercase() }, color = X.Muted, fontSize = 11.sp) }
+                }
+            }
+            repeat(3 - trio.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+    Note(
+        (if (hidden > 0 && mode != StoryCharacters.SpoilerMode.FULL_STORY) "$hidden more listed for this story aren't in your episodes yet — hidden by Spoiler Shield. " else "") +
+            "Portraits and names: AniList. Met = credited in an episode you've watched (TMDB) or in a season you've finished.",
+    )
+    open?.let { c -> CharacterSheet(c, mode) { open = null } }
+}
+
+@Composable
+private fun CharacterSheet(c: StoryCharacters.StoryCharacter, mode: StoryCharacters.SpoilerMode, onClose: () -> Unit) {
+    // Reveal one: a single character's biography, after a warning; resets when the sheet closes
+    var revealed by remember(c) { mutableStateOf(mode == StoryCharacters.SpoilerMode.FULL_STORY) }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose) {
+        Glass(Modifier.fillMaxWidth(), padding = 16.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (c.image != null) XArt(c.image, Modifier.width(84.dp).height(118.dp), radius = 12.dp, contentDescription = c.name)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(c.name, color = X.Text, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    c.nativeName?.let { Text(it, color = X.Muted, fontSize = 13.sp) }
+                    c.role?.let { r -> Text(r.lowercase().replaceFirstChar { it.uppercase() } + " character", color = X.Muted, fontSize = 13.sp) }
+                    Text(
+                        when (c.established) {
+                            StoryCharacters.Established.EPISODE -> "Met: " + (c.establishedAt ?: "an episode you've watched")
+                            StoryCharacters.Established.FINISHED_ENTRY -> "Met in: " + (c.establishedAt ?: "an entry you've finished")
+                            StoryCharacters.Established.UNKNOWN -> "Not in your episodes yet"
+                        },
+                        color = X.Accent, fontSize = 13.sp,
+                    )
+                }
+            }
+            if (c.aliases.isNotEmpty()) Text("Also known as: " + c.aliases.joinToString(), color = X.Text, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+            if (mode == StoryCharacters.SpoilerMode.FULL_STORY && c.spoilerAliases.isNotEmpty()) Text("Spoiler names: " + c.spoilerAliases.joinToString(), color = X.Warn, fontSize = 13.sp)
+            val bio = if (mode == StoryCharacters.SpoilerMode.FULL_STORY) c.fullDescription else c.description
+            if (bio != null) {
+                if (revealed) Text(bio.take(1200), color = X.Text, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 8.dp))
+                else Column(Modifier.padding(top = 8.dp)) {
+                    Text("The biography can mention later events.", color = X.Muted, fontSize = 13.sp)
+                    AccentButton("Reveal biography", Modifier.padding(top = 6.dp)) { revealed = true }
+                }
+            }
+            Text("Source: " + c.sources.joinToString(), color = X.Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp)) { Spacer(Modifier.weight(1f)); GhostButton("Close") { onClose() } }
         }
     }
 }

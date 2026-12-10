@@ -10,6 +10,29 @@ Rules: Modern first, Voyage stays "under construction", Kids security stays post
 whats-new ≤ 4 bullets, commits/PRs end with the Claude attribution lines. Build/test/release workflow: see ATLAS_HANDOFF "Workflow".
 Robolectric `MavenArtifactFetcher` assertion failures are a download flake → `rerun-failed-jobs`.
 
+## Dec 9 — Library reliability (Claude 3), branch `feature/library-reliability` — NOT merged, NOT released
+Safe migration (preview, one DB transaction, Secret Library kept private or refused), per-profile personal
+data with quarantine for ambiguous old entries, Mugi data in backups, encrypted Secret Library backup, novel
+slider jumps back. Details, integration rules and the list of Claude 2's stores still shared between profiles:
+`docs/LIBRARY_RELIABILITY.md`. Claude 2: replacements from Find / Lost Stories should go through
+`MigrationPreviewDialog` / `MigrateMangaUseCase`, not direct writes.
+Dec 9 evening, round 2 (same branch): download/queue/cover isolation, bulk-migration review, all-profiles
+backup, owner-only set-aside review, real-device checklist. **Claude 2: the exact list of your stores still shared
+between profiles and the agreed isolation convention are in `docs/LIBRARY_RELIABILITY.md`.**
+Round 3: cross-profile audit of all jobs/caches. **Claude 2, action needed before final device testing:** scope
+the stores in "Request to Claude 2" (incl. `mugi_discovery.json` on `engine/atlas2`); `ProfileStoreGuardTest`
+tracks what's left. Claude 1: one combined phone/foldable/tablet pass after that, checklist in the same doc.
+CI note (run 48459305569): all 789 Read-side tests pass; one Watch-side test failed,
+`ExternalPlaybackProgressTest.infuseReturnIsSavedForItsOriginalProfile` (composeApp, untouched by this branch;
+it passed in the two previous runs on the same base, so it looks order-dependent). Owner of the Watch side, please check.
+Round 4 (Claude 3): per-process profile identity, safe backup writes, chooser/PIN gate for outside entry points
+(androidApp NuvioReadApplication + composeApp MugiProfileUnlock: Claude 1, please keep when integrating), retired
+profile ids, and a fix for that Watch test's cross-test bleed (WatchProgressRepository.awaitBackgroundWorkForTests).
+**Claude 2 now owns Reading Atlas 2.0 incl. frontend: please confirm in this file when the stores listed in
+LIBRARY_RELIABILITY.md "Request to Claude 2" are per profile and ProfileStoreGuardTest's pending list is empty.**
+Integration plan once both are ready: rebase both branches on the same nuvio-embed, one CI run, then one combined
+automated + real-device session (phone, Fold folded/unfolded, tablet) using the checklist; no merge without owner OK.
+
 ## Status by area (inspected in code, not just "released")
 
 | Area | Status | Where |
@@ -479,3 +502,326 @@ Data/engine only; no layouts changed. Details and your guards: docs/BOOK_IDENTIT
   that merge, keep both handoff sections) together with your owner PIN fix and Modern security dialogs.
 - Next for Claude 2: wait for the owner's matching report (139 books) from the combined beta. Tavily / Exa search
   fallback and further speed work are NOT implemented and wait for that report.
+
+## Reading Atlas 2.0 — engine round (Claude 2, Dec 9 evening; branch `engine/atlas2`, based on read-mode ef6e01b2)
+Owner approved: four tabs (Discovery / Story Paths / Expedition / Companion), Following → Calendar, spoiler modes,
+the seven additions (Wikipedia search, optional Tavily/Exa with the user's own key, wiki debuts/adapted chapters,
+cover similarity, Korean/Chinese KB titles, franchise model, spoiler data model). Order: 1 Find → 2 Discovery →
+3 Story Memory/Bridge → 4 Franchise → 5 Companion → 6 Expedition/Detective → 7 Calendar. Claude 1 may start UI work
+whenever his usage allows; nothing below needs him now.
+
+### Done: 1. Source-aware Find (tsundoku 95d6b809f)
+- `MugiSourceFind` (tsundoku `presentation/more`): `check(context, work, deep)`, `cached(context, work)`,
+  `openableMangaId(result)`, `State` with labels: In your Library · Found in your sources · Possible match ·
+  Not checked · Not found after searching · Sources temporarily unavailable · Coming soon.
+- `sourceWork(context, title, aniListId, ref, novel, releaseStatus)` builds the work (KB + AniList names, authors);
+  `findInSources(scope, context, navigator, …)` is the Find action (Reading Atlas rows/cards already use it).
+- For status labels on cards (UI, Claude 1): `MugiSourceFind.cached(context, work)` is instant (null = Not checked);
+  `check(deep = false)` is the capped background check (call from a LaunchedEffect for visible cards only).
+- Never changes source health or pausing; cache in files/mugi_find, invalidated when extensions/versions/languages/
+  disabled sources change.
+
+### Investigations (measured)
+- Shiratorizawa (Haikyu!! S3E1): TMDB guest casts are per-episode voice credits; S3E1 introduces both starting
+  lineups, so those names are correct, not a leak. Credits miss silent appearances; used as supporting evidence.
+- Wikidata franchises (probe on mugiverse-kb `probe-catalogs`, no data changes): membership found for Beyblade (14
+  main works), Pokémon (93), Digimon (25), Gundam (55), Yu-Gi-Oh! (38). Generations partly grouped (Yu-Gi-Oh! fully;
+  Beyblade partly — Metal Masters/Fury/Shogun Steel and Beyblade X missing; Gundam ungrouped). Random 300 AniList
+  anime: 32% have any series/franchise/follows statement. Model: generations = AniList story groups, franchise =
+  Wikidata umbrella, reboots only from AniList "alternate version"; user groupings marked personal.
+
+### For Claude 1 (when convenient) — Story Memory / Story Bridge split
+- UI: Story Bridge cards print `n.kind.label` ("Anime") instead of the title; "Other adaptations" is plain text;
+  unreleased entries should show Follow, not Open; character cards need a detail page.
+- Engine (Claude 2, step 3): AniList characters with images/roles/aliases, "(voice)" removed, unnamed extras hidden,
+  dedupe; spoiler data model (`establishedAt` per fact; modes Spoiler-safe / Reveal one / Full story, reset on
+  leaving; spoiler-safe data only in notifications, previews, recommendations, accessibility text); Bridge groups:
+  original first, main-series adaptations, continuation films, recap films (AniList SUMMARY), OVAs/specials,
+  alternate versions; cited continuation points with source count.
+
+### Done: 2. Discovery data + Find refinements (tsundoku f2b7af549)
+- `MugiDiscovery.cached(context)` (instant) / `refresh(context)` (daily, background, after identification) /
+  `ordered(context, d)` (what your sources can open first). `Discovery` has four lists of `Card`:
+  adaptations, missing, recommended, creators. Card: aniListId, malId, title, cover, banner, format, kind
+  (Anime/Manga/Manhwa/Manhua/Light novel/One-shot), status, dateText, units, relation, **reason** (ready to show),
+  because (your manga ids), genres, isAnime, `canWatch` (released anime → Watch/Open), `canFollow` (announced).
+  Standalone books produce no cards (they still shape recommendations). Diagnostics stay out of Discovery.
+- Find: `MugiSourceFind.checkFlow(context, work)` emits partial answers while sources reply (for a progressive
+  Find sheet — UI is yours, with a preview to the owner first); taps try up to 10 titles; title-only matches with a
+  competitor become "Possible match".
+
+### Done: 3. Story Memory / Story Bridge data (app)
+- `StoryCharacters` (composeApp atlas/expansion): `aniListCast(mediaId)` (portraits = character images, never
+  voice actors), `merge(aniList, credited, finished)` → `StoryCharacter` with role, aliases, spoilerAliases,
+  description (marked spoilers removed — reveal only), fullDescription (Full story only), `established`
+  (EPISODE / FINISHED_ENTRY / UNKNOWN), `establishedAt`, `visibleIn(SpoilerMode)`. `SpoilerMode`: SPOILER_SAFE
+  (default; reset when leaving the story), REVEAL_INDIVIDUAL, FULL_STORY. Notifications, previews,
+  recommendations and accessibility text must use spoiler-safe data only.
+- Story Memory now cleans credits in place (no "(voice)", unnamed extras hidden, one entry per person). The gallery
+  with portraits and the detail page are yours: feed it `merge(...)` with credits from watched episodes and the
+  casts of finished seasons.
+- `bridgeGroups(universe, bridgeFor(...))` → original, mainStory, continuationFilms, recapFilms, ovasAndSpecials,
+  alternatives, otherAdaptations (UNode: title, cover, format, dateText, releaseStatus → Follow when unreleased).
+  The Bridge cards should print `n.title`, not `n.kind.label`.
+
+### Measured: search benchmark (mugiverse-kb probe-catalogs, run 48441640793)
+- Wikipedia keyword search: title → right work 8/10 (top 1), plot description → 1/10 (top 5), median ~0.25 s.
+  Plot search needs a semantic provider; Tavily/Exa need the owner's keys as repo secrets TAVILY_API_KEY /
+  EXA_API_KEY on mugiverse-kb, then the same benchmark compares them.
+
+### Done: 4–6 (Claude 2, Dec 9 night; tsundoku 16f9633ba) — data for the four tabs
+- **Complete Franchise** (app): `KnowledgeBase.franchiseOf(aniListId)` (needs KB PR #6 merged + bundled),
+  `CompleteFranchise.forWork(aniListId, storyIds, personalIds, label)` → generations (Wikidata series) + "Other works"
+  + personal groupings (`personalFor` / `setPersonal`, AtlasXStore.franchiseGroups, labelled "Your grouping (not
+  verified)") + `releaseOrder`. Story continuity stays the AniList universe; generations are never shown as sequels.
+- **Companion** (tsundoku `MugiCompanion`): `setEnabled` (opt-in per book), `load`, `directory(data, kind)`,
+  `recent`, `mentionedWith` (counts, not relationships), `search` (chapter id + paragraph), `edit` (confirm /
+  dismiss / alias / notes / glossary), `clear`, `sizeBytes`. Status labels must be shown (extracted / uncertain /
+  your edit / catalog). "First recorded in your reading", never "first appearance".
+- **Expedition** (`MugiExpedition`): `explore(filters)`, `preset(mode)`, `similarTo`, `byCreator`, `compare`.
+  Web novels: through novel plugins / Novel Updates, not AniList filters.
+- **Story Detective** (`MugiExpedition.detective(clues)`): candidates with evidence; label "Possible match" always.
+- **Released vs playable**: `MugiDiscovery.watchAccess(card)` → "Your add-ons can play this" / "None of your
+  add-ons cover this" / "Not checked" (add-on declares streams for the anime's ids; streams themselves not opened).
+
+### Limits found (measured / confirmed)
+- Fandom wikis: text CC BY-SA, but Fandom's terms forbid automated retrieval → not integrated. Character debuts
+  come from episode credits; continuation points stay KB + MangaUpdates notes until another permitted source exists.
+- Wikidata Korean/Chinese works without AniList: only 70; Wikidata has no Novel Updates property.
+- Franchise index (KB PR #6): 343 franchises, 1,959 works, 510 with a stated series; Beyblade 9 works (Metal Saga
+  and Beyblade X not linked in Wikidata).
+- Search providers: benchmark ready (mugiverse-kb probe-catalogs, `tools/search_benchmark.py`); needs the owner's
+  keys as repo secrets TAVILY_API_KEY / EXA_API_KEY. App integration waits for that comparison.
+- Intermittent `ExternalPlaybackProgressTest.infuseReturnIsSavedForItsOriginalProfile` failed again in run
+  48452995925 (engine/atlas2; no playback code changed) — second occurrence, still unresolved.
+
+## Ownership change (owner, Dec 9 21:45 ET)
+Claude 2 now owns Reading Atlas 2.0 end to end (backend, frontend, design implementation, integration), phases A–F
+approved, continuing automatically. Full plan and status: **docs/ATLAS2_PLAN.md** (approved mockup:
+docs/atlas2/approved-four-tab-mockup.png). Claude 1: no Atlas UI work needed from you; Claude 2 will touch only the
+character section of StoryMemory.kt in the Cinema code and will note every change to your files here.
+
+## Reading Atlas 2.0 — Phase A done (Claude 2, Dec 10; branch `engine/atlas2`, tsundoku fc5a941c1)
+Not compiled yet (owner: one combined build at the very end, now after the Library reliability work too).
+- **New screen** `eu.kanade.presentation.more.atlas2.MugiAtlas2Screen` (tsundoku): header (back, ↻ refreshes the open
+  tab only), segmented tabs Discovery · Story Paths · Expedition · Companion, crossfade between tabs, both themes
+  (`A2` palette in `Atlas2Ui.kt`: Modern reuses `plusGlass`/MugiReadGlass; Voyage = wood + gold edge + Playfair).
+  Adaptive: compact (phones, fold cover; tab labels shrink under 380 dp), medium (fold inner: 760 dp column, 3 tiles
+  per row), expanded (tablets: two panes in every tab).
+- **Entry points**: HomeScreen, Read settings and Reading Assistant open Atlas 2.0; Read settings keeps
+  **"Classic Atlas"** (`MugiReadingAtlasScreen`) until the owner approves. `MugiReadingAtlasScreen.load/Book/Item/
+  Result` became `internal` so Story Paths reuses the same loader (no second AniList path).
+- `Atlas2Model`: one state holder; each tab loads the first time it's opened; saved answers first, banners for
+  offline / partial / error with Retry; skeletons while loading; empty states are invitations.
+- **Discovery**: poster carousel of adaptations (Watch only when released and your add-ons cover it, otherwise
+  "Details"; Follow for announced works), Recommended / Missing / Creators rows with reasons and saved Find states,
+  "Related reading" → Expedition, "Matching & sources" (MugiBookMatchesScreen) + data sources at the bottom only.
+  Runs Discovery's own capped prefetch (8 cards, steps aside while reading/searching) once per screen.
+- **Story Paths**: book picker (chips / left pane), hero, progress from your own chapters ("Read N of M chapters on
+  this phone"), Story Relationship chain (stated Source/Adaptation relations only, stated sizes only, "+N more"),
+  Main Story / Extras, tiles Universe · Story Bridge · Planner (existing `ReadingAtlasToolPage`); unconfirmed books
+  get Confirm / Fix instead of tools.
+- **Expedition**: search (genre → explore, otherwise Story Detective with the text as clue), 8 tiles (Similar
+  stories, Similar length, Short, Long, Completed, Theme explorer, Story Detective form, Lost Stories = books whose
+  source is unavailable/auto-paused, read from Source Health only), format chips, Source availability toggle (capped
+  `check(deep=false)` of 6 results one at a time, stops when `MugiSourceHealth.busy()`).
+- **Companion**: novels of the regular Library, opt-in switch per book, tiles (Characters & aliases, World &
+  factions, Glossary with your definitions, Chapter search → opens the chapter, Story Memory = names per recent
+  chapter, Notes), detail page (status label, "First recorded: Chapter N", suggested aliases → Confirm, "often
+  mentioned with" counts, note, Confirm / Not a name), Recently encountered, Resume reading, storage size + Clear.
+- **Follows**: `MugiAtlasFollows` (per profile, files/mugi_atlas_follows/<profile>.json) — Phase B migrates it into
+  Calendar / Release Radar.
+- **Privacy fix**: `MugiDiscovery` cache is now per profile (`mugi_discovery_<profile>.json`; owner keeps the old name).
+- **Tests**: `Atlas2RulesTest` (breakpoints, units, chain, main/extras, card actions, availability filter, Companion
+  wording, progress, shield reset).
+- **For Claude 1 (your files, character section only)**: composeApp `StoryMemory.kt` — the "Characters you've met"
+  block is now `CharacterGallery` (AniList portraits via `StoryCharacters.aniListCast` + `merge`, credits only from
+  watched episodes, casts of finished entries, unnamed extras hidden, Spoiler-safe default reset per story, Full story
+  behind a warning, detail sheet with Reveal biography). `MemoryData` gained `aniListId` and `finishedEntries`.
+  `StoryBridge.kt`: Bridge cards print the work's title (kind/format/size below) instead of "Anime".
+- Spoiler modes: data in Companion never passes your read boundary, so its tab shows the Shield pill only; the
+  three-mode switch lives where catalog data can run ahead (Story Memory characters).
+- **Next**: Phase B step 1. Owner added (Dec 10): after Phase F, take over the four Library edge cases in
+  `docs/LIBRARY_RELIABILITY.md` (branch `feature/library-reliability`) — see ATLAS2_PLAN.md §7. Final combined build
+  after that.
+
+## Reading Atlas 2.0 — Phase B done (Claude 2, Dec 10; tsundoku b71abf091)
+- **One following system**: follows from Reading Atlas live in Cinema's Release Radar (`AtlasXStore.Data.readingFollows`,
+  `ReadingFollow`). `radarFromReading` (pure, tested) turns them into Radar entries with the stated precision (exact /
+  month / year / announced; released anime = Available now; released books drop off — they're in your sources).
+  Books open in the Library by exact id (`AtlasXHooks.findInLibraryIds`), anime in Cinema. `AtlasAlerts` adds
+  exact-date anime follows to the existing release-notification scheduler (no second scheduler; books rely on the
+  Library's chapter alerts). Radar empty state and the Alerts count include reading follows.
+- tsundoku `MugiAtlasFollows` is now a client: inside MugiVerse every toggle goes to `EmbeddedHost.followWork`;
+  any Library-only follows saved in Phase A are moved into Release Radar once (lossless, skipping ones already there)
+  and the local file is removed. Discovery shows "Following · N → Release Radar" (`EmbeddedHost.openRadar`). Atlas 2.0
+  has no Following tab; the Classic Atlas still has its read-only list until it is retired. Existing Radar mute/hide
+  sets are unchanged and apply to reading follows too (keys `read:<ref>`).
+- **Watch states** (four separate facts): Released (catalog) · Add-on coverage (`atlasWatchAccess`, label now
+  "Your add-ons cover this") · Streams found (on request, "Check streams": ≤ 4 covering add-ons, 12 s each, exact id,
+  episode 1 for series, 30 min in-memory cache; nothing opened or played — `AtlasWatchStates.findStreams`) ·
+  Verified playback ("Played in Cinema": this profile's WatchProgress has a position for one of the ids).
+- **Profile isolation fix**: `AtlasExpansionWiring` stores AtlasXStore in `MugiProfileStore.scopedPrefsName(app,
+  "mugi_atlas_x")` (owner keeps the old file). Before, non-owner MugiVerse profiles whose Cinema profile id matched the
+  owner's shared Atlas notes/plans/Radar choices. Non-owner profiles start clean (their old entries were mixed).
+- Tests: composeApp `ReadingFollowsTest` (radar precision, books vs anime, watch-state helpers); tsundoku follow fields.
+- Next: Phase C step 1.
+
+## Reading Atlas 2.0 — Phase C done (Claude 2, Dec 10)
+- **Complete Franchise 2.0** (composeApp): `FranchiseViews` (pure, tested) builds one list from the story Universe
+  (AniList relations + TMDB collections — the only continuity), Wikidata franchise membership + series (generations;
+  "Franchise member — not a sequel"), signed KB corrections and your groupings ("Your grouping — not verified"). Every
+  item keeps its sources. Views: Story (stated prequel/sequel/season chain only, forks stop the walk), Release,
+  Recommended (main line; side stories / recaps right after their part, optional; then spin-offs, alternates,
+  adaptations, members, yours), Generations, Other (alternates, spin-offs, adaptations, members, yours). Shows count
+  seasons of one TMDB show once (KB AniList→tmdbTv). Watched marks = Cinema history; reading progress stays in the
+  Library (existing rule: no reading progress on the Cinema side) — Library works offer "Find in Library" instead.
+- Screen `CompleteFranchiseScreen` (`AtlasXScreen.Franchise`): Atlas franchise cards get a "Franchise" chip; Story Paths
+  (Library) has a "Complete Franchise" row through `EmbeddedHost.openFranchise`. Personal grouping: add by AniList
+  link/id, remove both directions. Wikidata members outside the Universe get titles from AniList (batched, 7-day cache).
+- **KB corrections** (`KbCorrections`): `corrections.json` + `corrections.json.sig` next to the KB (`dist/v1/`), at most
+  daily, Ed25519 verified by the system (Android 13+; older = off), overlay for links (only between works already in
+  the Universe) and franchise membership; never touches your groupings / hidden / muted choices; switch in the screen
+  (`AtlasXStore.correctionsOff`). **Owner action needed**: run `scripts/kb_corrections_sign.py keygen`, keep the private
+  key (mugiverse-kb secret), paste the public key into `KB_CORRECTIONS_PUBLIC_KEY` (AtlasExpansionWiring.kt). Until then
+  corrections stay off ("No signing key configured yet"). Note: mugiverse-kb is private, so raw downloads (KB updates
+  and corrections) only work once it (or its dist) is public — the bundled KB keeps working offline.
+- Limits: KB PR #6 (franchise index) is still open, so `franchises.json` isn't bundled yet → franchise membership and
+  generations appear only after it's merged + bundled (owner approval). MyAnimeList / MangaUpdates relations are used
+  on the Library side (MugiWorkInfo), not in Cinema's franchise view. Tracker statuses are not shown in Cinema.
+- Tests: `FranchiseViewsTest` (main line, forks, roles, views, membership, show counting, corrections parse/apply).
+
+## Reading Atlas 2.0 — Phase D done (Claude 2, Dec 10; tsundoku 9dd3a309b)
+- **Reading position (viewport dwell)**: `MugiCompanionText.Dwell` (pure, tested). The textview `NovelViewer` reports
+  the exact visible part of the current chapter (from its block's top/bottom and the scroll view height); the
+  `NovelWebViewViewer` reports its live ratio with an estimated window (view height ÷ loaded content height, or one
+  page in paged mode — conservative). Time between reports is credited to the paragraphs that were on screen, in
+  reading order, each up to words/4 s (min 2 s); flings and jumps get no credit; TTS chunks count as spoken. Confirmed
+  position advances only through an unbroken run from where this reading started (a jump into the middle doesn't make
+  the skipped part read). UI thread cost: one bounded channel offer (`MugiCompanion.onViewport`); parsing and
+  processing run on one background worker; disabled books are skipped from a 30 s cache. The old 12 s rule stays only
+  as a fallback for chapters no viewer reports (`onReadProgress`). Reader behaviour unchanged (hook only, never in
+  incognito: `ReaderViewModel.reportNovelViewport`).
+- **Data** (per book, per profile, on the phone): appearances per chapter (read chapters only), relationships only
+  from evidence sentences ("X's sister, Y", "X, the master of Y"; both names already met; short quote + chapter kept;
+  Confirm / Not right), glossary term suggestions (definitions only from you), extractive recaps (≤ 3 sentences per
+  read chapter, last 60 chapters, labelled "extracted"), notes with tags / search / edit (old notes migrated),
+  catalog verification (weekly, AniList character list of novels identified on AniList: names you met become
+  "catalog"; the list itself is never shown), backup / restore (system file picker; merge — your edits win, nothing
+  deleted; Secret Library books never exported or imported).
+- **Not done (honest)**: D.6 backfill (already-read downloaded chapters while charging + idle) — needs reading a
+  downloaded novel chapter outside the reader (`DownloadPageLoader` path); next step: a WorkManager job (charging +
+  idle constraints) that loads `page.text` through `DownloadProvider` for read chapters of opted-in books and feeds
+  `MugiCompanion.process` with target 1.0. D.3 on-device AI summary: not integrated — ML Kit GenAI (Gemini Nano)
+  availability on the owner's Galaxy Z Fold couldn't be checked from here (no device); extractive recaps are used.
+  Character "co-occurrence" stays "often mentioned with" (counts only).
+- Tests: `MugiCompanionTextTest` (dwell, fling, jump, TTS, relations, terms, recap, catalog verification, backup
+  merge, notes migration).
+
+## Reading Atlas 2.0 — Phase E done (Claude 2, Dec 10; tsundoku 52eece77c)
+- **Natural language** (`MugiExpedition.parse`, pure, tested): a sentence → formats, length (short/long/under/over N
+  chapters), status, AniList genres, themes (a small dictionary of real AniList tag names), years / decades, "has an
+  anime", hidden gems, "like X and Y". Shown as chips under the results ("tap to remove" → `without`), plus what wasn't
+  understood. Likes → AniList recommendations for each (KB title index first, then AniList search), merged and ranked
+  by how many of your titles recommend them ("Because you liked A, B"), then the stated filters checked locally
+  (`matchesLocally`; an unknown length never passes a limit; themes / anime are only applied in catalog searches).
+  Sentences with nothing understood go to Story Detective.
+- **Personal**: "For you" tile = Discovery's recommendations (multi-book reasons), "Hidden gems" tile (score ≥ 75,
+  popularity ≤ 15 000). Works on your tracker lists are left out of Expedition results (`MugiTrackerLists.knownIds`).
+- **Story Detective 2.0** (`detective2`): one ranked list from KB titles (trigram fuzzy over every known name,
+  romanisation variants), AniList characters / genres / tags, Wikipedia keywords, and — only with your own key —
+  Tavily or Exa (`MugiSearchKeys`: AES key in the Android Keystore, ciphertext in prefs, per device, never synced or
+  logged; only the typed words are sent). Confidence High / Medium / Low with the rule shown; "Possible match" always;
+  follow-up questions when the top candidates disagree on format, era or anime ("Refine" reopens the form).
+- **Lost Stories 2.0**: per lost book, "Look in working sources" (every known title, deep check, the broken source left
+  out; edition check: same work checked / author matches or differs / source language) and "Preview migration"
+  (the app's own `MigrateSearchScreen`: chapters side by side, you confirm). Never automatic; Source Health only read.
+- **Privacy fix**: `MugiTrackerLists` file is per profile now (owner keeps `mugi_tracker_lists.json`).
+- **Not done (documented)**: plugin popular lists cross-checked with catalogs for hidden gems (needs a capped
+  popular-list crawl per plugin; left out to protect source load); image identification (no permitted reverse-image
+  provider without an account; documented limitation); the Exa/Tavily benchmark still needs the owner's keys as
+  repo secrets (Phase F).
+- Tests: `MugiExpedition2Test` (parsing, chip removal, local checks, fuzzy, confidence, follow-ups, provider JSON).
+
+## Phase F + Library reliability edge cases + combined branch (Claude 2, Dec 10) — for Claude 1 / Claude 3
+**Branches (nothing merged into main / read-mode, nothing released):**
+- `engine/atlas2` (app + tsundoku): Reading Atlas 2.0 phases A–F.
+- tsundoku `engine/reliability` = Claude 3's `fix/library-reliability` + the four edge cases + pending isolation
+  (Claude 3's branch itself is untouched).
+- `engine/combined` (app = `feature/library-reliability` + `engine/atlas2`; tsundoku = `engine/reliability` +
+  `engine/atlas2`): the branch for the final combined build and tests. Only conflict: `MugiTrackerLists.file()` →
+  Claude 3's `MugiProfileData.trackerListsFile` kept, my `knownIds` added.
+
+**Phase F (Atlas)**
+- Search benchmark dataset (mugiverse-kb `probe-catalogs`, never merged): `tools/search_benchmark_data.py`, 5
+  formats × 20 titles + 20 descriptions; `tools/search_benchmark.py` FULL mode: providers KB titles (offline index,
+  as the app), AniList, MangaUpdates, Wikipedia (+ Tavily / Exa when the repo secrets exist); each task's answer must
+  be confirmed by AniList or MangaUpdates first (unconfirmed tasks are reported and left out); top-1, top-5, coverage,
+  median / p95 latency, requests per query, per format. Workflow: refresh.yml `probe=true, full=true`.
+- Measured locally (KB title index only, accepted names of the dataset, not yet catalog-confirmed, Python on the
+  build box — not the phone): top-1 manga 19/20, manhwa 14/20, manhua 2/20, light novel 18/20, web novel 2/20;
+  median 0.11 s, p95 0.16 s per query. Live run: see "Benchmark results" below when it finished.
+- Installed plugins can't be benchmarked on a runner (on-device only). Identification benchmark on the owner's 139
+  books needs the phone (Book matches → Matching report); not measured here.
+- Performance: `Atlas2PerformanceTest` (Dwell.report on a 1 500-paragraph chapter, sentence parsing) — numbers in the
+  test log of the final build. Startup: nothing new runs at start (Atlas tabs load when opened; Companion's worker
+  starts on the first viewport report of an opted-in book; KB corrections only when the franchise view opens).
+  Bounded caches: reports queue 64 (drop oldest), Dwell trackers 4 chapters, streams cache 200 entries / 30 min,
+  recaps 60 chapters, relations 300, terms 200, appearances 200 per name, AniList titles 7-day disk cache.
+
+**Library edge cases (from LIBRARY_RELIABILITY.md "Remaining edge cases")**
+1. *Sensitive download / backup storage*: `.nomedia` now on `profiles/`, every profile's downloads and automatic
+   backup folders (gallery and media apps don't index pages, covers or backups). Still outside the app's control: a
+   file manager (or an app with all-files access) can open the storage folder — the only full fix is app-private
+   storage, which would lose downloads / backups on uninstall; left for the owner to decide.
+2. *Removed profiles' retained data*: Settings → Data → "Removed profiles' data" (`MugiRetainedDataPanel`,
+   `MugiRetainedData`): owner profile only, screen lock + PIN, shows sizes only (downloads, automatic backups,
+   settings/database files), frees one removed profile at a time after a confirmation; only retired ids, never an
+   existing, the owner's or the running profile (`mayFree`, tested).
+3. *Safe profile matching on restore*: a matching name no longer decides. Same id → that profile; otherwise a new
+   profile (named "<name> (restored)" if the name exists) unless the owner ticks "It's the same person as your profile
+   X" in the restore preview (`nameMatches`, `mapTo(…, chosen)`; can't target the owner or two parts into one).
+   Claude 3's test updated accordingly.
+4. *Duplicate merge progress*: `MugiAltSources.merge` uses `mergePlan` (MigrationAlignment): read / bookmark /
+   in-chapter position move only through aligned chapters (exact, split, merged, renumbered, matching titles); never
+   "≤ highest read", nothing unmarked. Tests: `ReliabilityEdgeCasesTest`.
+
+**Profile isolation (Claude 3's request table — done)**
+- Per profile now (owner keeps the old names): `mugi_kb2`, `mugi_reading_atlas`, `mugi_metadata` (prefs and
+  `mugi_metadata-p-<id>.db`), `mugi_atlas_x_read`, `mugi_work_info`, `mugi_versions`, `mugi_smart_categories`;
+  Smart Sort reads `MugiProfileData.defaultPrefs`. All added to `ALL_SCOPED`; `pendingClaude2` now only holds
+  `mugi_catalogs`, kept global on purpose (catalog host health, no personal data).
+- One-time sorting `attributed_v4` of the owner's old entries: reading plans / Bridge notes (your choices) move to the
+  profile whose book they are, otherwise set aside; work-info cache and Smart Sort rows move or are dropped (caches),
+  manual Smart Sort kinds that can't be attributed are set aside (`mugi_metadata.db:<id>` → kind only).
+- Atlas 2.0 side: Discovery cache, Find answers (`mugi_find_p_<id>`), Companion, follows, tracker-list snapshot and
+  web-search keys are per profile; AtlasXStore (Cinema side) per MugiVerse profile.
+- Known limit: Smart Sort picks and folder types other profiles saved before today lived in the owner's main settings
+  file; they stay there (no reliable owner by source+link) — those profiles re-pick once.
+
+**Final combined build**: `engine/combined`, results below. Next: Claude 1 reviews `engine/combined` and coordinates
+integration; owner approves the Atlas 2.0 switch (Classic Atlas still in settings), KB PR #6, the KB corrections key.
+
+### Benchmark results (measured: mugiverse-kb run 48520786806, probe-catalogs, Dec 10)
+Ground truth: 131 works, 122 confirmed by AniList or MangaUpdates; 9 left out (Western web serials neither lists:
+A Practical Guide to Evil, Azarinth Healer, Beware of Chicken, He Who Fights with Monsters, Mother of Learning,
+Shadow Slave, Super Supportive, The Wandering Inn, Worm). Titles = source-style / romanised / misspelled names.
+
+| Provider | Titles top-1 | top-5 | Plot top-1 | top-5 | median / p95 |
+|---|---|---|---|---|---|
+| KB title index (offline, as the app) | 55/92 (manga 19/20, manhwa 14/20, manhua 2/20, LN 18/20, web 2/12) | 55/92 | — | — | 126 / 134 ms (runner) |
+| AniList search | 75/92 | 76/92 | 0/91 | 0/91 | 2.3 s (includes our 2.2 s pacing) |
+| MangaUpdates search | 87/92 | 90/92 | 0/91 | 0/91 | 262 / 406 ms (plots 788 / 1277 ms) |
+| Wikipedia search | 60/92 | 61/92 | 22/91 | 23/91 | 283 / 401 ms |
+Tavily / Exa: not measured (no TAVILY_API_KEY / EXA_API_KEY secrets on mugiverse-kb). One request per query for all
+online providers. Recommendation (not implemented yet, needs a build): add MangaUpdates title search to Story
+Detective 2.0 — it is the strongest title provider measured, notably for manhua and web novels where the KB is weak.
+
+### Final combined build
+- Run 48521967343: attempt 1 runner out of memory (composeApp compile, unrelated file) → rerun; attempt 2 compiled
+  everything; tests: composeApp 2283 / 0 failures (Infuse test passed), tsundoku 841 / 1 failure — my own new test
+  `aRenumberedDuplicateStillLinesUp` assumed one alignment strategy; replaced by a safety-property test.
+- Run 48530231973 (after the test fix): **success** — composeApp 2283 tests / 0 failures, tsundoku 841 / 0 failures;
+  publish=false (APK kept with the run, not released). Next: Claude 1 reviews `engine/combined` and coordinates
+  integration; real-device checks (Atlas 2.0 tabs on phone / Fold inner + cover / tablet, Companion dwell while
+  reading, Release Radar follows, restore preview choices, removed-profile panel).

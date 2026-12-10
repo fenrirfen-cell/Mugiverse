@@ -35,6 +35,8 @@ sealed interface AtlasXScreen {
     /** From a details page: the planner for whichever Atlas franchise holds this title. */
     data class PlannerFor(val seed: AtlasSeed) : AtlasXScreen
     data class Radar(val franchiseKey: String? = null) : AtlasXScreen
+    /** Complete Franchise 2.0 around one work. */
+    data class Franchise(val seed: AtlasSeed) : AtlasXScreen
 }
 
 object AtlasXNav {
@@ -189,6 +191,29 @@ data class Universe(
 /* ───────────── small local store (per profile, this device only, never synced) ───────────── */
 
 object AtlasXStore {
+    /**
+     * A work you follow from Reading Atlas (Library side): only what the catalog states. Release Radar and the alert
+     * scheduler read these too, so there is one following / reminder system for both sides.
+     */
+    @Serializable
+    data class ReadingFollow(
+        /** "al:123", "mal:…" — the work's catalog identity. */
+        val ref: String,
+        val title: String,
+        val cover: String? = null,
+        val kind: String? = null,
+        /** AniList status: NOT_YET_RELEASED, RELEASING, FINISHED … */
+        val status: String? = null,
+        /** As stated: "2027", "Mar 2027", "2027-03-14". */
+        val dateText: String? = null,
+        val isAnime: Boolean = false,
+        val isMovie: Boolean = false,
+        val malId: Int? = null,
+        val followedAt: Long = 0,
+    ) {
+        val aniListId: Int? get() = ref.removePrefix("al:").toIntOrNull()?.takeIf { ref.startsWith("al:") && it > 0 }
+    }
+
     @Serializable
     data class BridgeNote(val text: String, val atMs: Long)
 
@@ -215,6 +240,8 @@ object AtlasXStore {
         /** "sourceKey>targetKey" -> your own note on where to continue (never marks progress). */
         val bridgeNotes: Map<String, BridgeNote> = emptyMap(),
         val plans: Map<String, PlanSettings> = emptyMap(),
+        /** Your own franchise groupings: AniList id of a work -> AniList ids you grouped with it (personal, unverified). */
+        val franchiseGroups: Map<Int, List<Int>> = emptyMap(),
         /** Rediscovery item key -> hidden until (epoch ms; Long.MAX_VALUE = for good). */
         val rediscoverHidden: Map<String, Long> = emptyMap(),
         val rediscoverShelfOff: Boolean = false,
@@ -227,6 +254,10 @@ object AtlasXStore {
         val aiCondense: Boolean = false,
         /** Per-title MangaUpdates lookups in Story Bridge (off by default: each request names one series). */
         val mangaUpdatesLookups: Boolean = false,
+        /** Knowledge Base corrections overlay turned off by you. */
+        val correctionsOff: Boolean = false,
+        /** Works followed from Reading Atlas (ref → follow). */
+        val readingFollows: Map<String, ReadingFollow> = emptyMap(),
     )
 
     private val json = Json { ignoreUnknownKeys = true }
