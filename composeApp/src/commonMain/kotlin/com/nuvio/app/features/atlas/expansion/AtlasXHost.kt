@@ -29,9 +29,35 @@ import com.nuvio.app.features.atlas.AtlasFranchise
 import com.nuvio.app.features.atlas.AtlasStatus
 import com.nuvio.app.features.home.MetaPreview
 
-/** Draws whichever expansion screen is open (above Atlas and details); placed once in the main tabs. */
+/** Which host draws the expansion pages: the most recently composed one (a details page above the tabs wins). */
+internal object AtlasXHosts {
+    val owners = androidx.compose.runtime.mutableStateListOf<Any>()
+}
+
+/**
+ * The expansion pages on a details page: the tabs' host isn't drawn while a details page is on top, so a page opened
+ * from the details "Story tools" showed nothing (emulator, Dec 10). When you come back to this details page from a
+ * page opened above it, the expansion page you were on comes back too.
+ */
+@Composable
+fun AtlasExpansionHostOnDetails(onOpen: ((MetaPreview) -> Unit)?) {
+    var seen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (seen) AtlasXNav.showAgain()
+        seen = true
+    }
+    AtlasExpansionHost(onOpen)
+}
+
+/** Draws whichever expansion screen is open (above Atlas and details); in the main tabs and on details pages. */
 @Composable
 fun AtlasExpansionHost(onOpen: ((MetaPreview) -> Unit)?) {
+    val me = androidx.compose.runtime.remember { Any() }
+    androidx.compose.runtime.DisposableEffect(me) {
+        AtlasXHosts.owners.add(me)
+        onDispose { AtlasXHosts.owners.remove(me) }
+    }
+    if (AtlasXHosts.owners.lastOrNull() !== me) return
     val screen by AtlasXNav.screen.collectAsState()
     val pending by AtlasXNav.pendingOpen.collectAsState()
     // "Watch the adaptation" from the Read side: open its details page here

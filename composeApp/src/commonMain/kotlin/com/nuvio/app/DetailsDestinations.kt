@@ -123,6 +123,8 @@ internal fun DetailsDestination(
         animatedVisibilityScope = animatedVisibilityScope,
         modifier = Modifier.fillMaxSize(),
     )
+    // Atlas expansion pages opened from this page's Story tools (Universe, Franchise, Story Memory, Plan)
+    if (com.nuvio.app.mugi.mugiOn()) com.nuvio.app.features.atlas.expansion.AtlasExpansionHostOnDetails(onOpen = onOpenMeta)
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
