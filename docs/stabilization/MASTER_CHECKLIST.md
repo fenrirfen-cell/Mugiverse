@@ -21,7 +21,7 @@ checked) · DEVICE (owner's phone). Only what is marked is claimed.
 | 9 | Story Memory characters | CODE+UNIT (all categories: TMDB regulars of met seasons, episode/movie casts, Played by; anime via AniList) |
 | 10 | Recaps follow verified history | CODE+UNIT+CI (TV: watched episodes only) |
 | 11 | Progress / planner numbering | CODE+UNIT+CI (real S/E numbers, gaps, no date with unknown lengths, entries vs episodes) |
-| 12 | Discovery / From Page to Screen | NOT STARTED |
+| 12 | Discovery / From Page to Screen | CODE+UNIT (uncrowded cards, one work once, kinds alternate) |
 | 13 | Reading Story Paths | CODE (book counted in its main story, cover art, searchable picker, kept selection/scroll) — Confirm/Fix wording not yet |
 | 14 | Adaptation / source search by every title | CODE+UNIT (MugiTitleQueries + Find-this-work screen) |
 | 15 | Story Detective / Expedition | CODE+UNIT (MangaUpdates title search as evidence; genre-only results dropped, clue prompts) — combined benchmark NOT run (needs network device run) |
