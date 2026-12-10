@@ -15,10 +15,10 @@ checked) · DEVICE (owner's phone). Only what is marked is claimed.
 | 3b | Scroll glitch at page top (Cinema header) | NOT STARTED — needs device recording of the glitch alone |
 | 4 | Reading Atlas Discovery cold load | CODE+CI (partial results per batch) |
 | 5 | App-wide performance measurements | NOT STARTED (needs device/emulator profiling) |
-| 6 | Beyblade order | REFERENCE FOUND (IMDb ls4101322471, saved) — engine work NOT STARTED |
-| 7 | Complete Franchise redesign | NOT STARTED |
-| 8 | Universe Explorer / Story Paths | NOT STARTED |
-| 9 | Story Memory characters | CODE+UNIT+CI (part: main cast of started seasons, TMDB→AniList link, groups) |
+| 6 | Beyblade order — general reference-order engine | CODE+UNIT (hybrid shipped + KB `orders.json`; KB PR #7 awaits owner) |
+| 7 | Complete Franchise redesign | CODE+UNIT (seasons under series, orderings, counts) — visual check pending |
+| 8 | Universe Explorer / Story Paths | CODE+UNIT (membership vs sequel labels, kept zoom, reviewed marks) |
+| 9 | Story Memory characters | CODE+UNIT (all categories: TMDB regulars of met seasons, episode/movie casts, Played by; anime via AniList) |
 | 10 | Recaps follow verified history | CODE+UNIT+CI (TV: watched episodes only) |
 | 11 | Progress / planner numbering | CODE+UNIT+CI (real S/E numbers, gaps, no date with unknown lengths, entries vs episodes) |
 | 12–16 | Reading Atlas correctness, Companion backfill | NOT STARTED |
@@ -83,3 +83,46 @@ checked) · DEVICE (owner's phone). Only what is marked is claimed.
 ## Builds
 - Run 48608140573 (batch 1, publish=false): composeApp 2303 tests / 0 failures (16 new), tsundoku 861 / 0 failures.
   APK artifact `MugiVerse-apk` on that run. Not released.
+
+
+## 6. Reference orders (Beyblade) — engine
+- Owner's rule: hybrid; bundle the approved order offline, maintain it in the KB, keep community order apart from
+  release / story order, all 22 entries, a general engine (no Beyblade-only code).
+- `ReferenceOrders.kt`: validated model (numbering 1..N, ids, kind community|verified, generations, no duplicate IMDb
+  id); shipped copy (`BUNDLED`, all 22 works from `docs/stabilization/beyblade_reference.json`); KB `orders.json`
+  replaces an order with the same id when valid and its revision is not older.
+- Matching by ids only: stated AniList/TMDB ids, KB id map (IMDb → AniList), TMDB `find` by IMDb id (one-to-one answers
+  only, cached 30 days, only for franchises the order already touches through stated ids). Works that can't be
+  matched stay listed as "not found in this franchise".
+- `AtlasTrack.reference` + `outlineKeys`: shown under Story Paths → Community orders with the source and
+  "community, user-made · separate from release and story order"; matched works open their details. Never used by
+  `path()` (story/main/complete) or progress.
+- KB: `fenrirfen-cell/mugiverse-kb` PR #7 (`reviewed/orders.json`, `tools/reference_orders.py` validator, index v19,
+  no other shard changed). **Not merged — owner approval needed.** The app works offline without it.
+- Tests: `ReferenceOrderTest` (22 works in order, generations, labelled community, story/release unaffected, id-only
+  matching, no double match, KB override rules, TMDB find parsing).
+- Limit: only 4 of 22 works carry stated ids offline; the rest resolve at runtime through TMDB find (needs a TMDB key).
+
+## 7. Complete Franchise
+- Root cause of "seasons as optional side stories": TMDB shows link seasons with SEASON (+ "TMDB season order" SEQUEL);
+  the main-line walk stops at the fork, and `roleOf` fell through to EXTRA for SEASON. Now `Role.SEASON`, `parentKey`.
+- AniList TV entries the KB maps to one TMDB show are grouped under the earliest (season 1); side stories never folded.
+- Orderings: Story (numbered, seasons under series), Release (by year), Watch guide (numbered main, optional extras
+  after their part), Generations (Wikidata, per-group progress), Related (movies/specials/recaps/spin-offs/alternates/
+  adaptations/members/your grouping). Scrolling chip row instead of a 5-way segmented bar (overlap fixed).
+- Counts: series container not counted on top of its seasons (`watchedCount`, `countShows`).
+- Tests: `FranchiseViewsTest` (+3).
+
+## 8. Universe Explorer
+- "Sequel" between TMDB seasons came from TMDB's season numbering links; labels now "Next/Previous season", "Part of
+  series", "Season". Zoom/pan kept per page+focus (AtlasKept). ✓ on KB-reviewed links; source in a11y labels.
+- Tests: `UniverseLabelsTest`.
+
+## 9. Characters — every Cinema category
+- Regular TV / Western animation / Asian dramas (TMDB TV): regulars from season `aggregate_credits` for seasons that
+  count as met (finished, or before the season you're in); the current season only episode by episode (episode
+  credits of watched episodes, ≤ 40 lookups, cached 30 days); guests of watched episodes. Movies: cast of watched
+  movies (`movie/{id}/credits`). Anime: AniList as before (+ TMDB→AniList link).
+- Character vs actor: the character is the card; the actor only as "Played by"; no actor photo is used (letter
+  placeholder). Self/host/guest/extras/groups dropped.
+- Tests: `CastMetTest`.
