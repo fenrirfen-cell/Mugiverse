@@ -1345,7 +1345,7 @@ def atlasx_checks(f):
 
 
 # ---- reader navigation + chapter ending (MUGI_ONLY=reader) ----------------------------------------
-READER_MODES = [("Right to left", "rtl"), ("Left to right", "ltr"), ("Vertical", "vpager"), ("Webtoon", "webtoon")]
+READER_MODES = [("Right → left", "rtl"), ("Left → right", "ltr"), ("Vertical", "vpager"), ("Webtoon", "webtoon")]
 
 
 def _texts():
@@ -1377,19 +1377,26 @@ def _turn(mode, forward=True):
 
 
 def _set_mode(f, label, tag):
-    """Reader menu → Reading mode → [label] (the reader's own setting for this book)."""
+    """Reader menu → "How to read" sheet → [label] (the reader's own setting), then close the sheet."""
     w, h = size()
     adb(f"shell input tap {w // 2} {h // 2}"); time.sleep(2)  # centre = menu
     shot(f, f"r0_menu_{tag}")
-    if not (tap_text("Reading mode", exact=True) or tap_text("Reading mode")):
+    if not (tap_text("Reading mode", exact=True) or tap_text("Reading mode") or tap_text("How to read")):
         return False
-    shot(f, f"r1_modes_{tag}")
-    ok = tap_text(label, exact=True)
     time.sleep(1.5)
-    tap_text("Close", exact=True)
-    if any("Reading mode" in t for t in _texts()):
-        adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.2)
-    adb(f"shell input tap {w // 2} {h // 2}"); time.sleep(1.5)  # hide the menu again
+    shot(f, f"r1_modes_{tag}")
+    if not any("How to read" in t for t in _texts()):
+        return False
+    ok = tap_text(label)  # the card reads "Right → left / Manga style" etc.
+    time.sleep(1.5)
+    for _ in range(3):  # close the sheet (never tap inside it: its rows are switches)
+        if not any("How to read" in t for t in _texts()):
+            break
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+    # the reader menu may still be open: a centre tap hides it (Back could leave the reader)
+    if any(t in ("Reading mode", "Crop borders") for t in _texts()):
+        adb(f"shell input tap {w // 2} {h // 2}"); time.sleep(1.5)
+    shot(f, f"r1b_after_mode_{tag}")
     return ok
 
 
