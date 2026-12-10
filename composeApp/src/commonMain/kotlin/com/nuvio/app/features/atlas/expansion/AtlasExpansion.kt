@@ -215,6 +215,8 @@ object AtlasXStore {
         /** "sourceKey>targetKey" -> your own note on where to continue (never marks progress). */
         val bridgeNotes: Map<String, BridgeNote> = emptyMap(),
         val plans: Map<String, PlanSettings> = emptyMap(),
+        /** Your own franchise groupings: AniList id of a work -> AniList ids you grouped with it (personal, unverified). */
+        val franchiseGroups: Map<Int, List<Int>> = emptyMap(),
         /** Rediscovery item key -> hidden until (epoch ms; Long.MAX_VALUE = for good). */
         val rediscoverHidden: Map<String, Long> = emptyMap(),
         val rediscoverShelfOff: Boolean = false,

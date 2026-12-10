@@ -545,3 +545,27 @@ whenever his usage allows; nothing below needs him now.
 - Wikipedia keyword search: title → right work 8/10 (top 1), plot description → 1/10 (top 5), median ~0.25 s.
   Plot search needs a semantic provider; Tavily/Exa need the owner's keys as repo secrets TAVILY_API_KEY /
   EXA_API_KEY on mugiverse-kb, then the same benchmark compares them.
+
+### Done: 4–6 (Claude 2, Dec 9 night; tsundoku 16f9633ba) — data for the four tabs
+- **Complete Franchise** (app): `KnowledgeBase.franchiseOf(aniListId)` (needs KB PR #6 merged + bundled),
+  `CompleteFranchise.forWork(aniListId, storyIds, personalIds, label)` → generations (Wikidata series) + "Other works"
+  + personal groupings (`personalFor` / `setPersonal`, AtlasXStore.franchiseGroups, labelled "Your grouping (not
+  verified)") + `releaseOrder`. Story continuity stays the AniList universe; generations are never shown as sequels.
+- **Companion** (tsundoku `MugiCompanion`): `setEnabled` (opt-in per book), `load`, `directory(data, kind)`,
+  `recent`, `mentionedWith` (counts, not relationships), `search` (chapter id + paragraph), `edit` (confirm /
+  dismiss / alias / notes / glossary), `clear`, `sizeBytes`. Status labels must be shown (extracted / uncertain /
+  your edit / catalog). "First recorded in your reading", never "first appearance".
+- **Expedition** (`MugiExpedition`): `explore(filters)`, `preset(mode)`, `similarTo`, `byCreator`, `compare`.
+  Web novels: through novel plugins / Novel Updates, not AniList filters.
+- **Story Detective** (`MugiExpedition.detective(clues)`): candidates with evidence; label "Possible match" always.
+- **Released vs playable**: `MugiDiscovery.watchAccess(card)` → "Your add-ons can play this" / "None of your
+  add-ons cover this" / "Not checked" (add-on declares streams for the anime's ids; streams themselves not opened).
+
+### Limits found (measured / confirmed)
+- Fandom wikis: text CC BY-SA, but Fandom's terms forbid automated retrieval → not integrated. Character debuts
+  come from episode credits; continuation points stay KB + MangaUpdates notes until another permitted source exists.
+- Wikidata Korean/Chinese works without AniList: only 70; Wikidata has no Novel Updates property.
+- Franchise index (KB PR #6): 343 franchises, 1,959 works, 510 with a stated series; Beyblade 9 works (Metal Saga
+  and Beyblade X not linked in Wikidata).
+- Search providers: benchmark ready (mugiverse-kb probe-catalogs, `tools/search_benchmark.py`); needs the owner's
+  keys as repo secrets TAVILY_API_KEY / EXA_API_KEY. App integration waits for that comparison.

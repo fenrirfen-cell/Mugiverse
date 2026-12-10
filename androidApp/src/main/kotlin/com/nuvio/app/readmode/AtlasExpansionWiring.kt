@@ -63,6 +63,8 @@ internal object AtlasExpansionWiring {
             AtlasXNav.pendingOpen.value = com.nuvio.app.features.anidrama.atlasAniListPreview(aniListId, malId, isMovie, title, cover)
             modes.openWatch(activity)
         }
+        // Reading Atlas: can your add-ons play this anime? (released ≠ available)
+        EmbeddedHost.watchAccess = { ids, isMovie -> com.nuvio.app.features.anidrama.atlasWatchAccess(ids, isMovie).label }
         // Reading Atlas: an anime AniList doesn't list, by its exact catalog ids (MyAnimeList / Kitsu / TMDB / IMDb)
         EmbeddedHost.openWatchIds = { activity, ids, isMovie, title, cover ->
             com.nuvio.app.features.anidrama.atlasCatalogPreview(ids, isMovie, title, cover)?.let { preview ->

@@ -73,6 +73,29 @@ fun atlasCatalogPreview(ids: Map<String, String>, isMovie: Boolean, title: Strin
     return com.nuvio.app.features.home.MetaPreview(id = id, type = type, name = title, poster = poster, rawPosterUrl = poster)
 }
 
+/**
+ * Is a released anime actually reachable through YOUR installed add-ons? "Released" (a catalog fact) is not
+ * "available": this checks whether an enabled add-on declares streams for one of the anime's exact ids (AniList,
+ * Kitsu, MyAnimeList, IMDb, TMDB). It doesn't open streams, so a supporting add-on can still have none for it.
+ */
+enum class AtlasWatchAccess(val label: String) {
+    ADDON_SUPPORTS("Your add-ons can play this"),
+    NO_ADDON("None of your add-ons cover this"),
+    NO_IDS("Not checked"),
+}
+
+fun atlasWatchAccess(ids: Map<String, String>, isMovie: Boolean): AtlasWatchAccess {
+    val candidates = listOfNotNull(
+        ids["al"]?.let { "anilist:$it" }, ids["kitsu"]?.let { "kitsu:$it" }, ids["mal"]?.let { "mal:$it" }, ids["imdb"],
+        ids["tmdbTv"]?.let { "tmdb:$it" }, ids["tmdbMovie"]?.let { "tmdb:$it" },
+    )
+    if (candidates.isEmpty()) return AtlasWatchAccess.NO_IDS
+    val manifests = AddonRepository.uiState.value.addons.enabledAddons().mapNotNull { it.manifest }
+    val types = if (isMovie) listOf("movie", "anime") else listOf("anime", "series")
+    val ok = candidates.any { id -> types.any { t -> manifests.any { it.supportsResource("stream", t, id) } } }
+    return if (ok) AtlasWatchAccess.ADDON_SUPPORTS else AtlasWatchAccess.NO_ADDON
+}
+
 /** Atlas: open an AniList entry the same way Ani-Drama does (its own addon id matching). */
 fun atlasAniListPreview(aniListId: Int, malId: Int?, isMovie: Boolean, title: String, poster: String?): com.nuvio.app.features.home.MetaPreview =
     AniDramaItem(

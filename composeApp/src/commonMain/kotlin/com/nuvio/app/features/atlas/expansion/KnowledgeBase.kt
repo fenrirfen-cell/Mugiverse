@@ -138,6 +138,36 @@ object KnowledgeBase {
         return ids.copy(provenance = prov)
     }
 
+    /** One work of a franchise, as Wikidata states it (CC0). */
+    data class FranchiseMember(val aniListId: Int, val anime: Boolean, val series: String?, val seriesLabel: String?, val year: String?)
+    data class FranchiseInfo(val id: String, val label: String, val members: List<FranchiseMember>)
+
+    private var franchiseIndex: Map<Int, String>? = null
+
+    /**
+     * The media franchise an AniList work belongs to (Wikidata "media franchise", directly or through its series),
+     * with every AniList work of it and the series ("generation") each is stated to belong to. Null when Wikidata
+     * states none — never guessed from names.
+     */
+    suspend fun franchiseOf(aniListId: Int): FranchiseInfo? {
+        if (aniListId <= 0) return null
+        val all = shard("franchises.json") as? JsonObject ?: return null
+        val index = franchiseIndex ?: HashMap<Int, String>().also { idx ->
+            all.forEach { (q, e) -> ((e as? JsonObject)?.get("members") as? JsonArray)?.forEach { m ->
+                (m as? JsonObject)?.get("al")?.let { (it as? JsonPrimitive)?.intOrNull }?.let { idx.putIfAbsent(it, q) }
+            } }
+            franchiseIndex = idx
+        }
+        val q = index[aniListId] ?: return null
+        val e = all[q] as? JsonObject ?: return null
+        val members = (e["members"] as? JsonArray).orEmpty().mapNotNull { m ->
+            val o = m as? JsonObject ?: return@mapNotNull null
+            fun str(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull
+            FranchiseMember((o["al"] as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null, str("type") == "anime", str("series"), str("seriesLabel"), str("date"))
+        }
+        return FranchiseInfo(q, (e["label"] as? JsonPrimitive)?.contentOrNull ?: q, members)
+    }
+
     private var externalIndex: Map<String, Int>? = null
 
     /**
