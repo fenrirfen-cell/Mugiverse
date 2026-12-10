@@ -1353,13 +1353,14 @@ def atlasx_checks(f):
 
     def navigation():
         """Scrolling at the top, rotation, Back and the compass together (owner: verify them together)."""
-        home()
+        go_mode("Watch"); time.sleep(5); home()
         # 1. a fast fling that reaches the top: the hero should settle at once (no big stretch)
         scroll(2500); time.sleep(1)
         adb(f"shell input swipe {w // 2} {int(h * 0.3)} {w // 2} {int(h * 0.9)} 60"); time.sleep(0.25)
         shot(f, "x20_fling_top_250ms")
         time.sleep(0.8); shot(f, "x21_fling_top_1s")
         # 2. details → Universe → Back returns to the same details page (Story tools still there)
+        ensure_app()
         details_ok = False
         tap_text("Search", exact=True); time.sleep(3)
         type_into_first_field("Frieren"); adb("shell input keyevent KEYCODE_ENTER"); time.sleep(8)
@@ -1374,7 +1375,7 @@ def atlasx_checks(f):
         shot(f, "x22_back_from_universe")
         back(); back()
         # 3. rotation: Reading Atlas keeps its tab
-        go_mode("Read"); time.sleep(6)
+        ensure_app(); go_mode("Read"); time.sleep(6)
         tap_text("Profile", exact=True) or tap_text("More", exact=True); time.sleep(2.5)
         scroll(-3000)
         if tap_scrolling("Reading Atlas"):
@@ -1386,15 +1387,17 @@ def atlasx_checks(f):
             adb("shell settings put system user_rotation 0"); time.sleep(4)
             flog(kept, "Reading Atlas keeps its tab through rotation")
             back()
-        # 4. compass from the Library never switches mode by a tap (a hold opens it)
+        # 4. compass from the Library never switches mode by a tap (a hold opens Reading Atlas)
+        ensure_app(); go_mode("Read"); time.sleep(5)
         tap_text("Library", exact=True); time.sleep(2)
-        before = texts()
+        in_library = any("Library" in t for t in texts())
         for t, d, x, y in nodes():
             if "compass" in d.lower():
                 adb(f"shell input tap {x} {y}"); break
         time.sleep(2.5)
         shot(f, "x24_compass_tap_library")
-        flog(not any("Cinema" == t for t in texts()) or any("Library" in t for t in texts()), "Compass tap in the Library stays in the Library")
+        after = texts()
+        flog(in_library and any("Library" in t for t in after) and not any(t == "Story Paths" for t in after), "Compass tap in the Library stays in the Library")
         go_mode("Watch"); time.sleep(5)
 
     for name, fn in [("details", details_tools), ("log", captains_log), ("alerts", alerts), ("calendar", calendar),
