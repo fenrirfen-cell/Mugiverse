@@ -14,9 +14,17 @@ import eu.kanade.tachiyomi.EmbeddedHost
  * the Library's own source search (its lock rules apply), and "Watch the adaptation" opens a Cinema
  * details page for a public AniList id.
  */
+/**
+ * The owner's Ed25519 public key for signed Knowledge Base corrections (base64 of the raw 32 bytes). Empty = corrections
+ * stay off. Generate the pair with scripts/kb_corrections_sign.py (the private key stays with the owner / KB CI secret).
+ */
+internal const val KB_CORRECTIONS_PUBLIC_KEY = ""
+
 internal object AtlasExpansionWiring {
     fun install(app: Application, modes: ReadModeController) {
-        val prefs = app.getSharedPreferences("mugi_atlas_x", Context.MODE_PRIVATE)
+        // per MugiVerse profile (the owner keeps the original file): Atlas notes, plans, Radar choices and Reading Atlas
+        // follows never mix between local profiles even when their Cinema profile ids are equal
+        val prefs = app.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileStore.scopedPrefsName(app, "mugi_atlas_x"), Context.MODE_PRIVATE)
         AtlasXStore.install(
             read = { k -> prefs.getString(k, null) },
             write = { k, v -> prefs.edit().putString(k, v).apply() },
@@ -62,6 +70,51 @@ internal object AtlasExpansionWiring {
         EmbeddedHost.openWatchTitle = { activity, aniListId, malId, isMovie, title, cover ->
             AtlasXNav.pendingOpen.value = com.nuvio.app.features.anidrama.atlasAniListPreview(aniListId, malId, isMovie, title, cover)
             modes.openWatch(activity)
+        }
+        // Reading Atlas: can your add-ons play this anime? (released ≠ available)
+        EmbeddedHost.watchAccess = { ids, isMovie -> com.nuvio.app.features.anidrama.atlasWatchAccess(ids, isMovie).label }
+        // Reading Atlas 2.0: one following system — follows from the Library live in Release Radar (and its alerts)
+        EmbeddedHost.followWork = { f, on ->
+            val ref = f["ref"]
+            if (ref != null) {
+                AtlasXStore.update { d ->
+                    d.copy(
+                        readingFollows = if (on) d.readingFollows + (ref to AtlasXStore.ReadingFollow(
+                            ref = ref, title = f["title"] ?: ref, cover = f["cover"], kind = f["kind"], status = f["status"],
+                            dateText = f["dateText"], isAnime = f["isAnime"] == "true", isMovie = f["isMovie"] == "true",
+                            malId = f["malId"]?.toIntOrNull(), followedAt = System.currentTimeMillis(),
+                        )) else d.readingFollows - ref,
+                    )
+                }
+                runCatching { com.nuvio.app.features.atlas.expansion.AtlasAlerts.publish() }
+            }
+        }
+        EmbeddedHost.followedWorks = { AtlasXStore.data.value.readingFollows.keys }
+        EmbeddedHost.openRadar = { activity ->
+            AtlasXNav.open(com.nuvio.app.features.atlas.expansion.AtlasXScreen.Radar())
+            modes.openWatch(activity)
+        }
+        // watch states: verified playback (this profile's playback progress) and streams found on request
+        EmbeddedHost.verifiedPlayback = { ids -> com.nuvio.app.features.atlas.expansion.AtlasWatchStates.verified(ids) }
+        EmbeddedHost.findStreams = { ids, isMovie ->
+            com.nuvio.app.features.atlas.expansion.AtlasWatchStates.label(com.nuvio.app.features.atlas.expansion.AtlasWatchStates.findStreams(ids, isMovie))
+        }
+        // Complete Franchise from the Library (Story Paths): opens Cinema's franchise view for an AniList work
+        EmbeddedHost.openFranchise = { activity, aniListId, title ->
+            AtlasXNav.open(com.nuvio.app.features.atlas.expansion.AtlasXScreen.Franchise(
+                com.nuvio.app.features.atlas.expansion.AtlasSeed(id = "anilist:$aniListId", type = "anime", name = title),
+            ))
+            modes.openWatch(activity)
+        }
+        // KB corrections: Ed25519 signature check by the system (Android 13+); older systems keep the overlay off
+        com.nuvio.app.features.atlas.expansion.KbCorrections.publicKeyB64 = KB_CORRECTIONS_PUBLIC_KEY
+        com.nuvio.app.features.atlas.expansion.KbCorrections.verifier = { data, sig, key ->
+            if (android.os.Build.VERSION.SDK_INT < 33) false else runCatching {
+                // X.509 SubjectPublicKeyInfo prefix for a raw 32-byte Ed25519 key
+                val spki = byteArrayOf(0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00) + key
+                val pk = java.security.KeyFactory.getInstance("Ed25519").generatePublic(java.security.spec.X509EncodedKeySpec(spki))
+                java.security.Signature.getInstance("Ed25519").run { initVerify(pk); update(data); verify(sig) }
+            }.getOrDefault(false)
         }
         // Reading Atlas: an anime AniList doesn't list, by its exact catalog ids (MyAnimeList / Kitsu / TMDB / IMDb)
         EmbeddedHost.openWatchIds = { activity, ids, isMovie, title, cover ->

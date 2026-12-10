@@ -120,6 +120,36 @@ fun radarFromAtlas(franchises: List<AtlasFranchise>, follows: Set<String>, today
     }.sortedBy { it.sortKey }
 }
 
+/**
+ * Pure (unit-tested): works followed from Reading Atlas → Release Radar entries. Announced works keep the precision
+ * the catalog states (exact / month / year / announced); released anime are "Available now". Books open in the
+ * Library (by their exact catalog id), anime in Cinema.
+ */
+fun radarFromReading(follows: Collection<AtlasXStore.ReadingFollow>, today: String): List<RadarEntry> = follows.mapNotNull { f ->
+    val released = f.status == "RELEASING" || f.status == "FINISHED"
+    if (released && !f.isAnime) return@mapNotNull null // a released book is in your sources, not on a radar
+    val exact = f.dateText?.takeIf { Regex("\\d{4}-\\d{2}-\\d{2}").matches(it) }
+    val w = when {
+        released -> RadarWhen.AVAILABLE
+        exact != null -> RadarWhen.EXACT
+        f.dateText != null && Regex("[A-Za-z]{3} \\d{4}").matches(f.dateText) -> RadarWhen.MONTH
+        f.dateText != null && Regex("\\d{4}").matches(f.dateText) -> RadarWhen.YEAR
+        else -> RadarWhen.ANNOUNCED
+    }
+    if (w == RadarWhen.EXACT && exact!! < AniDramaTime.addDays(today, -21)) return@mapNotNull null
+    RadarEntry(
+        key = "read:${f.ref}", franchiseKey = "reading", franchiseTitle = "From your Library",
+        title = f.title, poster = f.cover,
+        category = if (f.isAnime) RadarCategory.ADAPTATIONS else RadarCategory.SEQUELS,
+        whenKind = w, dateText = if (released) null else f.dateText,
+        sortKey = if (released) "0000" else exact ?: f.dateText?.let { t -> Regex("\\d{4}").find(t)?.value?.let { "$it-99" } } ?: "9999",
+        detail = listOfNotNull(f.kind, "followed in Reading Atlas").joinToString(" · "),
+        source = "AniList",
+        openId = if (f.isAnime) null else f.ref, openType = if (f.isAnime) (if (f.isMovie) "movie" else "series") else "book",
+        aniListId = if (f.isAnime) f.aniListId else null, malId = f.malId,
+    )
+}
+
 private object RadarSources {
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true; explicitNulls = false }
 
@@ -228,8 +258,9 @@ internal fun ReleaseRadar(onlyFranchise: String?, onBack: () -> Unit, onOpen: (M
         loadingExtra = false
     }
     val today = AniDramaTime.todayIso()
-    val all = remember(state.franchises, store.follows, extra, x.radarHidden) {
-        (radarFromAtlas(state.franchises, store.follows, today) + extra).distinctBy { it.key }.filter { it.key !in x.radarHidden }
+    val all = remember(state.franchises, store.follows, extra, x.radarHidden, x.readingFollows) {
+        (radarFromAtlas(state.franchises, store.follows, today) + extra + radarFromReading(x.readingFollows.values, today))
+            .distinctBy { it.key }.filter { it.key !in x.radarHidden }
     }
     // three groups (Release Radar 2.0): upcoming releases, new episodes, streaming now
     var lastHidden by remember { mutableStateOf<RadarEntry?>(null) }
@@ -240,9 +271,9 @@ internal fun ReleaseRadar(onlyFranchise: String?, onBack: () -> Unit, onOpen: (M
     ) {
         when {
             state.loading && state.franchises.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = X.Accent) }
-            followed.isEmpty() -> Note(
-                "You're not following any franchise yet. In Atlas, tap Follow on a franchise and its seasons, sequels, adaptations and " +
-                    "streaming news show up here.",
+            followed.isEmpty() && x.readingFollows.isEmpty() -> Note(
+                "You're not following anything yet. In Atlas, tap Follow on a franchise (or on an announced work in Reading Atlas) and its " +
+                    "seasons, sequels, adaptations and streaming news show up here.",
                 Modifier.padding(top = 16.dp),
             )
             else -> Box(Modifier.fillMaxSize()) {
@@ -330,6 +361,13 @@ internal fun RadarEntry.group(): RadarGroup = when (category) {
 }
 
 private fun openRadar(e: RadarEntry, onOpen: (MetaPreview) -> Unit, close: () -> Unit) {
+    // a book followed in Reading Atlas: the Library opens your copy or searches your sources (exact catalog id)
+    if (e.openType == "book") {
+        val ref = e.openId ?: return
+        val (k, v) = ref.split(':', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] } ?: return
+        AtlasXHooks.findInLibraryIds?.invoke(e.title, mapOf(k to v))
+        return
+    }
     val p = when {
         e.aniListId != null -> com.nuvio.app.features.anidrama.atlasAniListPreview(e.aniListId, e.malId, e.openType == "movie", e.title, e.poster)
         e.openId != null -> MetaPreview(id = e.openId, type = e.openType ?: "series", name = e.title, poster = e.poster)
@@ -446,11 +484,11 @@ fun ReleaseRadarButton(modifier: Modifier = Modifier) {
 /** Count for the Alerts menu: upcoming exact dates in the next 30 days of followed franchises (local data only). */
 fun radarSoonCount(): Int {
     val state = AtlasRepository.state.value
-    if (state.franchises.isEmpty()) return 0
+    if (state.franchises.isEmpty() && AtlasXStore.data.value.readingFollows.isEmpty()) return 0
     val today = AniDramaTime.todayIso()
     val soon = AniDramaTime.addDays(today, 30)
     val hidden = AtlasXStore.data.value.radarHidden
-    return radarFromAtlas(state.franchises, AtlasStore.data.value.follows, today)
+    return (radarFromAtlas(state.franchises, AtlasStore.data.value.follows, today) + radarFromReading(AtlasXStore.data.value.readingFollows.values, today))
         .count { it.key !in hidden && (it.whenKind == RadarWhen.AVAILABLE || (it.whenKind == RadarWhen.EXACT && it.dateText != null && it.dateText <= soon)) }
 }
 
