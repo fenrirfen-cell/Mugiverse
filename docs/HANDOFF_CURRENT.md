@@ -569,3 +569,5 @@ whenever his usage allows; nothing below needs him now.
   and Beyblade X not linked in Wikidata).
 - Search providers: benchmark ready (mugiverse-kb probe-catalogs, `tools/search_benchmark.py`); needs the owner's
   keys as repo secrets TAVILY_API_KEY / EXA_API_KEY. App integration waits for that comparison.
+- Intermittent `ExternalPlaybackProgressTest.infuseReturnIsSavedForItsOriginalProfile` failed again in run
+  48452995925 (engine/atlas2; no playback code changed) — second occurrence, still unresolved.
