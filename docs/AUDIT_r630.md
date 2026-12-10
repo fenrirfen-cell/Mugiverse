@@ -157,3 +157,24 @@ Infuse test: intermittent, unresolved (diagnostics in place). Voyage locked; Fri
   flow, Add profile from Settings. Infuse playback test: intermittent, unresolved.
 - Open polish: remaining Modern dialogs (selection menus, loading, delete/reset confirmations on plain AlertDialog);
   tsundoku store-level PIN test needs Robolectric.
+
+## Integration review of engine/combined (Claude 1, 2026-12-10) — merged into integrate/atlas, NOT released
+Read beyond the tests (spot review, not a full audit of 9.9k lines):
+- Secret backup (MugiSecretBox): AES-256-GCM, PBKDF2-SHA256 310k rounds, random salt/nonce, header authenticated,
+  wrong password vs damaged reported without leaking; password never stored. Sound.
+- Regular backup: Secret Library books filtered out (Vault.isPrivate) on both pages; Mugi settings stores are an
+  allow-list with a key filter (pin/password/secret/token/recovery/credential/debrid/apikey); the vault UI store
+  holds only a dismissed-card flag. Backups write to a temp/.part file and replace/rotate only after success.
+- Restore: per-book Mugi data mapped by chapter link (ids change); failures listed per title, not silent.
+- Profile isolation (MugiProfileData): owner keeps original files; legacy shared entries move only when exactly one
+  profile's database has the book, else quarantine (kept, unread). Copy-then-remove with commit; restartable.
+  Note: the work-info cache is deleted (not quarantined) when unattributable — it's a rebuildable cache, fine.
+- Migration (MigrationAlignment/MigrationPrivacy): only reliable pairs carry read state; private → public merge
+  refused, target flagged private first. Sound.
+- Claude 2 ↔ Claude 3: engine/combined merged into integrate/atlas with no conflicts; Classic Atlas kept in settings.
+KB PR #6 (Wikidata franchises, CC0) — reviewed, NOT merged. Fix before merging:
+  1. tools/wikidata_franchise.py drops franchises whose English label starts with "Q" (meant to drop unlabeled Q-ids):
+     a real "Queen's Blade" etc. would vanish. Use re.fullmatch(r"Q\d+", label).
+  2. A work with several P179 values gets whichever row comes first (order not guaranteed) — make it deterministic
+     (e.g. lowest Q-id or keep all).
+  Licence/attribution entries are correct (CC0, listed in index.json).
