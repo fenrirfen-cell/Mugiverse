@@ -29,10 +29,13 @@ private val HERO_STRETCH_MAX = 200.dp
 private const val HERO_STRETCH_DRAG_RESISTANCE = 0.55f
 private const val HERO_STRETCH_RELEASE_ABSORB = 0.35f
 private const val HERO_STRETCH_FRAME_TO_VELOCITY = 60f
+/** px/s: the most a fling reaching the top may open the hero (a few dp, then it settles at once). */
+private const val HERO_STRETCH_FLING_MAX_VELOCITY = 900f
 private val HeroStretchReleaseSpring = spring<Float>(
     dampingRatio = Spring.DampingRatioNoBouncy,
     stiffness = 320f,
 )
+@Suppress("unused")
 private val HeroStretchBounceSpring = spring<Float>(
     dampingRatio = Spring.DampingRatioNoBouncy,
     stiffness = 110f,
@@ -78,8 +81,11 @@ class HeroStretchState internal constructor(
                 snapTo(stretch + available.y * resistance)
             } else if (!flingAbsorbed) {
                 flingAbsorbed = true
+                // a fling that reaches the top used to throw the hero open with the fling's full speed (up to the
+                // 200 dp limit) and let it sink back slowly — the page jumping at the top (owner's report). Keep only a
+                // small, quick settle so reaching the top by fling looks like stopping, not a jump.
                 if (settleJob?.isActive != true) {
-                    settle(available.y * HERO_STRETCH_FRAME_TO_VELOCITY, HeroStretchBounceSpring)
+                    settle((available.y * HERO_STRETCH_FRAME_TO_VELOCITY).coerceAtMost(HERO_STRETCH_FLING_MAX_VELOCITY), HeroStretchReleaseSpring)
                 }
             }
             return Offset(0f, available.y)
