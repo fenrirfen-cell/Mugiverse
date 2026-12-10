@@ -696,6 +696,17 @@ private fun CharacterGallery(seed: AtlasSeed, d: MemoryData) {
                     )
                 }
         }.orEmpty()
+        // TV / movies without AniList: the characters' own images from Wikidata / Commons (never an actor's photo)
+        val tmdbId = d.open?.id?.takeIf { d.aniListId == null && it.startsWith("tmdb:") }?.removePrefix("tmdb:")
+        val current = cast
+        if (tmdbId != null && current != null && current.any { it.image == null }) {
+            val portraits = AtlasWork.run { CharacterPortraits.forWork(if (d.movies) "movie" else "tv", tmdbId) }.orEmpty()
+            if (portraits.isNotEmpty()) cast = current.map { c ->
+                if (c.image != null) c else CharacterPortraits.match(portraits, c.name)?.let { p ->
+                    c.copy(image = p.url, sources = c.sources + "Portrait: Wikimedia Commons via Wikidata")
+                } ?: c
+            }
+        }
     }
     val credits = credited ?: run { Note("Loading characters…", Modifier.padding(top = 6.dp)); return }
     val list = cast
@@ -747,7 +758,8 @@ private fun CharacterGallery(seed: AtlasSeed, d: MemoryData) {
     }
     Note(
         (if (hidden > 0 && mode != StoryCharacters.SpoilerMode.FULL_STORY) "$hidden more listed for this story aren't in your episodes yet — hidden by Spoiler Shield. " else "") +
-            (if (everyone.any { it.aniListId != null }) "Portraits and names: AniList. " else "Character names: TMDB credits (no actor photos used as portraits). ") +
+            (if (everyone.any { it.aniListId != null }) "Portraits and names: AniList. "
+            else "Character names: TMDB credits. Portraits only where the character has its own free image (Wikimedia Commons via Wikidata) — never an actor's photo. ") +
                 "Met = credited in an episode or movie you've watched, or in a season you've finished.",
     )
     open?.let { c -> CharacterSheet(c, mode) { open = null } }
