@@ -21,7 +21,11 @@ checked) · DEVICE (owner's phone). Only what is marked is claimed.
 | 9 | Story Memory characters | CODE+UNIT (all categories: TMDB regulars of met seasons, episode/movie casts, Played by; anime via AniList) |
 | 10 | Recaps follow verified history | CODE+UNIT+CI (TV: watched episodes only) |
 | 11 | Progress / planner numbering | CODE+UNIT+CI (real S/E numbers, gaps, no date with unknown lengths, entries vs episodes) |
-| 12–16 | Reading Atlas correctness, Companion backfill | NOT STARTED |
+| 12 | Discovery / From Page to Screen | NOT STARTED |
+| 13 | Reading Story Paths | CODE (book counted in its main story, cover art, searchable picker, kept selection/scroll) — Confirm/Fix wording not yet |
+| 14 | Adaptation / source search by every title | CODE+UNIT (MugiTitleQueries + Find-this-work screen) |
+| 15 | Story Detective / Expedition (MangaUpdates, benchmark) | NOT STARTED |
+| 16 | Companion for previously read chapters | CODE+UNIT (backfill: read chapters only, offline first, source on request, pause/resume/cancel/retry; OCR not available) |
 | 17 | Visual pass | NOT STARTED |
 | 18 | Chapter ending (Phase 6) | CODE+UNIT+CI (earlier batches) — label fit fix CODE |
 
@@ -126,3 +130,24 @@ checked) · DEVICE (owner's phone). Only what is marked is claimed.
 - Character vs actor: the character is the card; the actor only as "Played by"; no actor photo is used (letter
   placeholder). Self/host/guest/extras/groups dropped.
 - Tests: `CastMetTest`.
+
+## 13. Reading Story Paths
+- "Main Story · 0": `mainAndExtras` lists only *other* works; the book itself is now shown (and counted) between its
+  prequels and sequels. Chain cards use covers. Picker: search + All/Novels/Manga & comics, recently read first.
+- Kept place: `Atlas2Model.shared()` keeps one model per profile for the app's run (selection, `pathsList` scroll);
+  the Library list reloads on each visit.
+
+## 14. Finding a catalog work in your sources
+- Root cause: "Find in Library" with an AniList id fell back to a global search with one (usually long English)
+  title. Now `MugiFindWorkScreen` lists the work's own names from AniList (English, romanized, original, alternates)
+  plus shortened long titles; each runs the source search. Results are labelled unverified. Tests: `MugiTitleQueriesTest`.
+- Limits: plugin results are not ranked by us (Mihon's global search); verification happens on the work's page.
+
+## 16. Companion for books already being read
+- Root cause: Companion only processed text while you read with it on; 84 read chapters gave nothing.
+- `MugiCompanionBackfill`: chapters marked read (and the read part of a started one) — never "everything below the
+  latest"; downloaded / local novels first, offline; the book's own source only when asked; skips processed chapters;
+  progress, pause/resume, cancel, retry failed; stops on profile switch / Secret Library / incognito. Turning
+  Companion on for a book with read chapters starts the offline pass. First/last meeting now order-independent.
+- Image books (manga/manhwa/manhua/webtoons): no OCR in this build → reported, not processed.
+- Picker: searchable, Novels/All, recently read first. Tests: `MugiCompanionBackfillTest`.

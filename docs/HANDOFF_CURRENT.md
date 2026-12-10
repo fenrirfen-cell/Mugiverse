@@ -1,5 +1,12 @@
 # MugiVerse — current handoff (Dec 7, 2026)
 
+> **Dec 10 afternoon (Claude 4): Atlas stabilization pass** on the same `feature/chapter-ending` branches. The live
+> status of every item (CODE / UNIT / CI / EMU / DEVICE) is `docs/stabilization/MASTER_CHECKLIST.md` — read it first.
+> KB PR `mugiverse-kb#7` (reference orders, Beyblade) is open and **awaits the owner**. Nothing merged, nothing
+> published; the owner verifies the build on the Fold before anything ships. Chapter-ending art/animation is paused
+> by the owner. To continue: pick the next NOT STARTED / partial row in the checklist, focused tests while coding,
+> then one combined `fenrir-build.yml` run (publish=false) and the `mugi-screens.yml only=reader` run on that APK.
+
 > **Dec 10 (Claude 4, taking over from Claude 2): chapter-ending redesign** on `feature/chapter-ending` (app +
 > tsundoku), branched from `engine/combined`; Claude 1's branches untouched. Details, integration notes for
 > Claude 1 and limits: `docs/CHAPTER_ENDING.md`. Not merged, not released.
