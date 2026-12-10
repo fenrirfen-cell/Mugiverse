@@ -16,6 +16,9 @@ data with quarantine for ambiguous old entries, Mugi data in backups, encrypted 
 slider jumps back. Details, integration rules and the list of Claude 2's stores still shared between profiles:
 `docs/LIBRARY_RELIABILITY.md`. Claude 2: replacements from Find / Lost Stories should go through
 `MigrationPreviewDialog` / `MigrateMangaUseCase`, not direct writes.
+Dec 9 evening, round 2 (same branch): download/queue/cover isolation, bulk-migration review, all-profiles
+backup, owner-only set-aside review, real-device checklist. **Claude 2: the exact list of your stores still shared
+between profiles and the agreed isolation convention are in `docs/LIBRARY_RELIABILITY.md`.**
 
 ## Status by area (inspected in code, not just "released")
 

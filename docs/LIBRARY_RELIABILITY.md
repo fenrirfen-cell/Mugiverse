@@ -48,21 +48,93 @@ NOT merged, NOT released. Owner approval needed before any merge.
 - `NovelBackwardRule`: a slider jump (setProgressPercent → `markDeliberateNovelSeek`) may move progress back
   any distance if the save lands on the target within 10 s; stray 0% is still refused.
 
-## For Claude 2 (Reading Atlas 2.0 / Lost Stories / Find)
-- To replace a book with one of your candidates, show `MigrationPreviewDialog(current, candidateManga,
-  replace = true, …)` (or call `MigrateMangaUseCase.preview` then `invoke`). Don't write chapters/favorite
-  directly: privacy, history, progress and backups are handled there. I did not add any search/identification.
-- Still shared across profiles (yours, not changed): `mugi_metadata` (prefs, incl. `not_same` pairs keyed by
-  manga ids), `mugi_metadata.db`, `mugi_reading_atlas`, `mugi_atlas_x_read`, `mugi_kb2`, `mugi_work_*`,
-  `mugi_catalogs`, and `SmartCategories` / `MugiMetadata` reading `getDefaultSharedPreferences` (owner's file).
-  These keyed by manga id leak between profiles with the same ids; please move them to
-  `MugiProfileData.scopedName` / `defaultPrefs` (and attribute old entries the same way) when convenient.
-- `MigrationListViewModel` still auto-picks the candidate with the most chapters; your identification should
-  replace that pick (it can choose another edition).
+## Profile isolation: the shared convention (agreed approach for everyone)
+- A per-profile SharedPreferences file: `MugiProfileData.scopedName("<base>")` (owner keeps `<base>`, others
+  `<base>_p_<id>`, via `MugiProfileStore.scopedPrefsName`). A per-profile SQLite file: name it like
+  `MugiProfileData.altDbName` (`<name>.db` / `<name>-p-<id>.db`). Main settings: `MugiProfileData.defaultPrefs()`.
+- Anything keyed by a manga/chapter/track id, any recommendation or identification result for a user's book,
+  any note or Companion text is per profile. Public lookup caches keyed only by title/URL (no ids, no user text)
+  may stay global.
+- Old shared entries: never hand everything to the owner. Use `MugiProfileData.Lookup` + `owner…()` helpers
+  (book, chapter, title+source, track, md5-of-id) and move ambiguous entries to `mugi_profile_quarantine`
+  (`<base>:<key>`); the owner reviews them in Settings → Data → Set-aside profile data. Add new bases to
+  `MugiProfileData.ALL_SCOPED` so a deleted profile's files go with it.
+- Already per profile in Claude 2's code (keep): `mugi_identity_<id>`, `mugi_rediscover_read_<id>`, `mugi_reread_<id>`.
+
+## For Claude 2 — exact stores still shared between profiles (yours; not changed by me)
+| Store | Where | Why it must move |
+|---|---|---|
+| `mugi_metadata.db` (table `book`, PK `manga_id`) | MugiMetadata.kt | identification/kind cache keyed by book id: profile B sees A's identification of "book 5" |
+| `mugi_metadata` prefs: `merged_manhua`, `renamed_back`, `setup_done`, `sorted_once`, `schema`, `last_fill`, `plugin_updates_notified` | MugiMetadata.kt, MugiUpdateCheckJob.kt | per-library sort state (B inherits A's "already sorted") |
+| `mugi_versions` | MugiMetadata.kt | same flags, per library |
+| `mugi_smart_categories` + `getDefaultSharedPreferences` `mugi_folder_types` | SmartCategories.kt:21/111/121 | category ids are per profile; default prefs is always the owner's file |
+| `getDefaultSharedPreferences` | MugiMetadata.kt:985 | owner's settings file read in every profile |
+| `mugi_reading_atlas` (`v2m<id>`, `v2t<id>`, `u<id>`, `ids`) | MugiReadingAtlas.kt, MugiReadingAssistant.kt, MugiBookIdentity.kt | Atlas recommendations/identities keyed by book id |
+| `mugi_kb2` / `mugi_atlas_x_read` (`plan_ch_<id>`, `plan_day_<id>`, `mu_at_*`, `index_at`) | MugiAtlasPlus.kt | reading plans keyed by book id; index state per library |
+| `mugi_work_info` (`w<mangaId>`) | MugiWorkInfo.kt | work info keyed by book id |
+| `mugi_catalogs` (`<host>.ok/.fail`, filters) | MugiCatalogs.kt | host health can stay global; saved filters are personal |
+| Companion notes / extracted info (future) | — | must be per profile from day one |
+I moved my own keys out of `mugi_metadata` (MugiAltSources: `auto_backups`, `auto_found`, `auto_tried`,
+per-book failures, `not_same`) onto `scopedName("mugi_metadata")`; your keys in that file are untouched, so if you
+switch the file to `scopedName("mugi_metadata")` too the two sets simply share the per-profile file.
+- Replacing a book with a Find / Lost Stories candidate: show `MigrationPreviewDialog(current, candidate,
+  replace = true, …)` (or `MigrateMangaUseCase.preview` + `invoke`). No direct chapter/favorite writes.
+  `MigrationListViewModel` still pre-selects the candidate with the most chapters; the bulk review now marks
+  any doubtful identity unticked, but your identification should replace that pick.
+
+## Downloads (checked Dec 9)
+- Already physically separate: owner `downloads/`, others `profiles/p-<id>/downloads/` (StorageManager,
+  since Dec 3). Each profile only ever reads, writes and deletes inside its own folder.
+- Fixed: the download queue, the queued-deletion list and the tracker queue were global; after a profile switch
+  a queued deletion could run against the other profile's folder (same title = its files deleted). They are
+  per profile now, sorted once like the other stores (ambiguous entries set aside; files are never deleted).
+- Fixed: migration/quick-migrate/backup/restore jobs carry the profile that started them and wait (retry) while
+  another profile is active. Automatic backups are per profile (`profiles/p-<id>/autobackup`).
+- Fixed: custom covers were files named after the book id, shared by all profiles (B saw A's custom cover for
+  "book 5"); now `covers/custom_p_<id>`, old files sorted by matching the id hash.
+- Transition: downloads another profile made on Dec 2–3 (before separation) in the owner's folder are moved
+  to that profile once, only when exactly one other profile (and not the owner) has that book; otherwise left
+  in place and listed for the owner. Deleting a profile keeps its downloads folder.
+- Not in-app: the storage folder is a normal phone folder, so a file manager can see every profile's folders.
+
+## Bulk migration
+- `BulkMigrationReviewDialog`: every proposed replacement is checked first (chapters lined up). Different title
+  (alt titles count), different format, or most read chapters not lining up = "uncertain", starts UNTICKED.
+  Secret Library conflicts can't be ticked. Only ticked books go to MigrationJob.
+
+## All-profiles backup (owner only)
+- `MugiProfilesBackup`: zip of each profile's ordinary backup + manifest (id, name, colour, kind; no PINs,
+  hashes, recovery code or credentials). Active profile backed up fresh; others use their newest own backup
+  (age shown). Restore: active profile now; others staged in app-private storage and restored when that
+  profile next opens; missing profiles are created without a PIN. Secret Library stays in its encrypted backup.
+
+## Set-aside data (owner only)
+- Settings → Data → Set-aside profile data: shown only in the owner profile; contents open after the screen
+  lock; each item can be given to a chosen profile (merged, never overwriting). Nothing is deleted except
+  dismissing notes about files left in place.
+
+## Real-device checklist (Galaxy Z Fold; two profiles "Owner" and "Test", fictional books)
+1. Secret Library migration: make a book private, migrate it (single and bulk) — it must never appear in the
+   regular Library, Continue Reading, Rediscover, Atlas, History or notifications; a private book whose
+   replacement is already a regular book is refused with the original unchanged.
+2. Continue Reading after migration: read a book halfway into chapter 5, migrate → Continue Reading opens
+   chapter 5 of the new edition (comic: page 1; novel with same chapter title: same %). History shows it once.
+3. Progress: read/split/renumbered chapters match the preview; unmatched read chapters stay unread and were
+   listed; bookmarks and notes appear on matched chapters; the original keeps its own.
+4. Interrupted operations: force-stop during a migration, a Secret Library restore and an all-profiles
+   restore; reopen → original intact, nothing private visible, migration bookmarks finish moving.
+5. Profile isolation: both profiles with a book of the same id (first book added in each): bookmarks, notes,
+   custom cover, chosen source, reader look stay separate; Set-aside screen only in Owner, after screen lock.
+6. Downloads: download a chapter in each profile; switch → the other's downloads are not listed; delete the
+   book in Test → Owner's files still there (check the folder); queue deletions then switch profile → nothing
+   deleted in the other profile.
+7. Encrypted backup: back up with a password; wrong password → refused; edit one byte of the file → refused;
+   restore on a fresh install → books only in the Secret Library.
+8. All-profiles backup: create in Owner, restore on a fresh install → Owner now, Test when opened; no PINs.
+9. Novel: drag the slider back from 80% to 20% → reopening lands at 20%; rotate during reading → no reset to 0.
 
 ## Not done / limits
-- Multi-profile backup (one file for several profiles) is not built: each profile's backup is made while that
-  profile is active. Downloads folders are still shared between profiles (same source/title path).
-- Upstream queues `tracking_queue`, `chapters_to_delete`, `active_downloads` are still global.
+- All-profiles backup uses other profiles' newest own backups (it can't read a library that isn't active).
+- The phone's file manager can still see every profile's download folder (outside the app's control).
 - `MugiAltSources.merge` (duplicate merge) still marks "≤ highest read" on the kept copy.
 - Nothing has been checked on a real device; tests are JVM unit tests plus one CI compile.
