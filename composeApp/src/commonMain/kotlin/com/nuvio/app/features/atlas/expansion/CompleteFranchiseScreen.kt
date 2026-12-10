@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -90,9 +93,11 @@ private object FranchiseLoader {
         val personal = al?.let { CompleteFranchise.personalFor(it) }.orEmpty()
         val inUniverse = u.nodes.values.mapNotNull { it.aniListId }.toSet()
         val titles = titles((wiki?.members.orEmpty().map { it.aniListId } + personal).filter { it !in inUniverse })
-        val items = FranchiseViews.items(u, u.rootKey, wiki, personal, titles)
+        val raw0 = FranchiseViews.items(u, u.rootKey, wiki, personal, titles)
         val tmdb = HashMap<Int, Int?>()
-        items.mapNotNull { it.aniListId }.distinct().take(80).forEach { a -> tmdb[a] = runCatching { KnowledgeBase.animeIds(a)?.tmdbTv }.getOrNull() }
+        raw0.mapNotNull { it.aniListId }.distinct().take(80).forEach { a -> tmdb[a] = runCatching { KnowledgeBase.animeIds(a)?.tmdbTv }.getOrNull() }
+        // AniList seasons that are one TMDB show go under that series (counted once)
+        val items = FranchiseViews.groupSeasons(raw0) { tmdb[it] }
         return FranchiseData(
             u, FranchiseViews.mainLine(u, u.rootKey), items, wiki?.label ?: u.title, al,
             FranchiseViews.countShows(items) { tmdb[it] }, KbCorrections.status,
@@ -101,9 +106,11 @@ private object FranchiseLoader {
 }
 
 /**
- * Complete Franchise 2.0 (Cinema): every work around a title from AniList relations, TMDB collections, Wikidata
- * franchise membership, signed KB corrections and your own groupings — each with its source. Five views; only stated
- * relations decide order; Wikidata membership is never shown as a sequel.
+ * Complete Franchise (Cinema): every work around a title from AniList relations, TMDB collections and seasons,
+ * Wikidata franchise membership, signed KB corrections and your own groupings — each with its source. Seasons are
+ * shown under their series and counted once with it; only stated relations decide order; Wikidata membership is never
+ * shown as a sequel. Each ordering has its own presentation (numbered story, years, watch guide with optional extras,
+ * generations, related works by kind).
  */
 @Composable
 internal fun CompleteFranchiseScreen(seed: AtlasSeed, onBack: () -> Unit, onOpen: (MetaPreview) -> Unit) {
@@ -122,44 +129,57 @@ internal fun CompleteFranchiseScreen(seed: AtlasSeed, onBack: () -> Unit, onOpen
             d == null && loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = X.Accent) }
             d == null -> Note("No stated relations for this title (AniList / TMDB / Wikidata), so there's no franchise to show. Titles are never matched by name.", Modifier.padding(top = 16.dp))
             else -> {
-                val views = listOf("Story", "Release", "Recommended", "Generations", "Other")
-                XSegmented(views, view) { view = it }
+                // a scrolling row of orderings: never squeezed or overlapping on narrow screens or large fonts
+                ChipRow { FRANCHISE_VIEWS.forEachIndexed { i, (label, _) -> XChip(label, view == i) { view = i } } }
+                Note(FRANCHISE_VIEWS[view.coerceIn(0, FRANCHISE_VIEWS.lastIndex)].second)
                 val (watched, screen) = FranchiseViews.watchedCount(d.items)
+                val byKey = d.items.associateBy { it.key }
+                val row: @Composable (FranchiseViews.Item, Int?, List<FranchiseViews.Item>) -> Unit = { i, n, kids ->
+                    FranchiseCard(i, n, kids, byKey, onOpen, onBack)
+                }
                 LazyColumn(state = AtlasKept.list(seed, "franchise.list"), contentPadding = PaddingValues(bottom = 32.dp)) {
-                    item(key = "sum") {
-                        Note(
-                            listOfNotNull(
-                                "${d.items.size} works",
-                                d.shows.takeIf { it > 0 }?.let { "$it ${if (it == 1) "show / film" else "shows / films"} (seasons of one show counted once)" },
-                                if (screen > 0) "watched $watched of $screen on screen" else null,
-                            ).joinToString(" · "),
-                        )
-                    }
+                    item(key = "head") { FranchiseHeader(d, watched, screen) }
                     when (view) {
                         0 -> {
                             val story = FranchiseViews.storyOrder(d.items, d.main)
-                            if (story == null) item(key = "nostory") { Note("No sources state a story order (prequel / sequel chain) for this title. Use Release order instead.", Modifier.padding(top = 8.dp)) }
-                            else items(story, key = { "s-" + it.key }) { FranchiseRow(it, onOpen, onBack) }
+                            if (story == null) item(key = "nostory") { Note("No source states a story order (prequel / sequel chain) for this title. Release order and the Watch guide still list everything.", Modifier.padding(top = 8.dp)) }
+                            else {
+                                val nested = FranchiseViews.nest(story, d.items.filter { it.key in story.map { s -> s.key }.toSet() })
+                                itemsIndexed(nested, key = { _, p -> "s-" + p.first.key }) { i, (top, kids) -> row(top, i + 1, kids) }
+                            }
                         }
-                        1 -> items(FranchiseViews.releaseOrder(d.items), key = { "r-" + it.key }) { FranchiseRow(it, onOpen, onBack) }
+                        1 -> FranchiseViews.releaseOrder(d.items.filter { !it.container }).groupBy { it.sortDate.take(4) }.forEach { (year, list) ->
+                            item(key = "y-$year") { YearHeader(if (year == "9999") "Date not stated" else year, list.size) }
+                            items(list, key = { "r-" + it.key }) { row(it, null, emptyList()) }
+                        }
                         2 -> {
-                            item(key = "rnote") { Note("Main story first; side stories and recaps right after the part they belong to (optional). Only stated relations decide this.") }
-                            items(FranchiseViews.recommended(d.universe, d.items, d.main), key = { "c-" + it.key }) { FranchiseRow(it, onOpen, onBack) }
+                            var n = 0
+                            val nested = FranchiseViews.nest(FranchiseViews.recommended(d.universe, d.items, d.main), d.items)
+                            items(nested.map { (top, kids) -> Triple(top, kids, if (top.role.optional) null else ++n) }, key = { "c-" + it.first.key }) { (top, kids, num) -> row(top, num, kids) }
                         }
-                        3 -> FranchiseViews.generations(d.items).forEach { (g, list) ->
-                            item(key = "g-$g") { SectionTitle(g) }
-                            items(list, key = { "g-$g-" + it.key }) { FranchiseRow(it, onOpen, onBack) }
+                        3 -> {
+                            val gens = FranchiseViews.generations(d.items)
+                            if (gens.size == 1 && gens.first().first == "Not grouped by a source") item(key = "nogen") {
+                                Note("No source (Wikidata via the Knowledge Base) states generations for this franchise yet, so everything is in one group.", Modifier.padding(top = 4.dp))
+                            }
+                            gens.forEach { (g, list) ->
+                                val done = list.count { !it.container && it.progress == NodeProgress.WATCHED }
+                                val countable = list.count { !it.container && it.kind?.reading == false && it.progress != NodeProgress.UPCOMING && it.progress != NodeProgress.NOT_TRACKED_HERE && it.progress != null }
+                                item(key = "g-$g") { YearHeader(g, list.size, if (countable > 0) "$done of $countable watched" else null) }
+                                items(FranchiseViews.nest(list, list), key = { "g-$g-" + it.first.key }) { (top, kids) -> row(top, null, kids) }
+                            }
                         }
-                        else -> listOf(FranchiseViews.Role.ALTERNATE, FranchiseViews.Role.SPIN_OFF, FranchiseViews.Role.ADAPTATION, FranchiseViews.Role.MEMBER, FranchiseViews.Role.PERSONAL).forEach { r ->
-                            val list = d.items.filter { it.role == r }
-                            if (list.isNotEmpty()) {
-                                item(key = "o-$r") { SectionTitle(r.label) }
-                                items(list.sortedBy { it.sortDate }, key = { "o-$r-" + it.key }) { item ->
+                        else -> {
+                            val related = FranchiseViews.related(d.items)
+                            if (related.isEmpty()) item(key = "norel") { Note("Nothing outside the main story is stated for this title.", Modifier.padding(top = 4.dp)) }
+                            related.forEach { (label, list) ->
+                                item(key = "o-$label") { YearHeader(label, list.size) }
+                                items(list, key = { "o-$label-" + it.key }) { item ->
                                     val me = d.aniListId
                                     val other = item.aniListId
-                                    FranchiseRow(
-                                        item, onOpen, onBack,
-                                        onRemove = if (r == FranchiseViews.Role.PERSONAL && me != null && other != null) ({ CompleteFranchise.setPersonal(me, other, false); CompleteFranchise.setPersonal(other, me, false); reload++ }) else null,
+                                    FranchiseCard(
+                                        item, null, emptyList(), byKey, onOpen, onBack,
+                                        onRemove = if (item.role == FranchiseViews.Role.PERSONAL && me != null && other != null) ({ CompleteFranchise.setPersonal(me, other, false); CompleteFranchise.setPersonal(other, me, false); reload++ }) else null,
                                     )
                                 }
                             }
@@ -168,8 +188,9 @@ internal fun CompleteFranchiseScreen(seed: AtlasSeed, onBack: () -> Unit, onOpen
                     if (d.aniListId != null) item(key = "group") { PersonalGrouping(d.aniListId) { reload++ } }
                     item(key = "src") {
                         Note(
-                            "Sources: AniList relations, TMDB collections, Wikidata (CC0) franchise membership" +
-                                (if (d.correction == null) ", MugiVerse KB corrections" else "") + ". Watched marks come from your Cinema history; " +
+                            "Sources: AniList relations, TMDB collections and seasons, Wikidata (CC0) franchise membership" +
+                                (if (d.correction == null) ", MugiVerse KB corrections" else "") + ". Each work names its source in its accessibility label; " +
+                                "works that come only from Wikidata or your grouping say so on the card. Watched marks come from your Cinema history; " +
                                 "reading progress stays in the Library. KB corrections: " + (d.correction ?: "active") + ".",
                         )
                         val off = AtlasXStore.data.value.correctionsOff
@@ -183,38 +204,154 @@ internal fun CompleteFranchiseScreen(seed: AtlasSeed, onBack: () -> Unit, onOpen
     }
 }
 
+private val FRANCHISE_VIEWS = listOf(
+    "Story order" to "As the story is told: the stated prequel / sequel chain, each series with its seasons.",
+    "Release order" to "When each work came out, by year.",
+    "Watch guide" to "Main story numbered; side stories, specials and recaps marked optional after the part they belong to.",
+    "Generations" to "The franchise's generations as Wikidata states them (membership, not a story order).",
+    "Related" to "Movies, specials, spin-offs, alternate versions, adaptations and other franchise works.",
+)
+
 @Composable
-private fun FranchiseRow(i: FranchiseViews.Item, onOpen: (MetaPreview) -> Unit, close: () -> Unit, onRemove: (() -> Unit)? = null) {
-    val canOpen = i.kind?.reading != true && (i.aniListId != null || i.openId != null)
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).xGlass(radius = 16.dp)
-            .then(
-                if (canOpen) Modifier.clickable(role = Role.Button, onClickLabel = "Open ${i.title}") {
-                    val p = if (i.openId != null) MetaPreview(id = i.openId, type = i.openType ?: "series", name = i.title, poster = i.cover)
-                    else com.nuvio.app.features.anidrama.atlasAniListPreview(i.aniListId!!, i.malId, i.format == "MOVIE", i.title, i.cover)
-                    close(); com.nuvio.app.features.atlas.AtlasNav.putAwayForDetails(); onOpen(p)
-                } else if (i.kind?.reading == true && i.aniListId != null) Modifier.clickable(role = Role.Button, onClickLabel = "Find ${i.title} in Library") {
-                    AtlasXHooks.findInLibraryIds?.invoke(i.title, mapOf("al" to i.aniListId.toString()))
-                } else Modifier,
-            ).padding(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        XArt(i.cover, Modifier.size(width = 52.dp, height = 74.dp), radius = 10.dp)
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(i.title, color = X.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull(i.kind?.label, i.format?.lowercase()?.replace('_', ' '), i.dateText).joinToString(" · "), color = X.Muted, fontSize = 12.sp, maxLines = 1)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Tag(i.role.label, if (i.role == FranchiseViews.Role.MAIN) X.Accent else if (i.role == FranchiseViews.Role.PERSONAL || i.role == FranchiseViews.Role.MEMBER) X.Warn else X.Muted)
-                if (i.progress == NodeProgress.WATCHED) Tag("✓ Watched", X.Good)
-                else if (i.progress == NodeProgress.STARTED) Tag("Started", X.Accent)
+private fun FranchiseHeader(d: FranchiseData, watched: Int, screen: Int) {
+    val root = d.universe.nodes[d.universe.rootKey]
+    val top = d.items.count { it.parentKey == null && it.role != FranchiseViews.Role.PERSONAL }
+    val seasons = d.items.count { it.parentKey != null }
+    val optional = d.items.count { it.role.optional }
+    Glass(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            XArt(root?.cover, Modifier.size(width = 84.dp, height = 120.dp), radius = 12.dp, contentDescription = null)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(d.label, color = X.Text, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(
+                    listOfNotNull(
+                        "$top ${if (top == 1) "title" else "titles"}",
+                        seasons.takeIf { it > 0 }?.let { "$it ${if (it == 1) "season" else "seasons"} under their series" },
+                        optional.takeIf { it > 0 }?.let { "$it optional" },
+                    ).joinToString(" · "),
+                    color = X.Muted, fontSize = 13.sp,
+                )
+                if (screen > 0) {
+                    XProgress(watched.toFloat() / screen, Modifier.padding(top = 4.dp), label = "$watched / $screen")
+                    Text("Seasons and films finished (episode progress is on each title)", color = X.Muted, fontSize = 11.sp)
+                }
             }
-            Text("Source: " + i.sources.joinToString(), color = X.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (onRemove != null) Text(
-            "Remove", color = X.Accent, fontSize = 13.sp,
-            modifier = Modifier.clickable(role = Role.Button, onClickLabel = "Remove ${i.title} from your grouping", onClick = onRemove).padding(10.dp),
-        )
+    }
+}
+
+@Composable
+private fun YearHeader(title: String, count: Int, extra: String? = null) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, color = X.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(listOfNotNull("$count", extra).joinToString(" · "), color = X.Muted, fontSize = 12.sp)
+    }
+}
+
+private fun FranchiseViews.Item.open(onOpen: (MetaPreview) -> Unit, close: () -> Unit): (() -> Unit)? {
+    val i = this
+    return when {
+        i.kind?.reading != true && i.openId != null -> ({
+            close(); com.nuvio.app.features.atlas.AtlasNav.putAwayForDetails()
+            onOpen(MetaPreview(id = i.openId, type = i.openType ?: "series", name = i.title, poster = i.cover))
+        })
+        i.kind?.reading != true && i.aniListId != null -> ({
+            close(); com.nuvio.app.features.atlas.AtlasNav.putAwayForDetails()
+            onOpen(com.nuvio.app.features.anidrama.atlasAniListPreview(i.aniListId, i.malId, i.format == "MOVIE", i.title, i.cover))
+        })
+        i.kind?.reading == true && i.aniListId != null -> ({ AtlasXHooks.findInLibraryIds?.invoke(i.title, mapOf("al" to i.aniListId.toString())); Unit })
+        else -> null
+    }
+}
+
+private fun FranchiseViews.Item.meta(): String = listOfNotNull(
+    kind?.label,
+    format?.lowercase()?.replace('_', ' ')?.takeIf { !it.startsWith("season") && it != "series" },
+    dateText?.take(4),
+).joinToString(" · ")
+
+@Composable
+private fun ProgressTag(p: NodeProgress?) {
+    when (p) {
+        NodeProgress.WATCHED -> Tag("✓ Watched", X.Good)
+        NodeProgress.STARTED -> Tag("In progress", X.Accent)
+        NodeProgress.UPCOMING -> Tag("Upcoming", X.Muted)
+        else -> {}
+    }
+}
+
+/**
+ * One work: a numbered card (story / guide) or a plain one, its seasons listed under it. The role tag only appears
+ * when it says something (not for the main story); the source shows on the card only when it's Wikidata membership,
+ * a KB correction or your own grouping — every card's accessibility label names its sources.
+ */
+@Composable
+private fun FranchiseCard(
+    i: FranchiseViews.Item,
+    number: Int?,
+    seasons: List<FranchiseViews.Item>,
+    byKey: Map<String, FranchiseViews.Item>,
+    onOpen: (MetaPreview) -> Unit,
+    close: () -> Unit,
+    onRemove: (() -> Unit)? = null,
+) {
+    val tap = i.open(onOpen, close)
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 4.dp)) {
+        if (number != null) Box(Modifier.padding(top = 8.dp, end = 8.dp).size(28.dp).xGlass(XGlass.Selected, 14.dp), contentAlignment = Alignment.Center) {
+            Text("$number", color = X.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
+        Column(Modifier.weight(1f).xGlass(radius = 16.dp)) {
+            Row(
+                Modifier.fillMaxWidth()
+                    .then(if (tap != null) Modifier.clickable(role = Role.Button, onClickLabel = "Open ${i.title}", onClick = tap) else Modifier)
+                    .semantics(mergeDescendants = true) { contentDescription = i.title + ". " + i.role.label + ". Source: " + i.sources.joinToString() }
+                    .padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                XArt(i.cover, Modifier.size(width = 60.dp, height = 86.dp), radius = 10.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    val parent = i.parentKey?.let { byKey[it] }
+                    Text(i.title, color = X.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (parent != null && seasons.isEmpty()) Text("Part of ${parent.title}", color = X.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val meta = i.meta()
+                    if (meta.isNotBlank()) Text(meta, color = X.Muted, fontSize = 12.sp, maxLines = 1)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (i.role != FranchiseViews.Role.MAIN && i.role != FranchiseViews.Role.SEASON) {
+                            Tag(i.role.label, if (i.role == FranchiseViews.Role.PERSONAL || i.role == FranchiseViews.Role.MEMBER) X.Warn else X.Muted)
+                        }
+                        if (!i.container) ProgressTag(i.progress)
+                    }
+                    val notable = i.sources.filter { it == "Wikidata" && i.role == FranchiseViews.Role.MEMBER || it == "You" || it == KbCorrections.SOURCE }
+                    if (notable.isNotEmpty()) Text("Source: " + notable.joinToString(), color = X.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (onRemove != null) Text(
+                    "Remove", color = X.Accent, fontSize = 13.sp,
+                    modifier = Modifier.clickable(role = Role.Button, onClickLabel = "Remove ${i.title} from your grouping", onClick = onRemove).padding(10.dp),
+                )
+            }
+            // seasons under their series (one card, counted once)
+            seasons.forEach { s ->
+                val st = s.open(onOpen, close)
+                Row(
+                    Modifier.fillMaxWidth()
+                        .then(if (st != null) Modifier.clickable(role = Role.Button, onClickLabel = "Open ${s.title}", onClick = st) else Modifier)
+                        .semantics(mergeDescendants = true) { contentDescription = s.title + " of " + i.title + ". Source: " + s.sources.joinToString() }
+                        .padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    XArt(s.cover, Modifier.size(width = 36.dp, height = 52.dp), radius = 8.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(s.title, color = X.Text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val m = listOfNotNull(s.dateText?.take(4), s.role.takeIf { it.optional }?.label).joinToString(" · ")
+                        if (m.isNotBlank()) Text(m, color = X.Muted, fontSize = 12.sp, maxLines = 1)
+                    }
+                    ProgressTag(s.progress)
+                }
+            }
+        }
     }
 }
 

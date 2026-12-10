@@ -15,7 +15,9 @@ object FranchiseViews {
 
     enum class Role(val label: String, val optional: Boolean = false) {
         MAIN("Main story"),
-        EXTRA("Side story · optional", true),
+        /** A season of a series: part of that series' main story, shown under it (never a "side story" or a sequel). */
+        SEASON("Season"),
+        EXTRA("Side story / special · optional", true),
         RECAP("Recap · optional", true),
         ALTERNATE("Alternate version / continuity"),
         SPIN_OFF("Spin-off", true),
@@ -42,6 +44,12 @@ object FranchiseViews {
         val openId: String? = null,
         val openType: String? = null,
         val malId: Int? = null,
+        /** The series this season belongs to (shown under it; counted once with it). */
+        val parentKey: String? = null,
+        /** A series entry whose seasons carry the progress (TMDB show): not counted as a work of its own. */
+        val container: Boolean = false,
+        /** Season number when stated (TMDB), for ordering seasons under their series. */
+        val seasonNo: Int? = null,
     )
 
     private val continuity = setOf(LinkType.SEQUEL, LinkType.SEASON, LinkType.COLLECTION)
@@ -76,6 +84,8 @@ object FranchiseViews {
     /** Pure (tested): how a work relates to the main line, from stated links only. */
     fun roleOf(u: Universe, key: String, main: Set<String>): Role {
         if (key in main) return Role.MAIN
+        // a season of a series (stated by TMDB's season list): part of the series, never a side story or a sequel
+        if (u.links.any { it.type == LinkType.SEASON && it.to == key }) return Role.SEASON
         val types = u.links.filter { (it.from == key && it.to in main) || (it.to == key && it.from in main) || it.from == key || it.to == key }.map { it.type }.toSet()
         return when {
             LinkType.ALTERNATIVE in types -> Role.ALTERNATE
@@ -101,12 +111,18 @@ object FranchiseViews {
         val main = mainLine(u, root).toSet()
         val generationOf = wikidata?.members.orEmpty().associate { it.aniListId to it.seriesLabel }
         val out = LinkedHashMap<String, Item>()
+        val seasonParent = u.links.filter { it.type == LinkType.SEASON || it.type == LinkType.SPECIALS }.associate { it.to to it.from }
+        val parents = seasonParent.values.toSet()
         u.nodes.values.forEach { n ->
             val srcs = u.links.filter { it.from == n.key || it.to == n.key }.map { it.source }.distinct().ifEmpty { listOf(n.provider) }
+            val role = roleOf(u, n.key, main)
             out[n.key] = Item(
-                n.key, n.title, n.cover, n.kind, n.format, n.dateText, sortDateOf(n.date, n.dateText), roleOf(u, n.key, main),
+                n.key, n.title, n.cover, n.kind, n.format, n.dateText, sortDateOf(n.date, n.dateText), role,
                 srcs + listOfNotNull(n.aniListId?.takeIf { it in generationOf }?.let { "Wikidata" }), n.progress, n.aniListId,
                 n.aniListId?.let { generationOf[it] }, n.openId, n.openType, n.malId,
+                parentKey = seasonParent[n.key],
+                container = n.key in parents && n.provider == "TMDB",
+                seasonNo = n.format?.removePrefix("Season ")?.toIntOrNull(),
             )
         }
         val inUniverse = u.nodes.values.mapNotNull { it.aniListId }.toSet()
@@ -126,11 +142,44 @@ object FranchiseViews {
 
     fun releaseOrder(items: List<Item>): List<Item> = items.sortedBy { it.sortDate }
 
-    /** Story order: the stated main line only (null when no chain is stated). */
+    /**
+     * Story order: the stated main line, each series followed by its numbered seasons (specials left out; they're
+     * optional). Null when no chain is stated.
+     */
     fun storyOrder(items: List<Item>, main: List<String>): List<Item>? {
-        if (main.size < 2) return null
         val byKey = items.associateBy { it.key }
-        return main.mapNotNull { byKey[it] }
+        val out = LinkedHashMap<String, Item>()
+        main.forEach { k ->
+            byKey[k]?.let { out[k] = it }
+            items.filter { it.parentKey == k && it.role == Role.SEASON && it.seasonNo != null }.sortedBy { it.seasonNo }.forEach { out[it.key] = it }
+        }
+        return out.values.toList().takeIf { it.size >= 2 }
+    }
+
+    /**
+     * Pure (tested): AniList TV entries that the Knowledge Base maps to one TMDB show are seasons of one series —
+     * the earliest is the series (season 1), the rest are shown under it. Only main-story TV entries are grouped;
+     * movies, specials and side stories stay where they are.
+     */
+    fun groupSeasons(items: List<Item>, tmdbOf: (Int) -> Int?): List<Item> {
+        val tvFormats = setOf("TV", "TV_SHORT", "ONA")
+        val groups = items.filter { it.parentKey == null && it.role == Role.MAIN && it.format in tvFormats && it.aniListId != null }
+            .groupBy { tmdbOf(it.aniListId!!) }.filterKeys { it != null }.filterValues { it.size >= 2 }
+        val parentOf = HashMap<String, String>()
+        groups.values.forEach { g -> val sorted = g.sortedBy { it.sortDate }; sorted.drop(1).forEach { parentOf[it.key] = sorted.first().key } }
+        return items.map { i -> parentOf[i.key]?.let { i.copy(parentKey = it) } ?: i }
+    }
+
+    /**
+     * Pure (tested): a list with each series' seasons under it. A season whose series isn't in [list] stays on its
+     * own (so nothing disappears); every work appears exactly once.
+     */
+    fun nest(list: List<Item>, all: List<Item>): List<Pair<Item, List<Item>>> {
+        val shown = list.map { it.key }.toSet()
+        val children = all.filter { it.parentKey != null && it.parentKey in shown }.groupBy { it.parentKey!! }
+        return list.filter { it.parentKey == null || it.parentKey !in shown }.map { top ->
+            top to children[top.key].orEmpty().sortedWith(compareBy({ it.seasonNo ?: Int.MAX_VALUE }, { it.sortDate }))
+        }
     }
 
     /**
@@ -142,13 +191,38 @@ object FranchiseViews {
         val placed = LinkedHashSet<String>()
         main.forEach { m ->
             placed += m
+            items.filter { it.parentKey == m && it.role == Role.SEASON }.sortedWith(compareBy({ it.seasonNo ?: Int.MAX_VALUE }, { it.sortDate })).forEach { placed += it.key }
             u.neighbours(m).map { it.second.key }.filter { k -> byKey[k]?.role?.let { it == Role.EXTRA || it == Role.RECAP } == true }
                 .sortedBy { byKey[it]?.sortDate }.forEach { placed += it }
         }
-        val rest = listOf(Role.EXTRA, Role.RECAP, Role.SPIN_OFF, Role.ALTERNATE, Role.ADAPTATION, Role.MEMBER, Role.PERSONAL)
+        val rest = listOf(Role.MAIN, Role.SEASON, Role.EXTRA, Role.RECAP, Role.SPIN_OFF, Role.ALTERNATE, Role.ADAPTATION, Role.MEMBER, Role.PERSONAL)
             .flatMap { r -> items.filter { it.role == r && it.key !in placed }.sortedBy { it.sortDate } }
         return placed.mapNotNull { byKey[it] } + rest
     }
+
+    /**
+     * Pure (tested): works outside the main story, by what they are — movies, specials / side stories, recaps,
+     * spin-offs, alternate versions, adaptations, Wikidata franchise members, your grouping. Each work once; empty
+     * groups left out. Seasons stay under their series.
+     */
+    fun related(items: List<Item>): List<Pair<String, List<Item>>> {
+        val rest = items.filter { it.role != Role.MAIN && it.role != Role.SEASON && it.parentKey == null }
+        fun movie(i: Item) = i.format == "MOVIE" || i.kind == MediaKind.MOVIE
+        val used = HashSet<String>()
+        fun take(label: String, f: (Item) -> Boolean) = label to rest.filter { it.key !in used && f(it) }.sortedBy { it.sortDate }.also { l -> l.forEach { used += it.key } }
+        return listOf(
+            take("Your grouping — not verified") { it.role == Role.PERSONAL },
+            take("Franchise members — not sequels") { it.role == Role.MEMBER },
+            take("Adaptations") { it.role == Role.ADAPTATION },
+            take("Movies") { movie(it) },
+            take("Specials & side stories") { it.role == Role.EXTRA },
+            take("Recaps") { it.role == Role.RECAP },
+            take("Spin-offs") { it.role == Role.SPIN_OFF },
+            take("Alternate versions") { it.role == Role.ALTERNATE },
+        ).filter { it.second.isNotEmpty() }.sortedBy { order.indexOf(it.first) }
+    }
+
+    private val order = listOf("Movies", "Specials & side stories", "Recaps", "Spin-offs", "Alternate versions", "Adaptations", "Franchise members — not sequels", "Your grouping — not verified")
 
     /** Generations as Wikidata states them; works with no stated series under "Not grouped by a source". */
     fun generations(items: List<Item>): List<Pair<String, List<Item>>> =
@@ -161,13 +235,14 @@ object FranchiseViews {
      */
     fun countShows(items: List<Item>, tmdbOf: (Int) -> Int?): Int {
         val screen = items.filter { it.kind?.reading == false && it.role != Role.PERSONAL }
-        val groups = screen.map { i -> i.aniListId?.let { a -> tmdbOf(a)?.let { "tmdb:$it" } } ?: i.key }
+        val groups = screen.map { i -> i.parentKey ?: i.aniListId?.let { a -> tmdbOf(a)?.let { "tmdb:$it" } } ?: i.key }
         return groups.distinct().size
     }
 
     /** Watched / missing on the screen side, from Cinema's history (reading progress stays in the Library). */
     fun watchedCount(items: List<Item>): Pair<Int, Int> {
-        val screen = items.filter { it.kind?.reading == false && it.progress != null && it.progress != NodeProgress.UPCOMING && it.progress != NodeProgress.NOT_TRACKED_HERE }
+        // a series whose seasons are listed is not counted again on top of its seasons
+        val screen = items.filter { !it.container && it.kind?.reading == false && it.progress != null && it.progress != NodeProgress.UPCOMING && it.progress != NodeProgress.NOT_TRACKED_HERE }
         return screen.count { it.progress == NodeProgress.WATCHED } to screen.size
     }
 }
