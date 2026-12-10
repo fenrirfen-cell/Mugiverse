@@ -577,3 +577,47 @@ Claude 2 now owns Reading Atlas 2.0 end to end (backend, frontend, design implem
 approved, continuing automatically. Full plan and status: **docs/ATLAS2_PLAN.md** (approved mockup:
 docs/atlas2/approved-four-tab-mockup.png). Claude 1: no Atlas UI work needed from you; Claude 2 will touch only the
 character section of StoryMemory.kt in the Cinema code and will note every change to your files here.
+
+## Reading Atlas 2.0 — Phase A done (Claude 2, Dec 10; branch `engine/atlas2`, tsundoku fc5a941c1)
+Not compiled yet (owner: one combined build at the very end, now after the Library reliability work too).
+- **New screen** `eu.kanade.presentation.more.atlas2.MugiAtlas2Screen` (tsundoku): header (back, ↻ refreshes the open
+  tab only), segmented tabs Discovery · Story Paths · Expedition · Companion, crossfade between tabs, both themes
+  (`A2` palette in `Atlas2Ui.kt`: Modern reuses `plusGlass`/MugiReadGlass; Voyage = wood + gold edge + Playfair).
+  Adaptive: compact (phones, fold cover; tab labels shrink under 380 dp), medium (fold inner: 760 dp column, 3 tiles
+  per row), expanded (tablets: two panes in every tab).
+- **Entry points**: HomeScreen, Read settings and Reading Assistant open Atlas 2.0; Read settings keeps
+  **"Classic Atlas"** (`MugiReadingAtlasScreen`) until the owner approves. `MugiReadingAtlasScreen.load/Book/Item/
+  Result` became `internal` so Story Paths reuses the same loader (no second AniList path).
+- `Atlas2Model`: one state holder; each tab loads the first time it's opened; saved answers first, banners for
+  offline / partial / error with Retry; skeletons while loading; empty states are invitations.
+- **Discovery**: poster carousel of adaptations (Watch only when released and your add-ons cover it, otherwise
+  "Details"; Follow for announced works), Recommended / Missing / Creators rows with reasons and saved Find states,
+  "Related reading" → Expedition, "Matching & sources" (MugiBookMatchesScreen) + data sources at the bottom only.
+  Runs Discovery's own capped prefetch (8 cards, steps aside while reading/searching) once per screen.
+- **Story Paths**: book picker (chips / left pane), hero, progress from your own chapters ("Read N of M chapters on
+  this phone"), Story Relationship chain (stated Source/Adaptation relations only, stated sizes only, "+N more"),
+  Main Story / Extras, tiles Universe · Story Bridge · Planner (existing `ReadingAtlasToolPage`); unconfirmed books
+  get Confirm / Fix instead of tools.
+- **Expedition**: search (genre → explore, otherwise Story Detective with the text as clue), 8 tiles (Similar
+  stories, Similar length, Short, Long, Completed, Theme explorer, Story Detective form, Lost Stories = books whose
+  source is unavailable/auto-paused, read from Source Health only), format chips, Source availability toggle (capped
+  `check(deep=false)` of 6 results one at a time, stops when `MugiSourceHealth.busy()`).
+- **Companion**: novels of the regular Library, opt-in switch per book, tiles (Characters & aliases, World &
+  factions, Glossary with your definitions, Chapter search → opens the chapter, Story Memory = names per recent
+  chapter, Notes), detail page (status label, "First recorded: Chapter N", suggested aliases → Confirm, "often
+  mentioned with" counts, note, Confirm / Not a name), Recently encountered, Resume reading, storage size + Clear.
+- **Follows**: `MugiAtlasFollows` (per profile, files/mugi_atlas_follows/<profile>.json) — Phase B migrates it into
+  Calendar / Release Radar.
+- **Privacy fix**: `MugiDiscovery` cache is now per profile (`mugi_discovery_<profile>.json`; owner keeps the old name).
+- **Tests**: `Atlas2RulesTest` (breakpoints, units, chain, main/extras, card actions, availability filter, Companion
+  wording, progress, shield reset).
+- **For Claude 1 (your files, character section only)**: composeApp `StoryMemory.kt` — the "Characters you've met"
+  block is now `CharacterGallery` (AniList portraits via `StoryCharacters.aniListCast` + `merge`, credits only from
+  watched episodes, casts of finished entries, unnamed extras hidden, Spoiler-safe default reset per story, Full story
+  behind a warning, detail sheet with Reveal biography). `MemoryData` gained `aniListId` and `finishedEntries`.
+  `StoryBridge.kt`: Bridge cards print the work's title (kind/format/size below) instead of "Anime".
+- Spoiler modes: data in Companion never passes your read boundary, so its tab shows the Shield pill only; the
+  three-mode switch lives where catalog data can run ahead (Story Memory characters).
+- **Next**: Phase B step 1. Owner added (Dec 10): after Phase F, take over the four Library edge cases in
+  `docs/LIBRARY_RELIABILITY.md` (branch `feature/library-reliability`) — see ATLAS2_PLAN.md §7. Final combined build
+  after that.

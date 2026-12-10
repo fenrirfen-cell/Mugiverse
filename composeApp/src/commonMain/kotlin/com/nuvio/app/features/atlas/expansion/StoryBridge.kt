@@ -215,8 +215,9 @@ internal fun StoryBridge(seed: AtlasSeed, onBack: () -> Unit, onOpen: (MetaPrevi
                                     Text("✓", color = X.OnAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 }
                                 Column(Modifier.align(Alignment.BottomStart).padding(8.dp)) {
-                                    Text(n.kind.label, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                                    Text(listOfNotNull(n.format, unitsText(n)).joinToString(" · "), color = Color(0xFFD5D9E0), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    // the work's own title (Atlas 2.0); its kind and size underneath
+                                    Text(n.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(listOfNotNull(n.kind.label, n.format, unitsText(n)).distinct().joinToString(" · "), color = Color(0xFFD5D9E0), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }

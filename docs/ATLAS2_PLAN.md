@@ -222,11 +222,24 @@ unless the phase can't be checked otherwise.
 ## 6. Status
 
 - [x] Engine rounds 1–6 (Find, Discovery, Story data, Franchise data, Companion v1, Expedition, Detective v1)
-- [ ] Phase A — four tabs on screen
+- [x] Phase A — four tabs on screen (tsundoku fc5a941c1 + app StoryMemory/StoryBridge; not yet compiled — final build after all phases)
 - [ ] Phase B — Calendar + watch states
 - [ ] Phase C — Complete Franchise 2.0 + corrections
 - [ ] Phase D — Companion 2.0
 - [ ] Phase E — Expedition 2.0 + Detective 2.0
 - [ ] Phase F — benchmarks, performance, final build
 
-Next starting point: **Phase A, step 1** (`MugiAtlas2Screen`).
+Next starting point: **Phase B, step 1** (Following → Calendar / Release Radar; migrate `MugiAtlasFollows` +
+AtlasXStore radar sets).
+
+## 7. After Atlas (owner, Dec 10) — Library reliability, then ONE final build
+After Phases A–F, Claude 2 takes over the four remaining Library edge cases in `docs/LIBRARY_RELIABILITY.md`
+(on branch `feature/library-reliability`, Claude 1's work — review his implementation and the shared handoff first;
+don't duplicate or overwrite his fixes):
+1. Sensitive download and backup storage privacy.
+2. Owner-only management of removed profiles' retained data.
+3. Safe profile matching when restoring backups.
+4. Accurate chapter completion and progress merging for duplicate books.
+Plus any outstanding profile-isolation requirements. The final combined build + all tests run once, after these
+reliability changes (not after Phase F). Checkpoint into the handoff throughout so Claude 1 can review and coordinate
+final integration. Nothing merged or released; Friends disabled, Voyage locked.
