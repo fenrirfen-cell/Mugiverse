@@ -515,3 +515,33 @@ whenever his usage allows; nothing below needs him now.
   leaving; spoiler-safe data only in notifications, previews, recommendations, accessibility text); Bridge groups:
   original first, main-series adaptations, continuation films, recap films (AniList SUMMARY), OVAs/specials,
   alternate versions; cited continuation points with source count.
+
+### Done: 2. Discovery data + Find refinements (tsundoku ae858d2b9)
+- `MugiDiscovery.cached(context)` (instant) / `refresh(context)` (daily, background, after identification) /
+  `ordered(context, d)` (what your sources can open first). `Discovery` has four lists of `Card`:
+  adaptations, missing, recommended, creators. Card: aniListId, malId, title, cover, banner, format, kind
+  (Anime/Manga/Manhwa/Manhua/Light novel/One-shot), status, dateText, units, relation, **reason** (ready to show),
+  because (your manga ids), genres, isAnime, `canWatch` (released anime → Watch/Open), `canFollow` (announced).
+  Standalone books produce no cards (they still shape recommendations). Diagnostics stay out of Discovery.
+- Find: `MugiSourceFind.checkFlow(context, work)` emits partial answers while sources reply (for a progressive
+  Find sheet — UI is yours, with a preview to the owner first); taps try up to 10 titles; title-only matches with a
+  competitor become "Possible match".
+
+### Done: 3. Story Memory / Story Bridge data (app)
+- `StoryCharacters` (composeApp atlas/expansion): `aniListCast(mediaId)` (portraits = character images, never
+  voice actors), `merge(aniList, credited, finished)` → `StoryCharacter` with role, aliases, spoilerAliases,
+  description (marked spoilers removed — reveal only), fullDescription (Full story only), `established`
+  (EPISODE / FINISHED_ENTRY / UNKNOWN), `establishedAt`, `visibleIn(SpoilerMode)`. `SpoilerMode`: SPOILER_SAFE
+  (default; reset when leaving the story), REVEAL_INDIVIDUAL, FULL_STORY. Notifications, previews,
+  recommendations and accessibility text must use spoiler-safe data only.
+- Story Memory now cleans credits in place (no "(voice)", unnamed extras hidden, one entry per person). The gallery
+  with portraits and the detail page are yours: feed it `merge(...)` with credits from watched episodes and the
+  casts of finished seasons.
+- `bridgeGroups(universe, bridgeFor(...))` → original, mainStory, continuationFilms, recapFilms, ovasAndSpecials,
+  alternatives, otherAdaptations (UNode: title, cover, format, dateText, releaseStatus → Follow when unreleased).
+  The Bridge cards should print `n.title`, not `n.kind.label`.
+
+### Measured: search benchmark (mugiverse-kb probe-catalogs, run 48441640793)
+- Wikipedia keyword search: title → right work 8/10 (top 1), plot description → 1/10 (top 5), median ~0.25 s.
+  Plot search needs a semantic provider; Tavily/Exa need the owner's keys as repo secrets TAVILY_API_KEY /
+  EXA_API_KEY on mugiverse-kb, then the same benchmark compares them.

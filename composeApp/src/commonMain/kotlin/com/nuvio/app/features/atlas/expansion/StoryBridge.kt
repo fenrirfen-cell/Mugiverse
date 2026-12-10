@@ -45,6 +45,69 @@ import com.nuvio.app.features.anidrama.AniDramaTime
 import com.nuvio.app.features.home.MetaPreview
 
 /** What the Bridge found for one screen entry: works to continue in, and other adaptations. */
+/**
+ * Story Bridge groups (data for Claude 1's cards): the original manga / novel first, then the main-story anime,
+ * continuation films, recap films, OVAs and specials, alternative versions, and anything else adapted from the same
+ * source. Only relationships a catalog states; release status per entry (Follow when unreleased).
+ */
+internal data class BridgeGroups(
+    val original: List<UNode>,
+    val mainStory: List<UNode>,
+    val continuationFilms: List<UNode>,
+    val recapFilms: List<UNode>,
+    val ovasAndSpecials: List<UNode>,
+    val alternatives: List<UNode>,
+    val otherAdaptations: List<UNode>,
+)
+
+internal fun bridgeGroups(u: Universe, r: BridgeResult): BridgeGroups {
+    // the story line (the entry and its sequels / prequels)
+    val line = LinkedHashSet<String>().apply { add(r.from.key) }
+    val q = ArrayDeque(listOf(r.from.key))
+    while (q.isNotEmpty()) {
+        val k = q.removeFirst()
+        u.neighbours(k).filter { (l, n) -> (l.type == LinkType.SEQUEL || l.type == LinkType.PREQUEL) && !n.kind.reading }
+            .forEach { (_, n) -> if (line.add(n.key)) q.addLast(n.key) }
+    }
+    val lineNodes = line.mapNotNull { u.nodes[it] }
+    fun film(n: UNode) = n.format.equals("MOVIE", true) || n.format.equals("Movie", true)
+    fun extra(n: UNode) = n.format?.uppercase()?.let { it == "OVA" || it == "SPECIAL" || it == "TV_SHORT" || it == "ONA" && (n.episodes ?: 99) <= 3 } == true
+    val recaps = LinkedHashMap<String, UNode>()
+    val alternatives = LinkedHashMap<String, UNode>()
+    val extras = LinkedHashMap<String, UNode>()
+    line.forEach { k ->
+        u.neighbours(k).forEach { (l, n) ->
+            if (n.kind.reading || n.key in line) return@forEach
+            // a recap link counts in either direction (catalogs state it from the film or from the series)
+            if (u.links.any { it.type == LinkType.RECAP && ((it.from == n.key && it.to in line) || (it.to == n.key && it.from in line)) }) {
+                recaps[n.key] = n
+                return@forEach
+            }
+            when (l.type) {
+                LinkType.RECAP -> recaps[n.key] = n
+                LinkType.ALTERNATIVE -> alternatives[n.key] = n
+                LinkType.SIDE_STORY, LinkType.SPECIALS, LinkType.SPIN_OFF -> extras[n.key] = n
+                else -> Unit
+            }
+        }
+    }
+    val placed = line + recaps.keys + alternatives.keys + extras.keys
+    val others = r.otherAdaptations.filter { it.key !in placed }
+    // recap films also reach here as "adaptations of the source": a recap link to the line decides
+    val recapOthers = others.filter { o -> u.links.any { it.type == LinkType.RECAP && ((it.from == o.key && it.to in line) || (it.to == o.key && it.from in line)) } }
+    val rest = others - recapOthers.toSet()
+    val byDate = compareBy<UNode> { it.date ?: it.dateText ?: "9999" }
+    return BridgeGroups(
+        original = r.targets.sortedWith(byDate),
+        mainStory = lineNodes.filter { !film(it) && !extra(it) }.sortedWith(byDate),
+        continuationFilms = lineNodes.filter { film(it) }.sortedWith(byDate),
+        recapFilms = (recaps.values + recapOthers).distinctBy { it.key }.sortedWith(byDate),
+        ovasAndSpecials = (extras.values + lineNodes.filter { extra(it) } + rest.filter { extra(it) }).distinctBy { it.key }.sortedWith(byDate),
+        alternatives = alternatives.values.sortedWith(byDate),
+        otherAdaptations = rest.filter { !extra(it) }.sortedWith(byDate),
+    )
+}
+
 internal data class BridgeResult(
     val from: UNode,
     /** Anime story entries of this line that you've watched (for "where you are"). */

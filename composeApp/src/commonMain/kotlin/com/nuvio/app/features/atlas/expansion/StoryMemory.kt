@@ -422,7 +422,9 @@ internal fun StoryMemory(seed: AtlasSeed, onBack: () -> Unit, onOpen: (MetaPrevi
                     item(key = "chars") {
                         // characters: only episode guest casts (TMDB) of episodes inside your progress, revealed on
                         // request; names only (no source gives spoiler-safe portraits), deduplicated
-                        val met = d.within.flatMap { it.guests }.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+                        // "(voice)" removed, unnamed background roles hidden, one entry per person (StoryCharacters)
+                        val met = d.within.flatMap { it.guests }.flatMap { StoryCharacters.creditNames(it) }
+                            .fold(ArrayList<String>()) { acc, n -> if (acc.none { StoryCharacters.sameName(it, n) }) acc += n; acc }
                         var showChars by remember(seed) { mutableStateOf(false) }
                         var all by remember(seed) { mutableStateOf(false) }
                         if (met.isNotEmpty()) {
