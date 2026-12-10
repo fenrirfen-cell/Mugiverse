@@ -173,3 +173,22 @@ checked) · DEVICE (owner's phone). Only what is marked is claimed.
   run 48633393535 (results added below when finished).
 - Discovery measurements: each load records first content / complete / scenario (cold, warm, refresh, offline) /
   book count, shown in the tab and logged as `MugiPerf`. Large-library numbers need the owner's Fold (139 books).
+
+## 15. Combined-provider benchmark (measured: mugiverse-kb run 48633393535, Dec 10 evening)
+Same dataset as the earlier run (131 works, 122 confirmed by a catalog; 9 Western web serials left out). "combined"
+= ranked like Story Detective 2.0 after today's change (KB titles + MangaUpdates; plots via Wikipedia → AniList).
+
+| Provider | Titles top-1 (all / manga / manhwa / manhua / LN / web) | Plot top-1 (all / manga / manhwa / manhua / LN / web) | median |
+|---|---|---|---|
+| KB title index | 55/92 · 19 · 14 · 2 · 18 · 2/12 | — | 126 ms |
+| AniList | 75/92 · 18 · 15 · 17 · 17 · 8/12 | 0/91 | 2.2 s (pacing) |
+| MangaUpdates | 87/92 · 19 · 19 · 20 · 18 · 11/12 | 0/91 | 415 ms |
+| Wikipedia | 58/92 · 17 · 13 · 7 · 17 · 4/12 | 22/91 · 11 · 3 · 1 · 6 · 1/11 | 252 ms |
+| **combined (v1)** | **88/92 · 20 · 20 · 19 · 19 · 10/12** | 11/91 · 5 · 2 · 1 · 2 · 1/11 | 542 ms titles / 5.4 s plots |
+
+- Titles: combined is the best measured (88/92 top-1), up from the app's previous KB-only 55/92 — MangaUpdates is what
+  closes manhua (2 → 19) and web novels (2 → 10).
+- Plots: v1 searched Wikipedia with a keyword list and lost half of Wikipedia's own hits (11 vs 22). Fixed in app and
+  benchmark (v2: the description itself, titles verified via MangaUpdates then AniList); v2 run 48641852610.
+- Still weak: plot descriptions for manhwa / manhua / web novels (Wikipedia rarely covers them). Tavily / Exa remain
+  unmeasured (no keys). Installed plugins can't be benchmarked on a runner.
