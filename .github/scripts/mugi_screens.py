@@ -1395,7 +1395,13 @@ def _set_mode(f, label, tag):
 
 def reader_checks(f):
     """Reading directions, tap zones and continuous scroll still work, and the chapter ending shows in each."""
+    # into the Library the way the other flows do (its first-run setup creates the storage folder)
+    scroll(-3000); time.sleep(1)
+    tap_text("Library", exact=True); time.sleep(6)
+    past_read_setup(f)
+    tap_text("GOT IT", exact=True)
     seed_books()
+    shot(f, "r_library")
     title = "Gamma Tide"  # unsaved, no tags: the add-to-library row is offered from chapter 2
     for i, (label, tag) in enumerate(READER_MODES):
         for _ in range(3):
