@@ -19,6 +19,9 @@ slider jumps back. Details, integration rules and the list of Claude 2's stores 
 Dec 9 evening, round 2 (same branch): download/queue/cover isolation, bulk-migration review, all-profiles
 backup, owner-only set-aside review, real-device checklist. **Claude 2: the exact list of your stores still shared
 between profiles and the agreed isolation convention are in `docs/LIBRARY_RELIABILITY.md`.**
+Round 3: cross-profile audit of all jobs/caches. **Claude 2, action needed before final device testing:** scope
+the stores in "Request to Claude 2" (incl. `mugi_discovery.json` on `engine/atlas2`); `ProfileStoreGuardTest`
+tracks what's left. Claude 1: one combined phone/foldable/tablet pass after that, checklist in the same doc.
 
 ## Status by area (inspected in code, not just "released")
 

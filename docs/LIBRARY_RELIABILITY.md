@@ -73,7 +73,10 @@ NOT merged, NOT released. Owner approval needed before any merge.
 | `mugi_kb2` / `mugi_atlas_x_read` (`plan_ch_<id>`, `plan_day_<id>`, `mu_at_*`, `index_at`) | MugiAtlasPlus.kt | reading plans keyed by book id; index state per library |
 | `mugi_work_info` (`w<mangaId>`) | MugiWorkInfo.kt | work info keyed by book id |
 | `mugi_catalogs` (`<host>.ok/.fail`, filters) | MugiCatalogs.kt | host health can stay global; saved filters are personal |
-| Companion notes / extracted info (future) | — | must be per profile from day one |
+| Companion (`engine/atlas2`) | `files/mugi_companion/<profile>` | already per profile: keep |
+| `files/mugi_discovery.json` (`engine/atlas2`, MugiDiscovery) | MugiDiscovery.kt | recommendations built from one profile's library: B would see A's Discovery → `mugi_discovery_<profile>.json` |
+| `files/mugi_find/` (`engine/atlas2`) | MugiSourceFind | fine if keyed only by title/source; if a key includes a book id or the result names a user's book, per profile |
+| `files/mugi_kb2/` | MugiAtlasPlus.kt:720 | per profile if it holds anything keyed by book id |
 I moved my own keys out of `mugi_metadata` (MugiAltSources: `auto_backups`, `auto_found`, `auto_tried`,
 per-book failures, `not_same`) onto `scopedName("mugi_metadata")`; your keys in that file are untouched, so if you
 switch the file to `scopedName("mugi_metadata")` too the two sets simply share the per-profile file.
@@ -81,6 +84,13 @@ switch the file to `scopedName("mugi_metadata")` too the two sets simply share t
   replace = true, …)` (or `MigrateMangaUseCase.preview` + `invoke`). No direct chapter/favorite writes.
   `MigrationListViewModel` still pre-selects the candidate with the most chapters; the bulk review now marks
   any doubtful identity unticked, but your identification should replace that pick.
+
+### Request to Claude 2 (owner asked for it to be finished before final testing)
+Please move every row above that isn't "keep" to `MugiProfileData.scopedName(...)` (prefs) or a per-profile
+file name, sort old entries with `MugiProfileData.Lookup` (quarantine when unsure; never hand all to the owner),
+and add the base to `MugiProfileData.ALL_SCOPED`. `ProfileStoreGuardTest` (tsundoku app tests) lists your
+pending names in `pendingClaude2`; remove each one as you scope it. A new unscoped `getSharedPreferences("…")`
+or `getDefaultSharedPreferences(` fails that test. Please reply in HANDOFF_CURRENT.md when done.
 
 ## Downloads (checked Dec 9)
 - Already physically separate: owner `downloads/`, others `profiles/p-<id>/downloads/` (StorageManager,
@@ -96,6 +106,29 @@ switch the file to `scopedName("mugi_metadata")` too the two sets simply share t
   to that profile once, only when exactly one other profile (and not the owner) has that book; otherwise left
   in place and listed for the owner. Deleting a profile keeps its downloads folder.
 - Not in-app: the storage folder is a normal phone folder, so a file manager can see every profile's folders.
+
+## Round 3 (Dec 9 night): cross-profile access audit
+- Every one-shot job that names books/files/choices of a profile is stamped (`MugiProfileJobs.stamp`) and
+  waits (retry) while another profile is open: migration, quick-migrate, backup (manual), restore, library
+  update (selected books), library clear, library export, mass import, LNReader import, EPUB export, chapter
+  reminders. Periodic work (library update, automatic backup, tracker queue, downloads) always uses the open
+  profile's own queue/folder.
+- Fixed leaks found in the audit: the download index cache (`dl_index_cache_v3`, shared: a profile could load
+  another's list of downloaded books, Secret ones included), library tag/source cache, machine-translation
+  cache (files named by book/chapter id), tracker-list snapshot, Discover search history. All per profile;
+  old translations sorted by chapter, the rest are caches and rebuilt.
+- Notifications of the previously open profile are cleared when another profile starts.
+- Secret Library private flags are written synchronously (a switch right after "Make private" can't lose it).
+- Interrupted migration re-run doesn't double reading time; staged profile restores resume until finished
+  (WorkManager KEEP prevents a second copy); Secret Library restore and migration are idempotent.
+- Set-aside panel never shows contents (only kind/count); an item can go only to a profile that has that book,
+  and never from a profile where it's Secret to one where it's public. Screen lock + MugiVerse PIN if set
+  (the Secret Library backup panel asks the same).
+- PIN-protected profiles in an all-profiles backup: only "had a PIN" is stored; on restore their part waits
+  until that profile has a PIN again.
+- All-profiles backup: another profile's library can't be read without mixing data, so it isn't backed up
+  from the owner. Parts are marked fresh / OUTDATED (> 7 days) / MISSING, and the owner can ask outdated
+  profiles to back themselves up automatically the next time each is opened.
 
 ## Bulk migration
 - `BulkMigrationReviewDialog`: every proposed replacement is checked first (chapters lined up). Different title
@@ -132,6 +165,12 @@ switch the file to `scopedName("mugi_metadata")` too the two sets simply share t
    restore on a fresh install → books only in the Secret Library.
 8. All-profiles backup: create in Owner, restore on a fresh install → Owner now, Test when opened; no PINs.
 9. Novel: drag the slider back from 80% to 20% → reopening lands at 20%; rotate during reading → no reset to 0.
+10. Rapid switching: start a bulk migration / restore / download in Test, switch to Owner at once, then back
+    → nothing ran in Owner, Test's work finishes in Test; no Test notifications remain in Owner.
+11. PIN-less restore: back up all profiles with Test PIN-protected; restore on a fresh install → Test's library
+    stays out until Test has a PIN.
+12. Layouts: run 1–9 on a phone, the Fold (folded and unfolded) and a tablet; preview, bulk review and the
+    Data-settings panels must fit and scroll.
 
 ## Not done / limits
 - All-profiles backup uses other profiles' newest own backups (it can't read a library that isn't active).
