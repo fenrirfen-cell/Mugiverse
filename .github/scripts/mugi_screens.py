@@ -1246,13 +1246,15 @@ def atlasx_checks(f):
                 adb(f"shell input tap {x} {max(int(h * 0.3), y - int(h * 0.09))}"); opened = True; break
         time.sleep(8)
         ok = scroll_to("Story tools")
-        scroll(250)
+        # bring the chips to mid-screen (at the bottom they sit under the system navigation buttons)
+        scroll(int(h * 0.35)); time.sleep(1)
         shot(f, "x06_details_story_tools")
         flog(opened and ok, "Details page has Story tools (Universe · Story Memory · Story Bridge · Plan)")
         for chip, name, extra in [("Universe", "x07_universe", "x07b_universe_list"), ("Franchise", "x07c_franchise", None), ("Story Bridge", "x08_bridge", None), ("Story Memory", "x09_memory", None), ("Plan", "x10_planner", None)]:
             if tap_text(chip, exact=True):
                 time.sleep(9); shot(f, name)
-                flog(any(chip.split()[0] in t or "Catch-Up" in t or "Explorer" in t for t in texts()), f"{chip} opens from details")
+                page_title = {"Universe": "Universe Explorer", "Franchise": "Complete Franchise", "Story Bridge": "Story Bridge", "Story Memory": "Story Memory", "Plan": "Catch-Up"}[chip]
+                flog(any(page_title in t for t in texts()) and not any("Story tools" == t for t in texts()), f"{chip} opens from details")
                 if extra and tap_text("List", exact=True):
                     time.sleep(2); shot(f, extra)
                 if chip == "Franchise":
@@ -1264,7 +1266,7 @@ def atlasx_checks(f):
                 if chip == "Story Bridge" and tap_text("Sources checked", exact=True):
                     time.sleep(1); scroll(600); shot(f, "x08b_bridge_sources")
                 back()
-                scroll_to("Story tools", 3)
+                scroll_to("Story tools", 3); scroll(int(h * 0.35)); time.sleep(1)
         back(); back()
 
     def captains_log():
@@ -1368,7 +1370,7 @@ def atlasx_checks(f):
             if "Frieren" in t and y > h * 0.4:
                 adb(f"shell input tap {x} {max(int(h * 0.3), y - int(h * 0.09))}"); break
         time.sleep(8)
-        if scroll_to("Story tools") and tap_text("Universe", exact=True):
+        if scroll_to("Story tools") and (scroll(int(h * 0.35)) or True) and tap_text("Universe", exact=True):
             time.sleep(8); back()
             details_ok = any("Story tools" in t for t in texts())
         flog(details_ok, "Back from Universe returns to the same details page")
@@ -1397,7 +1399,8 @@ def atlasx_checks(f):
         time.sleep(2.5)
         shot(f, "x24_compass_tap_library")
         after = texts()
-        flog(in_library and any("Library" in t for t in after) and not any(t == "Story Paths" for t in after), "Compass tap in the Library stays in the Library")
+        # a tap opens the Atlas of the mode you're in (Reading Atlas here), never Cinema
+        flog(in_library and any("Reading Atlas" in t for t in after) and not any(t == "Unexplored" for t in after), "Compass tap in the Library opens Reading Atlas (not Cinema)")
         go_mode("Watch"); time.sleep(5)
 
     for name, fn in [("details", details_tools), ("log", captains_log), ("alerts", alerts), ("calendar", calendar),
