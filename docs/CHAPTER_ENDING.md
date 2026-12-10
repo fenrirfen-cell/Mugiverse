@@ -1,0 +1,68 @@
+# Chapter ending redesign — handoff (Claude 4 for Claude 2, Dec 10)
+
+Owner-approved design (ZIP `MugiVerse_Chapter_Ending_1`: `references/approved_final.png`, artwork in
+`artwork/`). Claude 2 hit his usage limit; this branch takes the feature over. **Not merged, not released.**
+
+## Branches (independent of Claude 1's review)
+- App `feature/chapter-ending` = `engine/combined` 69f5051 + tsundoku gitlink + this doc.
+- tsundoku `feature/chapter-ending` = tsundoku `engine/combined` 2b7b6cb + one feature commit (09f2c7c).
+- `engine/combined`, `engine/atlas2`, `engine/reliability`, `feature/library-reliability`: **not touched.**
+  No reliability code was redone; the per-profile prompt store (`MugiProfileData.scopedName("mugi_chapter_end")`)
+  from Claude 3 is kept as is.
+
+## For Claude 1 (integration dependencies)
+- Files changed (tsundoku only): `presentation/reader/MugiChapterEnd.kt` (panel rewritten; `FolderPicker`,
+  `MugiChapterEndPrompt`, `MugiRopeCorner` signatures unchanged), new `presentation/reader/MugiChapterEndState.kt`,
+  `ChapterTransition.kt` (Mugi branch only), `ReaderTransitionView.kt` (+`direction` arg with default),
+  `PagerTransitionHolder.kt`, `WebtoonTransitionHolder.kt`, `NovelViewer.kt` (`addMugiLibraryPrompt` /
+  `addNextChapterButton` only), 3 webp in `res/drawable-nodpi`, one test. No app (composeApp) code changed.
+- Merge path: merge tsundoku `feature/chapter-ending` into whatever tsundoku head you integrate, then point the
+  gitlink at that merge. It branches from `engine/combined`, so on top of it the merge should be clean.
+- `MugiAddToLibraryPrompt(manga, finished)` keeps its signature (new optional `lightSurface`).
+
+## What it does
+- Endings (`MugiChapterEndState.decide`, unit-tested): next chapter exists → Chapter N / Complete + Next cue;
+  ongoing latest → "You're all caught up" / "Waiting for the next chapter"; completed story AND a trusted total
+  (tracker `totalChapters` or cached `MugiWorkInfo.chapters`) reached → "Story complete" / "The End" /
+  "Journey completed"; anything else (unknown/cancelled/licensed status, source paused / login / unavailable /
+  not installed, later chapters the reader can't reach, unnumbered chapter, catalogs disagree, completed without
+  a trusted total) → "Chapter N / Complete" + "No next chapter available". Only local reads (DB, tracker rows,
+  cached work info, source health) — no network at chapter end. Ending never depends on save state.
+- Direction from the ACTIVE viewer: R2L pager → "← Next · Chapter N / Swipe right to continue"; L2R pager and
+  paged novels → "Next · Chapter N → / Swipe left"; vertical pager → "Swipe up"; webtoon / scrolling novels →
+  "Scroll down". The cue line is optionally tappable (same `loadNextChapter()` as before); swipes and tap zones
+  untouched. Artwork is never flipped.
+- Library row (only for an unsaved, eligible book — existing rules: Mugi host, prompts on, per-book Not now,
+  not incognito, not private, **and now also not while the Secret Library view is open or Read is locked**):
+  auto-sort sure → "Folder · Auto-sort" + "+ Add to library"; otherwise "Choose folder" (existing picker);
+  no folders → "+ Add to library". Saves through the shared `MugiAddToLibrary.save` (dup-tap guard, Secret rules,
+  metadata, enhanced trackers) instead of the old card's own copy. On success only: green check "In your library",
+  buttons become folder selector + Undo (same geometry). Undo reverses only this prompt's save in this session and
+  profile (favourite off + categories cleared, like before); historic membership never gets the prompt or Undo.
+  "Not now" keeps the row height ("You can add it any time from the book page"). Errors keep the unsaved state.
+- Eligibility kept as the code had it (from the FIRST finished chapter, decided Dec 4 in d306152); the guide's
+  "from chapter 2 onward" was NOT applied — owner to confirm.
+- Look: no card; inherits the reader background (white/black/gray/auto). Light pages get darker accents and the
+  art on a black rounded vignette; edges of the art fade out. Ice blue #7DD3FC, mint #79D5AB (Voyage keeps gold).
+  Serif = system serif (Modern otherwise uses sans; Playfair stays Voyage-only).
+- Motion: static art; 280 ms fade + 12 dp rise once per ending per session, 250 ms crossfades on save state;
+  skipped when Android animations are off. Art decoded once on IO and cached (3 × ~0.6 MB).
+- Layout safety: on fixed pages the art shrinks (hidden < 96 dp) before text clips; horizontal pages can scroll
+  vertically for very large fonts; room is left for the existing loading/retry views.
+
+## Known limits
+- No real character animation yet (needs frame sequences); static art is the approved fallback.
+- Novel reader in **WebView** mode (`NovelWebViewViewer`) still has no ending panel (it had no prompt before either).
+- Vertical pager with a huge font in landscape can still clip (no vertical scroll there, to keep swipes).
+- `UpdateManga.awaitUpdateFavorite(false)` on Undo also notifies source trackers (existing behaviour of removal).
+- Not device-tested. Emulator/real-device matrix from the guide is still to do (see checklist below).
+
+## Device checklist (from the guide)
+3 endings × saved/unsaved/auto-sort off × vertical/RTL/LTR; unknown metadata; save failure; final vs ongoing
+latest; next-page gestures; no scroll jump in webtoon when saving / Not now; Fold cover + inner, tablet,
+landscape, font 1.3–2.0×, long titles, missing cover; white/gray/auto backgrounds; rotation mid-save;
+regular vs Secret (prompt must not appear in the Secret view); profile switch; Undo; manual folder; tracker and
+progress unchanged after Undo; reader load / scrolling time before vs after.
+
+## Build
+See "Build results" below (filled after the CI run).

@@ -1,5 +1,9 @@
 # MugiVerse — current handoff (Dec 7, 2026)
 
+> **Dec 10 (Claude 4, taking over from Claude 2): chapter-ending redesign** on `feature/chapter-ending` (app +
+> tsundoku), branched from `engine/combined`; Claude 1's branches untouched. Details, integration notes for
+> Claude 1 and limits: `docs/CHAPTER_ENDING.md`. Not merged, not released.
+
 > **Dec 9 (Claude 3): Library fixes after r634** on `fix/library-r634` (app + tsundoku). Summary and limits in
 > `docs/AUDIT_r630.md` → "Library fixes after r634". Friends/Community/new Watch Party stay paused; legacy Nuvio
 > Watch Party stays disabled; Voyage stays locked.
