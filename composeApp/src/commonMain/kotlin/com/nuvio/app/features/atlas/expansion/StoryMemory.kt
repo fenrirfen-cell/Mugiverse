@@ -111,12 +111,14 @@ fun firstMet(credits: List<CastCredit>): List<CastCredit> {
 }
 
 /**
- * Pure (tested): seasons whose whole cast counts as met — every aired episode of it is in your history, or it comes
- * before the season you're in (earlier seasons count as seen). The season you're in only counts episode by episode.
+ * Pure (tested): seasons whose whole cast counts as met — only seasons where every aired episode is in your viewing
+ * history. A season you skipped or only partly watched (earlier or current) is never assumed watched: its cast
+ * counts episode by episode, from the episodes your history confirms. [b] is kept for callers; it adds nothing.
  */
+@Suppress("UNUSED_PARAMETER")
 fun wholeSeasonsMet(eps: List<EpisodeInfo>, watched: Set<Pair<Int, Int>>, b: Pair<Int, Int>): Set<Int> =
     eps.filter { it.season > 0 }.groupBy { it.season }
-        .filter { (season, l) -> season < b.first || l.all { (season to it.episode) in watched } }.keys
+        .filter { (season, l) -> l.isNotEmpty() && l.all { (season to it.episode) in watched } }.keys
 
 /**
  * Pure (tested): an anime's watched episodes for recaps. With episode-by-episode history, only those episodes (gaps
@@ -369,9 +371,10 @@ internal object StoryMemoryRepository {
     }
 
     /**
-     * Series regulars and guests you've met: the whole cast of seasons that count as met (TMDB aggregate credits,
-     * most-credited first), then for the season you're in only the cast of each episode you've watched (episode
-     * credits, at most [MAX_EPISODE_CREDITS] lookups, cached). Nothing from an episode you haven't watched.
+     * Series regulars and guests you've met: the whole cast of seasons you finished (every aired episode in your
+     * history; TMDB aggregate credits, most-credited first); for every other season only the cast of each episode
+     * your history confirms (episode credits, at most [MAX_EPISODE_CREDITS] lookups, cached). Skipped seasons are
+     * never assumed watched; nothing from an episode you haven't watched.
      */
     private suspend fun tvCast(tmdbId: String, eps: List<EpisodeInfo>, within: List<EpisodeInfo>, watched: Set<Pair<Int, Int>>, b: Pair<Int, Int>): List<CastCredit> {
         val whole = wholeSeasonsMet(eps, watched, b)

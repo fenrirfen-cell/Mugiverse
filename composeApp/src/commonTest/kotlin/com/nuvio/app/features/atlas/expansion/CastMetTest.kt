@@ -13,12 +13,13 @@ class CastMetTest {
 
     private fun ep(s: Int, e: Int) = EpisodeInfo(s, e, "S${s}E$e", null, null)
 
-    @Test fun earlierSeasonsAndFinishedSeasonsCountWhole_currentSeasonDoesNot() {
+    @Test fun onlyFinishedSeasonsCountWhole_skippedOrPartlyWatchedNever() {
         val eps = (1..3).flatMap { s -> (1..4).map { e -> ep(s, e) } }
         val watched = setOf(1 to 1, 3 to 1, 3 to 2) // season 1 barely watched, season 2 skipped, in season 3
-        assertEquals(setOf(1, 2), wholeSeasonsMet(eps, watched, 3 to 2))
+        assertEquals(emptySet(), wholeSeasonsMet(eps, watched, 3 to 2))
+        assertEquals(setOf(1), wholeSeasonsMet(eps, watched + (1..4).map { 1 to it }, 3 to 2))
         val allOfThree = watched + (1..4).map { 3 to it }
-        assertEquals(setOf(1, 2, 3), wholeSeasonsMet(eps, allOfThree, 3 to 4))
+        assertEquals(setOf(3), wholeSeasonsMet(eps, allOfThree, 3 to 4))
         assertEquals(emptySet(), wholeSeasonsMet(eps.filter { it.season == 1 }, setOf(1 to 1), 1 to 1))
     }
 
