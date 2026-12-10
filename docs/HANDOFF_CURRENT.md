@@ -667,3 +667,30 @@ Not compiled yet (owner: one combined build at the very end, now after the Libra
   generations appear only after it's merged + bundled (owner approval). MyAnimeList / MangaUpdates relations are used
   on the Library side (MugiWorkInfo), not in Cinema's franchise view. Tracker statuses are not shown in Cinema.
 - Tests: `FranchiseViewsTest` (main line, forks, roles, views, membership, show counting, corrections parse/apply).
+
+## Reading Atlas 2.0 — Phase D done (Claude 2, Dec 10; tsundoku 9dd3a309b)
+- **Reading position (viewport dwell)**: `MugiCompanionText.Dwell` (pure, tested). The textview `NovelViewer` reports
+  the exact visible part of the current chapter (from its block's top/bottom and the scroll view height); the
+  `NovelWebViewViewer` reports its live ratio with an estimated window (view height ÷ loaded content height, or one
+  page in paged mode — conservative). Time between reports is credited to the paragraphs that were on screen, in
+  reading order, each up to words/4 s (min 2 s); flings and jumps get no credit; TTS chunks count as spoken. Confirmed
+  position advances only through an unbroken run from where this reading started (a jump into the middle doesn't make
+  the skipped part read). UI thread cost: one bounded channel offer (`MugiCompanion.onViewport`); parsing and
+  processing run on one background worker; disabled books are skipped from a 30 s cache. The old 12 s rule stays only
+  as a fallback for chapters no viewer reports (`onReadProgress`). Reader behaviour unchanged (hook only, never in
+  incognito: `ReaderViewModel.reportNovelViewport`).
+- **Data** (per book, per profile, on the phone): appearances per chapter (read chapters only), relationships only
+  from evidence sentences ("X's sister, Y", "X, the master of Y"; both names already met; short quote + chapter kept;
+  Confirm / Not right), glossary term suggestions (definitions only from you), extractive recaps (≤ 3 sentences per
+  read chapter, last 60 chapters, labelled "extracted"), notes with tags / search / edit (old notes migrated),
+  catalog verification (weekly, AniList character list of novels identified on AniList: names you met become
+  "catalog"; the list itself is never shown), backup / restore (system file picker; merge — your edits win, nothing
+  deleted; Secret Library books never exported or imported).
+- **Not done (honest)**: D.6 backfill (already-read downloaded chapters while charging + idle) — needs reading a
+  downloaded novel chapter outside the reader (`DownloadPageLoader` path); next step: a WorkManager job (charging +
+  idle constraints) that loads `page.text` through `DownloadProvider` for read chapters of opted-in books and feeds
+  `MugiCompanion.process` with target 1.0. D.3 on-device AI summary: not integrated — ML Kit GenAI (Gemini Nano)
+  availability on the owner's Galaxy Z Fold couldn't be checked from here (no device); extractive recaps are used.
+  Character "co-occurrence" stays "often mentioned with" (counts only).
+- Tests: `MugiCompanionTextTest` (dwell, fling, jump, TTS, relations, terms, recap, catalog verification, backup
+  merge, notes migration).

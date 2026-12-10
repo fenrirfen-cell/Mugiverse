@@ -225,11 +225,11 @@ unless the phase can't be checked otherwise.
 - [x] Phase A — four tabs on screen (tsundoku fc5a941c1 + app StoryMemory/StoryBridge; not yet compiled — final build after all phases)
 - [x] Phase B — Calendar + watch states (tsundoku b71abf091)
 - [x] Phase C — Complete Franchise 2.0 + corrections (signing key pending from the owner)
-- [ ] Phase D — Companion 2.0
+- [x] Phase D — Companion 2.0 (tsundoku 9dd3a309b; D.6 backfill and on-device AI summary not done — see handoff)
 - [ ] Phase E — Expedition 2.0 + Detective 2.0
 - [ ] Phase F — benchmarks, performance, final build
 
-Next starting point: **Phase D, step 1** (Companion reading-position detection: viewport dwell hook in both novel viewers).
+Next starting point: **Phase E, step 1** (Expedition natural-language parsing into editable filters).
 
 ## 7. After Atlas (owner, Dec 10) — Library reliability, then ONE final build
 After Phases A–F, Claude 2 takes over the four remaining Library edge cases in `docs/LIBRARY_RELIABILITY.md`
