@@ -485,7 +485,7 @@ private fun StoryPaths(state: AtlasRepository.State, open: (AtlasEntry) -> Unit,
         items(state.franchises, key = { "path-" + it.key }) { f ->
             val isOpen = expanded == f.key || (expanded == null && f == state.franchises.first())
             val custom = store.orders[f.key]
-            val story = f.tracks.firstOrNull { it.keys.isNotEmpty() && it.outline.isEmpty() }
+            val story = f.tracks.firstOrNull { !it.reference && it.keys.isNotEmpty() && it.outline.isEmpty() }
             val outlines = f.tracks.filter { it.outline.isNotEmpty() }
             val community = outlines.getOrNull(communityPick[f.key] ?: 0) ?: outlines.firstOrNull()
             val confidence: AtlasConfidence? = when {
@@ -523,7 +523,7 @@ private fun StoryPaths(state: AtlasRepository.State, open: (AtlasEntry) -> Unit,
                     )
                 }
                 if (isOpen) {
-                    LaunchedEffect(f.key) { AtlasRepository.expandAnime(f.key); AtlasRepository.loadEpisodeGroups(f.key) }
+                    LaunchedEffect(f.key) { AtlasRepository.expandAnime(f.key); AtlasRepository.loadEpisodeGroups(f.key); AtlasRepository.attachReferenceOrders(f.key) }
                     com.nuvio.app.features.atlas.expansion.AtlasFranchiseActions(f)
                     if (f.key in state.expanding) {
                         Text("Loading the full story line…", color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 14.dp, bottom = 6.dp))
@@ -541,7 +541,9 @@ private fun StoryPaths(state: AtlasRepository.State, open: (AtlasEntry) -> Unit,
                     // provenance: where the order comes from, never a stronger claim than the data allows
                     val provenance = when {
                         custom != null -> "Your own order"
-                        order == PathOrder.COMMUNITY && community != null -> community.name + " · " + community.sources.joinToString(", ") + " · user-made, not verified"
+                        order == PathOrder.COMMUNITY && community != null -> community.name + " · " + community.sources.joinToString(", ") +
+                            (if (community.confidence == AtlasConfidence.VERIFIED) "" else " · user-made, not verified") +
+                            (if (community.reference) " · separate from release and story order" else "")
                         order == PathOrder.COMMUNITY -> "No community order for this one — showing the story order"
                         view == AtlasView.RELEASE -> "Release dates from " + f.entries.map { it.source.label }.distinct().joinToString(" and ")
                         story != null -> buildString {
@@ -572,7 +574,12 @@ private fun StoryPaths(state: AtlasRepository.State, open: (AtlasEntry) -> Unit,
                             Text("Several community orders exist for this show; they're shown separately, never merged.", color = MugiModern.Muted, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp))
                         }
                         // episode-level community order: the source's own sections, names only (spoiler-safe)
-                        community.outline.forEachIndexed { i, line -> TimelineRow(null, i + 1, line, null, open, titles, last = i == community.outline.lastIndex) }
+                        // a reference order lists every work in its own order; works found in this franchise open their details
+                        val byKey = f.entries.associateBy { it.key }
+                        community.outline.forEachIndexed { i, line ->
+                            val e = community.outlineKeys.getOrNull(i)?.let { byKey[it] }
+                            TimelineRow(e, i + 1, line, null, open, titles, last = i == community.outline.lastIndex)
+                        }
                     } else {
                         val ordered = if (custom != null) {
                             val pos = custom.withIndex().associate { it.value to it.index }

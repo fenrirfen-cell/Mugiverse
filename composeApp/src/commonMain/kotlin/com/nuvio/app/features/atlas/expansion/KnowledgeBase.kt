@@ -189,6 +189,9 @@ object KnowledgeBase {
      * "tmdbMovie" or "imdb". One-to-one links only (a TMDB show Wikidata splits over several AniList entries gives
      * null): never by title.
      */
+    /** Reference orders (orders.json), as text for ReferenceOrders to validate; null when the KB has none. */
+    suspend fun ordersText(): String? = (shard("orders.json") as? JsonObject)?.toString()
+
     suspend fun aniListForExternal(kind: String, value: String): Int? {
         val index = externalIndex ?: run {
             val anime = (shard("ids.json") as? JsonObject)?.get("anime") as? JsonObject ?: return null

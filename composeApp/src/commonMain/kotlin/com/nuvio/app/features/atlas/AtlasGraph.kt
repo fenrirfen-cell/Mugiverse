@@ -109,7 +109,7 @@ fun AtlasFranchise.path(view: AtlasView, recaps: Boolean): AtlasPath {
         val dated = pool.filter { it.date != null || it.dateText != null }.sortedBy { it.releaseKey() }
         return AtlasPath(dated, announced, pool.filter { it.date == null && it.dateText == null })
     }
-    val story = tracks.firstOrNull { it.keys.isNotEmpty() && it.outline.isEmpty() }
+    val story = tracks.firstOrNull { !it.reference && it.keys.isNotEmpty() && it.outline.isEmpty() }
     val byKey = pool.associateBy { it.key }
     val spine: List<AtlasEntry> = if (story != null) {
         story.keys.mapNotNull { byKey[it] } +
@@ -164,6 +164,13 @@ data class AtlasTrack(
     val sameAsRelease: Boolean = false,
     /** Episode-level orders (TV): the source's own sections, e.g. "Part 1 · 12 episodes", in order. */
     val outline: List<String> = emptyList(),
+    /** Reference orders: the franchise entry for each [outline] line (null = that work isn't in this franchise). */
+    val outlineKeys: List<String?> = emptyList(),
+    /**
+     * A whole-franchise reference order from a named source (see ReferenceOrders). Shown on its own,
+     * labelled; never used as the story order, the release order or for progress.
+     */
+    val reference: Boolean = false,
 )
 
 data class AtlasProgress(val done: Int, val total: Int, /** Entries begun but not finished (shown apart from completed). */ val started: Int = 0) {

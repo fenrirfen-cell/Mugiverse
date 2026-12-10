@@ -88,6 +88,8 @@ object AtlasRepository {
             result.franchises.filter { it.key.startsWith("tmdb:tv:") }.map { it.key }.forEach { key ->
                 runCatching { loadEpisodeGroups(key) }
             }
+            // whole-franchise reference orders (shipped + Knowledge Base), kept apart from story/release order
+            _state.value.franchises.map { it.key }.forEach { key -> runCatching { attachReferenceOrders(key) } }
         } catch (e: CancellationException) {
             _state.value = _state.value.copy(loading = false)
             throw e
@@ -530,9 +532,19 @@ object AtlasRepository {
      * Each named group is its own track, labelled Community (user-made, one source each); several
      * groups of the same kind are all offered — never merged. On demand when a show's path opens.
      */
+    /** Attach (or refresh) reference-order tracks for one franchise; matched by ids only, off the main thread. */
+    suspend fun attachReferenceOrders(franchiseKey: String) {
+        val f = _state.value.franchises.firstOrNull { it.key == franchiseKey } ?: return
+        val refs = com.nuvio.app.features.atlas.expansion.AtlasWork.run { com.nuvio.app.features.atlas.expansion.ReferenceOrders.tracksFor(f) } ?: return
+        if (refs.isEmpty() && f.tracks.none { it.reference }) return
+        _state.value = _state.value.copy(franchises = _state.value.franchises.map {
+            if (it.key == franchiseKey) it.copy(tracks = it.tracks.filter { t -> !t.reference } + refs) else it
+        })
+    }
+
     suspend fun loadEpisodeGroups(franchiseKey: String) {
         val f = _state.value.franchises.firstOrNull { it.key == franchiseKey } ?: return
-        if (!franchiseKey.startsWith("tmdb:tv:") || f.tracks.isNotEmpty()) return
+        if (!franchiseKey.startsWith("tmdb:tv:") || f.tracks.any { !it.reference }) return
         val id = franchiseKey.removePrefix("tmdb:tv:").toIntOrNull() ?: return
         val list = runCatching {
             json.decodeFromString<EpisodeGroups>(tmdbText("tv/$id/episode_groups", 7 * 86_400_000L) ?: return).results
@@ -551,7 +563,7 @@ object AtlasRepository {
             )
         }
         if (tracks.isEmpty()) return
-        _state.value = _state.value.copy(franchises = _state.value.franchises.map { if (it.key == franchiseKey) it.copy(tracks = tracks) else it })
+        _state.value = _state.value.copy(franchises = _state.value.franchises.map { if (it.key == franchiseKey) it.copy(tracks = tracks + it.tracks.filter { t -> t.reference }) else it })
     }
 
     @Serializable private data class EpisodeGroups(val results: List<EpisodeGroupRef> = emptyList())
