@@ -25,6 +25,13 @@ tracks what's left. Claude 1: one combined phone/foldable/tablet pass after that
 CI note (run 48459305569): all 789 Read-side tests pass; one Watch-side test failed,
 `ExternalPlaybackProgressTest.infuseReturnIsSavedForItsOriginalProfile` (composeApp, untouched by this branch;
 it passed in the two previous runs on the same base, so it looks order-dependent). Owner of the Watch side, please check.
+Round 4 (Claude 3): per-process profile identity, safe backup writes, chooser/PIN gate for outside entry points
+(androidApp NuvioReadApplication + composeApp MugiProfileUnlock: Claude 1, please keep when integrating), retired
+profile ids, and a fix for that Watch test's cross-test bleed (WatchProgressRepository.awaitBackgroundWorkForTests).
+**Claude 2 now owns Reading Atlas 2.0 incl. frontend: please confirm in this file when the stores listed in
+LIBRARY_RELIABILITY.md "Request to Claude 2" are per profile and ProfileStoreGuardTest's pending list is empty.**
+Integration plan once both are ready: rebase both branches on the same nuvio-embed, one CI run, then one combined
+automated + real-device session (phone, Fold folded/unfolded, tablet) using the checklist; no merge without owner OK.
 
 ## Status by area (inspected in code, not just "released")
 

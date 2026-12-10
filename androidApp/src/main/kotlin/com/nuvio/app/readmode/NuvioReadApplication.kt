@@ -457,17 +457,40 @@ class NuvioReadApplication : App() {
         p.recoverOwner = { code, pin -> store.recoverOwner(app, code, pin) }
         // applying a Safe Browse change needs a fresh start of the app
         p.restart = {
-            flags.edit().putBoolean("skip_chooser_once", true).commit()
+            flags.edit().putLong("skip_chooser_at", System.currentTimeMillis()).commit()
             val launch = packageManager.getLaunchIntentForPackage(packageName)
                 ?.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
             if (launch != null) startActivity(launch)
             android.os.Process.killProcess(android.os.Process.myPid())
         }
+        // The chooser is skipped only right after a PIN-verified switch or restart (within 30 s), so a
+        // restart that never completed can't open a protected profile without its PIN later on.
         p.consumeSkipChooser = {
-            val skip = flags.getBoolean("skip_chooser_once", false)
-            if (skip) flags.edit().putBoolean("skip_chooser_once", false).commit()
+            val at = flags.getLong("skip_chooser_at", 0L)
+            flags.edit().remove("skip_chooser_at").remove("skip_chooser_once").commit()
+            val skip = com.nuvio.app.mugi.MugiProfileUnlock.skipStillValid(at, System.currentTimeMillis())
+            if (skip) p.unlocked = true
             skip
         }
+        // Screens opened from outside before the chooser was passed (deep links, notifications,
+        // shortcuts, file opens) go back to the chooser when the open profile has a PIN.
+        registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
+            override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) {
+                if (p.unlocked) return
+                val launcher = packageManager.getLaunchIntentForPackage(packageName) ?: return
+                if (a.componentName == launcher.component) return
+                val active = store.profiles(app).firstOrNull { it.id == store.activeId(app) }
+                if (!com.nuvio.app.mugi.MugiProfileUnlock.mustSendToChooser(p.unlocked, active?.hasPin == true)) return
+                a.startActivity(launcher.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK))
+                a.finish()
+            }
+            override fun onActivityStarted(a: android.app.Activity) {}
+            override fun onActivityResumed(a: android.app.Activity) {}
+            override fun onActivityPaused(a: android.app.Activity) {}
+            override fun onActivityStopped(a: android.app.Activity) {}
+            override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) {}
+            override fun onActivityDestroyed(a: android.app.Activity) {}
+        })
         p.showChooser = {
             flags.edit().putBoolean("skip_chooser_once", false).commit()
             val launch = packageManager.getLaunchIntentForPackage(packageName)
@@ -477,7 +500,7 @@ class NuvioReadApplication : App() {
         }
         p.switchTo = { id ->
             store.setActive(app, id)
-            flags.edit().putBoolean("skip_chooser_once", true).commit()
+            flags.edit().putLong("skip_chooser_at", System.currentTimeMillis()).commit()
             val launch = packageManager.getLaunchIntentForPackage(packageName)
                 ?.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
             if (launch != null) startActivity(launch)

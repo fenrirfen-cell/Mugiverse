@@ -86,6 +86,8 @@ switch the file to `scopedName("mugi_metadata")` too the two sets simply share t
   any doubtful identity unticked, but your identification should replace that pick.
 
 ### Request to Claude 2 (owner asked for it to be finished before final testing)
+Claude 2 now owns all of Reading Atlas 2.0, frontend included, so every Atlas/Smart Sort/identification/
+recommendation/Companion store and screen below is his to isolate.
 Please move every row above that isn't "keep" to `MugiProfileData.scopedName(...)` (prefs) or a per-profile
 file name, sort old entries with `MugiProfileData.Lookup` (quarantine when unsure; never hand all to the owner),
 and add the base to `MugiProfileData.ALL_SCOPED`. `ProfileStoreGuardTest` (tsundoku app tests) lists your
@@ -129,6 +131,37 @@ or `getDefaultSharedPreferences(` fails that test. Please reply in HANDOFF_CURRE
 - All-profiles backup: another profile's library can't be read without mixing data, so it isn't backed up
   from the owner. Parts are marked fresh / OUTDATED (> 7 days) / MISSING, and the owner can ask outdated
   profiles to back themselves up automatically the next time each is opened.
+
+## Round 4 (Dec 9 late): verification pass
+- **Profile identity is fixed per app process** (`MugiProfileStore.activeId` is read once; `chosenId` is the
+  saved choice). Switching profile saves the choice and restarts the process, so from a job's first write to its
+  last, every database/settings/file access goes to the profile the process was started for — even in the
+  moment between saving a new choice and the restart. Stamped jobs check at start that this is their profile.
+  Together: a job can't write, delete or modify another profile's data at any point, not only at start.
+- **Backups never replace a good one with a partial one:** automatic backups are written as `.part`, checked,
+  then renamed; older ones are rotated only after that. A backup to a chosen file is built and checked in a
+  temporary file and copied over only when complete; on failure the chosen file is left alone (it used to be
+  deleted). Same for the all-profiles file; the Secret Library file is sealed in memory and written once.
+- **PIN bypass closed:** the "skip the chooser after a switch" mark is valid for 30 s only (a restart that
+  never completed can't open a protected profile later); screens opened from outside (links, notifications,
+  shortcuts, file opens, the system restoring a screen after the app was killed) go back to "Who's exploring?"
+  until it has been passed in this process when the profile has a PIN. Interrupted PIN entry changes nothing.
+- **Removed profiles:** their ids are retired and never given to a new profile, so a new profile can't land on
+  a removed one's kept downloads, automatic backups or files. The running profile can't be removed.
+- **Protected profiles restored without their PIN:** their part waits until the profile has a PIN again (also
+  when it maps to an existing profile without one). The restore preview shows where each part goes.
+- **ExternalPlaybackProgressTest (Watch side):** the save path it checks is synchronous; the repository also
+  starts background disk writes and pushes that outlive a test and land in the next one. The test now waits for
+  that background work (bounded, 10 s) before and after each test and before checking saved state, through
+  `WatchProgressRepository.awaitBackgroundWorkForTests()`. Not disabled; I couldn't reproduce it locally (no
+  Android SDK here), so CI over several runs is the check.
+
+## Remaining edge cases found in review (no code change, for the owner's decision)
+- A phone file manager can see every profile's download and backup folders (shared storage).
+- A removed profile's downloads and automatic backups stay on the phone with no in-app way to see or free them.
+- Set-aside translation and tracker-list caches aren't in the review panel (they're rebuilt automatically).
+- Bundle restore matches profiles by name when the id isn't here; the preview now shows it before restoring.
+- `MugiAltSources.merge` (duplicate merge) still marks "≤ highest read" on the kept copy.
 
 ## Bulk migration
 - `BulkMigrationReviewDialog`: every proposed replacement is checked first (chapters lined up). Different title

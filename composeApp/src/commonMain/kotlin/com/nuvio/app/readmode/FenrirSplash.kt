@@ -150,7 +150,7 @@ fun FenrirSplash() {
             if (choosing && welcome) {
                 com.nuvio.app.mugi.MugiWelcome(onDone = { welcome = false })
             } else if (choosing) {
-                com.nuvio.app.mugi.MugiProfileChooser(onContinue = { ending = true })
+                com.nuvio.app.mugi.MugiProfileChooser(onContinue = { com.nuvio.app.mugi.MugiLocalProfiles.unlocked = true; ending = true })
             } else {
                 com.nuvio.app.mugi.MugiVerseIntro(
                     onFinished = introDone,

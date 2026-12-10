@@ -330,6 +330,18 @@ object WatchProgressRepository {
         TrackingProviderRegistry.progressProviders().forEach(TrackingProgressProvider::onProfileChanged)
     }
 
+    /**
+     * Tests only: waits for every background write/sync this repository started (disk persists run on
+     * [syncScope], pushes on the account scope). Without it, work left running by one test can land in
+     * the next test's state, which made ExternalPlaybackProgressTest fail now and then.
+     */
+    internal suspend fun awaitBackgroundWorkForTests() = kotlinx.coroutines.withTimeoutOrNull(10_000) {
+        repeat(3) {
+            syncScope.coroutineContext[kotlinx.coroutines.Job]?.children?.toList()?.forEach { it.join() }
+            accountScopeSnapshot().coroutineContext[kotlinx.coroutines.Job]?.children?.toList()?.forEach { it.join() }
+        }
+    }.let { }
+
     fun clearLocalState() {
         val previousAccountJob = synchronized(accountScopeLock) {
             accountScopeJob.also {
