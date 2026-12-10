@@ -1344,6 +1344,142 @@ def atlasx_checks(f):
         step(name, fn)
 
 
+# ---- reader navigation + chapter ending (MUGI_ONLY=reader) ----------------------------------------
+READER_MODES = [("Right to left", "rtl"), ("Left to right", "ltr"), ("Vertical", "vpager"), ("Webtoon", "webtoon")]
+
+
+def _texts():
+    return [" ".join((t or d).split()) for t, d, _, _ in nodes() if (t or d)]
+
+
+def _page_indicator():
+    for t in _texts():
+        m = re.match(r"^\s*(\d+)\s*/\s*(\d+)", t)
+        if m:
+            return int(m.group(1)), int(m.group(2))
+    return None
+
+
+def _turn(mode, forward=True):
+    """One page on, the reader's own swipe for the layout (RTL: finger moves right)."""
+    w, h = size()
+    y = int(h * 0.5)
+    if mode == "rtl":
+        a, b = (int(w * 0.2), int(w * 0.8)) if forward else (int(w * 0.8), int(w * 0.2))
+        adb(f"shell input swipe {a} {y} {b} {y} 250")
+    elif mode == "ltr":
+        a, b = (int(w * 0.8), int(w * 0.2)) if forward else (int(w * 0.2), int(w * 0.8))
+        adb(f"shell input swipe {a} {y} {b} {y} 250")
+    else:
+        a, b = (int(h * 0.8), int(h * 0.25)) if forward else (int(h * 0.25), int(h * 0.8))
+        adb(f"shell input swipe {w // 2} {a} {w // 2} {b} 300")
+    time.sleep(1.8)
+
+
+def _set_mode(f, label, tag):
+    """Reader menu → Reading mode → [label] (the reader's own setting for this book)."""
+    w, h = size()
+    adb(f"shell input tap {w // 2} {h // 2}"); time.sleep(2)  # centre = menu
+    shot(f, f"r0_menu_{tag}")
+    if not (tap_text("Reading mode", exact=True) or tap_text("Reading mode")):
+        return False
+    shot(f, f"r1_modes_{tag}")
+    ok = tap_text(label, exact=True)
+    time.sleep(1.5)
+    tap_text("Close", exact=True)
+    if any("Reading mode" in t for t in _texts()):
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.2)
+    adb(f"shell input tap {w // 2} {h // 2}"); time.sleep(1.5)  # hide the menu again
+    return ok
+
+
+def reader_checks(f):
+    """Reading directions, tap zones and continuous scroll still work, and the chapter ending shows in each."""
+    seed_books()
+    title = "Gamma Tide"  # unsaved, no tags: the add-to-library row is offered from chapter 2
+    for i, (label, tag) in enumerate(READER_MODES):
+        for _ in range(3):
+            if any(t in ("Browse", "Library", "Updates") for t in _texts()):
+                break
+            adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+        if not tap_text("Browse", exact=True):
+            tap_text("Home", exact=True); time.sleep(3)
+            tap_text("Library", exact=True); time.sleep(4)
+            tap_text("GOT IT", exact=True)
+            tap_text("Browse", exact=True)
+        time.sleep(3)
+        if not (tap_text("Local source", exact=True) or tap_text("Local")):
+            flog(False, f"reader {tag}: Local source not found"); shot(f, f"rx_no_local_{tag}"); continue
+        time.sleep(4)
+        if not tap_text(title):
+            flog(False, f"reader {tag}: book not found"); shot(f, f"rx_no_book_{tag}"); continue
+        time.sleep(4)
+        scroll(700)
+        if not (tap_text("Chapter 2", exact=True) or tap_text("Chapter 2")):
+            flog(False, f"reader {tag}: chapter 2 not found"); shot(f, f"rx_no_ch2_{tag}"); continue
+        time.sleep(6)
+        tap_text("GOT IT", exact=True) or tap_text("Got it", exact=True)
+        flog(_set_mode(f, label, tag), f"reader {tag}: reading mode set to {label} from the reader menu")
+        shot(f, f"r2_start_{tag}")
+        # pages turn with the layout's own swipe
+        before = _page_indicator()
+        _turn(tag)
+        after = _page_indicator()
+        if tag != "webtoon":
+            flog(before is not None and after is not None and after[0] == before[0] + 1,
+                 f"reader {tag}: swipe turns one page ({before} -> {after})")
+        # to the chapter end
+        seen = False
+        for _ in range(8):
+            if any(t.endswith("Complete") or t == "Complete" for t in _texts()):
+                seen = True
+                break
+            _turn(tag)
+        shot(f, f"r3_ending_{tag}")
+        tx = _texts()
+        flog(seen, f"reader {tag}: chapter ending shown")
+        flog(any(t.startswith("Next · Chapter 3") for t in tx), f"reader {tag}: 'Next · Chapter 3' shown")
+        cue = {"rtl": "Swipe right to continue", "ltr": "Swipe left to continue",
+               "vpager": "Swipe up to continue", "webtoon": "Scroll down to continue"}[tag]
+        flog(any(cue in t for t in tx), f"reader {tag}: cue '{cue}'")
+        if i == 0:
+            flog(any("Add to library" in t or "Choose folder" in t for t in tx) and any(t == "Not now" for t in tx),
+                 f"reader {tag}: add-to-library row offered at the end of chapter 2 (unsaved book)")
+            # a tap on a button must not also turn the page (tap zones see every touch)
+            if tap_text("Not now", exact=True):
+                time.sleep(2)
+                tx2 = _texts()
+                shot(f, f"r4_not_now_{tag}")
+                flog(any(t == "Complete" for t in tx2) and any("any time from the book page" in t for t in tx2),
+                     f"reader {tag}: 'Not now' keeps the page (no tap-zone page turn) and keeps the row height")
+        # on to chapter 3 with the reader's own navigation
+        _turn(tag)
+        time.sleep(3)
+        shot(f, f"r5_next_chapter_{tag}")
+        w, h = size()
+        adb(f"shell input tap {w // 2} {h // 2}"); time.sleep(2)
+        reached = any("Chapter 3" in t for t in _texts())
+        shot(f, f"r6_menu_ch3_{tag}")
+        flog(reached, f"reader {tag}: continues to chapter 3")
+        adb(f"shell input tap {w // 2} {h // 2}"); time.sleep(1.5)
+        # tap zones still work on ordinary pages (the edge tap, default layout)
+        if tag in ("rtl", "ltr"):
+            p0 = _page_indicator()
+            x = int(w * 0.08) if tag == "rtl" else int(w * 0.92)
+            adb(f"shell input tap {x} {h // 2}"); time.sleep(2)
+            p1 = _page_indicator()
+            flog(p0 != p1 and p1 is not None, f"reader {tag}: edge tap zone moves the page ({p0} -> {p1})")
+        elif tag == "webtoon":
+            sh(f"adb exec-out screencap -p > /tmp/r7a.png")
+            adb(f"shell input tap {w // 2} {int(h * 0.92)}"); time.sleep(2)
+            sh(f"adb exec-out screencap -p > /tmp/r7b.png")
+            moved = open("/tmp/r7a.png", "rb").read() != open("/tmp/r7b.png", "rb").read()
+            shot(f, f"r7_tap_zone_{tag}")
+            flog(moved, f"reader {tag}: bottom tap zone scrolls the strip (screen changed)")
+        leave_reader()
+    open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
+
+
 def run(tag):
     f = f"{OUT}/{tag}"
     # let the emulator settle (the launcher is often busy right after boot)
@@ -1382,6 +1518,13 @@ def run(tag):
         shot(f, f"05_hero_{k:02d}")
     scroll(700); shot(f, "02_watch_home_scrolled")
     scroll(900); shot(f, "03_watch_home_more")
+    if os.environ.get("MUGI_ONLY") == "reader":
+        try:
+            reader_checks(f)
+        except Exception as e:
+            flog(False, f"reader checks stopped: {e}")
+            open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
+        return
     if os.environ.get("MUGI_ONLY") == "visual":
         visual_states(f)
         return

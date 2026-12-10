@@ -152,12 +152,23 @@ object KnowledgeBase {
     suspend fun franchiseOf(aniListId: Int): FranchiseInfo? {
         if (aniListId <= 0) return null
         val all = shard("franchises.json") as? JsonObject ?: return null
-        val index = franchiseIndex ?: HashMap<Int, String>().also { idx ->
-            all.forEach { (q, e) -> ((e as? JsonObject)?.get("members") as? JsonArray)?.forEach { m ->
-                (m as? JsonObject)?.get("al")?.let { (it as? JsonPrimitive)?.intOrNull }?.let { idx.putIfAbsent(it, q) }
-            } }
-            franchiseIndex = idx
-        }
+        val index = franchiseIndex ?: franchiseIndexOf(all).also { franchiseIndex = it }
+        return franchiseFrom(all, index, aniListId)
+    }
+
+    /**
+     * Pure (tested against the shipped format): AniList id → franchise Q-id. The file's keys are sorted, so a work
+     * Wikidata puts in two franchises always resolves to the same (first) one.
+     */
+    internal fun franchiseIndexOf(all: JsonObject): Map<Int, String> = HashMap<Int, String>().also { idx ->
+        all.keys.sorted().forEach { q -> ((all[q] as? JsonObject)?.get("members") as? JsonArray)?.forEach { m ->
+            (m as? JsonObject)?.get("al")?.let { (it as? JsonPrimitive)?.intOrNull }?.let { idx.putIfAbsent(it, q) }
+        } }
+    }
+
+    /** Pure: one franchise with its members, as `franchises.json` states them (shape: {Q: {label, members: [{al, type, series?, seriesLabel?, date?}]}}). */
+    internal fun franchiseFrom(all: JsonObject, index: Map<Int, String>, aniListId: Int): FranchiseInfo? {
+        if (aniListId <= 0) return null
         val q = index[aniListId] ?: return null
         val e = all[q] as? JsonObject ?: return null
         val members = (e["members"] as? JsonArray).orEmpty().mapNotNull { m ->
