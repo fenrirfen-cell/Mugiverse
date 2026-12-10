@@ -118,6 +118,15 @@ fun wholeSeasonsMet(eps: List<EpisodeInfo>, watched: Set<Pair<Int, Int>>, b: Pai
     eps.filter { it.season > 0 }.groupBy { it.season }
         .filter { (season, l) -> season < b.first || l.all { (season to it.episode) in watched } }.keys
 
+/**
+ * Pure (tested): an anime's watched episodes for recaps. With episode-by-episode history, only those episodes (gaps
+ * stay unseen). When the history holds a single progress mark at episode N > 1 (a tracker's progress count rather
+ * than per-episode history), that count is the source of truth: episodes 1..N.
+ */
+fun animeWithin(eps: List<EpisodeInfo>, watchedEps: Set<Int>, lastEp: Int): List<EpisodeInfo> =
+    if (watchedEps.size >= 2 || lastEp <= 1) eps.filter { it.episode in watchedEps }.sortedBy { it.episode }
+    else eps.filter { it.episode in 1..lastEp }.sortedBy { it.episode }
+
 /** Only episodes up to and including the boundary: nothing after it can appear in a recap. */
 fun withinBoundary(eps: List<EpisodeInfo>, b: Pair<Int, Int>): List<EpisodeInfo> =
     eps.filter { it.season > 0 && (it.season < b.first || (it.season == b.first && it.episode <= b.second)) }
@@ -217,14 +226,14 @@ internal object StoryMemoryRepository {
         }
         if (reason != null) return base.copy(unavailable = reason)
         // a later season (or counts that don't line up): match by original air date, used only when verified
-        if (!first) return byAirDate(base, id, tmdb!!, lastEp!!, ids, root.episodes, root.releaseStatus == "RELEASING")
+        if (!first) return byAirDate(base, id, tmdb!!, lastEp!!, ids, root.episodes, root.releaseStatus == "RELEASING", watchedEps)
         val today = AniDramaTime.todayIso()
         val s1 = runCatching {
             json.decodeFromString<TSeasonDetail>(AtlasUniverseRepository.tmdbText("tv/$tmdb/season/1", 7 * AniDramaDiskCache.DAY) ?: return base.copy(unavailable = "Couldn't load episode summaries right now."))
         }.getOrNull() ?: return base.copy(unavailable = "Couldn't load episode summaries right now.")
         // the episodes must line up: same count (a finished entry) or the entry is still airing
         val countOk = root.episodes == null || root.episodes == s1.episodes.size || root.releaseStatus == "RELEASING"
-        if (!countOk) return byAirDate(base, id, tmdb!!, lastEp!!, ids, root.episodes, root.releaseStatus == "RELEASING").let { r ->
+        if (!countOk) return byAirDate(base, id, tmdb!!, lastEp!!, ids, root.episodes, root.releaseStatus == "RELEASING", watchedEps).let { r ->
             if (r.unavailable == null) r else r.copy(unavailable = "AniList lists ${root.episodes} episodes, TMDB's season 1 has ${s1.episodes.size}. " + r.unavailable)
         }
         val maze = StoryIntel.tvmazeSummaries(ids)
@@ -238,7 +247,7 @@ internal object StoryMemoryRepository {
             )
         }
         val b = 1 to lastEp!!
-        val within = withinBoundary(eps, b)
+        val within = animeWithin(eps.filter { it.season == 1 }, watchedEps, lastEp).map { it.copy(season = 1) }
         return base.copy(
             boundary = b, within = within,
             recapSource = "Episode summaries: " + within.mapNotNull { it.source }.distinct().joinToString(" and ") { if (it == "TVmaze") "TVmaze (CC BY-SA 4.0)" else it } +
@@ -260,7 +269,7 @@ internal object StoryMemoryRepository {
      * (Japan dates) against TMDB's episode dates in the seasons around it. Used only when the match is verified, and
      * only up to the episode you last watched; otherwise the recap stays unavailable and says why.
      */
-    private suspend fun byAirDate(base: MemoryData, id: Int, tmdb: Int, lastEp: Int, ids: CrossIds, episodes: Int?, stillAiring: Boolean): MemoryData {
+    private suspend fun byAirDate(base: MemoryData, id: Int, tmdb: Int, lastEp: Int, ids: CrossIds, episodes: Int?, stillAiring: Boolean, watched: Set<Int> = emptySet()): MemoryData {
         // AniList's count must agree with anime-offline-database's when both state one (otherwise no count to rely on)
         val aodEpisodes = runCatching { KnowledgeBase.aodFacts(id)?.first }.getOrNull()
         val expected = if (episodes != null && aodEpisodes != null && aodEpisodes != episodes) null else episodes
@@ -290,7 +299,8 @@ internal object StoryMemoryRepository {
         val maze = StoryIntel.tvmazeSummaries(ids)
         val kinds = runCatching { KnowledgeBase.episodeKinds(id) }.getOrDefault(emptyMap())
         val byKey = details.flatMap { (sn, d) -> d.episodes.map { (sn to it.episodeNumber) to it } }.toMap()
-        val eps = m.mapping.filterKeys { it <= lastEp }.entries.sortedBy { it.key }.mapNotNull { (alNo, t) ->
+        // watched episodes only (a single tracker progress mark counts as 1..N, see animeWithin)
+        val eps = m.mapping.filterKeys { if (watched.size >= 2) it in watched else it <= lastEp }.entries.sortedBy { it.key }.mapNotNull { (alNo, t) ->
             val e = byKey[t] ?: return@mapNotNull null
             val tm = e.overview?.takeIf { it.isNotBlank() }
             val alt = if (tm == null) maze[t] else null

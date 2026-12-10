@@ -53,3 +53,17 @@ class CastMetTest {
         assertEquals(300, firstMet(many).size)
     }
 }
+
+class AnimeRecapWithinTest {
+    private fun ep(e: Int) = EpisodeInfo(1, e, "E$e", "s", null)
+    private val eps = (1..12).map { ep(it) }
+
+    @kotlin.test.Test fun perEpisodeHistoryKeepsGaps() {
+        kotlin.test.assertEquals(listOf(1, 2, 7), animeWithin(eps, setOf(1, 2, 7), 7).map { it.episode })
+    }
+
+    @kotlin.test.Test fun aSingleProgressMarkCountsAsOneToN() {
+        kotlin.test.assertEquals((1..5).toList(), animeWithin(eps, setOf(5), 5).map { it.episode })
+        kotlin.test.assertEquals(listOf(1), animeWithin(eps, setOf(1), 1).map { it.episode })
+    }
+}
