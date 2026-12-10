@@ -1,6 +1,10 @@
 package com.nuvio.app.features.atlas.expansion
 
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -218,26 +222,49 @@ private fun FranchiseHeader(d: FranchiseData, watched: Int, screen: Int) {
     val top = d.items.count { it.parentKey == null && it.role != FranchiseViews.Role.PERSONAL }
     val seasons = d.items.count { it.parentKey != null }
     val optional = d.items.count { it.role.optional }
-    Glass(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            XArt(root?.cover, Modifier.size(width = 84.dp, height = 120.dp), radius = 12.dp, contentDescription = null)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(d.label, color = X.Text, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                Text(
-                    listOfNotNull(
-                        "$top ${if (top == 1) "title" else "titles"}",
-                        seasons.takeIf { it > 0 }?.let { "$it ${if (it == 1) "season" else "seasons"} under their series" },
-                        optional.takeIf { it > 0 }?.let { "$it optional" },
-                    ).joinToString(" · "),
-                    color = X.Muted, fontSize = 13.sp,
-                )
-                if (screen > 0) {
-                    XProgress(watched.toFloat() / screen, Modifier.padding(top = 4.dp), label = "$watched / $screen")
-                    Text("Seasons and films finished (episode progress is on each title)", color = X.Muted, fontSize = 11.sp)
-                }
+    // approved mockup: a wide art hero with the title over it, "X of N" and a progress bar with its percent
+    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).height(176.dp).xGlass(XGlass.Frosted, 20.dp)) {
+        if (root?.cover != null) coil3.compose.AsyncImage(
+            model = root.cover, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            modifier = Modifier.fillMaxSize().clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp)), alpha = 0.55f,
+        )
+        Box(
+            Modifier.fillMaxSize().clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp)).background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(0f to androidx.compose.ui.graphics.Color(0x330D0F12), 1f to androidx.compose.ui.graphics.Color(0xF20D0F12)),
+            ),
+        )
+        Column(Modifier.align(Alignment.BottomStart).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(d.label, color = X.Text, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 30.sp)
+            Text(
+                listOfNotNull(
+                    "$top ${if (top == 1) "title" else "titles"}",
+                    seasons.takeIf { it > 0 }?.let { "$it ${if (it == 1) "season" else "seasons"} under their series" },
+                    optional.takeIf { it > 0 }?.let { "$it optional" },
+                ).joinToString(" · "),
+                color = X.Text.copy(alpha = 0.85f), fontSize = 13.sp,
+            )
+            if (screen > 0) {
+                val f = watched.toFloat() / screen
+                XProgress(f, Modifier.padding(top = 2.dp), label = "${(f * 100).toInt()}%")
+                Text("$watched of $screen seasons and films finished · episode progress is on each title", color = X.Muted, fontSize = 11.sp)
             }
         }
+    }
+}
+
+/** Mockup status mark: ✓ filled (watched), half (in progress), empty ring (not yet). */
+@Composable
+private fun StatusMark(p: NodeProgress?) {
+    val shape = androidx.compose.foundation.shape.CircleShape
+    when (p) {
+        NodeProgress.WATCHED -> Box(Modifier.size(24.dp).clip(shape).background(X.Accent), contentAlignment = Alignment.Center) {
+            Text("✓", color = X.OnAccent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        }
+        NodeProgress.STARTED -> Box(Modifier.size(24.dp).clip(shape).border(2.dp, X.Accent, shape), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(10.dp).clip(shape).background(X.Accent))
+        }
+        NodeProgress.NOT_STARTED -> Box(Modifier.size(24.dp).clip(shape).border(2.dp, X.Muted, shape))
+        else -> {}
     }
 }
 
@@ -321,11 +348,12 @@ private fun FranchiseCard(
                         if (i.role != FranchiseViews.Role.MAIN && i.role != FranchiseViews.Role.SEASON) {
                             Tag(i.role.label, if (i.role == FranchiseViews.Role.PERSONAL || i.role == FranchiseViews.Role.MEMBER) X.Warn else X.Muted)
                         }
-                        if (!i.container) ProgressTag(i.progress)
+                        if (i.progress == NodeProgress.UPCOMING) ProgressTag(i.progress)
                     }
                     val notable = i.sources.filter { it == "Wikidata" && i.role == FranchiseViews.Role.MEMBER || it == "You" || it == KbCorrections.SOURCE }
                     if (notable.isNotEmpty()) Text("Source: " + notable.joinToString(), color = X.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                if (!i.container && onRemove == null) StatusMark(i.progress)
                 if (onRemove != null) Text(
                     "Remove", color = X.Accent, fontSize = 13.sp,
                     modifier = Modifier.clickable(role = Role.Button, onClickLabel = "Remove ${i.title} from your grouping", onClick = onRemove).padding(10.dp),
@@ -348,7 +376,7 @@ private fun FranchiseCard(
                         val m = listOfNotNull(s.dateText?.take(4), s.role.takeIf { it.optional }?.label).joinToString(" · ")
                         if (m.isNotBlank()) Text(m, color = X.Muted, fontSize = 12.sp, maxLines = 1)
                     }
-                    ProgressTag(s.progress)
+                    if (s.progress == NodeProgress.UPCOMING) ProgressTag(s.progress) else StatusMark(s.progress)
                 }
             }
         }
