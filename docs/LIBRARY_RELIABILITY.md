@@ -156,12 +156,14 @@ or `getDefaultSharedPreferences(` fails that test. Please reply in HANDOFF_CURRE
   `WatchProgressRepository.awaitBackgroundWorkForTests()`. Not disabled; I couldn't reproduce it locally (no
   Android SDK here), so CI over several runs is the check.
 
-## Remaining edge cases found in review (no code change, for the owner's decision)
+## Remaining edge cases found in review — handled by Claude 2 (Dec 10, tsundoku `engine/reliability`; see HANDOFF_CURRENT.md)
 - A phone file manager can see every profile's download and backup folders (shared storage).
 - A removed profile's downloads and automatic backups stay on the phone with no in-app way to see or free them.
 - Set-aside translation and tracker-list caches aren't in the review panel (they're rebuilt automatically).
 - Bundle restore matches profiles by name when the id isn't here; the preview now shows it before restoring.
-- `MugiAltSources.merge` (duplicate merge) still marks "≤ highest read" on the kept copy.
+- ~~`MugiAltSources.merge` marks "≤ highest read"~~ → aligned chapters only (`mergePlan`).
+- Downloads / backups: `.nomedia` added; file-manager visibility stays (owner decision). Removed profiles: owner panel.
+  Bundle restore: no name-only matching any more (explicit choice in the preview).
 
 ## Bulk migration
 - `BulkMigrationReviewDialog`: every proposed replacement is checked first (chapters lined up). Different title

@@ -227,11 +227,11 @@ unless the phase can't be checked otherwise.
 - [x] Phase C — Complete Franchise 2.0 + corrections (signing key pending from the owner)
 - [x] Phase D — Companion 2.0 (tsundoku 9dd3a309b; D.6 backfill and on-device AI summary not done — see handoff)
 - [x] Phase E — Expedition 2.0 + Detective 2.0 (tsundoku 52eece77c; plugin popular lists and image identification not done — see handoff)
-- [ ] Phase F — benchmarks, performance, final build
+- [x] Phase F — benchmarks, performance, final build (combined with the Library edge cases on `engine/combined`)
 
-Next starting point: **Phase F, step 1** (search benchmark datasets on mugiverse-kb `probe-catalogs`).
+Next starting point: **review of `engine/combined`** (final build results in HANDOFF_CURRENT.md); owner decisions listed there.
 
-## 7. After Atlas (owner, Dec 10) — Library reliability, then ONE final build
+## 7. After Atlas (owner, Dec 10) — DONE on tsundoku `engine/reliability` / `engine/combined` — Library reliability, then ONE final build
 After Phases A–F, Claude 2 takes over the four remaining Library edge cases in `docs/LIBRARY_RELIABILITY.md`
 (on branch `feature/library-reliability`, Claude 1's work — review his implementation and the shared handoff first;
 don't duplicate or overwrite his fixes):

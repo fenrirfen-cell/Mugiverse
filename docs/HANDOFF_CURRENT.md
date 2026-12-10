@@ -742,3 +742,62 @@ Not compiled yet (owner: one combined build at the very end, now after the Libra
   provider without an account; documented limitation); the Exa/Tavily benchmark still needs the owner's keys as
   repo secrets (Phase F).
 - Tests: `MugiExpedition2Test` (parsing, chip removal, local checks, fuzzy, confidence, follow-ups, provider JSON).
+
+## Phase F + Library reliability edge cases + combined branch (Claude 2, Dec 10) — for Claude 1 / Claude 3
+**Branches (nothing merged into main / read-mode, nothing released):**
+- `engine/atlas2` (app + tsundoku): Reading Atlas 2.0 phases A–F.
+- tsundoku `engine/reliability` = Claude 3's `fix/library-reliability` + the four edge cases + pending isolation
+  (Claude 3's branch itself is untouched).
+- `engine/combined` (app = `feature/library-reliability` + `engine/atlas2`; tsundoku = `engine/reliability` +
+  `engine/atlas2`): the branch for the final combined build and tests. Only conflict: `MugiTrackerLists.file()` →
+  Claude 3's `MugiProfileData.trackerListsFile` kept, my `knownIds` added.
+
+**Phase F (Atlas)**
+- Search benchmark dataset (mugiverse-kb `probe-catalogs`, never merged): `tools/search_benchmark_data.py`, 5
+  formats × 20 titles + 20 descriptions; `tools/search_benchmark.py` FULL mode: providers KB titles (offline index,
+  as the app), AniList, MangaUpdates, Wikipedia (+ Tavily / Exa when the repo secrets exist); each task's answer must
+  be confirmed by AniList or MangaUpdates first (unconfirmed tasks are reported and left out); top-1, top-5, coverage,
+  median / p95 latency, requests per query, per format. Workflow: refresh.yml `probe=true, full=true`.
+- Measured locally (KB title index only, accepted names of the dataset, not yet catalog-confirmed, Python on the
+  build box — not the phone): top-1 manga 19/20, manhwa 14/20, manhua 2/20, light novel 18/20, web novel 2/20;
+  median 0.11 s, p95 0.16 s per query. Live run: see "Benchmark results" below when it finished.
+- Installed plugins can't be benchmarked on a runner (on-device only). Identification benchmark on the owner's 139
+  books needs the phone (Book matches → Matching report); not measured here.
+- Performance: `Atlas2PerformanceTest` (Dwell.report on a 1 500-paragraph chapter, sentence parsing) — numbers in the
+  test log of the final build. Startup: nothing new runs at start (Atlas tabs load when opened; Companion's worker
+  starts on the first viewport report of an opted-in book; KB corrections only when the franchise view opens).
+  Bounded caches: reports queue 64 (drop oldest), Dwell trackers 4 chapters, streams cache 200 entries / 30 min,
+  recaps 60 chapters, relations 300, terms 200, appearances 200 per name, AniList titles 7-day disk cache.
+
+**Library edge cases (from LIBRARY_RELIABILITY.md "Remaining edge cases")**
+1. *Sensitive download / backup storage*: `.nomedia` now on `profiles/`, every profile's downloads and automatic
+   backup folders (gallery and media apps don't index pages, covers or backups). Still outside the app's control: a
+   file manager (or an app with all-files access) can open the storage folder — the only full fix is app-private
+   storage, which would lose downloads / backups on uninstall; left for the owner to decide.
+2. *Removed profiles' retained data*: Settings → Data → "Removed profiles' data" (`MugiRetainedDataPanel`,
+   `MugiRetainedData`): owner profile only, screen lock + PIN, shows sizes only (downloads, automatic backups,
+   settings/database files), frees one removed profile at a time after a confirmation; only retired ids, never an
+   existing, the owner's or the running profile (`mayFree`, tested).
+3. *Safe profile matching on restore*: a matching name no longer decides. Same id → that profile; otherwise a new
+   profile (named "<name> (restored)" if the name exists) unless the owner ticks "It's the same person as your profile
+   X" in the restore preview (`nameMatches`, `mapTo(…, chosen)`; can't target the owner or two parts into one).
+   Claude 3's test updated accordingly.
+4. *Duplicate merge progress*: `MugiAltSources.merge` uses `mergePlan` (MigrationAlignment): read / bookmark /
+   in-chapter position move only through aligned chapters (exact, split, merged, renumbered, matching titles); never
+   "≤ highest read", nothing unmarked. Tests: `ReliabilityEdgeCasesTest`.
+
+**Profile isolation (Claude 3's request table — done)**
+- Per profile now (owner keeps the old names): `mugi_kb2`, `mugi_reading_atlas`, `mugi_metadata` (prefs and
+  `mugi_metadata-p-<id>.db`), `mugi_atlas_x_read`, `mugi_work_info`, `mugi_versions`, `mugi_smart_categories`;
+  Smart Sort reads `MugiProfileData.defaultPrefs`. All added to `ALL_SCOPED`; `pendingClaude2` now only holds
+  `mugi_catalogs`, kept global on purpose (catalog host health, no personal data).
+- One-time sorting `attributed_v4` of the owner's old entries: reading plans / Bridge notes (your choices) move to the
+  profile whose book they are, otherwise set aside; work-info cache and Smart Sort rows move or are dropped (caches),
+  manual Smart Sort kinds that can't be attributed are set aside (`mugi_metadata.db:<id>` → kind only).
+- Atlas 2.0 side: Discovery cache, Find answers (`mugi_find_p_<id>`), Companion, follows, tracker-list snapshot and
+  web-search keys are per profile; AtlasXStore (Cinema side) per MugiVerse profile.
+- Known limit: Smart Sort picks and folder types other profiles saved before today lived in the owner's main settings
+  file; they stay there (no reliable owner by source+link) — those profiles re-pick once.
+
+**Final combined build**: `engine/combined`, results below. Next: Claude 1 reviews `engine/combined` and coordinates
+integration; owner approves the Atlas 2.0 switch (Classic Atlas still in settings), KB PR #6, the KB corrections key.
