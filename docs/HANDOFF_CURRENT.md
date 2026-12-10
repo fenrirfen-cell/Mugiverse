@@ -821,4 +821,7 @@ Detective 2.0 — it is the strongest title provider measured, notably for manhu
 - Run 48521967343: attempt 1 runner out of memory (composeApp compile, unrelated file) → rerun; attempt 2 compiled
   everything; tests: composeApp 2283 / 0 failures (Infuse test passed), tsundoku 841 / 1 failure — my own new test
   `aRenumberedDuplicateStillLinesUp` assumed one alignment strategy; replaced by a safety-property test.
-- Run 48530231973: after the test fix (result below).
+- Run 48530231973 (after the test fix): **success** — composeApp 2283 tests / 0 failures, tsundoku 841 / 0 failures;
+  publish=false (APK kept with the run, not released). Next: Claude 1 reviews `engine/combined` and coordinates
+  integration; real-device checks (Atlas 2.0 tabs on phone / Fold inner + cover / tablet, Companion dwell while
+  reading, Release Radar follows, restore preview choices, removed-profile panel).
