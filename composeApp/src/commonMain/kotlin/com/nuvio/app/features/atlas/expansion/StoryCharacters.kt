@@ -49,6 +49,8 @@ object StoryCharacters {
         /** "Season 3 · Episode 1", "HAIKYU!! 2nd Season" */
         val establishedAt: String? = null,
         val sources: List<String> = emptyList(),
+        /** Who plays them (TMDB credits), shown as text only — an actor's photo is never used as the portrait. */
+        val playedBy: String? = null,
     ) {
         /** Shown (name + portrait) in this mode without a reveal. */
         fun visibleIn(mode: SpoilerMode): Boolean = mode == SpoilerMode.FULL_STORY || established != Established.UNKNOWN
@@ -65,7 +67,7 @@ object StoryCharacters {
         """^(the\s+)?((male|female|young|old|little)\s+)?(student|announcer|commentator|narrator|referee|spectator|""" +
             """crowd|cheering section|audience|fan|staff|member|player|teammate|classmate|boy|girl|man|woman|kid|child|""" +
             """guard|soldier|villager|customer|clerk|waiter|waitress|teacher|doctor|nurse|reporter|reporters|""" +
-            """voice|various|additional voices|others?)(\s+[a-z0-9#]{1,2})?$""",
+            """voice|various|additional voices|others?|self|himself|herself|themselves|host|co-host|contestant|guest)(\s+[a-z0-9#]{1,2})?$""",
         RegexOption.IGNORE_CASE,
     )
 

@@ -58,6 +58,8 @@ data class EpisodeInfo(
     val kind: String? = null,
     /** Characters in this episode's guest cast (TMDB), only ever shown for episodes inside your progress. */
     val guests: List<String> = emptyList(),
+    /** The same guest roles with who plays them (character → actor). */
+    val guestActors: List<Pair<String, String?>> = emptyList(),
 )
 
 /** The furthest regular episode you've watched (specials don't move the boundary). */
@@ -86,6 +88,35 @@ fun firstCredits(eps: List<EpisodeInfo>, movies: Boolean): LinkedHashMap<String,
     }
     return out
 }
+
+/** One credited role: the character (what's shown) and who plays them (shown as "Played by", never as a portrait). */
+data class CastCredit(val character: String, val actor: String?, val season: Int, val episode: Int, val at: String)
+
+/**
+ * Pure (tested): where you first met each character, in story order (season, then episode; a whole finished
+ * season counts as its episode 0), de-duplicated by name; unnamed extras and groups dropped. Input order inside the
+ * same episode is kept (callers pass the most-credited first).
+ */
+fun firstMet(credits: List<CastCredit>): List<CastCredit> {
+    val seen = HashSet<String>()
+    val out = ArrayList<CastCredit>()
+    credits.sortedWith(compareBy({ it.season }, { it.episode })).forEach { c ->
+        StoryCharacters.creditNames(c.character).forEach { n ->
+            if (StoryCharacters.isGroup(n)) return@forEach
+            val k = StoryCharacters.nameKey(n)
+            if (k.isNotEmpty() && seen.add(k)) out += c.copy(character = n)
+        }
+    }
+    return out
+}
+
+/**
+ * Pure (tested): seasons whose whole cast counts as met — every aired episode of it is in your history, or it comes
+ * before the season you're in (earlier seasons count as seen). The season you're in only counts episode by episode.
+ */
+fun wholeSeasonsMet(eps: List<EpisodeInfo>, watched: Set<Pair<Int, Int>>, b: Pair<Int, Int>): Set<Int> =
+    eps.filter { it.season > 0 }.groupBy { it.season }
+        .filter { (season, l) -> season < b.first || l.all { (season to it.episode) in watched } }.keys
 
 /** Only episodes up to and including the boundary: nothing after it can appear in a recap. */
 fun withinBoundary(eps: List<EpisodeInfo>, b: Pair<Int, Int>): List<EpisodeInfo> =
@@ -125,6 +156,11 @@ internal data class MemoryData(
     val finishedEntries: List<Pair<Int, String>> = emptyList(),
     /** AniList entries you've started (current one first): their MAIN characters count as met. */
     val startedEntries: List<Pair<Int, String>> = emptyList(),
+    /**
+     * TMDB cast you've met (series regulars of seasons you've finished, the cast of episodes and movies you've
+     * watched), first meeting only, in story order. Character names; actors only as "Played by".
+     */
+    val cast: List<CastCredit> = emptyList(),
 )
 
 internal object StoryMemoryRepository {
@@ -290,7 +326,7 @@ internal object StoryMemoryRepository {
                 val age = if (n < b.first) 30 * AniDramaDiskCache.DAY else 3 * AniDramaDiskCache.DAY
                 json.decodeFromString<TSeasonDetail>(AtlasUniverseRepository.tmdbText("tv/$tmdbId/season/$n", age) ?: return@runCatching emptyList())
                     .episodes.filter { it.airDate == null || it.airDate <= today }
-                    .map { EpisodeInfo(n, it.episodeNumber, it.name ?: "Episode ${it.episodeNumber}", it.overview?.takeIf { o -> o.isNotBlank() }, it.airDate, guests = it.guests.mapNotNull { g -> g.character?.takeIf { c -> c.isNotBlank() } }) }
+                    .map { EpisodeInfo(n, it.episodeNumber, it.name ?: "Episode ${it.episodeNumber}", it.overview?.takeIf { o -> o.isNotBlank() }, it.airDate, guests = it.guests.mapNotNull { g -> g.character?.takeIf { c -> c.isNotBlank() } }, guestActors = it.guests.mapNotNull { g -> g.character?.takeIf { c -> c.isNotBlank() }?.let { c -> c to g.name } }) }
             }.getOrDefault(emptyList())
         }
         // TMDB first; TVmaze (exact TheTVDB / IMDb id from TMDB) only for episodes TMDB has no summary for
@@ -304,6 +340,7 @@ internal object StoryMemoryRepository {
         // an anime opened through TMDB (e.g. Beyblade): its AniList entry by the exact TMDB id link in the Knowledge
         // Base, so characters come from AniList too (TMDB has no character credits for many anime). Never by title.
         val linkedAniList = runCatching { KnowledgeBase.aniListForExternal("tmdbTv", tmdbId) }.getOrNull()?.takeIf { it > 0 }
+        val cast = AtlasWork.run(60_000L) { tvCast(tmdbId, filled, within, watched, b) }.orEmpty()
         return MemoryData(
             title = show.name ?: seed.name, poster = open.poster, kindLabel = "TV",
             lastText = "Up to season ${b.first} · episode ${b.second}" + (lastEp?.name?.let { " “$it”" } ?: ""),
@@ -317,7 +354,45 @@ internal object StoryMemoryRepository {
                 else -> null
             },
             open = open,
+            cast = cast,
         )
+    }
+
+    /**
+     * Series regulars and guests you've met: the whole cast of seasons that count as met (TMDB aggregate credits,
+     * most-credited first), then for the season you're in only the cast of each episode you've watched (episode
+     * credits, at most [MAX_EPISODE_CREDITS] lookups, cached). Nothing from an episode you haven't watched.
+     */
+    private suspend fun tvCast(tmdbId: String, eps: List<EpisodeInfo>, within: List<EpisodeInfo>, watched: Set<Pair<Int, Int>>, b: Pair<Int, Int>): List<CastCredit> {
+        val whole = wholeSeasonsMet(eps, watched, b)
+        val out = ArrayList<CastCredit>()
+        whole.sorted().forEach { s ->
+            val agg = runCatching {
+                json.decodeFromString<TAggregate>(AtlasUniverseRepository.tmdbText("tv/$tmdbId/season/$s/aggregate_credits", 30 * AniDramaDiskCache.DAY) ?: return@runCatching null)
+            }.getOrNull() ?: return@forEach
+            agg.cast.sortedByDescending { it.totalEpisodes }.forEach { p ->
+                p.roles.sortedByDescending { it.episodes }.forEach { r ->
+                    r.character?.takeIf { it.isNotBlank() }?.let { out += CastCredit(it, p.name, s, 0, "Season $s") }
+                }
+            }
+        }
+        within.filter { it.season !in whole }.take(MAX_EPISODE_CREDITS).forEach { e ->
+            val at = "Season ${e.season} · Episode ${e.episode}"
+            val c = runCatching {
+                json.decodeFromString<TEpisodeCredits>(
+                    AtlasUniverseRepository.tmdbText("tv/$tmdbId/season/${e.season}/episode/${e.episode}/credits", 30 * AniDramaDiskCache.DAY) ?: return@runCatching null,
+                )
+            }.getOrNull()
+            (c?.cast.orEmpty().sortedBy { it.order } + c?.guests.orEmpty()).forEach { p ->
+                p.character?.takeIf { it.isNotBlank() }?.let { out += CastCredit(it, p.name, e.season, e.episode, at) }
+            }
+            // without the episode lookup, the guest roles the season listing already gave
+            if (c == null) e.guestActors.forEach { (ch, actor) -> out += CastCredit(ch, actor, e.season, e.episode, at) }
+        }
+        within.filter { it.season in whole }.forEach { e ->
+            e.guestActors.forEach { (ch, actor) -> out += CastCredit(ch, actor, e.season, e.episode, "Season ${e.season} · Episode ${e.episode}") }
+        }
+        return firstMet(out)
     }
 
     private suspend fun movies(seed: AtlasSeed): MemoryData? {
@@ -329,6 +404,15 @@ internal object StoryMemoryRepository {
             u.title, parts.firstOrNull()?.cover, "Movies", null, null, null, emptyList(), null,
             "You haven't watched any of these yet, so there's nothing to recap.", null, movies = true,
         )
+        // the cast of the movies you've watched (each character met in the first of them they're credited in)
+        val cast = AtlasWork.run(60_000L) {
+            firstMet(seen.take(20).flatMapIndexed { i, n ->
+                val c = runCatching {
+                    json.decodeFromString<TEpisodeCredits>(AtlasUniverseRepository.tmdbText("movie/${n.providerId}/credits", 30 * AniDramaDiskCache.DAY) ?: return@runCatching null)
+                }.getOrNull()
+                c?.cast.orEmpty().sortedBy { it.order }.take(30).mapNotNull { p -> p.character?.takeIf { it.isNotBlank() }?.let { CastCredit(it, p.name, 1, i + 1, n.title) } }
+            })
+        }.orEmpty()
         val summaries = seen.mapIndexed { i, n ->
             val overview = runCatching {
                 json.decodeFromString<TMovieDetail>(AtlasUniverseRepository.tmdbText("movie/${n.providerId}", 14 * AniDramaDiskCache.DAY) ?: return@runCatching null).overview
@@ -342,6 +426,7 @@ internal object StoryMemoryRepository {
             recapSource = "Movie summaries: TMDB (only the ones you've watched)",
             unavailable = if (summaries.none { it.overview != null }) "TMDB has no summaries for these." else null,
             open = MetaPreview(id = last.openId ?: "tmdb:${last.providerId}", type = "movie", name = last.title, poster = last.cover), movies = true,
+            cast = cast,
         )
     }
 
@@ -364,7 +449,18 @@ internal object StoryMemoryRepository {
         @SerialName("air_date") val airDate: String? = null,
         @SerialName("guest_stars") val guests: List<TGuest> = emptyList(),
     )
-    @Serializable internal data class TGuest(val character: String? = null)
+    @Serializable internal data class TGuest(val character: String? = null, val name: String? = null)
+    @Serializable private data class TCredit(val character: String? = null, val name: String? = null, val order: Int = 999)
+    @Serializable private data class TEpisodeCredits(val cast: List<TCredit> = emptyList(), @SerialName("guest_stars") val guests: List<TCredit> = emptyList())
+    @Serializable private data class TAggregate(val cast: List<TAggPerson> = emptyList())
+    @Serializable private data class TAggPerson(
+        val name: String? = null,
+        val roles: List<TRole> = emptyList(),
+        @SerialName("total_episode_count") val totalEpisodes: Int = 0,
+    )
+    @Serializable private data class TRole(val character: String? = null, @SerialName("episode_count") val episodes: Int = 0)
+
+    private const val MAX_EPISODE_CREDITS = 40
     @Serializable private data class TMovieDetail(val overview: String? = null)
 }
 
@@ -556,7 +652,13 @@ private fun CharacterGallery(seed: AtlasSeed, d: MemoryData) {
     var credited by remember(d) { mutableStateOf<Map<String, String>?>(null) }
     LaunchedEffect(seed, d.aniListId) {
         // everything below runs on a background thread (was on the main thread: the ANR)
-        val creditsNow = AtlasWork.run { firstCredits(d.within, d.movies) } ?: LinkedHashMap()
+        val creditsNow = AtlasWork.run {
+            firstCredits(d.within, d.movies).also { m ->
+                // regulars and movie casts (TMDB) — first meeting only, never from anything unwatched
+                val keys = m.keys.mapTo(HashSet()) { StoryCharacters.nameKey(it) }
+                d.cast.forEach { c -> if (keys.add(StoryCharacters.nameKey(c.character))) m[c.character] = c.at }
+            }
+        } ?: LinkedHashMap()
         credited = creditsNow
         val ids = (listOfNotNull(d.aniListId) + d.startedEntries.map { it.first } + d.finishedEntries.map { it.first }).distinct().take(8)
         val finished = HashMap<Int, String>()
@@ -568,7 +670,19 @@ private fun CharacterGallery(seed: AtlasSeed, d: MemoryData) {
             }
             c
         }
-        cast = AtlasWork.run { StoryCharacters.merge(casts, creditsNow, finished).filter { !StoryCharacters.isUnnamed(it.name) && !StoryCharacters.isGroup(it.name) } }.orEmpty()
+        cast = AtlasWork.run {
+            val played = d.cast.associate { StoryCharacters.nameKey(it.character) to it.actor }
+            val wholeSeason = d.cast.filter { it.episode == 0 }.mapTo(HashSet()) { StoryCharacters.nameKey(it.character) }
+            StoryCharacters.merge(casts, creditsNow, finished).filter { !StoryCharacters.isUnnamed(it.name) && !StoryCharacters.isGroup(it.name) }
+                .map { c ->
+                    val k = StoryCharacters.nameKey(c.name)
+                    c.copy(
+                        playedBy = c.playedBy ?: played[k],
+                        established = if (c.aniListId == null && k in wholeSeason) StoryCharacters.Established.FINISHED_ENTRY else c.established,
+                        sources = if (c.aniListId == null && d.cast.isNotEmpty()) listOf("TMDB credits") else c.sources,
+                    )
+                }
+        }.orEmpty()
     }
     val credits = credited ?: run { Note("Loading characters…", Modifier.padding(top = 6.dp)); return }
     val list = cast
@@ -577,7 +691,7 @@ private fun CharacterGallery(seed: AtlasSeed, d: MemoryData) {
         else if (credits.isEmpty()) Note("Characters aren't listed: no connected source limits them to what you've watched here.", Modifier.padding(top = 6.dp))
         if (d.aniListId != null || credits.isEmpty()) return
     }
-    val everyone = list ?: credits.map { (n, at) -> StoryCharacters.StoryCharacter(null, n, established = StoryCharacters.Established.EPISODE, establishedAt = at, sources = listOf("TMDB episode credits")) }
+    val everyone = list ?: credits.map { (n, at) -> StoryCharacters.StoryCharacter(null, n, established = StoryCharacters.Established.EPISODE, establishedAt = at, sources = listOf("TMDB credits")) }
     val visible = everyone.filter { it.visibleIn(mode) }
     val hidden = everyone.size - visible.size
     if (everyone.isEmpty()) { Note("No characters are listed for this title.", Modifier.padding(top = 6.dp)); return }
@@ -611,7 +725,8 @@ private fun CharacterGallery(seed: AtlasSeed, d: MemoryData) {
                         Text(c.name.take(1).uppercase(), color = X.Accent.copy(alpha = 0.5f), fontSize = 34.sp, fontWeight = FontWeight.Bold)
                     }
                     Text(c.name, color = X.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-                    c.role?.let { r -> Text(r.lowercase().replaceFirstChar { it.uppercase() }, color = X.Muted, fontSize = 11.sp) }
+                    val sub = c.role?.lowercase()?.replaceFirstChar { it.uppercase() } ?: c.playedBy?.let { "Played by $it" }
+                    sub?.let { Text(it, color = X.Muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 }
             }
             repeat(3 - trio.size) { Spacer(Modifier.weight(1f)) }
@@ -619,7 +734,8 @@ private fun CharacterGallery(seed: AtlasSeed, d: MemoryData) {
     }
     Note(
         (if (hidden > 0 && mode != StoryCharacters.SpoilerMode.FULL_STORY) "$hidden more listed for this story aren't in your episodes yet — hidden by Spoiler Shield. " else "") +
-            "Portraits and names: AniList. Met = credited in an episode you've watched (TMDB) or in a season you've finished.",
+            (if (everyone.any { it.aniListId != null }) "Portraits and names: AniList. " else "Character names: TMDB credits (no actor photos used as portraits). ") +
+                "Met = credited in an episode or movie you've watched, or in a season you've finished.",
     )
     open?.let { c -> CharacterSheet(c, mode) { open = null } }
 }
@@ -637,6 +753,7 @@ private fun CharacterSheet(c: StoryCharacters.StoryCharacter, mode: StoryCharact
                     Text(c.name, color = X.Text, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                     c.nativeName?.let { Text(it, color = X.Muted, fontSize = 13.sp) }
                     c.role?.let { r -> Text(r.lowercase().replaceFirstChar { it.uppercase() } + " character", color = X.Muted, fontSize = 13.sp) }
+                    c.playedBy?.let { Text("Played by $it", color = X.Muted, fontSize = 13.sp) }
                     Text(
                         when (c.established) {
                             StoryCharacters.Established.EPISODE -> "Met: " + (c.establishedAt ?: "an episode you've watched")

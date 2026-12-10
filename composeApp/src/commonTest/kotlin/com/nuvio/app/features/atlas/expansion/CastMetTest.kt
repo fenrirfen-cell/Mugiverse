@@ -1,0 +1,55 @@
+package com.nuvio.app.features.atlas.expansion
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/**
+ * Characters for regular TV, movies, Western animation and Asian dramas (TMDB credits): series regulars of seasons
+ * that count as met, the cast of watched episodes and movies, first meeting only, actors never as portraits.
+ */
+class CastMetTest {
+
+    private fun ep(s: Int, e: Int) = EpisodeInfo(s, e, "S${s}E$e", null, null)
+
+    @Test fun earlierSeasonsAndFinishedSeasonsCountWhole_currentSeasonDoesNot() {
+        val eps = (1..3).flatMap { s -> (1..4).map { e -> ep(s, e) } }
+        val watched = setOf(1 to 1, 3 to 1, 3 to 2) // season 1 barely watched, season 2 skipped, in season 3
+        assertEquals(setOf(1, 2), wholeSeasonsMet(eps, watched, 3 to 2))
+        val allOfThree = watched + (1..4).map { 3 to it }
+        assertEquals(setOf(1, 2, 3), wholeSeasonsMet(eps, allOfThree, 3 to 4))
+        assertEquals(emptySet(), wholeSeasonsMet(eps.filter { it.season == 1 }, setOf(1 to 1), 1 to 1))
+    }
+
+    @Test fun firstMeetingWinsAndKeepsTheActorAsText() {
+        val out = firstMet(listOf(
+            CastCredit("Yoon Eun-seong", "Actor B", 2, 3, "Season 2 · Episode 3"),
+            CastCredit("Baek Hyun-woo", "Actor A", 1, 0, "Season 1"),
+            CastCredit("Hong Hae-in", "Actor B", 1, 0, "Season 1"),
+            CastCredit("Hyun-woo Baek", "Actor A", 2, 1, "Season 2 · Episode 1"),
+        ))
+        assertEquals(listOf("Baek Hyun-woo", "Hong Hae-in", "Yoon Eun-seong"), out.map { it.character })
+        assertEquals("Season 1", out[0].at)
+        assertEquals("Actor A", out[0].actor)
+    }
+
+    @Test fun extrasSelfRolesAndGroupsAreDropped_severalRolesSplit() {
+        val out = firstMet(listOf(
+            CastCredit("Self", "Host", 1, 1, "x"),
+            CastCredit("Himself", "Guest", 1, 1, "x"),
+            CastCredit("Police Officer #2", null, 1, 1, "x"),
+            CastCredit("Crystal Gems", null, 1, 1, "x"),
+            CastCredit("SpongeBob SquarePants / Narrator", "Tom Kenny", 1, 1, "x"),
+            CastCredit("Patrick Star (voice)", "Bill Fagerbakke", 1, 1, "x"),
+        ))
+        assertTrue(out.any { it.character == "SpongeBob SquarePants" })
+        assertTrue(out.any { it.character == "Patrick Star" })
+        assertFalse(out.any { it.character in setOf("Self", "Himself", "Narrator") })
+    }
+
+    @Test fun manyCreditsStayFast() {
+        val many = (1..20).flatMap { s -> (1..300).map { i -> CastCredit("Character $i", "Actor $i", s, i % 20, "S$s") } }
+        assertEquals(300, firstMet(many).size)
+    }
+}
