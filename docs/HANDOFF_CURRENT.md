@@ -643,3 +643,27 @@ Not compiled yet (owner: one combined build at the very end, now after the Libra
   owner's shared Atlas notes/plans/Radar choices. Non-owner profiles start clean (their old entries were mixed).
 - Tests: composeApp `ReadingFollowsTest` (radar precision, books vs anime, watch-state helpers); tsundoku follow fields.
 - Next: Phase C step 1.
+
+## Reading Atlas 2.0 — Phase C done (Claude 2, Dec 10)
+- **Complete Franchise 2.0** (composeApp): `FranchiseViews` (pure, tested) builds one list from the story Universe
+  (AniList relations + TMDB collections — the only continuity), Wikidata franchise membership + series (generations;
+  "Franchise member — not a sequel"), signed KB corrections and your groupings ("Your grouping — not verified"). Every
+  item keeps its sources. Views: Story (stated prequel/sequel/season chain only, forks stop the walk), Release,
+  Recommended (main line; side stories / recaps right after their part, optional; then spin-offs, alternates,
+  adaptations, members, yours), Generations, Other (alternates, spin-offs, adaptations, members, yours). Shows count
+  seasons of one TMDB show once (KB AniList→tmdbTv). Watched marks = Cinema history; reading progress stays in the
+  Library (existing rule: no reading progress on the Cinema side) — Library works offer "Find in Library" instead.
+- Screen `CompleteFranchiseScreen` (`AtlasXScreen.Franchise`): Atlas franchise cards get a "Franchise" chip; Story Paths
+  (Library) has a "Complete Franchise" row through `EmbeddedHost.openFranchise`. Personal grouping: add by AniList
+  link/id, remove both directions. Wikidata members outside the Universe get titles from AniList (batched, 7-day cache).
+- **KB corrections** (`KbCorrections`): `corrections.json` + `corrections.json.sig` next to the KB (`dist/v1/`), at most
+  daily, Ed25519 verified by the system (Android 13+; older = off), overlay for links (only between works already in
+  the Universe) and franchise membership; never touches your groupings / hidden / muted choices; switch in the screen
+  (`AtlasXStore.correctionsOff`). **Owner action needed**: run `scripts/kb_corrections_sign.py keygen`, keep the private
+  key (mugiverse-kb secret), paste the public key into `KB_CORRECTIONS_PUBLIC_KEY` (AtlasExpansionWiring.kt). Until then
+  corrections stay off ("No signing key configured yet"). Note: mugiverse-kb is private, so raw downloads (KB updates
+  and corrections) only work once it (or its dist) is public — the bundled KB keeps working offline.
+- Limits: KB PR #6 (franchise index) is still open, so `franchises.json` isn't bundled yet → franchise membership and
+  generations appear only after it's merged + bundled (owner approval). MyAnimeList / MangaUpdates relations are used
+  on the Library side (MugiWorkInfo), not in Cinema's franchise view. Tracker statuses are not shown in Cinema.
+- Tests: `FranchiseViewsTest` (main line, forks, roles, views, membership, show counting, corrections parse/apply).

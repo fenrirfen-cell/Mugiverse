@@ -35,6 +35,8 @@ sealed interface AtlasXScreen {
     /** From a details page: the planner for whichever Atlas franchise holds this title. */
     data class PlannerFor(val seed: AtlasSeed) : AtlasXScreen
     data class Radar(val franchiseKey: String? = null) : AtlasXScreen
+    /** Complete Franchise 2.0 around one work. */
+    data class Franchise(val seed: AtlasSeed) : AtlasXScreen
 }
 
 object AtlasXNav {
@@ -252,6 +254,8 @@ object AtlasXStore {
         val aiCondense: Boolean = false,
         /** Per-title MangaUpdates lookups in Story Bridge (off by default: each request names one series). */
         val mangaUpdatesLookups: Boolean = false,
+        /** Knowledge Base corrections overlay turned off by you. */
+        val correctionsOff: Boolean = false,
         /** Works followed from Reading Atlas (ref → follow). */
         val readingFollows: Map<String, ReadingFollow> = emptyMap(),
     )

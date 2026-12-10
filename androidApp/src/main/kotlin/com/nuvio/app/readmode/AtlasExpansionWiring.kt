@@ -14,6 +14,12 @@ import eu.kanade.tachiyomi.EmbeddedHost
  * the Library's own source search (its lock rules apply), and "Watch the adaptation" opens a Cinema
  * details page for a public AniList id.
  */
+/**
+ * The owner's Ed25519 public key for signed Knowledge Base corrections (base64 of the raw 32 bytes). Empty = corrections
+ * stay off. Generate the pair with scripts/kb_corrections_sign.py (the private key stays with the owner / KB CI secret).
+ */
+internal const val KB_CORRECTIONS_PUBLIC_KEY = ""
+
 internal object AtlasExpansionWiring {
     fun install(app: Application, modes: ReadModeController) {
         // per MugiVerse profile (the owner keeps the original file): Atlas notes, plans, Radar choices and Reading Atlas
@@ -92,6 +98,23 @@ internal object AtlasExpansionWiring {
         EmbeddedHost.verifiedPlayback = { ids -> com.nuvio.app.features.atlas.expansion.AtlasWatchStates.verified(ids) }
         EmbeddedHost.findStreams = { ids, isMovie ->
             com.nuvio.app.features.atlas.expansion.AtlasWatchStates.label(com.nuvio.app.features.atlas.expansion.AtlasWatchStates.findStreams(ids, isMovie))
+        }
+        // Complete Franchise from the Library (Story Paths): opens Cinema's franchise view for an AniList work
+        EmbeddedHost.openFranchise = { activity, aniListId, title ->
+            AtlasXNav.open(com.nuvio.app.features.atlas.expansion.AtlasXScreen.Franchise(
+                com.nuvio.app.features.atlas.expansion.AtlasSeed(id = "anilist:$aniListId", type = "anime", name = title),
+            ))
+            modes.openWatch(activity)
+        }
+        // KB corrections: Ed25519 signature check by the system (Android 13+); older systems keep the overlay off
+        com.nuvio.app.features.atlas.expansion.KbCorrections.publicKeyB64 = KB_CORRECTIONS_PUBLIC_KEY
+        com.nuvio.app.features.atlas.expansion.KbCorrections.verifier = { data, sig, key ->
+            if (android.os.Build.VERSION.SDK_INT < 33) false else runCatching {
+                // X.509 SubjectPublicKeyInfo prefix for a raw 32-byte Ed25519 key
+                val spki = byteArrayOf(0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00) + key
+                val pk = java.security.KeyFactory.getInstance("Ed25519").generatePublic(java.security.spec.X509EncodedKeySpec(spki))
+                java.security.Signature.getInstance("Ed25519").run { initVerify(pk); update(data); verify(sig) }
+            }.getOrDefault(false)
         }
         // Reading Atlas: an anime AniList doesn't list, by its exact catalog ids (MyAnimeList / Kitsu / TMDB / IMDb)
         EmbeddedHost.openWatchIds = { activity, ids, isMovie, title, cover ->

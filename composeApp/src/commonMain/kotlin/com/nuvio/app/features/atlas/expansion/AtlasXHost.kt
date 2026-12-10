@@ -49,6 +49,7 @@ fun AtlasExpansionHost(onOpen: ((MetaPreview) -> Unit)?) {
         is AtlasXScreen.Planner -> CatchUpPlanner(s.franchiseKey, back, open)
         is AtlasXScreen.PlannerFor -> PlannerForSeed(s.seed, back, open)
         is AtlasXScreen.Radar -> ReleaseRadar(s.franchiseKey, back, open)
+        is AtlasXScreen.Franchise -> CompleteFranchiseScreen(s.seed, back, open)
         null -> {}
     }
 }
@@ -65,6 +66,7 @@ fun AtlasFranchiseActions(f: AtlasFranchise, radar: Boolean = false) {
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         ActionChip("Universe") { AtlasXNav.open(AtlasXScreen.Universe(f.seed())) }
+        ActionChip("Franchise") { AtlasXNav.open(AtlasXScreen.Franchise(f.seed())) }
         if (watchedAny) ActionChip("Story Memory") { AtlasXNav.open(AtlasXScreen.Memory(f.seed())) }
         if (f.key.startsWith("anilist:")) ActionChip("Story Bridge") { AtlasXNav.open(AtlasXScreen.Bridge(f.seed())) }
         if (left) ActionChip("Plan") { AtlasXNav.open(AtlasXScreen.Planner(f.key)) }
