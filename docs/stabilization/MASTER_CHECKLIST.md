@@ -24,7 +24,7 @@ checked) · DEVICE (owner's phone). Only what is marked is claimed.
 | 12 | Discovery / From Page to Screen | NOT STARTED |
 | 13 | Reading Story Paths | CODE (book counted in its main story, cover art, searchable picker, kept selection/scroll) — Confirm/Fix wording not yet |
 | 14 | Adaptation / source search by every title | CODE+UNIT (MugiTitleQueries + Find-this-work screen) |
-| 15 | Story Detective / Expedition (MangaUpdates, benchmark) | NOT STARTED |
+| 15 | Story Detective / Expedition | CODE+UNIT (MangaUpdates title search as evidence; genre-only results dropped, clue prompts) — combined benchmark NOT run (needs network device run) |
 | 16 | Companion for previously read chapters | CODE+UNIT (backfill: read chapters only, offline first, source on request, pause/resume/cancel/retry; OCR not available) |
 | 17 | Visual pass | NOT STARTED |
 | 18 | Chapter ending (Phase 6) | CODE+UNIT+CI (earlier batches) — label fit fix CODE |
