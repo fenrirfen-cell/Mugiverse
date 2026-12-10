@@ -1240,9 +1240,10 @@ def atlasx_checks(f):
         type_into_first_field("Frieren"); adb("shell input keyevent KEYCODE_ENTER"); time.sleep(8)
         shot(f, "x06a_search")
         opened = False
+        # tap the first result's poster (above its title), not the search field
         for t, d, x, y in nodes():
-            if "Frieren" in t and y > h * 0.25:
-                adb(f"shell input tap {x} {y}"); opened = True; break
+            if "Frieren" in t and y > h * 0.4:
+                adb(f"shell input tap {x} {max(int(h * 0.3), y - int(h * 0.09))}"); opened = True; break
         time.sleep(8)
         ok = scroll_to("Story tools")
         scroll(250)
@@ -1363,8 +1364,8 @@ def atlasx_checks(f):
         tap_text("Search", exact=True); time.sleep(3)
         type_into_first_field("Frieren"); adb("shell input keyevent KEYCODE_ENTER"); time.sleep(8)
         for t, d, x, y in nodes():
-            if "Frieren" in t and y > h * 0.25:
-                adb(f"shell input tap {x} {y}"); break
+            if "Frieren" in t and y > h * 0.4:
+                adb(f"shell input tap {x} {max(int(h * 0.3), y - int(h * 0.09))}"); break
         time.sleep(8)
         if scroll_to("Story tools") and tap_text("Universe", exact=True):
             time.sleep(8); back()
