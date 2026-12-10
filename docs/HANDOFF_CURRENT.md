@@ -801,3 +801,24 @@ Not compiled yet (owner: one combined build at the very end, now after the Libra
 
 **Final combined build**: `engine/combined`, results below. Next: Claude 1 reviews `engine/combined` and coordinates
 integration; owner approves the Atlas 2.0 switch (Classic Atlas still in settings), KB PR #6, the KB corrections key.
+
+### Benchmark results (measured: mugiverse-kb run 48520786806, probe-catalogs, Dec 10)
+Ground truth: 131 works, 122 confirmed by AniList or MangaUpdates; 9 left out (Western web serials neither lists:
+A Practical Guide to Evil, Azarinth Healer, Beware of Chicken, He Who Fights with Monsters, Mother of Learning,
+Shadow Slave, Super Supportive, The Wandering Inn, Worm). Titles = source-style / romanised / misspelled names.
+
+| Provider | Titles top-1 | top-5 | Plot top-1 | top-5 | median / p95 |
+|---|---|---|---|---|---|
+| KB title index (offline, as the app) | 55/92 (manga 19/20, manhwa 14/20, manhua 2/20, LN 18/20, web 2/12) | 55/92 | — | — | 126 / 134 ms (runner) |
+| AniList search | 75/92 | 76/92 | 0/91 | 0/91 | 2.3 s (includes our 2.2 s pacing) |
+| MangaUpdates search | 87/92 | 90/92 | 0/91 | 0/91 | 262 / 406 ms (plots 788 / 1277 ms) |
+| Wikipedia search | 60/92 | 61/92 | 22/91 | 23/91 | 283 / 401 ms |
+Tavily / Exa: not measured (no TAVILY_API_KEY / EXA_API_KEY secrets on mugiverse-kb). One request per query for all
+online providers. Recommendation (not implemented yet, needs a build): add MangaUpdates title search to Story
+Detective 2.0 — it is the strongest title provider measured, notably for manhua and web novels where the KB is weak.
+
+### Final combined build
+- Run 48521967343: attempt 1 runner out of memory (composeApp compile, unrelated file) → rerun; attempt 2 compiled
+  everything; tests: composeApp 2283 / 0 failures (Infuse test passed), tsundoku 841 / 1 failure — my own new test
+  `aRenumberedDuplicateStillLinesUp` assumed one alignment strategy; replaced by a safety-property test.
+- Run 48530231973: after the test fix (result below).
