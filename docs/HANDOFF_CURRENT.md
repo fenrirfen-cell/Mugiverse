@@ -694,3 +694,28 @@ Not compiled yet (owner: one combined build at the very end, now after the Libra
   Character "co-occurrence" stays "often mentioned with" (counts only).
 - Tests: `MugiCompanionTextTest` (dwell, fling, jump, TTS, relations, terms, recap, catalog verification, backup
   merge, notes migration).
+
+## Reading Atlas 2.0 — Phase E done (Claude 2, Dec 10; tsundoku 52eece77c)
+- **Natural language** (`MugiExpedition.parse`, pure, tested): a sentence → formats, length (short/long/under/over N
+  chapters), status, AniList genres, themes (a small dictionary of real AniList tag names), years / decades, "has an
+  anime", hidden gems, "like X and Y". Shown as chips under the results ("tap to remove" → `without`), plus what wasn't
+  understood. Likes → AniList recommendations for each (KB title index first, then AniList search), merged and ranked
+  by how many of your titles recommend them ("Because you liked A, B"), then the stated filters checked locally
+  (`matchesLocally`; an unknown length never passes a limit; themes / anime are only applied in catalog searches).
+  Sentences with nothing understood go to Story Detective.
+- **Personal**: "For you" tile = Discovery's recommendations (multi-book reasons), "Hidden gems" tile (score ≥ 75,
+  popularity ≤ 15 000). Works on your tracker lists are left out of Expedition results (`MugiTrackerLists.knownIds`).
+- **Story Detective 2.0** (`detective2`): one ranked list from KB titles (trigram fuzzy over every known name,
+  romanisation variants), AniList characters / genres / tags, Wikipedia keywords, and — only with your own key —
+  Tavily or Exa (`MugiSearchKeys`: AES key in the Android Keystore, ciphertext in prefs, per device, never synced or
+  logged; only the typed words are sent). Confidence High / Medium / Low with the rule shown; "Possible match" always;
+  follow-up questions when the top candidates disagree on format, era or anime ("Refine" reopens the form).
+- **Lost Stories 2.0**: per lost book, "Look in working sources" (every known title, deep check, the broken source left
+  out; edition check: same work checked / author matches or differs / source language) and "Preview migration"
+  (the app's own `MigrateSearchScreen`: chapters side by side, you confirm). Never automatic; Source Health only read.
+- **Privacy fix**: `MugiTrackerLists` file is per profile now (owner keeps `mugi_tracker_lists.json`).
+- **Not done (documented)**: plugin popular lists cross-checked with catalogs for hidden gems (needs a capped
+  popular-list crawl per plugin; left out to protect source load); image identification (no permitted reverse-image
+  provider without an account; documented limitation); the Exa/Tavily benchmark still needs the owner's keys as
+  repo secrets (Phase F).
+- Tests: `MugiExpedition2Test` (parsing, chip removal, local checks, fuzzy, confidence, follow-ups, provider JSON).
