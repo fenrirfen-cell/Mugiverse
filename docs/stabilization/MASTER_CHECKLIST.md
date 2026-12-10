@@ -9,18 +9,18 @@ checked) · DEVICE (owner's phone). Only what is marked is claimed.
 
 | # | Item | Status |
 |---|---|---|
-| 1 | ANR — SpongeBob Story Memory | CODE+UNIT |
-| 2 | Compass returns to Cinema | CODE |
-| 3 | Back loses place (Atlas, expansion pages, Library→Cinema) | CODE+UNIT |
+| 1 | ANR — SpongeBob Story Memory | CODE+UNIT+CI |
+| 2 | Compass returns to Cinema | CODE+CI |
+| 3 | Back loses place (Atlas, expansion pages, Library→Cinema) | CODE+UNIT+CI |
 | 3b | Scroll glitch at page top (Cinema header) | NOT STARTED — needs device recording of the glitch alone |
-| 4 | Reading Atlas Discovery cold load | CODE (partial results per batch) |
+| 4 | Reading Atlas Discovery cold load | CODE+CI (partial results per batch) |
 | 5 | App-wide performance measurements | NOT STARTED (needs device/emulator profiling) |
 | 6 | Beyblade order | REFERENCE FOUND (IMDb ls4101322471, saved) — engine work NOT STARTED |
 | 7 | Complete Franchise redesign | NOT STARTED |
 | 8 | Universe Explorer / Story Paths | NOT STARTED |
-| 9 | Story Memory characters | CODE+UNIT (part: main cast of started seasons, TMDB→AniList link, groups) |
-| 10 | Recaps follow verified history | CODE+UNIT (TV: watched episodes only) |
-| 11 | Progress / planner numbering | CODE+UNIT (real S/E numbers, gaps, no date with unknown lengths, entries vs episodes) |
+| 9 | Story Memory characters | CODE+UNIT+CI (part: main cast of started seasons, TMDB→AniList link, groups) |
+| 10 | Recaps follow verified history | CODE+UNIT+CI (TV: watched episodes only) |
+| 11 | Progress / planner numbering | CODE+UNIT+CI (real S/E numbers, gaps, no date with unknown lengths, entries vs episodes) |
 | 12–16 | Reading Atlas correctness, Companion backfill | NOT STARTED |
 | 17 | Visual pass | NOT STARTED |
 | 18 | Chapter ending (Phase 6) | CODE+UNIT+CI (earlier batches) — label fit fix CODE |
@@ -79,3 +79,7 @@ checked) · DEVICE (owner's phone). Only what is marked is claimed.
 - Planner: tasks show real numbers ("S1 E31–E32"), gaps split tasks, no catch-up date while lengths are unknown;
   Atlas card says "entries finished", not "completed" (episodes are a different measure).
 - Tests: `CatchUpNumbersTest`, `StoryMemoryStabilityTest`.
+
+## Builds
+- Run 48608140573 (batch 1, publish=false): composeApp 2303 tests / 0 failures (16 new), tsundoku 861 / 0 failures.
+  APK artifact `MugiVerse-apk` on that run. Not released.
