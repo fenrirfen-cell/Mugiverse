@@ -102,6 +102,7 @@ fun AtlasStoryTools(metaId: String, type: String, name: String, poster: String?)
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             ActionChip("Universe") { AtlasXNav.open(AtlasXScreen.Universe(seed)) }
+            ActionChip("Franchise") { AtlasXNav.open(AtlasXScreen.Franchise(seed)) }
             ActionChip("Story Memory") { AtlasXNav.open(AtlasXScreen.Memory(seed)) }
             if (anime) ActionChip("Story Bridge") { AtlasXNav.open(AtlasXScreen.Bridge(seed)) }
             ActionChip("Plan") { AtlasXNav.open(AtlasXScreen.PlannerFor(seed)) }

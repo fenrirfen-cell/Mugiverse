@@ -1248,12 +1248,18 @@ def atlasx_checks(f):
         scroll(250)
         shot(f, "x06_details_story_tools")
         flog(opened and ok, "Details page has Story tools (Universe · Story Memory · Story Bridge · Plan)")
-        for chip, name, extra in [("Universe", "x07_universe", "x07b_universe_list"), ("Story Bridge", "x08_bridge", None), ("Story Memory", "x09_memory", None), ("Plan", "x10_planner", None)]:
+        for chip, name, extra in [("Universe", "x07_universe", "x07b_universe_list"), ("Franchise", "x07c_franchise", None), ("Story Bridge", "x08_bridge", None), ("Story Memory", "x09_memory", None), ("Plan", "x10_planner", None)]:
             if tap_text(chip, exact=True):
                 time.sleep(9); shot(f, name)
                 flog(any(chip.split()[0] in t or "Catch-Up" in t or "Explorer" in t for t in texts()), f"{chip} opens from details")
                 if extra and tap_text("List", exact=True):
                     time.sleep(2); shot(f, extra)
+                if chip == "Franchise":
+                    # every ordering of the redesigned Complete Franchise
+                    for view, tag in [("Release order", "x07d_franchise_release"), ("Watch guide", "x07e_franchise_guide"), ("Generations", "x07f_franchise_generations"), ("Related", "x07g_franchise_related")]:
+                        if tap_text(view, exact=True):
+                            time.sleep(2); shot(f, tag)
+                    flog(any("Story order" in t or "Release order" in t for t in texts()), "Complete Franchise shows its orderings")
                 if chip == "Story Bridge" and tap_text("Sources checked", exact=True):
                     time.sleep(1); scroll(600); shot(f, "x08b_bridge_sources")
                 back()
@@ -1314,6 +1320,11 @@ def atlasx_checks(f):
         scroll(-3000)
         if tap_scrolling("Reading Atlas"):
             time.sleep(6); shot(f, "x13_reading_atlas")
+            # all four Reading Atlas tabs
+            for tab, tag in [("Story Paths", "x13b_story_paths"), ("Expedition", "x13c_expedition"), ("Companion", "x13d_companion"), ("Discovery", "x13a_discovery")]:
+                if tap_text(tab, exact=True):
+                    time.sleep(5); shot(f, tag)
+                    flog(True, f"Reading Atlas tab {tab} opened")
             if tap_text("Radar", exact=True):
                 time.sleep(3); shot(f, "x14_reading_radar")
                 flog(any("Announced and releasing" in t or "Nothing announced" in t or "linked through Tracking" in t for t in texts()), "Reading Atlas has a Radar tab")
