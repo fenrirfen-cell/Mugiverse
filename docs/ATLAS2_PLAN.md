@@ -223,14 +223,14 @@ unless the phase can't be checked otherwise.
 
 - [x] Engine rounds 1–6 (Find, Discovery, Story data, Franchise data, Companion v1, Expedition, Detective v1)
 - [x] Phase A — four tabs on screen (tsundoku fc5a941c1 + app StoryMemory/StoryBridge; not yet compiled — final build after all phases)
-- [ ] Phase B — Calendar + watch states
+- [x] Phase B — Calendar + watch states (tsundoku b71abf091)
 - [ ] Phase C — Complete Franchise 2.0 + corrections
 - [ ] Phase D — Companion 2.0
 - [ ] Phase E — Expedition 2.0 + Detective 2.0
 - [ ] Phase F — benchmarks, performance, final build
 
-Next starting point: **Phase B, step 1** (Following → Calendar / Release Radar; migrate `MugiAtlasFollows` +
-AtlasXStore radar sets).
+Next starting point: **Phase C, step 1** (Complete Franchise 2.0: combine Wikidata + AniList + TMDB collections +
+MAL / MangaUpdates related + KB reviewed entries, each link with source + confidence).
 
 ## 7. After Atlas (owner, Dec 10) — Library reliability, then ONE final build
 After Phases A–F, Claude 2 takes over the four remaining Library edge cases in `docs/LIBRARY_RELIABILITY.md`

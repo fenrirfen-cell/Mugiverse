@@ -79,7 +79,7 @@ fun atlasCatalogPreview(ids: Map<String, String>, isMovie: Boolean, title: Strin
  * Kitsu, MyAnimeList, IMDb, TMDB). It doesn't open streams, so a supporting add-on can still have none for it.
  */
 enum class AtlasWatchAccess(val label: String) {
-    ADDON_SUPPORTS("Your add-ons can play this"),
+    ADDON_SUPPORTS("Your add-ons cover this"),
     NO_ADDON("None of your add-ons cover this"),
     NO_IDS("Not checked"),
 }

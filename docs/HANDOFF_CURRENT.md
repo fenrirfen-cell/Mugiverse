@@ -621,3 +621,25 @@ Not compiled yet (owner: one combined build at the very end, now after the Libra
 - **Next**: Phase B step 1. Owner added (Dec 10): after Phase F, take over the four Library edge cases in
   `docs/LIBRARY_RELIABILITY.md` (branch `feature/library-reliability`) — see ATLAS2_PLAN.md §7. Final combined build
   after that.
+
+## Reading Atlas 2.0 — Phase B done (Claude 2, Dec 10; tsundoku b71abf091)
+- **One following system**: follows from Reading Atlas live in Cinema's Release Radar (`AtlasXStore.Data.readingFollows`,
+  `ReadingFollow`). `radarFromReading` (pure, tested) turns them into Radar entries with the stated precision (exact /
+  month / year / announced; released anime = Available now; released books drop off — they're in your sources).
+  Books open in the Library by exact id (`AtlasXHooks.findInLibraryIds`), anime in Cinema. `AtlasAlerts` adds
+  exact-date anime follows to the existing release-notification scheduler (no second scheduler; books rely on the
+  Library's chapter alerts). Radar empty state and the Alerts count include reading follows.
+- tsundoku `MugiAtlasFollows` is now a client: inside MugiVerse every toggle goes to `EmbeddedHost.followWork`;
+  any Library-only follows saved in Phase A are moved into Release Radar once (lossless, skipping ones already there)
+  and the local file is removed. Discovery shows "Following · N → Release Radar" (`EmbeddedHost.openRadar`). Atlas 2.0
+  has no Following tab; the Classic Atlas still has its read-only list until it is retired. Existing Radar mute/hide
+  sets are unchanged and apply to reading follows too (keys `read:<ref>`).
+- **Watch states** (four separate facts): Released (catalog) · Add-on coverage (`atlasWatchAccess`, label now
+  "Your add-ons cover this") · Streams found (on request, "Check streams": ≤ 4 covering add-ons, 12 s each, exact id,
+  episode 1 for series, 30 min in-memory cache; nothing opened or played — `AtlasWatchStates.findStreams`) ·
+  Verified playback ("Played in Cinema": this profile's WatchProgress has a position for one of the ids).
+- **Profile isolation fix**: `AtlasExpansionWiring` stores AtlasXStore in `MugiProfileStore.scopedPrefsName(app,
+  "mugi_atlas_x")` (owner keeps the old file). Before, non-owner MugiVerse profiles whose Cinema profile id matched the
+  owner's shared Atlas notes/plans/Radar choices. Non-owner profiles start clean (their old entries were mixed).
+- Tests: composeApp `ReadingFollowsTest` (radar precision, books vs anime, watch-state helpers); tsundoku follow fields.
+- Next: Phase C step 1.

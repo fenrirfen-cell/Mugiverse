@@ -16,7 +16,9 @@ import eu.kanade.tachiyomi.EmbeddedHost
  */
 internal object AtlasExpansionWiring {
     fun install(app: Application, modes: ReadModeController) {
-        val prefs = app.getSharedPreferences("mugi_atlas_x", Context.MODE_PRIVATE)
+        // per MugiVerse profile (the owner keeps the original file): Atlas notes, plans, Radar choices and Reading Atlas
+        // follows never mix between local profiles even when their Cinema profile ids are equal
+        val prefs = app.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileStore.scopedPrefsName(app, "mugi_atlas_x"), Context.MODE_PRIVATE)
         AtlasXStore.install(
             read = { k -> prefs.getString(k, null) },
             write = { k, v -> prefs.edit().putString(k, v).apply() },
@@ -65,6 +67,32 @@ internal object AtlasExpansionWiring {
         }
         // Reading Atlas: can your add-ons play this anime? (released ≠ available)
         EmbeddedHost.watchAccess = { ids, isMovie -> com.nuvio.app.features.anidrama.atlasWatchAccess(ids, isMovie).label }
+        // Reading Atlas 2.0: one following system — follows from the Library live in Release Radar (and its alerts)
+        EmbeddedHost.followWork = { f, on ->
+            val ref = f["ref"]
+            if (ref != null) {
+                AtlasXStore.update { d ->
+                    d.copy(
+                        readingFollows = if (on) d.readingFollows + (ref to AtlasXStore.ReadingFollow(
+                            ref = ref, title = f["title"] ?: ref, cover = f["cover"], kind = f["kind"], status = f["status"],
+                            dateText = f["dateText"], isAnime = f["isAnime"] == "true", isMovie = f["isMovie"] == "true",
+                            malId = f["malId"]?.toIntOrNull(), followedAt = System.currentTimeMillis(),
+                        )) else d.readingFollows - ref,
+                    )
+                }
+                runCatching { com.nuvio.app.features.atlas.expansion.AtlasAlerts.publish() }
+            }
+        }
+        EmbeddedHost.followedWorks = { AtlasXStore.data.value.readingFollows.keys }
+        EmbeddedHost.openRadar = { activity ->
+            AtlasXNav.open(com.nuvio.app.features.atlas.expansion.AtlasXScreen.Radar())
+            modes.openWatch(activity)
+        }
+        // watch states: verified playback (this profile's playback progress) and streams found on request
+        EmbeddedHost.verifiedPlayback = { ids -> com.nuvio.app.features.atlas.expansion.AtlasWatchStates.verified(ids) }
+        EmbeddedHost.findStreams = { ids, isMovie ->
+            com.nuvio.app.features.atlas.expansion.AtlasWatchStates.label(com.nuvio.app.features.atlas.expansion.AtlasWatchStates.findStreams(ids, isMovie))
+        }
         // Reading Atlas: an anime AniList doesn't list, by its exact catalog ids (MyAnimeList / Kitsu / TMDB / IMDb)
         EmbeddedHost.openWatchIds = { activity, ids, isMovie, title, cover ->
             com.nuvio.app.features.anidrama.atlasCatalogPreview(ids, isMovie, title, cover)?.let { preview ->
