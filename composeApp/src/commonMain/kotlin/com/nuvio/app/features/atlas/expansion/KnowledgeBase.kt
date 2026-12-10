@@ -79,7 +79,10 @@ object KnowledgeBase {
     }
 
     /** One verified shard, parsed (kept in memory while the app runs; a few hundred KB at most each). */
-    private suspend fun shard(name: String): JsonElement? = lock.withLock {
+    private suspend fun shard(name: String): JsonElement? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { shardHere(name) }
+
+    // reading, hashing and parsing shards (ids.json is ~1.2 MB) never on the main thread
+    private suspend fun shardHere(name: String): JsonElement? = lock.withLock {
         parsed[name]?.let { return@withLock it }
         val idx = currentIndex() ?: return@withLock null
         val meta = (idx["files"] as? JsonObject)?.get(name) as? JsonObject ?: return@withLock null

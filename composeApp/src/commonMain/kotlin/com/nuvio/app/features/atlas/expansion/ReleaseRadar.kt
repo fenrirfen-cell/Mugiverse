@@ -279,7 +279,7 @@ internal fun ReleaseRadar(onlyFranchise: String?, onBack: () -> Unit, onOpen: (M
             else -> Box(Modifier.fillMaxSize()) {
                 val scoped = all.filter { only == null || it.franchiseKey == only }
                 val shown = scoped.filter { group == null || it.group() == group }
-                LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+                LazyColumn(state = AtlasKept.list("radar:${onlyFranchise ?: "all"}"), contentPadding = PaddingValues(bottom = 96.dp)) {
                     item(key = "chips") {
                         // compact, scrollable filters; counts only for groups that have entries
                         androidx.compose.foundation.lazy.LazyRow(
@@ -373,8 +373,8 @@ private fun openRadar(e: RadarEntry, onOpen: (MetaPreview) -> Unit, close: () ->
         e.openId != null -> MetaPreview(id = e.openId, type = e.openType ?: "series", name = e.title, poster = e.poster)
         else -> null
     } ?: return
-    AtlasXNav.close(); close()
-    com.nuvio.app.features.atlas.AtlasNav.open.value = false
+    close()
+    com.nuvio.app.features.atlas.AtlasNav.putAwayForDetails()
     onOpen(p)
 }
 

@@ -845,7 +845,7 @@ internal fun MainTabsDestination(
                 val atlasOpen by com.nuvio.app.features.atlas.AtlasNav.open.collectAsStateWithLifecycle()
                 if (atlasOpen) {
                     com.nuvio.app.features.atlas.AtlasScreen(
-                        onDismiss = { com.nuvio.app.features.atlas.AtlasNav.open.value = false },
+                        onDismiss = { com.nuvio.app.features.atlas.AtlasNav.closedByUser() },
                         onOpen = tabActions.onPosterClick,
                     )
                 }

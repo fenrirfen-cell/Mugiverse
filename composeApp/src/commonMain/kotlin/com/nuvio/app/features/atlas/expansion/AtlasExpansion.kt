@@ -39,19 +39,101 @@ sealed interface AtlasXScreen {
     data class Franchise(val seed: AtlasSeed) : AtlasXScreen
 }
 
+/**
+ * Navigation for the expansion pages: a real stack (Universe → Story Memory → Back returns to Universe, not to the
+ * start). Pages stay on the stack while a details page opened from them is on top, so Back from details comes back
+ * to the same page. When the Library sent you here (Watch the adaptation / Radar / Franchise), backing out of what
+ * it opened returns to the Library instead of leaving you on Cinema Home ([AtlasXHooks.returnToLibrary]).
+ */
 object AtlasXNav {
+    private val stack = AtlasXStack<AtlasXScreen>()
     private val _screen = MutableStateFlow<AtlasXScreen?>(null)
     val screen: StateFlow<AtlasXScreen?> = _screen.asStateFlow()
 
     /** Set by the Read side ("Watch the adaptation"): opened as a details page on the Cinema side. */
     val pendingOpen = MutableStateFlow<MetaPreview?>(null)
 
-    fun open(screen: AtlasXScreen) { _screen.value = screen }
-    fun close() { _screen.value = null }
+    /** Hidden while a details page opened from an expansion page is on top (the stack is kept). */
+    private var hidden = false
+
+    private fun publish() { _screen.value = if (hidden) null else stack.top }
+
+    fun hideForDetails() { if (stack.top != null) { hidden = true; publish() } }
+
+    fun showAgain() { if (hidden) { hidden = false; publish() } }
+
+    fun open(screen: AtlasXScreen) { hidden = false; stack.push(screen); publish() }
+
+    /** Back on an expansion page: the page under it, or (from the Library) back to the Library. */
+    fun close() {
+        val returnNow = stack.pop()
+        publish()
+        if (returnNow) AtlasXHooks.returnToLibrary?.invoke()
+    }
+
+    /** The Library opens [screen] on the Cinema side: backing out of it returns to the Library. */
+    fun openFromLibrary(screen: AtlasXScreen) { hidden = false; stack.pushFromLibrary(screen); publish() }
+
+    /** The Library opens a details page on the Cinema side ([pendingOpen]). */
+    fun openDetailsFromLibrary(preview: MetaPreview) { stack.armDetailsTicket(); pendingOpen.value = preview }
+
+    /** The main tabs came back (a details page was closed): true when that page came from the Library. */
+    fun consumeDetailsReturn(): Boolean = stack.consumeDetailsTicket()
+
+    /** Called when the pending details page has been opened. */
+    internal fun detailsShown() = stack.detailsShown()
+}
+
+/**
+ * Pure stack with the Library "return ticket" (unit tested, AtlasXStackTest). The ticket belongs to the bottom of
+ * the stack the Library started; a details ticket is armed when the Library asks for a details page and fires once
+ * that page has been shown and closed.
+ */
+class AtlasXStack<T> {
+    private val items = ArrayList<T>()
+    private var libraryBottom = false
+    private var detailsTicket = Ticket.NONE
+
+    private enum class Ticket { NONE, REQUESTED, SHOWN }
+
+    val top: T? get() = items.lastOrNull()
+    val size: Int get() = items.size
+
+    fun push(item: T) { items.add(item) }
+
+    fun pushFromLibrary(item: T) {
+        items.clear()
+        items.add(item)
+        libraryBottom = true
+    }
+
+    /** Removes the top; true when that emptied a stack the Library started (go back to the Library). */
+    fun pop(): Boolean {
+        if (items.isEmpty()) return false
+        items.removeAt(items.size - 1)
+        if (items.isEmpty() && libraryBottom) {
+            libraryBottom = false
+            return true
+        }
+        return false
+    }
+
+    fun armDetailsTicket() { detailsTicket = Ticket.REQUESTED }
+
+    fun detailsShown() { if (detailsTicket == Ticket.REQUESTED) detailsTicket = Ticket.SHOWN }
+
+    fun consumeDetailsTicket(): Boolean {
+        if (detailsTicket != Ticket.SHOWN) return false
+        detailsTicket = Ticket.NONE
+        return true
+    }
 }
 
 /** Hooks the Android app fills in (the Cinema side never reads the Library itself). */
 object AtlasXHooks {
+    /** Back to the Library (its own screen stack is kept) after backing out of something it opened here. */
+    var returnToLibrary: (() -> Unit)? = null
+
     /** Opens the Library's own source search for a title (the Library's lock rules apply there). */
     var findInLibrary: ((title: String) -> Unit)? = null
 

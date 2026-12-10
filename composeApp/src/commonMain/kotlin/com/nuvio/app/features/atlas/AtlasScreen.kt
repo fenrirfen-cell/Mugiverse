@@ -81,6 +81,56 @@ import kotlinx.coroutines.launch
 /** Opened by the compass in Cinema (Modern). */
 object AtlasNav {
     val open = MutableStateFlow(false)
+
+    /** Atlas (and its pages) were put away only to show a title: bring them back once the main tabs are on top. */
+    private var resumeAtlas = false
+
+    /** Opening a title from Atlas or one of its pages: hide them (they come back with Back), never close them. */
+    fun putAwayForDetails() {
+        if (open.value) { resumeAtlas = true; open.value = false }
+        com.nuvio.app.features.atlas.expansion.AtlasXNav.hideForDetails()
+    }
+
+    /** The main tabs are the top screen again (a details page was closed). */
+    fun onTabsOnTop() {
+        if (com.nuvio.app.features.atlas.expansion.AtlasXNav.consumeDetailsReturn()) {
+            // the Library sent you to that page: back to the Library (its own screens are kept)
+            com.nuvio.app.features.atlas.expansion.AtlasXNav.showAgain()
+            com.nuvio.app.features.atlas.expansion.AtlasXHooks.returnToLibrary?.invoke()
+            return
+        }
+        if (resumeAtlas) { resumeAtlas = false; open.value = true }
+        com.nuvio.app.features.atlas.expansion.AtlasXNav.showAgain()
+    }
+
+    /** You closed Atlas yourself: don't bring it back later. */
+    fun closedByUser() { resumeAtlas = false; open.value = false }
+}
+
+/**
+ * What Atlas was showing (tab, category, Story Paths choices, expanded card, scroll of each tab). Kept while the app
+ * runs — Atlas is a dialog that goes away while a details page is on top — so Back returns to the same place.
+ * Reset when the profile changes.
+ */
+internal object AtlasViewState {
+    private var profile: Any? = null
+    var tab by mutableStateOf(0)
+    var category by mutableStateOf("All")
+    var order by mutableStateOf(PathOrder.STORY)
+    var extras by mutableStateOf(true)
+    var recaps by mutableStateOf(RecapMode.HIDE)
+    var expanded by mutableStateOf<String?>(null)
+    var communityPick by mutableStateOf(mapOf<String, Int>())
+    private val lists = HashMap<Int, androidx.compose.foundation.lazy.LazyListState>()
+
+    fun list(tab: Int): androidx.compose.foundation.lazy.LazyListState = lists.getOrPut(tab) { androidx.compose.foundation.lazy.LazyListState() }
+
+    fun ensureProfile(id: Any?) {
+        if (id == profile) return
+        profile = id
+        tab = 0; category = "All"; order = PathOrder.STORY; extras = true; recaps = RecapMode.HIDE
+        expanded = null; communityPick = emptyMap(); lists.clear()
+    }
 }
 
 private val OnAccent = Color(0xFF06222E)
@@ -94,8 +144,9 @@ fun AtlasScreen(onDismiss: () -> Unit, onOpen: ((MetaPreview) -> Unit)?) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val state by AtlasRepository.state.collectAsState()
         val scope = rememberCoroutineScope()
-        var tab by remember { mutableStateOf(0) }
-        var category by remember { mutableStateOf("All") }
+        AtlasViewState.ensureProfile(com.nuvio.app.features.profiles.ProfileRepository.activeProfileId)
+        var tab by AtlasViewState::tab
+        var category by AtlasViewState::category
         val store by AtlasStore.data.collectAsState()
         LaunchedEffect(Unit) {
             AtlasStore.ensureProfile(com.nuvio.app.features.profiles.ProfileRepository.activeProfileId)
@@ -117,7 +168,8 @@ fun AtlasScreen(onDismiss: () -> Unit, onOpen: ((MetaPreview) -> Unit)?) {
             } else {
                 MetaPreview(id = e.openId, type = e.openType, name = e.title, poster = e.poster)
             }
-            onDismiss()
+            // hidden, not closed: Back from the details page returns to Atlas exactly as it was
+            AtlasNav.putAwayForDetails()
             onOpen?.invoke(preview)
         }
         Column(
@@ -182,7 +234,7 @@ private fun Unexplored(state: AtlasRepository.State, open: (AtlasEntry) -> Unit,
             state.error ?: "Nothing left to explore yet. Watch a movie or show and Atlas finds its sequels, missing seasons, specials and more.",
             color = MugiModern.Muted, fontSize = 14.sp, modifier = Modifier.padding(24.dp),
         )
-        else -> LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+        else -> LazyColumn(state = AtlasViewState.list(0), contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
                 val note = buildList {
                     if (state.error != null) add("Showing saved results — Atlas couldn't refresh.")
@@ -299,7 +351,12 @@ private fun FranchiseCard(f: AtlasFranchise, open: (AtlasEntry) -> Unit, followe
             if (f.main.total > 0) {
                 val pct = (f.main.done * 100 / f.main.total)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("${f.main.done} / ${f.main.total} completed" + (if (f.main.started > 0) " · ${f.main.started} in progress" else ""), color = MugiModern.Text, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    Text(
+                        // entries (seasons / films) finished — not episodes; episode progress lives on the season rows
+                        "${f.main.done} of ${f.main.total} ${if (f.main.total == 1) "entry" else "entries"} finished" +
+                            (if (f.main.started > 0) " · ${f.main.started} in progress" else ""),
+                        color = MugiModern.Text, fontSize = 15.sp, modifier = Modifier.weight(1f),
+                    )
                     Text("$pct%", color = MugiModern.Text, fontSize = 15.sp)
                 }
                 AtlasProgressBar(f.main.done.toFloat() / f.main.total, Modifier.padding(top = 6.dp))
@@ -406,24 +463,24 @@ private fun ConfidenceLegend() {
 }
 
 /** Story order (+ extras switch = Main / Complete story), Release order, or a Community order. */
-private enum class PathOrder(val label: String) { STORY("Story order"), RELEASE("Release order"), COMMUNITY("Community orders") }
-private enum class RecapMode(val label: String) { HIDE("Hide recaps"), INCLUDE("Include recaps"), ONLY("Recaps only") }
+internal enum class PathOrder(val label: String) { STORY("Story order"), RELEASE("Release order"), COMMUNITY("Community orders") }
+internal enum class RecapMode(val label: String) { HIDE("Hide recaps"), INCLUDE("Include recaps"), ONLY("Recaps only") }
 
 @Composable
 private fun StoryPaths(state: AtlasRepository.State, open: (AtlasEntry) -> Unit, store: AtlasStore.Data) {
-    var order by remember { mutableStateOf(PathOrder.STORY) }
-    var extras by remember { mutableStateOf(true) }
-    var recaps by remember { mutableStateOf(RecapMode.HIDE) }
-    var expanded by remember { mutableStateOf<String?>(null) }
+    var order by AtlasViewState::order
+    var extras by AtlasViewState::extras
+    var recaps by AtlasViewState::recaps
+    var expanded by AtlasViewState::expanded
     var editing by remember { mutableStateOf<String?>(null) }
     // which community order each franchise shows (several can exist; shown separately, never merged)
-    var communityPick by remember { mutableStateOf(mapOf<String, Int>()) }
+    var communityPick by AtlasViewState::communityPick
     val hasCommunity = state.franchises.any { f -> f.tracks.any { it.outline.isNotEmpty() } }
     if (state.franchises.isEmpty()) {
         Unexplored(state, open, store)
         return
     }
-    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(state = AtlasViewState.list(1), contentPadding = PaddingValues(bottom = 24.dp)) {
         item { PathControls(order, { order = it }, hasCommunity, extras, { extras = it }, recaps, { recaps = it }) }
         items(state.franchises, key = { "path-" + it.key }) { f ->
             val isOpen = expanded == f.key || (expanded == null && f == state.franchises.first())
@@ -765,7 +822,7 @@ private fun Following(state: AtlasRepository.State, open: (AtlasEntry) -> Unit, 
         val inOrder = p.placed + p.unplaced
         Triple(f, inOrder.filter { it.status == AtlasStatus.UPCOMING } + p.announced, inOrder.filter { it.status == AtlasStatus.NOT_STARTED || it.status == AtlasStatus.STARTED }.take(4))
     }
-    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(state = AtlasViewState.list(2), contentPadding = PaddingValues(bottom = 24.dp)) {
         if (followed.isEmpty()) item {
             Text("You're not following anything yet. Follow a universe to keep its new and upcoming entries here.", color = MugiModern.Muted, fontSize = 14.sp, modifier = Modifier.padding(16.dp))
         }

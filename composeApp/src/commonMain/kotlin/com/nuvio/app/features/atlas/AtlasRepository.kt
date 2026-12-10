@@ -143,7 +143,7 @@ object AtlasRepository {
                     runCatching {
                         val tmdbId = TmdbService.ensureTmdbId(showId, "tv") ?: return@runCatching null
                         val watchedEpisodes = showItems.filter { it.id == showId }
-                            .groupBy { it.season ?: -1 }.mapValues { (_, v) -> v.mapNotNull { it.episode }.toSet().size }
+                            .groupBy { it.season ?: -1 }.mapValues { (_, v) -> v.mapNotNull { it.episode }.toSet() }
                         showSeasons(tmdbId, watchedEpisodes, today)
                     }.getOrNull()
                 }
@@ -232,11 +232,13 @@ object AtlasRepository {
         else -> "TV"
     }
 
-    private suspend fun showSeasons(tmdbId: String, watchedEpisodes: Map<Int, Int>, today: String): AtlasFranchise? {
+    private suspend fun showSeasons(tmdbId: String, watchedEpisodes: Map<Int, Set<Int>>, today: String): AtlasFranchise? {
         val tv = json.decodeFromString<TmdbTv>(tmdbText("tv/$tmdbId", 2 * AniDramaDiskCache.DAY) ?: return null)
         val gaps = mutableListOf<String>()
         val entries = tv.seasons.sortedBy { if (it.seasonNumber == 0) Int.MAX_VALUE else it.seasonNumber }.map { s ->
-            val seen = watchedEpisodes[s.seasonNumber] ?: 0
+            // which episodes your history has (gaps stay gaps: nothing before your furthest episode is assumed)
+            val seenSet = watchedEpisodes[s.seasonNumber].orEmpty().filter { it in 1..s.episodeCount.coerceAtLeast(0) }.toSet()
+            val seen = seenSet.size
             val date = s.airDate?.takeIf { it.isNotBlank() }
             val status = when {
                 s.episodeCount > 0 && seen >= s.episodeCount -> AtlasStatus.WATCHED
@@ -262,6 +264,8 @@ object AtlasRepository {
                     (rt.sum() / rt.size) * (s.episodeCount - seen).coerceAtLeast(0)
                 },
                 unitsLeft = if (s.episodeCount > 0) (s.episodeCount - seen).coerceAtLeast(0) else null,
+                remainingEpisodes = if (s.episodeCount > 0) AtlasEntry.remaining(s.episodeCount, seenSet) else null,
+                seasonNumber = s.seasonNumber,
                 unitMinutes = tv.episodeRunTime.filter { it > 0 }.takeIf { it.isNotEmpty() }?.let { it.sum() / it.size },
             )
         }

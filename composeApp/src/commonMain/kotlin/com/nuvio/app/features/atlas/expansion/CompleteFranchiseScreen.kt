@@ -110,10 +110,10 @@ internal fun CompleteFranchiseScreen(seed: AtlasSeed, onBack: () -> Unit, onOpen
     var data by remember(seed) { mutableStateOf<FranchiseData?>(null) }
     var loading by remember(seed) { mutableStateOf(true) }
     var reload by remember(seed) { mutableIntStateOf(0) }
-    var view by remember(seed) { mutableIntStateOf(0) }
+    var view by AtlasKept.value(seed, "franchise.view") { 0 }
     LaunchedEffect(seed, reload) {
         loading = true
-        data = runCatching { FranchiseLoader.load(seed, force = reload > 0) }.getOrNull() ?: data
+        data = runCatching { AtlasWork.run { FranchiseLoader.load(seed, force = reload > 0) } }.getOrNull() ?: data
         loading = false
     }
     val d = data
@@ -125,7 +125,7 @@ internal fun CompleteFranchiseScreen(seed: AtlasSeed, onBack: () -> Unit, onOpen
                 val views = listOf("Story", "Release", "Recommended", "Generations", "Other")
                 XSegmented(views, view) { view = it }
                 val (watched, screen) = FranchiseViews.watchedCount(d.items)
-                LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+                LazyColumn(state = AtlasKept.list(seed, "franchise.list"), contentPadding = PaddingValues(bottom = 32.dp)) {
                     item(key = "sum") {
                         Note(
                             listOfNotNull(
@@ -192,7 +192,7 @@ private fun FranchiseRow(i: FranchiseViews.Item, onOpen: (MetaPreview) -> Unit, 
                 if (canOpen) Modifier.clickable(role = Role.Button, onClickLabel = "Open ${i.title}") {
                     val p = if (i.openId != null) MetaPreview(id = i.openId, type = i.openType ?: "series", name = i.title, poster = i.cover)
                     else com.nuvio.app.features.anidrama.atlasAniListPreview(i.aniListId!!, i.malId, i.format == "MOVIE", i.title, i.cover)
-                    AtlasXNav.close(); close(); onOpen(p)
+                    close(); com.nuvio.app.features.atlas.AtlasNav.putAwayForDetails(); onOpen(p)
                 } else if (i.kind?.reading == true && i.aniListId != null) Modifier.clickable(role = Role.Button, onClickLabel = "Find ${i.title} in Library") {
                     AtlasXHooks.findInLibraryIds?.invoke(i.title, mapOf("al" to i.aniListId.toString()))
                 } else Modifier,

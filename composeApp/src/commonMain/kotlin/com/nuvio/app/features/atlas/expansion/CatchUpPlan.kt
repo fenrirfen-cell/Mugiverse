@@ -21,6 +21,9 @@ data class PlanItem(
     val units: Int?,
     val unitMinutes: Int?,
     val movie: Boolean,
+    /** The real episode numbers left (TV seasons), so tasks say "S1 · E31–E32", not "episodes 1–2 of 22 left". */
+    val episodeNumbers: List<Int>? = null,
+    val season: Int? = null,
 )
 
 data class PlanSlot(
@@ -55,7 +58,18 @@ data class PlanResult(
     val capped: Boolean,
 )
 
-private data class PUnit(val key: String, val title: String, val index: Int, val of: Int, var minutes: Int?, val movie: Boolean, var part: Int = 0, val last: Boolean = false)
+private data class PUnit(
+    val key: String, val title: String, val index: Int, val of: Int, var minutes: Int?, val movie: Boolean,
+    var part: Int = 0, val last: Boolean = false,
+    /** The real episode number (TV seasons), when known. */
+    val ep: Int? = null, val season: Int? = null,
+)
+
+/** "S1 E31" / "E31" (no season) — the numbers the details page uses. */
+internal fun episodeLabel(season: Int?, ep: Int, toEp: Int? = null): String {
+    val range = if (toEp != null && toEp != ep) "E$ep–E$toEp" else "E$ep"
+    return if (season != null && season > 0) "S$season $range" else range
+}
 
 private const val HORIZON_DAYS = 730
 
@@ -67,7 +81,7 @@ fun buildPlan(items: List<PlanItem>, s: AtlasXStore.PlanSettings, todayIso: Stri
         when {
             it.unitMinutes == null || n == null -> { unknown += it.title; units.addLast(PUnit(it.key, it.title, 1, 1, null, it.movie)) }
             n <= 0 -> {}
-            else -> (1..n).forEach { i -> units.addLast(PUnit(it.key, it.title, i, n, it.unitMinutes, it.movie)) }
+            else -> (1..n).forEach { i -> units.addLast(PUnit(it.key, it.title, i, n, it.unitMinutes, it.movie, ep = it.episodeNumbers?.getOrNull(i - 1), season = it.season)) }
         }
     }
     val total = units.sumOf { it.minutes ?: 0 }
@@ -132,6 +146,7 @@ fun buildPlan(items: List<PlanItem>, s: AtlasXStore.PlanSettings, todayIso: Stri
 
 private fun label(u: PUnit): String = when {
     u.movie -> u.title
+    u.ep != null -> "${u.title} · ${episodeLabel(u.season, u.ep)}"
     u.of > 1 -> "${u.title} · episode ${u.index} of ${u.of} left"
     else -> u.title
 }
@@ -150,11 +165,15 @@ private fun merge(raw: List<Pair<PUnit, Int?>>, longer: Boolean): List<PlanSlot>
         var j = i
         var sum = 0
         while (j < raw.size && raw[j].first.key == u.key && raw[j].second != null && raw[j].first.part == 0 &&
-            (j == i || raw[j].first.index == raw[j - 1].first.index + 1)
+            (j == i || (raw[j].first.index == raw[j - 1].first.index + 1 &&
+                // real numbers: a gap in your history splits the slot (E5, then E7–E8)
+                (raw[j].first.ep == null || raw[j].first.ep == raw[j - 1].first.ep!! + 1)))
         ) { sum += raw[j].second!!; j++ }
         val last = raw[j - 1].first
         val text = when {
-            u.movie || u.of <= 1 -> u.title
+            u.movie -> u.title
+            u.ep != null -> "${u.title} · ${episodeLabel(u.season, u.ep, last.ep)}"
+            u.of <= 1 -> u.title
             j - i == 1 -> "${u.title} · episode ${u.index} of ${u.of} left"
             else -> "${u.title} · episodes ${u.index}–${last.index} of ${u.of} left"
         }
@@ -178,6 +197,8 @@ private fun AtlasEntry.toPlanItem(): PlanItem = PlanItem(
     units = unitsLeft ?: if (openType == "movie") 1 else null,
     unitMinutes = unitMinutes ?: if (openType == "movie") minutesLeft else null,
     movie = openType == "movie" && (unitsLeft ?: 1) <= 1,
+    episodeNumbers = remainingEpisodes?.takeIf { it.size == unitsLeft },
+    season = seasonNumber,
 )
 
 /** The release to catch up before: the next dated upcoming entry (never a partial date). */

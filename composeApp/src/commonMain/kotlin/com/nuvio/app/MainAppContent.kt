@@ -239,6 +239,12 @@ internal fun MainAppContent(
                 onLocalPop = if (posterNavigationEnabled) posterNavigation::clear else null,
             )
         }
+        // Atlas: when the main tabs are the top screen again (a details page closed), bring back the Atlas pages
+        // that were put away to show it — or return to the Library if the Library opened that page
+        val tabsOnTop by remember(navBackStack) { androidx.compose.runtime.derivedStateOf { navBackStack.lastOrNull() == TabsRoute } }
+        androidx.compose.runtime.LaunchedEffect(tabsOnTop) {
+            if (tabsOnTop) com.nuvio.app.features.atlas.AtlasNav.onTabsOnTop()
+        }
         // Fenrir: one updater for the whole app (Watch and Read share it).
         val appUpdaterController = remember { com.nuvio.app.readmode.FenrirAppUpdates.controller }
         androidx.compose.runtime.SideEffect {

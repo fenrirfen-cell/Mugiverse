@@ -1360,6 +1360,14 @@ def _page_indicator():
     return None
 
 
+def _tap_next(mode):
+    """One page on with the reader's own tap zones (default layout): RTL left edge, LTR right edge, vertical bottom."""
+    w, h = size()
+    x, y = {"rtl": (int(w * 0.08), h // 2), "ltr": (int(w * 0.92), h // 2)}.get(mode, (w // 2, int(h * 0.9)))
+    adb(f"shell input tap {x} {y}")
+    time.sleep(2.2)
+
+
 def _turn(mode, forward=True):
     """One page on, the reader's own swipe for the layout (RTL: finger moves right)."""
     w, h = size()
@@ -1439,15 +1447,15 @@ def reader_checks(f):
         _turn(tag)
         after = _page_indicator()
         if tag != "webtoon":
-            flog(before is not None and after is not None and after[0] == before[0] + 1,
-                 f"reader {tag}: swipe turns one page ({before} -> {after})")
-        # to the chapter end
+            # emulator-injected swipes don't turn ViewPager pages (same on the pre-change baseline APK): info only
+            print(f"feature: INFO reader {tag}: injected swipe {before} -> {after}", flush=True)
+        # to the chapter end: tap zones for pages, swipes for the continuous strip
         seen = False
         for _ in range(8):
             if any(t.endswith("Complete") or t == "Complete" for t in _texts()):
                 seen = True
                 break
-            _turn(tag)
+            _turn(tag) if tag == "webtoon" else _tap_next(tag)
         shot(f, f"r3_ending_{tag}")
         tx = _texts()
         flog(seen, f"reader {tag}: chapter ending shown")
@@ -1466,7 +1474,7 @@ def reader_checks(f):
                 flog(any(t == "Complete" for t in tx2) and any("any time from the book page" in t for t in tx2),
                      f"reader {tag}: 'Not now' keeps the page (no tap-zone page turn) and keeps the row height")
         # on to chapter 3 with the reader's own navigation
-        _turn(tag)
+        _turn(tag) if tag == "webtoon" else _tap_next(tag)
         time.sleep(3)
         shot(f, f"r5_next_chapter_{tag}")
         w, h = size()

@@ -39,8 +39,10 @@ fun AtlasExpansionHost(onOpen: ((MetaPreview) -> Unit)?) {
         val p = pending ?: return@LaunchedEffect
         AtlasXNav.pendingOpen.value = null
         onOpen?.invoke(p)
+        AtlasXNav.detailsShown()
     }
-    val open: (MetaPreview) -> Unit = { p -> onOpen?.invoke(p) }
+    // a title opened from any expansion page: the pages are hidden (kept), Back from details shows them again
+    val open: (MetaPreview) -> Unit = { p -> com.nuvio.app.features.atlas.AtlasNav.putAwayForDetails(); onOpen?.invoke(p) }
     val back = { AtlasXNav.close() }
     when (val s = screen) {
         is AtlasXScreen.Universe -> UniverseExplorer(s.seed, back, open)
@@ -116,7 +118,7 @@ private fun PlannerForSeed(seed: AtlasSeed, onBack: () -> Unit, onOpen: ((MetaPr
     val state by com.nuvio.app.features.atlas.AtlasRepository.state.collectAsState()
     var keys by androidx.compose.runtime.remember(seed) { androidx.compose.runtime.mutableStateOf<Set<String>?>(null) }
     LaunchedEffect(seed) {
-        val ani = runCatching { AtlasUniverseRepository.aniListIdOf(seed) }.getOrNull()
+        val ani = runCatching { AtlasWork.run { AtlasUniverseRepository.aniListIdOf(seed) } }.getOrNull()
         val tmdb = if (ani == null) runCatching {
             com.nuvio.app.features.tmdb.TmdbService.ensureTmdbId(seed.id, if (seed.type == "movie") "movie" else "tv")
         }.getOrNull() else null

@@ -159,7 +159,7 @@ internal fun StoryBridge(seed: AtlasSeed, onBack: () -> Unit, onOpen: (MetaPrevi
     var corroborated by remember(seed) { mutableStateOf<Set<Int>>(emptySet()) }
     LaunchedEffect(seed) {
         // AniList directly, or a TMDB / IMDb anime through its Wikidata id link (KB; one-to-one, never by title)
-        universe = runCatching { AtlasUniverseRepository.bridgeUniverse(seed) }.getOrNull()
+        universe = runCatching { AtlasWork.run { AtlasUniverseRepository.bridgeUniverse(seed) } }.getOrNull()
         loading = false
         val u0 = universe ?: return@LaunchedEffect
         // everything below fills in after the page is already showing (no extra wait to open Story Bridge)
@@ -191,7 +191,7 @@ internal fun StoryBridge(seed: AtlasSeed, onBack: () -> Unit, onOpen: (MetaPrevi
                 Modifier.padding(top = 16.dp),
             )
             result == null -> Note("Nothing to show.")
-            else -> LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+            else -> LazyColumn(state = AtlasKept.list(seed, "bridge.list"), contentPadding = PaddingValues(bottom = 32.dp)) {
                 // hero: the line you're on, with its own art
                 item(key = "hero") {
                     XHero(result.from.cover, u.title, "Compare the same story across formats")

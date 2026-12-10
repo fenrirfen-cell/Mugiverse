@@ -67,8 +67,11 @@ internal object AtlasExpansionWiring {
             )
         }
         runCatching { OnDeviceCondenser.install(app) }
+        // back to the Library after backing out of something it opened on the Cinema side
+        com.nuvio.app.features.atlas.expansion.AtlasXHooks.returnToLibrary = { modes.openReadFromCurrentActivity() }
         EmbeddedHost.openWatchTitle = { activity, aniListId, malId, isMovie, title, cover ->
-            AtlasXNav.pendingOpen.value = com.nuvio.app.features.anidrama.atlasAniListPreview(aniListId, malId, isMovie, title, cover)
+            // Back out of that details page returns to the Library (Reading Atlas stays where it was)
+            AtlasXNav.openDetailsFromLibrary(com.nuvio.app.features.anidrama.atlasAniListPreview(aniListId, malId, isMovie, title, cover))
             modes.openWatch(activity)
         }
         // Reading Atlas: can your add-ons play this anime? (released ≠ available)
@@ -91,7 +94,7 @@ internal object AtlasExpansionWiring {
         }
         EmbeddedHost.followedWorks = { AtlasXStore.data.value.readingFollows.keys }
         EmbeddedHost.openRadar = { activity ->
-            AtlasXNav.open(com.nuvio.app.features.atlas.expansion.AtlasXScreen.Radar())
+            AtlasXNav.openFromLibrary(com.nuvio.app.features.atlas.expansion.AtlasXScreen.Radar())
             modes.openWatch(activity)
         }
         // watch states: verified playback (this profile's playback progress) and streams found on request
@@ -101,7 +104,7 @@ internal object AtlasExpansionWiring {
         }
         // Complete Franchise from the Library (Story Paths): opens Cinema's franchise view for an AniList work
         EmbeddedHost.openFranchise = { activity, aniListId, title ->
-            AtlasXNav.open(com.nuvio.app.features.atlas.expansion.AtlasXScreen.Franchise(
+            AtlasXNav.openFromLibrary(com.nuvio.app.features.atlas.expansion.AtlasXScreen.Franchise(
                 com.nuvio.app.features.atlas.expansion.AtlasSeed(id = "anilist:$aniListId", type = "anime", name = title),
             ))
             modes.openWatch(activity)

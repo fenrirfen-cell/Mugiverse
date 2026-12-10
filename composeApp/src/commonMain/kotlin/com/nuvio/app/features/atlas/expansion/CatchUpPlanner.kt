@@ -90,7 +90,7 @@ internal fun CatchUpPlanner(franchiseKey: String, onBack: () -> Unit, onOpen: ((
         var editGoal by remember { mutableStateOf(false) }
         var pickedDay by remember(plan) { mutableStateOf(plan.days.firstOrNull()?.iso) }
         Column(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 16.dp)) {
+        LazyColumn(Modifier.weight(1f), state = AtlasKept.list("planner:$franchiseKey"), contentPadding = PaddingValues(bottom = 16.dp)) {
             item(key = "goal") {
                 Glass(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), padding = 14.dp, frosted = true) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -115,6 +115,8 @@ internal fun CatchUpPlanner(franchiseKey: String, onBack: () -> Unit, onOpen: ((
                     Text(
                         when {
                             items.isEmpty() -> "You're caught up on this part of the story."
+                            // never promise a date the unknown lengths could break
+                            plan.unknown.isNotEmpty() -> "Some lengths aren't known, so there's no catch-up date — the plan covers what is."
                             plan.finishIso != null -> "Catch up by ${prettyDate(plan.finishIso)} at a steady, comfortable pace."
                             else -> "Plan at your own pace."
                         },
@@ -288,6 +290,8 @@ internal fun CatchUpPlanner(franchiseKey: String, onBack: () -> Unit, onOpen: ((
                             items.isEmpty() -> "You're caught up on this part of the story."
                             plan.blockedBy != null -> "The plan stops before ${plan.blockedBy} (${atlasDuration(plan.blockedMinutes ?: 0)}): it's longer than ${atlasDuration(s.minutesPerDay)}. Allow longer sessions, split long items or raise your daily time."
                             plan.capped -> "This would take more than two years at ${atlasDuration(s.minutesPerDay)} a day."
+                            plan.unknown.isNotEmpty() && plan.scheduledMinutes == 0 -> "Only entries without a length are left."
+                            plan.unknown.isNotEmpty() && plan.finishIso != null -> "Known lengths end ${prettyDate(plan.finishIso)} · plus ${plan.unknown.size} without a length"
                             plan.finishIso != null -> "Finishes ${prettyDate(plan.finishIso)} · $viewingDays viewing ${if (viewingDays == 1) "day" else "days"}"
                             else -> "Only entries without a length are left."
                         },
@@ -392,8 +396,7 @@ private fun DayRow(d: PlanDay, budget: Int, onPick: (() -> Unit)? = null, onSkip
 private fun openEntry(e: com.nuvio.app.features.atlas.AtlasEntry, onOpen: (com.nuvio.app.features.home.MetaPreview) -> Unit) {
     val preview = if (e.aniListId != null) com.nuvio.app.features.anidrama.atlasAniListPreview(e.aniListId, e.malId, e.openType == "movie", e.title, e.poster)
     else com.nuvio.app.features.home.MetaPreview(id = e.openId, type = e.openType, name = e.title, poster = e.poster)
-    // close the planner and Atlas, so the details page isn't hidden behind them
-    AtlasXNav.close()
-    com.nuvio.app.features.atlas.AtlasNav.open.value = false
+    // hide (not close) the planner and Atlas: Back from the details page returns here
+    com.nuvio.app.features.atlas.AtlasNav.putAwayForDetails()
     onOpen(preview)
 }

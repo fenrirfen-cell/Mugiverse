@@ -74,14 +74,14 @@ internal fun UniverseExplorer(seed: AtlasSeed, onBack: () -> Unit, onOpen: (Meta
     val scope = rememberCoroutineScope()
     suspend fun load(force: Boolean) {
         loading = true
-        val u = runCatching { AtlasUniverseRepository.universe(seed, force) }.getOrNull()
+        val u = runCatching { AtlasWork.run { AtlasUniverseRepository.universe(seed, force) } }.getOrNull()
         if (u != null) universe = u
         failed = u == null
         loading = false
     }
     LaunchedEffect(seed) { load(false) }
-    val trail = remember(seed) { mutableStateListOf<String>() }
-    var mapMode by remember { mutableStateOf(true) }
+    val trail = AtlasKept.get(seed, "universe.trail") { mutableStateListOf<String>() }
+    var mapMode by AtlasKept.value(seed, "universe.map") { true }
     XPage(
         "Universe Explorer", onBack, subtitle = universe?.title ?: seed.name,
         onRefresh = { scope.launch { load(true) } }, refreshing = loading && universe != null,
@@ -97,7 +97,7 @@ internal fun UniverseExplorer(seed: AtlasSeed, onBack: () -> Unit, onOpen: (Meta
             else -> {
                 val focusKey = trail.lastOrNull() ?: u.rootKey
                 val focus = u.nodes[focusKey] ?: u.nodes.getValue(u.rootKey)
-                LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+                LazyColumn(state = AtlasKept.list(seed, "universe.list"), contentPadding = PaddingValues(bottom = 32.dp)) {
                     item(key = "hero") { UniverseHero(u, focus) }
                     item(key = "mode") {
                         XSegmented(listOf("⟜  Map", "☰  List"), if (mapMode) 0 else 1) { mapMode = it == 0 }
@@ -142,10 +142,9 @@ internal fun openNode(n: UNode, onOpen: (MetaPreview) -> Unit, close: () -> Unit
     val preview = if (n.aniListId != null) {
         com.nuvio.app.features.anidrama.atlasAniListPreview(n.aniListId, n.malId, n.openType == "movie", n.title, n.cover)
     } else MetaPreview(id = n.openId ?: return, type = n.openType ?: "series", name = n.title, poster = n.cover)
-    AtlasXNav.close()
     close()
-    // leave Atlas too, so the details page isn't hidden behind it
-    com.nuvio.app.features.atlas.AtlasNav.open.value = false
+    // hide (not close) this page and Atlas: Back from the details page returns here
+    com.nuvio.app.features.atlas.AtlasNav.putAwayForDetails()
     onOpen(preview)
 }
 

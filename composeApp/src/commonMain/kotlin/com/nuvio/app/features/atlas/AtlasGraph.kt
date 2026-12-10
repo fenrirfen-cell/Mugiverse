@@ -61,7 +61,16 @@ data class AtlasEntry(
      */
     val unitsLeft: Int? = null,
     val unitMinutes: Int? = null,
-)
+    /** TV seasons: the actual episode numbers your history doesn't have (gaps included), in order. Null = unknown. */
+    val remainingEpisodes: List<Int>? = null,
+    /** TV seasons: the season number (0 = specials). */
+    val seasonNumber: Int? = null,
+) {
+    companion object {
+        /** Pure (tested): episodes 1..[count] minus the ones in your history. */
+        fun remaining(count: Int, watched: Set<Int>): List<Int> = (1..count).filter { it !in watched }
+    }
+}
 
 /** Community episode orders (TV), named and labelled; never "verified". Empty = none known. */
 val AtlasFranchise.communityOrdersLine: String?

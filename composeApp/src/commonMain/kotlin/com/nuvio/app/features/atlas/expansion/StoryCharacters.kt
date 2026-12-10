@@ -78,16 +78,22 @@ object StoryCharacters {
         // "<Team/School> Student A", "<Team> Cheering Section", "Announcer B", "#1"
         if (words.size >= 2 && generic.matches(words.drop(1).joinToString(" "))) return true
         if (words.size >= 3 && generic.matches(words.drop(2).joinToString(" "))) return true
-        return Regex(""".*\b(cheering section|student [a-z]|announcer( [a-z])?|#\d+)$""", RegexOption.IGNORE_CASE).matches(n)
+        return trailingExtra.matches(n)
     }
+
+    private val trailingExtra = Regex(""".*\b(cheering section|student [a-z]|announcer( [a-z])?|#\d+)$""", RegexOption.IGNORE_CASE)
+    private val nonWord = Regex("[^\\p{L}\\p{N} ]")
 
     /** Character names from one episode's credit text (several roles split, suffixes removed, extras dropped). */
     fun creditNames(raw: String): List<String> =
         raw.split(" / ", "/").map { cleanCredit(it) }.filter { it.isNotBlank() && !isUnnamed(it) }
 
+    /** Normalised name (accents, long vowels, punctuation, family/given order ignored); "" for no name. */
+    fun nameKey(s: String): String = key(s)
+
     private fun key(s: String): String = s.lowercase()
         .replace("ō", "o").replace("ū", "u").replace("ā", "a").replace("ī", "i").replace("ē", "e")
-        .replace("ou", "o").replace("uu", "u").replace(Regex("[^\\p{L}\\p{N} ]"), " ")
+        .replace("ou", "o").replace("uu", "u").replace(nonWord, " ")
         .split(' ').filter { it.isNotBlank() }.sorted().joinToString(" ")
 
     /** Same person: names equal once accents/long vowels and the order of family and given name are ignored. */
@@ -128,6 +134,22 @@ object StoryCharacters {
         val roleRank = mapOf("MAIN" to 0, "SUPPORTING" to 1, null to 2, "BACKGROUND" to 3)
         return out.sortedWith(compareBy({ roleRank[it.role] ?: 2 }, { if (it.image == null) 1 else 0 }))
     }
+
+    /**
+     * Pure (tested): the MAIN characters of an entry you've started — the protagonists you meet from its first
+     * episode — count as met by name and portrait (biographies still need a reveal). Supporting/background characters
+     * of a started entry don't (they may appear later in it).
+     */
+    private val groupWords = Regex(
+        """\b(club|team|association|committee|council|section|squad|academy|school|high|university|family|clan|guild|""" +
+            """company|corporation|army|corps|unit|crew|gang|society|federation|organization|organisation|staff|members)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** Pure (tested): a group or organisation listed as a "character" (e.g. "Karasuno Girls' Volleyball Club"). */
+    fun isGroup(name: String): Boolean = groupWords.containsMatchIn(name)
+
+    fun mainCastMet(cast: List<StoryCharacter>): List<Int> = cast.filter { it.role == "MAIN" }.mapNotNull { it.aniListId }
 
     // ------------------------------------------------------------------ AniList
 
