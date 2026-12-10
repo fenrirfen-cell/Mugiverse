@@ -106,7 +106,7 @@ internal fun UniverseExplorer(seed: AtlasSeed, onBack: () -> Unit, onOpen: (Meta
                         }
                     }
                     if (mapMode) item(key = "map-$focusKey") {
-                        UniverseMap(u, focus, onFocus = { k -> if (k != focusKey) trail += k }, onOpen = { openNode(it, onOpen, onBack) })
+                        UniverseMap(u, focus, seed, onFocus = { k -> if (k != focusKey) trail += k }, onOpen = { openNode(it, onOpen, onBack) })
                     } else {
                         val rows = listRows(u)
                         items(rows, key = { "l-" + it.first.key }) { (n, how) ->
@@ -169,8 +169,8 @@ private fun UniverseHero(u: Universe, focus: UNode) {
 
 /** Groups around the focus, as the reference map: before above, after below, other formats left, extras right. */
 @Composable
-private fun UniverseMap(u: Universe, focus: UNode, onFocus: (String) -> Unit, onOpen: (UNode) -> Unit) {
-    val near = u.neighbours(focus.key)
+private fun UniverseMap(u: Universe, focus: UNode, keep: Any, onFocus: (String) -> Unit, onOpen: (UNode) -> Unit) {
+    val near = u.neighbours(focus.key).map { (l, n) -> l to n }
     val before = near.filter { it.first.type == LinkType.PREQUEL || it.first.type == LinkType.PARENT }
     val after = near.filter { it.first.type == LinkType.SEQUEL || it.first.type == LinkType.COLLECTION }
     val formats = near.filter { it.first.type == LinkType.SOURCE || it.first.type == LinkType.ADAPTATION || it.first.type == LinkType.ALTERNATIVE }
@@ -179,8 +179,9 @@ private fun UniverseMap(u: Universe, focus: UNode, onFocus: (String) -> Unit, on
         val wide = maxWidth >= 600.dp
         // Starts fitted to the screen width (scale 1). Pinch to zoom; once zoomed, one finger pans within the
         // graph's bounds. At fitted size a one-finger drag is left to the page, so the page keeps scrolling.
-        var scale by remember(focus.key) { mutableStateOf(1f) }
-        var offset by remember(focus.key) { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+        // kept per page and focus, so coming back from a details page restores the same zoom and position
+        var scale by AtlasKept.value(keep, "universe.zoom." + focus.key) { 1f }
+        var offset by AtlasKept.value(keep, "universe.pan." + focus.key) { androidx.compose.ui.geometry.Offset.Zero }
         var box by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
         fun clampOffset(o: androidx.compose.ui.geometry.Offset, sc: Float): androidx.compose.ui.geometry.Offset {
             val mx = box.width * (sc - 1f) / 2f
@@ -214,23 +215,23 @@ private fun UniverseMap(u: Universe, focus: UNode, onFocus: (String) -> Unit, on
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (before.isNotEmpty()) {
-                NodeRow(before, onFocus)
-                Connector(before.first().first.type.label.let { if (before.first().first.type == LinkType.PARENT) "Main story" else it })
+                NodeRow(u, before, onFocus)
+                Connector(before.map { relationLabel(u, it.first) }.distinct().take(2).joinToString(" · "))
             }
             if (wide) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    SideColumn(formats, onFocus, Modifier.weight(1f), alignEnd = true)
+                    SideColumn(u, formats, onFocus, Modifier.weight(1f), alignEnd = true)
                     FocusCard(focus, onOpen)
-                    SideColumn(extras, onFocus, Modifier.weight(1f), alignEnd = false)
+                    SideColumn(u, extras, onFocus, Modifier.weight(1f), alignEnd = false)
                 }
             } else FocusCard(focus, onOpen)
             if (after.isNotEmpty()) {
-                Connector(after.first().first.type.label)
-                NodeRow(after, onFocus)
+                Connector(after.map { relationLabel(u, it.first) }.distinct().take(2).joinToString(" · "))
+                NodeRow(u, after, onFocus)
             }
             if (!wide) {
-                if (formats.isNotEmpty()) { Connector("Other formats"); NodeRow(formats, onFocus) }
-                if (extras.isNotEmpty()) { Connector(if (extras.all { it.first.type == LinkType.SEASON || it.first.type == LinkType.SPECIALS }) "Seasons" else "Side stories & extras"); NodeRow(extras, onFocus) }
+                if (formats.isNotEmpty()) { Connector("Other formats"); NodeRow(u, formats, onFocus) }
+                if (extras.isNotEmpty()) { Connector(if (extras.all { it.first.type == LinkType.SEASON || it.first.type == LinkType.SPECIALS }) "Seasons of this series" else "Side stories & extras"); NodeRow(u, extras, onFocus) }
             }
             if (near.isEmpty()) Note("No linked entries are stated for this one.", Modifier.padding(top = 8.dp))
         }
@@ -263,22 +264,22 @@ private fun Connector(label: String) {
 }
 
 @Composable
-private fun NodeRow(nodes: List<Pair<ULink, UNode>>, onFocus: (String) -> Unit) {
+private fun NodeRow(u: Universe, nodes: List<Pair<ULink, UNode>>, onFocus: (String) -> Unit) {
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
     ) {
-        nodes.sortedBy { it.second.date ?: it.second.dateText ?: "9999" }.forEach { (link, n) -> NodeCard(n, link.type.label, nodeWidth()) { onFocus(n.key) } }
+        nodes.sortedBy { it.second.date ?: it.second.dateText ?: "9999" }.forEach { (link, n) -> NodeCard(n, relationLabel(u, link), link, nodeWidth()) { onFocus(n.key) } }
     }
 }
 
 @Composable
-private fun SideColumn(nodes: List<Pair<ULink, UNode>>, onFocus: (String) -> Unit, modifier: Modifier, alignEnd: Boolean) {
+private fun SideColumn(u: Universe, nodes: List<Pair<ULink, UNode>>, onFocus: (String) -> Unit, modifier: Modifier, alignEnd: Boolean) {
     Column(modifier.padding(horizontal = 8.dp), horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         nodes.take(4).forEach { (link, n) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (!alignEnd) { Box(Modifier.width(14.dp).height(2.dp).background(X.Accent.copy(alpha = 0.8f))) }
-                NodeCard(n, link.type.label, 96.dp) { onFocus(n.key) }
+                NodeCard(n, relationLabel(u, link), link, 104.dp) { onFocus(n.key) }
                 if (alignEnd) { Box(Modifier.width(14.dp).height(2.dp).background(X.Accent.copy(alpha = 0.8f))) }
             }
         }
@@ -287,20 +288,23 @@ private fun SideColumn(nodes: List<Pair<ULink, UNode>>, onFocus: (String) -> Uni
 }
 
 @Composable
-private fun NodeCard(n: UNode, relation: String, width: Dp, onClick: () -> Unit) {
+private fun NodeCard(n: UNode, relation: String, link: ULink, width: Dp, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
+    val reviewed = link.source == KbCorrections.SOURCE || link.confidence == com.nuvio.app.features.atlas.AtlasConfidence.VERIFIED
     Column(
         Modifier.width(width).clip(shape).clickable(role = Role.Button, onClickLabel = "Explore from ${n.title}", onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = "$relation: ${n.title}, ${n.kind.label}, ${progressText(n)}" },
+            .semantics(mergeDescendants = true) {
+                contentDescription = "$relation: ${n.title}, ${n.kind.label}, ${progressText(n)}. Link stated by ${link.source}" + if (reviewed) ", reviewed" else ", one source"
+            },
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(0.72f).xGlass(radius = 12.dp)) {
             XArt(n.cover, Modifier.matchParentSize(), radius = 12.dp)
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color(0xE6121519))))
-            RelationBadge(relation, Modifier.align(Alignment.TopStart).padding(5.dp))
+            RelationBadge(if (reviewed) "$relation ✓" else relation, Modifier.align(Alignment.TopStart).padding(5.dp))
             ProgressBadge(n, Modifier.align(Alignment.TopEnd).padding(4.dp))
             Column(Modifier.align(Alignment.BottomStart).padding(6.dp)) {
-                Text(n.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 14.sp)
-                Text(listOfNotNull(n.kind.label, n.dateText?.take(4)).joinToString(" · "), color = Color(0xFFD5D9E0), fontSize = 10.sp, maxLines = 1)
+                Text(n.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp)
+                Text(listOfNotNull(n.kind.label, n.dateText?.take(4)).joinToString(" · "), color = Color(0xFFD5D9E0), fontSize = 11.sp, maxLines = 1)
             }
         }
     }
@@ -368,12 +372,12 @@ private fun listRows(u: Universe): List<Pair<UNode, String>> {
         val name = u.nodes[k]?.title ?: continue
         u.neighbours(k).forEach { (l, n) ->
             if (n.key !in how) {
-                how[n.key] = if (k == u.rootKey) l.type.label else "${l.type.label} of $name"
+                how[n.key] = if (k == u.rootKey) relationLabel(u, l) else "${relationLabel(u, l)} · via $name"
                 queue.addLast(n.key)
             }
         }
     }
-    u.nodes.keys.filter { it !in how }.forEach { how[it] = "Linked" }
+    u.nodes.keys.filter { it !in how }.forEach { how[it] = "Linked indirectly" }
     return how.mapNotNull { (k, v) -> u.nodes[k]?.let { it to v } }
         .sortedWith(compareBy({ it.first.kind.ordinal }, { it.first.date ?: it.first.dateText ?: "9999" }))
 }
@@ -400,8 +404,26 @@ private fun ListNode(n: UNode, how: String, focused: Boolean, onFocus: () -> Uni
     }
 }
 
+/**
+ * Pure (tested): the words for a link, as seen from its `from` side. Season membership is not a story order: a
+ * season's link to its series reads "Part of series", and TMDB's season numbering reads "Next / Previous season" —
+ * never "Sequel", which is kept for works a source states as sequels.
+ */
+internal fun relationLabel(u: Universe, l: ULink): String {
+    fun seasonParent(k: String) = u.links.firstOrNull { (it.type == LinkType.SEASON || it.type == LinkType.SPECIALS) && it.to == k }?.from
+    return when {
+        l.type == LinkType.PARENT && seasonParent(l.from) == l.to -> "Part of series"
+        l.type == LinkType.SEASON -> "Season"
+        l.type == LinkType.SPECIALS -> "Specials"
+        (l.type == LinkType.SEQUEL || l.type == LinkType.PREQUEL) && seasonParent(l.from) != null && seasonParent(l.from) == seasonParent(l.to) ->
+            if (l.type == LinkType.SEQUEL) "Next season" else "Previous season"
+        else -> l.type.label
+    }
+}
+
 /** Relationship colours (Atlas reference legend). */
 internal fun relationColor(label: String): Color = when {
+    label.contains("season", true) || label.contains("series", true) -> Color(0xFF8FD3FF)
     label.contains("Main", true) || label.contains("Parent", true) -> Color(0xFF6EE7C8)
     label.contains("Sequel", true) -> Color(0xFFB9A4FF)
     label.contains("Prequel", true) -> Color(0xFFD7A8FF)
@@ -413,7 +435,7 @@ internal fun relationColor(label: String): Color = when {
 private fun RelationBadge(label: String, modifier: Modifier) {
     val c = relationColor(label)
     Text(
-        label, color = Color(0xFF0E1216), fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+        label, color = Color(0xFF0E1216), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
         modifier = modifier.clip(RoundedCornerShape(50)).background(c).padding(horizontal = 7.dp, vertical = 2.dp),
     )
 }
@@ -427,7 +449,7 @@ private fun RelationLegend() {
     ) {
         Text("ⓘ  Relationship legend", color = X.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(120.dp))
         androidx.compose.foundation.layout.FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            listOf("Main story", "Sequel", "Prequel", "Adaptation", "Extras").forEach { l ->
+            listOf("Main story", "Series / season", "Sequel", "Prequel", "Adaptation", "Extras", "✓ reviewed").forEach { l ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(9.dp).clip(RoundedCornerShape(50)).background(relationColor(l)))
                     Text(" $l", color = X.Text, fontSize = 11.sp)
