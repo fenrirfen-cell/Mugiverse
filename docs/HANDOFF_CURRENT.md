@@ -516,7 +516,7 @@ whenever his usage allows; nothing below needs him now.
   original first, main-series adaptations, continuation films, recap films (AniList SUMMARY), OVAs/specials,
   alternate versions; cited continuation points with source count.
 
-### Done: 2. Discovery data + Find refinements (tsundoku ae858d2b9)
+### Done: 2. Discovery data + Find refinements (tsundoku f2b7af549)
 - `MugiDiscovery.cached(context)` (instant) / `refresh(context)` (daily, background, after identification) /
   `ordered(context, d)` (what your sources can open first). `Discovery` has four lists of `Card`:
   adaptations, missing, recommended, creators. Card: aniListId, malId, title, cover, banner, format, kind
