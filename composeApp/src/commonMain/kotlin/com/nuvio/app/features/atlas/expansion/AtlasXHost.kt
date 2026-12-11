@@ -88,7 +88,6 @@ fun AtlasExpansionHost(onOpen: ((MetaPreview) -> Unit)?, pageId: String? = null,
             AtlasXNav.closeAll()
         } else {
             AtlasXNav.hiddenFor = pageId ?: AtlasXNav.topDetailsId
-            println("MugiAtlasX open ${p.id} from page=$pageId top=${AtlasXNav.topDetailsId} hiddenFor=${AtlasXNav.hiddenFor}")
             com.nuvio.app.features.atlas.AtlasNav.putAwayForDetails(); onOpen?.invoke(p)
         }
     }

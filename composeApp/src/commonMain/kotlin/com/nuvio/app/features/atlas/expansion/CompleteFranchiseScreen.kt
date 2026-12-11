@@ -281,11 +281,11 @@ private fun FranchiseViews.Item.open(onOpen: (MetaPreview) -> Unit, close: () ->
     val i = this
     return when {
         i.kind?.reading != true && i.openId != null -> ({
-            close(); com.nuvio.app.features.atlas.AtlasNav.putAwayForDetails()
+            com.nuvio.app.features.atlas.AtlasNav.putAwayForDetails() // hide, not close: Back returns to Franchise
             onOpen(MetaPreview(id = i.openId, type = i.openType ?: "series", name = i.title, poster = i.cover))
         })
         i.kind?.reading != true && i.aniListId != null -> ({
-            close(); com.nuvio.app.features.atlas.AtlasNav.putAwayForDetails()
+            com.nuvio.app.features.atlas.AtlasNav.putAwayForDetails() // hide, not close: Back returns to Franchise
             onOpen(com.nuvio.app.features.anidrama.atlasAniListPreview(i.aniListId, i.malId, i.format == "MOVIE", i.title, i.cover))
         })
         i.kind?.reading == true && i.aniListId != null -> ({ AtlasXHooks.findInLibraryIds?.invoke(i.title, mapOf("al" to i.aniListId.toString())); Unit })

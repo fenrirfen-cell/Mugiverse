@@ -68,7 +68,6 @@ object AtlasXNav {
     /** The details page [id] is the top screen: if a title was opened from it, its expansion page comes back. */
     fun onDetailsOnTop(id: String?) {
         topDetailsId = id
-        println("MugiAtlasX top=$id hidden=$hidden hiddenFor=$hiddenFor")
         if (id != null && hidden && hiddenFor == id) showAgain()
     }
 

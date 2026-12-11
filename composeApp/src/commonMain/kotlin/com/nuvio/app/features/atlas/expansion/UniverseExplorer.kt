@@ -142,8 +142,8 @@ internal fun openNode(n: UNode, onOpen: (MetaPreview) -> Unit, close: () -> Unit
     val preview = if (n.aniListId != null) {
         com.nuvio.app.features.anidrama.atlasAniListPreview(n.aniListId, n.malId, n.openType == "movie", n.title, n.cover)
     } else MetaPreview(id = n.openId ?: return, type = n.openType ?: "series", name = n.title, poster = n.cover)
-    close()
-    // hide (not close) this page and Atlas: Back from the details page returns here
+    // hide (not close) this page and Atlas: Back from the details page returns here. It used to call close()
+    // first, which emptied the page stack, so there was nothing left to bring back (emulator log, Dec 11).
     com.nuvio.app.features.atlas.AtlasNav.putAwayForDetails()
     onOpen(preview)
 }
