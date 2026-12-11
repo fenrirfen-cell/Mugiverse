@@ -112,11 +112,13 @@ def go_mode(title):
         time.sleep(6)
         return
     if cat and title != "Read":
-        # in Library: the compass tap goes back to Cinema, then pick the category
-        swipe_bar("left"); time.sleep(5)
-        if tap_text(cat, exact=True):
-            time.sleep(6)
-            return
+        # in the Library the island swipes RIGHT to Cinema (its own label: "swipe the island right for Cinema");
+        # the old flow swiped left and stayed in the Library, so "Cinema" checks ran on an empty Library
+        for direction in ("right", "left"):
+            swipe_bar(direction); time.sleep(5)
+            if tap_text(cat, exact=True) or tap_text("Home", exact=True):
+                time.sleep(6)
+                return
     _go_mode_old(title)
 
 
@@ -176,7 +178,17 @@ def type_into_first_field(text):
     if m:
         x1, y1, x2, y2 = map(int, m.groups())
         adb(f"shell input tap {(x1+x2)//2} {(y1+y2)//2}"); time.sleep(1)
-        adb(f"shell input text {text}"); time.sleep(1)
+        for attempt in range(3):
+            adb(f"shell input text {text.replace(' ', '%s')}"); time.sleep(2)
+            typed = [t for t in texts() if text.split()[0][:3].lower() in t.lower()]
+            if any(t.strip() == text for t in typed):
+                break
+            # a character was lost (seen on the Fold inner emulator: "Friere"): clear and type again, slower
+            print(f"typing check: wanted {text!r}, field shows {typed[:2]}", flush=True)
+            adb("shell input keyevent KEYCODE_MOVE_END")
+            for _ in range(len(text) + 4):
+                adb("shell input keyevent KEYCODE_DEL")
+            time.sleep(1)
         adb("shell input keyevent KEYCODE_BACK"); time.sleep(1)
 
 
@@ -315,6 +327,135 @@ def seed_books():
             adb(f'push "/tmp/local/{title}" "{root}/"')
     open(SEEDED, "w").write("1")
     print("seeded local books", flush=True)
+
+
+NOVEL = "Ember Road"
+NOVEL_TEXT = [
+    "Kael Ardyn reached Ember City at dusk. The Ash Guild had closed the north gate, so Kael Ardyn waited by the river. "
+    "Seris Vale found him there. \"You're late,\" Seris Vale said. Kael Ardyn only smiled and followed her into Ember City.",
+    "In the morning the Ash Guild summoned them. Master Orin Thale spoke for the Ash Guild. \"The Lantern is gone,\" "
+    "Orin Thale said. Seris Vale looked at Kael Ardyn. Ember City had never lost the Lantern before.",
+    "They left Ember City by the south road. Seris Vale knew the way to the Glass Marsh. Kael Ardyn carried the map "
+    "Orin Thale had given them. At night Seris Vale told him about the Glass Marsh and the people who vanished there.",
+    "The Glass Marsh was silent. A girl named Mira Coll waited at the old bridge. \"The Ash Guild lied to you,\" Mira Coll said. "
+    "Kael Ardyn did not answer. Seris Vale drew her blade.",
+    "Mira Coll led them to the drowned tower. Inside, the Lantern burned. Orin Thale stood beside it. Kael Ardyn understood "
+    "at last why the Ash Guild had sent them.",
+]
+
+
+def seed_novel():
+    """An isolated test novel (5 text chapters with recurring names) in the Local novels folder (once)."""
+    if os.path.exists(SEEDED + "_novel"):
+        return
+    d = f"/tmp/localnovels/{NOVEL}"
+    os.makedirs(d, exist_ok=True)
+    for i, t in enumerate(NOVEL_TEXT, 1):
+        open(f"{d}/Chapter {i}.txt", "w").write((t + "\n\n") * 3)
+    for root in ("/sdcard/MugiRead/localnovels", "/sdcard/Tsundoku/localnovels"):
+        adb(f'shell mkdir -p "{root}"')
+        adb(f'push "{d}" "{root}/"')
+    open(SEEDED + "_novel", "w").write("1")
+    print("seeded local novel", flush=True)
+
+
+def open_search_result(tab, query):
+    """Search in one tab and open the first result by its poster. True when a details page opened."""
+    if not tap_text("Search", exact=True):
+        return False
+    time.sleep(3)
+    tap_text(tab, exact=True); time.sleep(2)
+    type_into_first_field(query); adb("shell input keyevent KEYCODE_ENTER"); time.sleep(8)
+    w, h = size()
+    first = query.split()[0]
+    for t, d, x, y in nodes():
+        if first.lower() in t.lower() and y > h * 0.3 and "Search" not in t:
+            adb(f"shell input tap {x} {max(int(h * 0.3), y - int(h * 0.09))}"); time.sleep(8)
+            return any("Story tools" in t2 or "Mark watched" in t2 or "Watched" in t2 for t2 in texts())
+    return False
+
+
+def seeded_watch_history(f):
+    """Isolated test watch history: an anime and a Western-animation show marked watched on this test device only."""
+    for tab, query, tag in [("Anime", "Frieren", "anime"), ("TV Shows", "Avatar The Last Airbender", "tv")]:
+        ensure_app(); go_mode("Watch"); time.sleep(4); home()
+        opened = open_search_result(tab, query)
+        flog(opened, f"populated: details page for {query} opened")
+        if not opened:
+            shot(f, f"p0_no_details_{tag}"); continue
+        if tap_text("Mark watched", exact=True):
+            time.sleep(4)
+            tap_text("Mark all watched", exact=True) or tap_text("Confirm", exact=True) or tap_text("OK", exact=True)
+            time.sleep(4)
+        shot(f, f"p1_marked_{tag}")
+        w, h = size()
+        for chip, name in [("Story Memory", "p2_memory"), ("Universe", "p3_universe"), ("Franchise", "p4_franchise")]:
+            if scroll_to("Story tools", 6):
+                scroll(int(h * 0.35)); time.sleep(1)
+            if tap_text(chip, exact=True):
+                time.sleep(12); shot(f, f"{name}_{tag}")
+                tx = texts()
+                if chip == "Story Memory":
+                    flog(any("Your story so far" in t for t in tx) and not any("Nothing watched yet" in t for t in tx),
+                         f"populated: Story Memory shows watched progress for {query}")
+                    if tap_text("Characters", exact=True) or tap_text("Character gallery", exact=True):
+                        time.sleep(8); shot(f, f"p2b_characters_{tag}")
+                    back(); time.sleep(1)
+                back(); time.sleep(2)
+                # nested: Back must return to the same details page
+                flog(any("Story tools" in t or "Mark watched" in t or "Watched" in t for t in texts()) or scroll_to("Story tools", 3),
+                     f"populated: Back from {chip} returns to the {query} details page")
+        back(); time.sleep(2)
+
+
+def seeded_library(f):
+    """Isolated test library: the test novel added, chapters 1-3 marked read, then Reading Atlas and Companion."""
+    ensure_app(); go_mode("Read"); time.sleep(5)
+    scroll(-3000); tap_text("Library", exact=True); time.sleep(4)
+    past_read_setup(f); tap_text("GOT IT", exact=True)
+    seed_novel()
+    tap_text("Browse", exact=True); time.sleep(3)
+    if not tap_text("Local novels", exact=True):
+        flog(False, "populated: Local novels source found"); shot(f, "p5_no_local_novels"); return
+    time.sleep(5)
+    if not tap_text(NOVEL):
+        flog(False, "populated: test novel listed"); shot(f, "p5_no_novel"); return
+    time.sleep(5)
+    tap_text("Add to library", exact=True) or tap_text("Add to Library", exact=True)
+    time.sleep(3); tap_text("OK", exact=True); tap_text("Default", exact=True); time.sleep(2)
+    # chapters 1-3 marked read (an explicit history; 4 and 5 stay unread)
+    for t, d, x, y in nodes():
+        if t.strip() == "Chapter 1":
+            adb(f"shell input swipe {x} {y} {x} {y} 900"); time.sleep(1.5); break
+    tap_text("Chapter 2", exact=True); tap_text("Chapter 3", exact=True); time.sleep(1)
+    marked = False
+    for t, d, x, y in nodes():
+        if d == "Mark as read" or t == "Mark as read":
+            adb(f"shell input tap {x} {y}"); marked = True; break
+    time.sleep(2); shot(f, "p5_novel_read_marks")
+    flog(marked, "populated: chapters 1-3 marked read")
+    back(); back(); time.sleep(2)
+    tap_text("Profile", exact=True) or tap_text("More", exact=True); time.sleep(2.5)
+    if not tap_scrolling("Reading Atlas"):
+        flog(False, "populated: Reading Atlas opened"); return
+    time.sleep(6)
+    for tab, tag in [("Discovery", "p6_discovery"), ("Story Paths", "p7_story_paths"), ("Expedition", "p8_expedition")]:
+        if tap_text(tab, exact=True):
+            time.sleep(6); shot(f, tag)
+    if tap_text("Companion", exact=True):
+        time.sleep(4)
+        if any("Change book" in t for t in texts()):
+            tap_text("Change book", exact=True); time.sleep(2); tap_text(NOVEL); time.sleep(3)
+        shot(f, "p9_companion_before")
+        for t, d, x, y in nodes():
+            if t == "Companion for this book":
+                adb(f"shell input tap {x} {y}"); break
+        time.sleep(25)  # the offline backfill of the read chapters
+        shot(f, "p9b_companion_backfill")
+        scroll(-3000); time.sleep(2); shot(f, "p9c_companion_directory")
+        tx = texts()
+        flog(any("Kael Ardyn" in t or "Seris Vale" in t for t in tx), "populated: Companion found characters in the chapters already read")
+        flog(not any("Mira Coll" in t for t in tx), "populated: Companion shows nothing from unread chapters (Mira Coll appears in chapter 4)")
 
 
 def seed_more_books():
@@ -572,11 +713,15 @@ def handle_auth():
 
 
 def tap_scrolling(label, exact=True):
+    """Scrolls until the label is above the floating bottom bar (a tap under the bar hits the bar), then taps it."""
     scroll(-3000)
-    for _ in range(5):
-        if tap_text(label, exact=exact):
-            return True
-        scroll(600)
+    w, h = size()
+    for _ in range(8):
+        for t, d, x, y in nodes():
+            if (t == label if exact else label in t) and h * 0.12 < y < h * 0.72:
+                adb(f"shell input tap {x} {y}")
+                return True
+        scroll(500)
     return False
 
 
@@ -1356,6 +1501,8 @@ def atlasx_checks(f):
     def navigation():
         """Scrolling at the top, rotation, Back and the compass together (owner: verify them together)."""
         go_mode("Watch"); time.sleep(5); home()
+        in_cinema = any(t in ("Movies", "TV Shows", "Anime") for t in texts())
+        flog(in_cinema, "scroll test runs on the Cinema home (not the Library)")
         # 1. a fast fling that reaches the top: the hero should settle at once (no big stretch)
         scroll(2500); time.sleep(1)
         adb(f"shell input swipe {w // 2} {int(h * 0.3)} {w // 2} {int(h * 0.9)} 60"); time.sleep(0.25)
@@ -1453,6 +1600,15 @@ def _set_mode(f, label, tag):
     w, h = size()
     adb(f"shell input tap {w // 2} {h // 2}"); time.sleep(2)  # centre = menu
     shot(f, f"r0_menu_{tag}")
+    # the book may reopen where the previous mode's run stopped (chapter 3: "No next chapter" is then correct);
+    # every mode must start in chapter 2, so step back with the reader's own Previous chapter button
+    if any(t.strip() == "Chapter 3" for t in _texts()):
+        for t, d, x, y in nodes():
+            if d == "Previous chapter":
+                adb(f"shell input tap {x} {y}"); time.sleep(4); break
+        print(f"feature: INFO reader {tag}: reopened in chapter 3, went back to chapter 2", flush=True)
+        if not any(t == "Reading mode" for t in _texts()):
+            adb(f"shell input tap {w // 2} {h // 2}"); time.sleep(2)
     if not (tap_text("Reading mode", exact=True) or tap_text("Reading mode") or tap_text("How to read")):
         return False
     time.sleep(1.5)
@@ -1474,9 +1630,15 @@ def _set_mode(f, label, tag):
 
 def reader_checks(f):
     """Reading directions, tap zones and continuous scroll still work, and the chapter ending shows in each."""
-    # into the Library the way the other flows do (its first-run setup creates the storage folder)
-    scroll(-3000); time.sleep(1)
-    tap_text("Library", exact=True); time.sleep(6)
+    # into the Library the way the other flows do (its first-run setup creates the storage folder). On the Fold inner
+    # emulator the long upward scroll started on the Spotlight row and opened the "Show on home" sheet, which hid
+    # the Library tab ("Local source not found" in run 105): close any sheet, then switch with the tab itself.
+    for _ in range(2):
+        if any(t in ("Show on home", "SHOW ON HOME", "Manage sources") for t in _texts()):
+            adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+    if not tap_text("Library", exact=True):
+        go_mode("Read")
+    time.sleep(6)
     past_read_setup(f)
     tap_text("GOT IT", exact=True)
     seed_books()
@@ -1612,6 +1774,15 @@ def run(tag):
         return
     if os.environ.get("MUGI_ONLY") == "visual":
         visual_states(f)
+        return
+    if os.environ.get("MUGI_ONLY") == "populated":
+        # empty-state checks first, then an isolated test history + test library on this emulator only
+        for name, fn in [("atlasx", atlasx_checks), ("history", seeded_watch_history), ("library", seeded_library)]:
+            try:
+                fn(f)
+            except Exception as e:
+                flog(False, f"{name} stopped: {e}")
+            open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
         return
     if os.environ.get("MUGI_ONLY") == "atlasx":
         try:

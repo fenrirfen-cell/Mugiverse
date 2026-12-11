@@ -220,7 +220,8 @@ private val FRANCHISE_VIEWS = listOf(
 private fun FranchiseHeader(d: FranchiseData, watched: Int, screen: Int) {
     val root = d.universe.nodes[d.universe.rootKey]
     val top = d.items.count { it.parentKey == null && it.role != FranchiseViews.Role.PERSONAL }
-    val seasons = d.items.count { it.parentKey != null }
+    // seasons only — specials are counted with the optional works, not as a season
+    val seasons = FranchiseViews.seasonCount(d.items)
     val optional = d.items.count { it.role.optional }
     // approved mockup: a wide art hero with the title over it, "X of N" and a progress bar with its percent
     Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).height(176.dp).xGlass(XGlass.Frosted, 20.dp)) {

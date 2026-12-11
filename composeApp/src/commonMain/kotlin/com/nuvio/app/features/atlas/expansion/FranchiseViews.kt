@@ -200,6 +200,9 @@ object FranchiseViews {
         return placed.mapNotNull { byKey[it] } + rest
     }
 
+    /** Pure (tested): seasons shown under a series — specials and other optional works are not seasons. */
+    fun seasonCount(items: List<Item>): Int = items.count { it.parentKey != null && !it.role.optional }
+
     /**
      * Pure (tested): works outside the main story, by what they are — movies, specials / side stories, recaps,
      * spin-offs, alternate versions, adaptations, Wikidata franchise members, your grouping. Each work once; empty

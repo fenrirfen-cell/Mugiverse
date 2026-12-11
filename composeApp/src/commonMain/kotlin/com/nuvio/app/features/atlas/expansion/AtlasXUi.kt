@@ -104,7 +104,13 @@ internal fun XPage(
                 ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = X.Text) }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(title, color = X.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // narrow screens (Fold cover): the title shrinks a little to fit on one line before it would be cut
+                    androidx.compose.foundation.text.BasicText(
+                        title,
+                        style = androidx.compose.ui.text.TextStyle(color = X.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 17.sp, maxFontSize = 24.sp, stepSize = 1.sp),
+                    )
                     if (subtitle != null) Text(subtitle, color = X.Muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (onRefresh != null) IconButton(onClick = onRefresh, enabled = !refreshing) {

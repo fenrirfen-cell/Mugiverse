@@ -114,6 +114,7 @@ class FranchiseViewsTest {
         (1..3).forEach { assertEquals("tmdb:tv:9", byKey.getValue("tmdb:tv:9:s$it").parentKey) }
         assertEquals(FranchiseViews.Role.EXTRA, byKey.getValue("tmdb:tv:9:s0").role) // specials stay optional
         assertTrue(byKey.getValue("tmdb:tv:9").container)
+        assertEquals(3, FranchiseViews.seasonCount(items)) // Specials are not a season
         // story: the series, then its numbered seasons (no specials)
         val story = FranchiseViews.storyOrder(items, FranchiseViews.mainLine(show, show.rootKey))!!.map { it.key }
         assertEquals(listOf("tmdb:tv:9", "tmdb:tv:9:s1", "tmdb:tv:9:s2", "tmdb:tv:9:s3"), story)

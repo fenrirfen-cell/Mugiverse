@@ -14,7 +14,7 @@ on:
         type: string
         default: ""
       only:
-        description: "Optional: run one short flow only (catalogs, visual, atlasx, reader)"
+        description: "Optional: run one short flow only (catalogs, visual, atlasx, reader, populated)"
         type: string
         default: ""
       gpu:
