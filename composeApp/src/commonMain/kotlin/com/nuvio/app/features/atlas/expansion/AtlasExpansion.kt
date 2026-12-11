@@ -66,7 +66,15 @@ object AtlasXNav {
     internal var hiddenFor: String? = null
 
     /** The details page [id] is the top screen: if a title was opened from it, its expansion page comes back. */
-    fun onDetailsOnTop(id: String?) { if (id != null && hidden && hiddenFor == id) showAgain() }
+    fun onDetailsOnTop(id: String?) {
+        topDetailsId = id
+        println("MugiAtlasX top=$id hidden=$hidden hiddenFor=$hiddenFor")
+        if (id != null && hidden && hiddenFor == id) showAgain()
+    }
+
+    /** The details page on top of the app's back stack (null: tabs or another screen). */
+    var topDetailsId: String? = null
+        private set
 
     /** Closes every expansion page (no return to the Library: you stay on the page underneath). */
     internal fun closeAll() { hidden = false; hiddenFor = null; while (stack.top != null) stack.pop(); publish() }

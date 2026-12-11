@@ -32,6 +32,13 @@ import com.nuvio.app.features.home.MetaPreview
 /** Which host draws the expansion pages: the most recently composed one (a details page above the tabs wins). */
 internal object AtlasXHosts {
     val owners = androidx.compose.runtime.mutableStateListOf<Any>()
+
+    /** Hosts that sit on a details page (they know the page's id). */
+    val onDetails = androidx.compose.runtime.mutableStateListOf<Any>()
+
+    /** The host that draws: the newest details-page host, else the newest host (the tabs). A tabs host composed
+     *  again after a details page (emulator, Dec 11) must not take the pages away from that details page. */
+    fun drawer(): Any? = onDetails.lastOrNull() ?: owners.lastOrNull()
 }
 
 /**
@@ -55,12 +62,13 @@ fun AtlasExpansionHost(onOpen: ((MetaPreview) -> Unit)?, pageId: String? = null,
     val me = androidx.compose.runtime.remember { Any() }
     androidx.compose.runtime.DisposableEffect(me) {
         AtlasXHosts.owners.add(me)
-        onDispose { AtlasXHosts.owners.remove(me) }
+        if (pageId != null) AtlasXHosts.onDetails.add(me)
+        onDispose { AtlasXHosts.owners.remove(me); AtlasXHosts.onDetails.remove(me) }
     }
     // a title opened from this details page has closed and this page is on top again: bring the expansion page
     // back. Matched by the page's id, not by this composable: the page can be rebuilt without its saved state
     // (emulator, Dec 11: Dune → Universe → Dune: Part Two → Back showed Dune without Universe)
-    val onTop = AtlasXHosts.owners.lastOrNull() === me
+    val onTop = AtlasXHosts.drawer() === me
     LaunchedEffect(onTop, pageId) { if (onTop && pageId != null && AtlasXNav.hiddenFor == pageId) AtlasXNav.showAgain() }
     if (!onTop) return
     val screen by AtlasXNav.screen.collectAsState()
@@ -79,7 +87,8 @@ fun AtlasExpansionHost(onOpen: ((MetaPreview) -> Unit)?, pageId: String? = null,
             // copy of the page; Back then works as on that page — owner's Dec 11 Universe report)
             AtlasXNav.closeAll()
         } else {
-            AtlasXNav.hiddenFor = pageId
+            AtlasXNav.hiddenFor = pageId ?: AtlasXNav.topDetailsId
+            println("MugiAtlasX open ${p.id} from page=$pageId top=${AtlasXNav.topDetailsId} hiddenFor=${AtlasXNav.hiddenFor}")
             com.nuvio.app.features.atlas.AtlasNav.putAwayForDetails(); onOpen?.invoke(p)
         }
     }
