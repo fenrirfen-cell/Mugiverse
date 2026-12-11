@@ -109,4 +109,6 @@ jobs:
           # feature branches keep their own screenshots branch (never overwrite the main one)
           TARGET=mugi-screens
           case "${GITHUB_REF_NAME}" in feature/*) TARGET="mugi-screens-${GITHUB_REF_NAME#feature/}";; esac
+          # one branch per short flow, so parallel runs don't overwrite each other's screenshots
+          ONLY="${{ inputs.only }}"; [ -n "$ONLY" ] && TARGET="$TARGET-$ONLY"
           git push -f -q "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$TARGET"

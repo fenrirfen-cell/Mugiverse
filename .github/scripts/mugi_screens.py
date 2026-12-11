@@ -1768,10 +1768,16 @@ def reader_checks(f):
         # tap zones still work on ordinary pages (the edge tap, default layout)
         if tag in ("rtl", "ltr"):
             p0 = _page_indicator()
-            x = int(w * 0.08) if tag == "rtl" else int(w * 0.92)
-            adb(f"shell input tap {x} {h // 2}"); time.sleep(2)
+            forward_x = int(w * 0.08) if tag == "rtl" else int(w * 0.92)
+            back_x = int(w * 0.92) if tag == "rtl" else int(w * 0.08)
+            # on a chapter's last page (wide screens show 2 pages at once, so a 3-page chapter can open at 3/3)
+            # the forward edge correctly goes to the ending page, which has no number: test the backward edge there
+            last = p0 is not None and p0[0] >= p0[1]
+            adb(f"shell input tap {back_x if last else forward_x} {h // 2}"); time.sleep(2)
             p1 = _page_indicator()
-            flog(p0 != p1 and p1 is not None, f"reader {tag}: edge tap zone moves the page ({p0} -> {p1})")
+            shot(f, f"r7_edge_tap_{tag}")
+            flog(p0 != p1 and p1 is not None,
+                 f"reader {tag}: edge tap zone moves the page ({p0} -> {p1}{', backward edge on the last page' if last else ''})")
         elif tag == "webtoon":
             sh(f"adb exec-out screencap -p > /tmp/r7a.png")
             adb(f"shell input tap {w // 2} {int(h * 0.92)}"); time.sleep(2)
