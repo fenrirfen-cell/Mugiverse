@@ -281,3 +281,41 @@ Build: **run 48756821965** (app ce1f62e+, tsundoku round 3), composeApp 2325 / 0
     pause / resume / cancel now take effect between pages; waits while you read or search and while battery saver
     is on; one chapter at a time; bitmaps decoded in slices and recycled per slice. Pure parts unit-tested (slicing,
     paragraphs, case). Real recognition speed, memory and battery → DEVICE (the emulator has no Play-services models).
+
+### Round 3 — final results (Dec 11, afternoon)
+**Final APK: build run 48812382042** (publish=false). composeApp 2328 tests / 0 failures; tsundoku 876 / 0 failures.
+Emulator regression on that APK: runs 48816614365 (populated), 48816629214 (reader), 48816643531 (atlasx).
+EMU = verified on the emulator at the listed sizes. DEVICE = still needs the owner's Fold / phone.
+
+Bugs found by the populated tests and fixed in this round:
+- Companion backfill on local novels said "no text in the chapter" for every chapter: the page text loads only on
+  demand and the backfill never asked for it. Fixed (tsundoku). EMU: Ember Road → "Processed 3 of 3", Kael Ardyn /
+  Seris Vale first recorded in chapter 1, Mira Coll (chapter 4) not shown — tablet and Fold cover, build 48802311452
+  (no Companion code changed after that build).
+- Settings: Open on start, Streaming services / Now streaming alerts and the Atlas switches (Rediscover shelf, Media
+  DNA, On-device AI recaps) were written but never placed on any Settings screen. Now in Appearance & Layout (phone,
+  Fold cover) and in the Look category (tablet / Fold inner). EMU PASS: Fold cover, Fold inner, tablet (atlasx run);
+  phone screenshot shows all three switches.
+- Universe → "Open" on the same title → Back: a restore-by-depth was added (unit-tested), but the emulator still
+  shows the details page instead of Universe after Back (the details navigator delegates to the app's outer stack,
+  so its depth doesn't change). **Not fixed — known issue.** Effect: you land on the page you opened (correct
+  content); the Universe overlay isn't brought back. Opening a *different* title and Back was not exercised (Frieren
+  only has its own seasons).
+
+| Item | Result |
+|---|---|
+| 1 Fold inner failures | Root causes found (script/input injection, taps under the bar, chapter-3 reopen, sheet) — see above |
+| 2 Atlas tab through rotation | EMU PASS phone / Fold cover / tablet / Fold inner (atlasx). Fold/unfold → DEVICE |
+| 3 Fold inner chapter endings + edge taps | EMU PASS RTL, LTR, Vertical (labels, cues, Next · Chapter 3, edge taps) in two runs; Webtoon PASS in run 115, failed to set its mode in the final run (flaky step) |
+| 4 Specials not counted as seasons | Unit test; Franchise screen shows "1 season under their series · 1 optional" for Frieren (EMU) |
+| 5 Fold cover titles | Auto-size 24→17 sp; Fold cover screenshots show single-line titles (EMU) |
+| 6 Scroll test on Cinema | EMU PASS all sizes ("scroll test runs on the Cinema home") |
+| 7 Populated test data | EMU: watch history (Frieren, Avatar) + Story Memory progress + portraits PASS all sizes in at least one run; test novel added + chapters marked read PASS all sizes in run 111, flaky in the final run (long-press) |
+| 8 Navigation / Back | Back from Story Memory and Universe to details: EMU PASS (runs 110/113). Universe → same title → Back: known issue above. Tablet reader test never reached the Library (harness), so tablet reader is NOT verified |
+| 9 Secret Library | Code review (see above) + OCR refuses private books; not device-tested → DEVICE |
+| 10 OCR cache / pause / cancel / power | Code + unit tests; real ML Kit models, speed, battery → DEVICE |
+
+Still needs the physical device: folding/unfolding (Atlas tab, layouts), OCR with real models (speed, memory,
+battery, pause/resume during real use), Secret Library with a private book (Companion picker must not list it),
+tablet reader modes, Universe → title → Back on real titles, Discovery timings with the real 139-book library,
+scroll-at-top feel, portraits on live-action shows, Companion backfill on real downloaded books.
