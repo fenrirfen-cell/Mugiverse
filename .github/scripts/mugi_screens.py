@@ -64,8 +64,12 @@ def nodes(folder="/tmp"):
     out = []
     for m in re.finditer(r'<node [^>]*>', xml):
         n = m.group(0)
-        t = html.unescape(re.search(r' text="([^"]*)"', n).group(1))
-        d = html.unescape(re.search(r' content-desc="([^"]*)"', n).group(1))
+        mt = re.search(r' text="([^"]*)"', n)
+        md = re.search(r' content-desc="([^"]*)"', n)
+        if not mt and not md:
+            continue  # a node without text attributes (seen on some dumps): skip, don't stop the flow
+        t = html.unescape(mt.group(1)) if mt else ""
+        d = html.unescape(md.group(1)) if md else ""
         b = re.search(r' bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
         if b:
             x1, y1, x2, y2 = map(int, b.groups())
@@ -123,7 +127,14 @@ def go_mode(title):
         # wide layouts (tablet) have no "Library" tab on the Cinema bar, and the compass now opens Atlas (no menu):
         # swipe the island toward the Library and check that it landed
         for direction in ("left", "right"):
-            swipe_bar(direction); time.sleep(5)
+            comp = [(x, y) for t, d, x, y in nodes() if d.startswith("Compass")]
+            if comp:
+                # the swipe starts on the compass itself (on the tablet the island is narrow and centred)
+                cx, cy = comp[0]
+                dx = -420 if direction == "left" else 420
+                adb(f"shell input swipe {cx} {cy} {cx + dx} {cy} 350"); time.sleep(5)
+            else:
+                swipe_bar(direction); time.sleep(5)
             tx = [t for t, d, _, _ in nodes()]
             if any(t in ("Browse", "Updates", "History") for t in tx) or any("Library" == t for t in tx):
                 return
@@ -1535,6 +1546,8 @@ def atlasx_checks(f):
         # the switches live in Appearance & Layout (a group that opens on tap)
         if scroll_to("Appearance & Layout", 6):
             tap_text("Appearance & Layout", exact=True); time.sleep(2)
+        elif tap_text("Look", exact=True):  # wide layouts: Settings categories (You · Look · Media …)
+            time.sleep(2)
         ok = scroll_to("Rediscover shelf on Home", 12)
         shot(f, "x12_settings_switches")
         seen = texts()

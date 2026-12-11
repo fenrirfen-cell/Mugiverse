@@ -154,6 +154,12 @@ internal fun LazyListScope.settingsRootContent(
                             isTablet = isTablet,
                             onPageClick = onPageClick,
                         )
+                        // wide layout (tablet / Fold inner): the same Open on start, streaming services and Atlas
+                        // switches as the phone's Appearance & Layout group
+                        if (com.nuvio.app.mugi.MugiStyle.isAvailable) {
+                            StartupInlineRow()
+                            StreamingServicesRow()
+                        }
                     }
                     SettingsCategory.Watch -> {
                         SettingsPageRow(
