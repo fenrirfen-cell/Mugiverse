@@ -80,7 +80,9 @@ class AtlasXStackTest {
         nav.hiddenFor = "tt0417299"
         nav.hideForDetails()
         assertNull(nav.screen.value)
-        nav.showAgain()
+        nav.onDetailsOnTop("tt15239678") // the film opened from Universe: still hidden
+        assertNull(nav.screen.value)
+        nav.onDetailsOnTop("tt0417299")  // Back: the page it was opened from
         assertTrue(nav.screen.value is AtlasXScreen.Universe)
         assertNull(nav.hiddenFor)
         nav.closeAll()

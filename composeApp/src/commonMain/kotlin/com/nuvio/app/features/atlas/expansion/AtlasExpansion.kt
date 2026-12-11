@@ -65,6 +65,9 @@ object AtlasXNav {
     /** The id of the details page a title was opened from while the expansion pages are hidden. */
     internal var hiddenFor: String? = null
 
+    /** The details page [id] is the top screen: if a title was opened from it, its expansion page comes back. */
+    fun onDetailsOnTop(id: String?) { if (id != null && hidden && hiddenFor == id) showAgain() }
+
     /** Closes every expansion page (no return to the Library: you stay on the page underneath). */
     internal fun closeAll() { hidden = false; hiddenFor = null; while (stack.top != null) stack.pop(); publish() }
 

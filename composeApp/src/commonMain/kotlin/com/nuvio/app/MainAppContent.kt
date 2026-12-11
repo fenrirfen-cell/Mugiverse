@@ -245,6 +245,13 @@ internal fun MainAppContent(
         androidx.compose.runtime.LaunchedEffect(tabsOnTop) {
             if (tabsOnTop) com.nuvio.app.features.atlas.AtlasNav.onTabsOnTop()
         }
+        // Atlas: a title opened from an expansion page (Universe, Franchise…) on a details page has closed and that
+        // details page is the top screen again: bring the expansion page back (owner's Dec 11 report: Dune →
+        // Universe → Dune: Part Two → Back showed Dune without Universe). Decided here, from the back stack itself.
+        val topDetailsId by remember(navBackStack) { androidx.compose.runtime.derivedStateOf { (navBackStack.lastOrNull() as? DetailRoute)?.id } }
+        androidx.compose.runtime.LaunchedEffect(topDetailsId) {
+            com.nuvio.app.features.atlas.expansion.AtlasXNav.onDetailsOnTop(topDetailsId)
+        }
         // Fenrir: one updater for the whole app (Watch and Read share it).
         val appUpdaterController = remember { com.nuvio.app.readmode.FenrirAppUpdates.controller }
         androidx.compose.runtime.SideEffect {
