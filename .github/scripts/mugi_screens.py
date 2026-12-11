@@ -401,6 +401,11 @@ def seeded_watch_history(f):
                     if tap_text("Characters", exact=True) or tap_text("Character gallery", exact=True):
                         time.sleep(8); shot(f, f"p2b_characters_{tag}")
                     back(); time.sleep(1)
+                if chip == "Universe" and tap_text("Open", exact=True):
+                    # nested title: Universe → its details page → Back returns to Universe
+                    time.sleep(8); shot(f, f"p3b_nested_details_{tag}")
+                    back(); time.sleep(4); shot(f, f"p3c_back_to_universe_{tag}")
+                    flog(any("Universe Explorer" in t for t in texts()), f"populated: Back from a title opened in Universe returns to Universe ({query})")
                 back(); time.sleep(2)
                 # nested: Back must return to the same details page
                 flog(any("Story tools" in t or "Mark watched" in t or "Watched" in t for t in texts()) or scroll_to("Story tools", 3),
