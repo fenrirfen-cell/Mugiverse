@@ -433,8 +433,8 @@ def seeded_watch_history(f):
                     flog(any("Your story so far" in t for t in tx) and not any("Nothing watched yet" in t for t in tx),
                          f"populated: Story Memory shows watched progress for {query}")
                     if tap_text("See all ›", exact=True) or tap_text("See all"):
+                        # "See all" expands the gallery in place (no new page), so no Back here
                         time.sleep(8); shot(f, f"p2b_characters_{tag}")
-                        back(); time.sleep(1)
                 if chip == "Universe" and tap_text("Open", exact=True):
                     # nested title: Universe → its details page → Back returns to Universe
                     time.sleep(8); shot(f, f"p3b_nested_details_{tag}")
@@ -1508,7 +1508,10 @@ def atlasx_checks(f):
     def settings():
         home()
         tap_settings_tab(); time.sleep(2)
-        ok = scroll_to("Rediscover shelf on Home", 10)
+        # the switches live in Appearance & Layout (a group that opens on tap)
+        if scroll_to("Appearance & Layout", 6):
+            tap_text("Appearance & Layout", exact=True); time.sleep(2)
+        ok = scroll_to("Rediscover shelf on Home", 12)
         shot(f, "x12_settings_switches")
         flog(ok and any("Media DNA in Captain" in t for t in texts()) and any("On-device AI recaps" in t for t in texts()),
              "Settings has Rediscover shelf, Media DNA and On-device AI switches")

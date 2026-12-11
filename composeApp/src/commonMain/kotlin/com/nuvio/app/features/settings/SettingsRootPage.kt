@@ -472,6 +472,12 @@ private fun LazyListScope.mugiSettingsRootContent(
                         if (com.nuvio.app.mugi.MugiStyle.isAvailable) MugiAccentPicker()
                         // animation, haptics, sound and decorations
                         com.nuvio.app.voyage.AppearanceSettingsEntry()
+                        // Open on start, streaming services and the Atlas switches (Rediscover, Media DNA,
+                        // On-device AI recaps): these rows were written but never placed, so they were unreachable
+                        if (com.nuvio.app.mugi.MugiStyle.isAvailable) {
+                            StartupInlineRow()
+                            StreamingServicesRow()
+                        }
                     }
                     MugiSettingsGroup.PrivacySafety -> {
                         // Safe Browse and family controls (owner PIN), then reading privacy and authentication
