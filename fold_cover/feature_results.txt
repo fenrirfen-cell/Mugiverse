@@ -1,0 +1,37 @@
+PASS Details page has Story tools (Universe · Story Memory · Story Bridge · Plan)
+PASS Universe opens from details
+PASS Franchise opens from details
+PASS Complete Franchise shows its orderings
+PASS Story Memory opens from details
+PASS Captain's Log has Media DNA
+PASS Alerts menu lists Release Radar
+PASS Release Radar opens from Alerts
+PASS Release Radar opens from Calendar
+PASS Compass opens Atlas
+PASS Settings has Rediscover shelf, Media DNA and On-device AI switches
+PASS Reading Atlas tab Story Paths opened
+PASS Reading Atlas tab Expedition opened
+PASS Reading Atlas tab Companion opened
+PASS Reading Atlas tab Discovery opened
+PASS scroll test runs on the Cinema home (not the Library)
+PASS Back from Universe returns to the same details page
+PASS Reading Atlas keeps its tab through rotation
+PASS Compass tap in the Library opens Reading Atlas (not Cinema)
+PASS populated: details page for Frieren opened
+PASS populated: Frieren marked watched (test history)
+PASS populated: Story Memory shows watched progress for Frieren
+PASS populated: Back from Story Memory returns to the Frieren details page
+PASS populated: Open on the same title closes Universe onto its page (Frieren)
+PASS populated: Back from Universe returns to the Frieren details page
+FAIL populated: Back from Franchise returns to the Frieren details page
+PASS populated: details page for Avatar opened
+PASS populated: Avatar marked watched (test history)
+PASS populated: Story Memory shows watched progress for Avatar
+PASS populated: Back from Story Memory returns to the Avatar details page
+PASS populated: Open on the same title closes Universe onto its page (Avatar)
+PASS populated: Back from Universe returns to the Avatar details page
+PASS populated: Back from Franchise returns to the Avatar details page
+PASS populated: a different title opens from Universe (its own page)
+PASS populated: Back from a different title opened in Universe returns to Universe
+PASS populated: Back from Universe then returns to the Dune page
+FAIL populated: Local novels source found
