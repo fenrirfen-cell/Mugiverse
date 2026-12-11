@@ -329,6 +329,26 @@ def seed_books():
     print("seeded local books", flush=True)
 
 
+def texts():
+    return [t for t, d, _, _ in nodes()]
+
+
+def back():
+    adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
+
+
+def scroll_to(label, tries=8):
+    for _ in range(tries):
+        if any(label in t for t in texts()):
+            return True
+        scroll(700)
+    return any(label in t for t in texts())
+
+
+def home():
+    back_to_home(); scroll(-3000); scroll(-3000); time.sleep(1.5)
+
+
 NOVEL = "Ember Road"
 NOVEL_TEXT = [
     "Kael Ardyn reached Ember City at dusk. The Ash Guild had closed the north gate, so Kael Ardyn waited by the river. "
