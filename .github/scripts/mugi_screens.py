@@ -179,7 +179,13 @@ def type_into_first_field(text):
         x1, y1, x2, y2 = map(int, m.groups())
         adb(f"shell input tap {(x1+x2)//2} {(y1+y2)//2}"); time.sleep(1)
         for attempt in range(3):
-            adb(f"shell input text {text.replace(' ', '%s')}"); time.sleep(2)
+            if attempt == 0:
+                adb(f"shell input text {text.replace(' ', '%s')}"); time.sleep(2)
+            else:
+                # slower: one character at a time (bulk injection lost characters: "Friere", "Avata")
+                for ch in text:
+                    adb("shell input keyevent KEYCODE_SPACE" if ch == " " else f"shell input text {ch}"); time.sleep(0.25)
+                time.sleep(1.5)
             typed = [t for t in texts() if text.split()[0][:3].lower() in t.lower()]
             if any(t.strip() == text for t in typed):
                 break
@@ -379,17 +385,17 @@ def seed_novel():
     print("seeded local novel", flush=True)
 
 
-def open_search_result(tab, query):
-    """Search in one tab and open the first result by its poster. True when a details page opened."""
+def open_search_result(tab, query, pick=None):
+    """Search in one tab and open the first result (or the one whose title contains [pick]) by its poster."""
     if not tap_text("Search", exact=True):
         return False
     time.sleep(3)
     tap_text(tab, exact=True); time.sleep(2)
     type_into_first_field(query); adb("shell input keyevent KEYCODE_ENTER"); time.sleep(8)
     w, h = size()
-    first = query.split()[0]
+    first = (pick or query.split()[0]).lower()
     for t, d, x, y in nodes():
-        if first.lower() in t.lower() and y > h * 0.3 and "Search" not in t:
+        if first in t.lower() and y > h * 0.3 and "Search" not in t:
             adb(f"shell input tap {x} {max(int(h * 0.3), y - int(h * 0.09))}"); time.sleep(8)
             return any("Story tools" in t2 or "Mark watched" in t2 or "Watched" in t2 for t2 in texts())
     return False
@@ -397,13 +403,21 @@ def open_search_result(tab, query):
 
 def seeded_watch_history(f):
     """Isolated test watch history: an anime and a Western-animation show marked watched on this test device only."""
-    for tab, query, tag in [("Anime", "Frieren", "anime"), ("TV Shows", "Avatar The Last Airbender", "tv")]:
+    for tab, query, pick, tag in [("Anime", "Frieren", None, "anime"), ("TV Shows", "Avatar", "the last a", "tv")]:
         ensure_app(); go_mode("Watch"); time.sleep(4); home()
-        opened = open_search_result(tab, query)
+        opened = open_search_result(tab, query, pick)
         flog(opened, f"populated: details page for {query} opened")
         if not opened:
             shot(f, f"p0_no_details_{tag}"); continue
-        if tap_text("Mark watched", exact=True):
+        marked = tap_text("Mark watched", exact=True)
+        if not marked:
+            # wide layouts (tablet, Fold inner) keep it in the "…" menu next to Play
+            for t, d, x, y in nodes():
+                if t == "…" or t == "⋯" or "more" in d.lower() or "options" in d.lower():
+                    adb(f"shell input tap {x} {y}"); time.sleep(2); break
+            marked = tap_text("Mark watched", exact=True) or tap_text("Mark as watched")
+        flog(marked, f"populated: {query} marked watched (test history)")
+        if marked:
             time.sleep(4)
             tap_text("Mark all watched", exact=True) or tap_text("Confirm", exact=True) or tap_text("OK", exact=True)
             time.sleep(4)
@@ -418,9 +432,9 @@ def seeded_watch_history(f):
                 if chip == "Story Memory":
                     flog(any("Your story so far" in t for t in tx) and not any("Nothing watched yet" in t for t in tx),
                          f"populated: Story Memory shows watched progress for {query}")
-                    if tap_text("Characters", exact=True) or tap_text("Character gallery", exact=True):
+                    if tap_text("See all ›", exact=True) or tap_text("See all"):
                         time.sleep(8); shot(f, f"p2b_characters_{tag}")
-                    back(); time.sleep(1)
+                        back(); time.sleep(1)
                 if chip == "Universe" and tap_text("Open", exact=True):
                     # nested title: Universe → its details page → Back returns to Universe
                     time.sleep(8); shot(f, f"p3b_nested_details_{tag}")
@@ -440,7 +454,8 @@ def seeded_library(f):
     past_read_setup(f); tap_text("GOT IT", exact=True)
     seed_novel()
     tap_text("Browse", exact=True); time.sleep(3)
-    if not tap_text("Local novels", exact=True):
+    tap_text("Novels", exact=True); time.sleep(3)  # novel sources are listed under the Novels toggle
+    if not (tap_text("Local novels", exact=True) or tap_scrolling("Local novels")):
         flog(False, "populated: Local novels source found"); shot(f, "p5_no_local_novels"); return
     time.sleep(5)
     if not tap_text(NOVEL):
