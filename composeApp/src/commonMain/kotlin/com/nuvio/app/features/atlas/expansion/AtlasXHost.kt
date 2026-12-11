@@ -40,28 +40,28 @@ internal object AtlasXHosts {
  * page opened above it, the expansion page you were on comes back too.
  */
 @Composable
-fun AtlasExpansionHostOnDetails(onOpen: ((MetaPreview) -> Unit)?, depth: Int = -1) {
+fun AtlasExpansionHostOnDetails(onOpen: ((MetaPreview) -> Unit)?, pageId: String? = null, pageTitle: String? = null) {
     var seen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     LaunchedEffect(Unit) {
         if (seen) AtlasXNav.showAgain()
         seen = true
     }
-    // Back to the depth a title was opened from: show the expansion page again. Needed when the title opened is
-    // the same page (e.g. "Open" on the main entry in Universe): the navigator reuses this page's composition for an
-    // equal route, so it is never re-entered and the effect above doesn't run again (emulator, Dec 11).
-    LaunchedEffect(depth) { if (AtlasXNav.returnedTo(depth)) AtlasXNav.showAgain() }
-    AtlasExpansionHost(onOpen, depth)
+    AtlasExpansionHost(onOpen, pageId, pageTitle)
 }
 
 /** Draws whichever expansion screen is open (above Atlas and details); in the main tabs and on details pages. */
 @Composable
-fun AtlasExpansionHost(onOpen: ((MetaPreview) -> Unit)?, depth: Int = -1) {
+fun AtlasExpansionHost(onOpen: ((MetaPreview) -> Unit)?, pageId: String? = null, pageTitle: String? = null) {
     val me = androidx.compose.runtime.remember { Any() }
     androidx.compose.runtime.DisposableEffect(me) {
         AtlasXHosts.owners.add(me)
         onDispose { AtlasXHosts.owners.remove(me) }
     }
-    if (AtlasXHosts.owners.lastOrNull() !== me) return
+    // a title opened from this host's page has closed and this page is on top again (it stayed composed, so the
+    // details host's "re-entered" check doesn't run): bring the expansion page back
+    val onTop = AtlasXHosts.owners.lastOrNull() === me
+    LaunchedEffect(onTop) { if (onTop && AtlasXNav.hiddenBy === me) AtlasXNav.showAgain() }
+    if (!onTop) return
     val screen by AtlasXNav.screen.collectAsState()
     val pending by AtlasXNav.pendingOpen.collectAsState()
     // "Watch the adaptation" from the Read side: open its details page here
@@ -73,8 +73,14 @@ fun AtlasExpansionHost(onOpen: ((MetaPreview) -> Unit)?, depth: Int = -1) {
     }
     // a title opened from any expansion page: the pages are hidden (kept), Back from details shows them again
     val open: (MetaPreview) -> Unit = { p ->
-        AtlasXNav.openedFromDepth(depth)
-        com.nuvio.app.features.atlas.AtlasNav.putAwayForDetails(); onOpen?.invoke(p)
+        if (pageId != null && AtlasXNav.isSameTitle(p.id, p.name, pageId, pageTitle)) {
+            // "Open" on the title this details page already shows: close the expansion pages onto it (no second
+            // copy of the page; Back then works as on that page — owner's Dec 11 Universe report)
+            AtlasXNav.closeAll()
+        } else {
+            AtlasXNav.hiddenBy = me
+            com.nuvio.app.features.atlas.AtlasNav.putAwayForDetails(); onOpen?.invoke(p)
+        }
     }
     val back = { AtlasXNav.close() }
     when (val s = screen) {

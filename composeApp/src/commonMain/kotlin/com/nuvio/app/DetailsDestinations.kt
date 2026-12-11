@@ -124,7 +124,7 @@ internal fun DetailsDestination(
         modifier = Modifier.fillMaxSize(),
     )
     // Atlas expansion pages opened from this page's Story tools (Universe, Franchise, Story Memory, Plan)
-    if (com.nuvio.app.mugi.mugiOn()) com.nuvio.app.features.atlas.expansion.AtlasExpansionHostOnDetails(onOpen = onOpenMeta, depth = navController.routes.size)
+    if (com.nuvio.app.mugi.mugiOn()) com.nuvio.app.features.atlas.expansion.AtlasExpansionHostOnDetails(onOpen = onOpenMeta, pageId = route.id, pageTitle = route.title)
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)

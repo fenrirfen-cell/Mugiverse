@@ -60,15 +60,21 @@ object AtlasXNav {
 
     fun hideForDetails() { if (stack.top != null) { hidden = true; publish() } }
 
-    fun showAgain() { if (hidden) { hidden = false; hiddenAtDepth = -1; publish() } }
+    fun showAgain() { if (hidden) { hidden = false; hiddenBy = null; publish() } }
 
-    /** Navigator depth of the details page a title was opened from (-1: not from a details page). */
-    private var hiddenAtDepth = -1
+    /** The host (page) a title was opened from while the expansion pages are hidden. */
+    internal var hiddenBy: Any? = null
 
-    internal fun openedFromDepth(depth: Int) { hiddenAtDepth = depth }
+    /** Closes every expansion page (no return to the Library: you stay on the page underneath). */
+    internal fun closeAll() { hidden = false; hiddenBy = null; while (stack.top != null) stack.pop(); publish() }
 
-    /** True once, when the details page at [depth] is on top again after a title was opened from it. */
-    internal fun returnedTo(depth: Int): Boolean = depth >= 0 && hidden && hiddenAtDepth == depth
+    /** The title asked for is the page you're on: same id, or the same name ignoring case and punctuation. */
+    internal fun isSameTitle(id: String, name: String?, pageId: String, pageTitle: String?): Boolean {
+        if (id == pageId) return true
+        fun norm(s: String?) = s.orEmpty().lowercase().filter { it.isLetterOrDigit() }
+        val a = norm(name); val b = norm(pageTitle)
+        return a.isNotEmpty() && a == b
+    }
 
     fun open(screen: AtlasXScreen) { hidden = false; stack.push(screen); publish() }
 

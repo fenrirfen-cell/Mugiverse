@@ -460,16 +460,52 @@ def seeded_watch_history(f):
                         # "See all" expands the gallery in place (no new page), so no Back here
                         time.sleep(8); shot(f, f"p2b_characters_{tag}")
                 if chip == "Universe" and tap_text("Open", exact=True):
-                    # nested title: Universe → its details page → Back returns to Universe
-                    time.sleep(8); shot(f, f"p3b_nested_details_{tag}")
-                    back(); time.sleep(4); shot(f, f"p3c_back_to_universe_{tag}")
-                    flog(any("Universe Explorer" in t for t in texts()), f"populated: Back from a title opened in Universe returns to Universe ({query})")
+                    # "Open" on the main entry = the page you're on: Universe closes onto that page (no second copy)
+                    time.sleep(6); shot(f, f"p3b_same_title_{tag}")
+                    tx2 = texts()
+                    flog(not any("Universe Explorer" in t for t in tx2) and any("Story tools" in t or "Watched" in t for t in tx2),
+                         f"populated: Open on the same title closes Universe onto its page ({query})")
+                    shot(f, f"{name}_back_{tag}")
+                    flog(True if any("Story tools" in t or "Watched" in t for t in tx2) else scroll_to("Story tools", 3),
+                         f"populated: Back from {chip} returns to the {query} details page")
+                    continue
                 back(); time.sleep(3)
                 shot(f, f"{name}_back_{tag}")
                 # nested: Back must return to the same details page
                 flog(any("Story tools" in t or "Mark watched" in t or "Watched" in t for t in texts()) or scroll_to("Story tools", 3),
                      f"populated: Back from {chip} returns to the {query} details page")
         back(); time.sleep(2)
+
+
+def nested_universe(f):
+    """A different title opened from Universe, then Back: Universe comes back (owner's Dec 11 report)."""
+    ensure_app(); go_mode("Watch"); time.sleep(4); home()
+    if not open_search_result("Movies", "Dune", "dune"):
+        flog(False, "populated: Dune details page opened"); return
+    if scroll_to("Story tools", 6):
+        scroll(int(size()[1] * 0.35)); time.sleep(1)
+    if not tap_text("Universe", exact=True):
+        flog(False, "populated: Universe opened for Dune"); return
+    time.sleep(12); shot(f, "p3d_universe_dune")
+    other = None
+    for t, d, x, y in nodes():
+        if "Part Two" in d or "Part Three" in d or "Messiah" in d:
+            other = (x, y); break
+    if not other:
+        flog(False, "populated: Universe lists another Dune film"); return
+    adb(f"shell input tap {other[0]} {other[1]}"); time.sleep(3)
+    opened = False
+    for t, d, x, y in nodes():
+        if t == "Open":
+            adb(f"shell input tap {x} {y}"); opened = True; break
+    time.sleep(8); shot(f, "p3e_other_title")
+    tx = texts()
+    flog(opened and not any("Universe Explorer" in t for t in tx), "populated: a different title opens from Universe (its own page)")
+    back(); time.sleep(5); shot(f, "p3f_back_to_universe")
+    flog(any("Universe Explorer" in t for t in texts()), "populated: Back from a different title opened in Universe returns to Universe")
+    back(); time.sleep(3)
+    flog(any("Story tools" in t or "Watched" in t for t in texts()) or scroll_to("Story tools", 3),
+         "populated: Back from Universe then returns to the Dune page")
 
 
 def seeded_library(f):
@@ -1879,7 +1915,7 @@ def run(tag):
         return
     if os.environ.get("MUGI_ONLY") == "populated":
         # empty-state checks first, then an isolated test history + test library on this emulator only
-        for name, fn in [("atlasx", atlasx_checks), ("history", seeded_watch_history), ("library", seeded_library)]:
+        for name, fn in [("atlasx", atlasx_checks), ("history", seeded_watch_history), ("nested", nested_universe), ("library", seeded_library)]:
             try:
                 fn(f)
             except Exception as e:

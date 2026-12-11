@@ -58,19 +58,32 @@ class AtlasXStackTest {
         assertFalse(s.consumeDetailsTicket())
     }
 
-    /** "Open" on the page you're already on (same route, same composition): Back to that depth shows Universe again. */
-    @Test fun backToTheDepthATitleWasOpenedFromShowsThePageAgain() {
+    /** "Open" on the title the details page already shows closes the pages onto it (owner's Universe report). */
+    @Test fun openingTheSameTitleClosesThePagesOntoIt() {
         val nav = AtlasXNav
+        assertTrue(nav.isSameTitle("tt22248376", "Frieren: Beyond Journey's End", "tt22248376", null))
+        assertTrue(nav.isSameTitle("tmdb:209867", "Frieren: Beyond Journey's End", "tt22248376", "Frieren: Beyond Journey’s End"))
+        assertFalse(nav.isSameTitle("tmdb:1", "The Legend of Korra", "tt0417299", "Avatar: The Last Airbender"))
+        assertFalse(nav.isSameTitle("tmdb:1", "", "tt1", null))
         nav.open(AtlasXScreen.Universe(AtlasSeed("tmdb:209867", "series", "Frieren", null)))
-        nav.openedFromDepth(3)
+        nav.open(AtlasXScreen.Memory(AtlasSeed("tmdb:209867", "series", "Frieren", null)))
+        nav.closeAll()
+        assertNull(nav.screen.value)
+        nav.close() // empty: nothing happens
+        assertNull(nav.screen.value)
+    }
+
+    /** A different title opened from a page hides the pages; showAgain brings back the same page. */
+    @Test fun aTitleOpenedFromAPageBringsThePageBack() {
+        val nav = AtlasXNav
+        nav.open(AtlasXScreen.Universe(AtlasSeed("tt0417299", "series", "Avatar", null)))
+        val host = Any()
+        nav.hiddenBy = host
         nav.hideForDetails()
         assertNull(nav.screen.value)
-        assertFalse(nav.returnedTo(4)) // the title opened above
-        assertTrue(nav.returnedTo(3))  // Back: the page it was opened from
         nav.showAgain()
         assertTrue(nav.screen.value is AtlasXScreen.Universe)
-        assertFalse(nav.returnedTo(3)) // once
-        assertFalse(nav.returnedTo(-1)) // the tabs never use it
-        nav.close()
+        assertNull(nav.hiddenBy)
+        nav.closeAll()
     }
 }
