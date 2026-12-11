@@ -373,8 +373,7 @@ private fun openRadar(e: RadarEntry, onOpen: (MetaPreview) -> Unit, close: () ->
         e.openId != null -> MetaPreview(id = e.openId, type = e.openType ?: "series", name = e.title, poster = e.poster)
         else -> null
     } ?: return
-    close()
-    com.nuvio.app.features.atlas.AtlasNav.putAwayForDetails()
+    com.nuvio.app.features.atlas.AtlasNav.putAwayForDetails() // hide, not close: Back returns to Release Radar
     onOpen(p)
 }
 
