@@ -119,6 +119,16 @@ def go_mode(title):
             if tap_text(cat, exact=True) or tap_text("Home", exact=True):
                 time.sleep(6)
                 return
+    if title == "Read":
+        # wide layouts (tablet) have no "Library" tab on the Cinema bar, and the compass now opens Atlas (no menu):
+        # swipe the island toward the Library and check that it landed
+        for direction in ("left", "right"):
+            swipe_bar(direction); time.sleep(5)
+            tx = [t for t, d, _, _ in nodes()]
+            if any(t in ("Browse", "Updates", "History") for t in tx) or any("Library" == t for t in tx):
+                return
+            if any("Mode: Library" in d or "Compass, Library" in d for _, d, _, _ in nodes()):
+                return
     _go_mode_old(title)
 
 
