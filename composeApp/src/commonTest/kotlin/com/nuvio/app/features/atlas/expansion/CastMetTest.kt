@@ -83,3 +83,24 @@ class PlaceholderInitialsTest {
         kotlin.test.assertEquals("?", initialsOf("#2"))
     }
 }
+
+class RoleDescriptionAndArmTest {
+    @kotlin.test.Test fun roleDescriptionsAreNotCharacters() {
+        // seen in the populated emulator run: Frieren's "characters" were TMDB guest roles
+        kotlin.test.assertTrue(StoryCharacters.isRoleDescription("King"))
+        kotlin.test.assertTrue(StoryCharacters.isRoleDescription("Magic Shop Owner"))
+        kotlin.test.assertTrue(StoryCharacters.isRoleDescription("Funeral Attendee"))
+        kotlin.test.assertTrue(StoryCharacters.isRoleDescription("Old Man's Wife"))
+        kotlin.test.assertTrue(!StoryCharacters.isRoleDescription("Frieren"))
+        kotlin.test.assertTrue(!StoryCharacters.isRoleDescription("King Bumi"))
+        kotlin.test.assertTrue(!StoryCharacters.isRoleDescription("Hong Hae-in"))
+        val met = firstMet(listOf(CastCredit("King", null, 1, 1, "x"), CastCredit("Fern", "Kana Ichinose", 1, 1, "x")))
+        kotlin.test.assertEquals(listOf("Fern"), met.map { it.character })
+    }
+
+    @kotlin.test.Test fun armAnswerGivesAniListIdsSmallestFirst() {
+        kotlin.test.assertEquals(listOf(154587, 182255), StoryIntel.parseArmAniLists("""[{"anilist":182255,"themoviedb":209867},{"anilist":154587}]"""))
+        kotlin.test.assertEquals(listOf(5), StoryIntel.parseArmAniLists("""{"anilist":5}"""))
+        kotlin.test.assertEquals(emptyList(), StoryIntel.parseArmAniLists("""{"message":"not found"}"""))
+    }
+}

@@ -148,6 +148,33 @@ object StoryCharacters {
         RegexOption.IGNORE_CASE,
     )
 
+    private val roleWords = (
+        "a an the of and in at from on his her their my old young little big tall short fat thin elderly first second third " +
+            "king queen prince princess lord lady emperor empress duke duchess knight squire soldier guard sentry captain commander " +
+            "general officer sergeant chief elder mayor priest priestess monk nun bishop shop owner shopkeeper merchant vendor " +
+            "innkeeper bartender barkeep waiter waitress maid butler servant cook chef baker farmer fisherman hunter villager " +
+            "townsperson citizen passerby bystander customer patron guest visitor traveler traveller adventurer mage wizard " +
+            "witch sorcerer magic bandit thief robber pirate assassin demon monster dragon beast man woman men women boy girl " +
+            "child children kid kids baby mother father mom dad wife husband son daughter brother sister grandmother grandfather " +
+            "grandma grandpa uncle aunt doctor nurse teacher student professor principal clerk receptionist driver pilot sailor " +
+            "reporter journalist announcer narrator host anchor police policeman cop detective agent officer judge lawyer " +
+            "worker employee manager boss assistant secretary attendee attendant funeral wedding party crowd member members " +
+            "leader gang thug henchman minion goon bully fan fans singer dancer musician actor actress photographer operator " +
+            "scientist researcher engineer technician mechanic nobleman noblewoman noble peasant slave prisoner inmate " +
+            "warden executioner messenger scout spy healer cleric archer swordsman warrior fighter champion opponent rival " +
+            "stranger neighbor neighbour friend classmate coworker colleague partner client patient victim survivor refugee"
+        ).split(' ').toHashSet()
+
+    /**
+     * Pure (tested): a credit that only describes a role ("King", "Magic Shop Owner", "Funeral Attendee", "Old Man")
+     * rather than naming someone — every word is an ordinary role / descriptor word. Used for TMDB-only credits;
+     * an AniList character keeps its name even when it is one of these words (One-Punch Man's "King").
+     */
+    fun isRoleDescription(name: String): Boolean {
+        val words = name.lowercase().replace(Regex("[^\\p{L}' ]"), " ").split(' ').filter { it.isNotBlank() }
+        return words.isNotEmpty() && words.all { it in roleWords || it.removeSuffix("'s") in roleWords }
+    }
+
     /** Pure (tested): a group or organisation listed as a "character" (e.g. "Karasuno Girls' Volleyball Club"). */
     fun isGroup(name: String): Boolean = groupWords.containsMatchIn(name)
 

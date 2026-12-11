@@ -104,6 +104,27 @@ object StoryIntel {
         return merge(kb, arm)
     }
 
+    /**
+     * TMDB show → its AniList entries through the ARM id map (ids only; cached 7 days). A long anime is one TMDB show
+     * but several AniList entries (one per season), so this can return more than one; the Knowledge Base's
+     * one-to-one map skips such shows (Frieren: no AniList link, so Story Memory had no portraits).
+     */
+    suspend fun aniListsForTmdbTv(tmdbId: String): List<Int> {
+        val id = tmdbId.filter { it.isDigit() }.ifEmpty { return emptyList() }
+        val url = "https://arm.haglund.dev/api/v2/themoviedb?id=$id&include=anilist"
+        val text = runCatching {
+            AniDramaDiskCache.text("arm|tmdb|$id", 7 * AniDramaDiskCache.DAY, survivesRefresh = true) { httpGetText(url) }
+        }.getOrNull() ?: return emptyList()
+        return parseArmAniLists(text)
+    }
+
+    /** Pure (tested): AniList ids from an ARM answer (an array of {anilist: n}, or one object), smallest first. */
+    internal fun parseArmAniLists(text: String): List<Int> = runCatching {
+        val el = json.parseToJsonElement(text)
+        val objs = (el as? JsonArray)?.mapNotNull { it as? JsonObject } ?: listOfNotNull(el as? JsonObject)
+        objs.mapNotNull { (it["anilist"] as? JsonPrimitive)?.content?.toIntOrNull() }.filter { it > 0 }.distinct().sorted()
+    }.getOrDefault(emptyList())
+
     /** Two id sources: agreeing ids are kept (both named), missing ones filled, disagreeing ones dropped and listed. */
     internal fun merge(a: CrossIds, b: CrossIds): CrossIds {
         val conflicts = ArrayList<String>()

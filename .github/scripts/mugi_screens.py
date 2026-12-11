@@ -461,8 +461,19 @@ def seeded_library(f):
     if not tap_text(NOVEL):
         flog(False, "populated: test novel listed"); shot(f, "p5_no_novel"); return
     time.sleep(5)
-    tap_text("Add to library", exact=True) or tap_text("Add to Library", exact=True)
-    time.sleep(3); tap_text("OK", exact=True); tap_text("Default", exact=True); time.sleep(2)
+    # into the Library: the bookmark button ("Collections") next to Start / Continue
+    added = tap_text("Add to library", exact=True) or tap_text("Add to Library", exact=True)
+    if not added:
+        for t, d, x, y in nodes():
+            if d == "Collections":
+                adb(f"shell input tap {x} {y}"); added = True; break
+    time.sleep(3)
+    for label in ("Add", "OK", "Save", "Default", "Done"):
+        if tap_text(label, exact=True):
+            time.sleep(1.5)
+    shot(f, "p5a_added_to_library")
+    flog(added, "populated: test novel added to the Library")
+    scroll_to("Chapter 1", 6)
     # chapters 1-3 marked read (an explicit history; 4 and 5 stay unread)
     for t, d, x, y in nodes():
         if t.strip() == "Chapter 1":

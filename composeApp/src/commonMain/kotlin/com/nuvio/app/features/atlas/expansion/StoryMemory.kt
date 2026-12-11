@@ -105,7 +105,7 @@ fun firstMet(credits: List<CastCredit>): List<CastCredit> {
     val out = ArrayList<CastCredit>()
     credits.sortedWith(compareBy({ it.season }, { it.episode })).forEach { c ->
         StoryCharacters.creditNames(c.character).forEach { n ->
-            if (StoryCharacters.isGroup(n)) return@forEach
+            if (StoryCharacters.isGroup(n) || StoryCharacters.isRoleDescription(n)) return@forEach
             val k = StoryCharacters.nameKey(n)
             if (k.isNotEmpty() && seen.add(k)) out += c.copy(character = n)
         }
@@ -363,7 +363,10 @@ internal object StoryMemoryRepository {
         val lastEp = within.lastOrNull { it.season == b.first && it.episode == b.second }
         // an anime opened through TMDB (e.g. Beyblade): its AniList entry by the exact TMDB id link in the Knowledge
         // Base, so characters come from AniList too (TMDB has no character credits for many anime). Never by title.
+        // the AniList entry for an anime TMDB show: the KB's one-to-one link, else the ARM id map (a show split into
+        // several AniList seasons links to its first — the one whose main cast you met first)
         val linkedAniList = runCatching { KnowledgeBase.aniListForExternal("tmdbTv", tmdbId) }.getOrNull()?.takeIf { it > 0 }
+            ?: runCatching { StoryIntel.aniListsForTmdbTv(tmdbId).firstOrNull() }.getOrNull()
         val cast = AtlasWork.run(60_000L) { tvCast(tmdbId, filled, within, watched, b) }.orEmpty()
         return MemoryData(
             title = show.name ?: seed.name, poster = open.poster, kindLabel = "TV",
@@ -699,6 +702,8 @@ private fun CharacterGallery(seed: AtlasSeed, d: MemoryData) {
             val played = d.cast.associate { StoryCharacters.nameKey(it.character) to it.actor }
             val wholeSeason = d.cast.filter { it.episode == 0 }.mapTo(HashSet()) { StoryCharacters.nameKey(it.character) }
             StoryCharacters.merge(casts, creditsNow, finished).filter { !StoryCharacters.isUnnamed(it.name) && !StoryCharacters.isGroup(it.name) }
+                // TMDB-only credits that only describe a role ("King", "Magic Shop Owner") aren't characters you can follow
+                .filter { it.aniListId != null || !StoryCharacters.isRoleDescription(it.name) }
                 .map { c ->
                     val k = StoryCharacters.nameKey(c.name)
                     c.copy(
