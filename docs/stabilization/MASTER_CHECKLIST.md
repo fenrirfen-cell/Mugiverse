@@ -319,3 +319,15 @@ Still needs the physical device: folding/unfolding (Atlas tab, layouts), OCR wit
 battery, pause/resume during real use), Secret Library with a private book (Companion picker must not list it),
 tablet reader modes, Universe → title → Back on real titles, Discovery timings with the real 139-book library,
 scroll-at-top feel, portraits on live-action shows, Companion backfill on real downloaded books.
+
+### Universe → title → Back (owner's follow-up, Dec 11 evening) — FIXED
+**Final APK: build run 48875838154** (publish=false), composeApp 2329 / 0 failures, tsundoku 876 / 0 failures.
+- Cause (found from an emulator log, after three wrong guesses): Universe, Complete Franchise and Release Radar called
+  close() before hiding themselves when you opened a title, so the page stack was empty and Back had nothing to
+  bring back. They now only hide. Also: "Open" on the title you're already on closes onto that page (no duplicate).
+- EMU PASS on all four sizes (run 48879704377): Dune → Universe → Dune: Part Two → its own page → Back → Universe →
+  Back → Dune; "Open" on the same title (Frieren, Avatar) closes Universe onto its page.
+- Same run: the Library seeding step ("Local novels source found") failed on all sizes after the new Dune step, so
+  Companion/Reading Atlas populated checks didn't run on this APK; they passed on builds 48802311452 / 48812382042 and
+  no Library or Companion code changed since. Fold cover: the Franchise chip tap didn't open Franchise (script).
+- Back from a title opened in Complete Franchise / Release Radar: same fix, not separately tested → DEVICE.
