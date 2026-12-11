@@ -57,4 +57,20 @@ class AtlasXStackTest {
         s.detailsShown()
         assertFalse(s.consumeDetailsTicket())
     }
+
+    /** "Open" on the page you're already on (same route, same composition): Back to that depth shows Universe again. */
+    @Test fun backToTheDepthATitleWasOpenedFromShowsThePageAgain() {
+        val nav = AtlasXNav
+        nav.open(AtlasXScreen.Universe(AtlasSeed("tmdb:209867", "series", "Frieren", null)))
+        nav.openedFromDepth(3)
+        nav.hideForDetails()
+        assertNull(nav.screen.value)
+        assertFalse(nav.returnedTo(4)) // the title opened above
+        assertTrue(nav.returnedTo(3))  // Back: the page it was opened from
+        nav.showAgain()
+        assertTrue(nav.screen.value is AtlasXScreen.Universe)
+        assertFalse(nav.returnedTo(3)) // once
+        assertFalse(nav.returnedTo(-1)) // the tabs never use it
+        nav.close()
+    }
 }

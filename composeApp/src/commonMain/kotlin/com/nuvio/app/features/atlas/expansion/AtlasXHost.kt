@@ -40,18 +40,22 @@ internal object AtlasXHosts {
  * page opened above it, the expansion page you were on comes back too.
  */
 @Composable
-fun AtlasExpansionHostOnDetails(onOpen: ((MetaPreview) -> Unit)?) {
+fun AtlasExpansionHostOnDetails(onOpen: ((MetaPreview) -> Unit)?, depth: Int = -1) {
     var seen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     LaunchedEffect(Unit) {
         if (seen) AtlasXNav.showAgain()
         seen = true
     }
-    AtlasExpansionHost(onOpen)
+    // Back to the depth a title was opened from: show the expansion page again. Needed when the title opened is
+    // the same page (e.g. "Open" on the main entry in Universe): the navigator reuses this page's composition for an
+    // equal route, so it is never re-entered and the effect above doesn't run again (emulator, Dec 11).
+    LaunchedEffect(depth) { if (AtlasXNav.returnedTo(depth)) AtlasXNav.showAgain() }
+    AtlasExpansionHost(onOpen, depth)
 }
 
 /** Draws whichever expansion screen is open (above Atlas and details); in the main tabs and on details pages. */
 @Composable
-fun AtlasExpansionHost(onOpen: ((MetaPreview) -> Unit)?) {
+fun AtlasExpansionHost(onOpen: ((MetaPreview) -> Unit)?, depth: Int = -1) {
     val me = androidx.compose.runtime.remember { Any() }
     androidx.compose.runtime.DisposableEffect(me) {
         AtlasXHosts.owners.add(me)
@@ -68,7 +72,10 @@ fun AtlasExpansionHost(onOpen: ((MetaPreview) -> Unit)?) {
         AtlasXNav.detailsShown()
     }
     // a title opened from any expansion page: the pages are hidden (kept), Back from details shows them again
-    val open: (MetaPreview) -> Unit = { p -> com.nuvio.app.features.atlas.AtlasNav.putAwayForDetails(); onOpen?.invoke(p) }
+    val open: (MetaPreview) -> Unit = { p ->
+        AtlasXNav.openedFromDepth(depth)
+        com.nuvio.app.features.atlas.AtlasNav.putAwayForDetails(); onOpen?.invoke(p)
+    }
     val back = { AtlasXNav.close() }
     when (val s = screen) {
         is AtlasXScreen.Universe -> UniverseExplorer(s.seed, back, open)

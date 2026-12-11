@@ -392,6 +392,9 @@ def open_search_result(tab, query, pick=None):
     time.sleep(3)
     tap_text(tab, exact=True); time.sleep(2)
     type_into_first_field(query); adb("shell input keyevent KEYCODE_ENTER"); time.sleep(8)
+    # a search that came back empty on a slow network: search once more
+    if any("found" in t.lower() and t.lower().startswith("no ") for t in texts()):
+        adb("shell input keyevent KEYCODE_ENTER"); time.sleep(10)
     w, h = size()
     first = (pick or query.split()[0]).lower()
     for t, d, x, y in nodes():
@@ -477,9 +480,16 @@ def seeded_library(f):
     flog(added, "populated: test novel added to My Library (not the Secret Library)")
     scroll_to("Chapter 1", 6)
     # chapters 1-3 marked read (an explicit history; 4 and 5 stay unread)
-    for t, d, x, y in nodes():
-        if t.strip() == "Chapter 1":
-            adb(f"shell input swipe {x} {y} {x} {y} 900"); time.sleep(1.5); break
+    for attempt in range(2):
+        for t, d, x, y in nodes():
+            if t.strip() == "Chapter 1":
+                adb(f"shell input swipe {x} {y} {x} {y} 1500"); time.sleep(2); break
+        # a long-press read as a tap opens the reader (its full-screen notice): back out and press again
+        tx = texts()
+        if any("Viewing full screen" in t or t == "GOT IT" for t in tx):
+            tap_text("GOT IT", exact=True); time.sleep(1); back(); time.sleep(2); scroll_to("Chapter 1", 4)
+            continue
+        break
     tap_text("Chapter 2", exact=True); tap_text("Chapter 3", exact=True); time.sleep(1)
     marked = False
     for t, d, x, y in nodes():
@@ -506,7 +516,11 @@ def seeded_library(f):
         time.sleep(25)  # the offline backfill of the read chapters
         shot(f, "p9b_companion_backfill")
         scroll(-3000); time.sleep(2); shot(f, "p9c_companion_directory")
+        # the names are further down ("Recently encountered characters"): read the page while scrolling
         tx = texts()
+        for k in range(5):
+            scroll(700); time.sleep(1.2); tx += texts()
+            if k == 1: shot(f, "p9d_companion_characters")
         flog(any("Kael Ardyn" in t or "Seris Vale" in t for t in tx), "populated: Companion found characters in the chapters already read")
         flog(not any("Mira Coll" in t for t in tx), "populated: Companion shows nothing from unread chapters (Mira Coll appears in chapter 4)")
 
@@ -1513,7 +1527,10 @@ def atlasx_checks(f):
             tap_text("Appearance & Layout", exact=True); time.sleep(2)
         ok = scroll_to("Rediscover shelf on Home", 12)
         shot(f, "x12_settings_switches")
-        flog(ok and any("Media DNA in Captain" in t for t in texts()) and any("On-device AI recaps" in t for t in texts()),
+        seen = texts()
+        for _ in range(2):  # the last switch can sit below the fold on small screens
+            scroll(500); time.sleep(1); seen += texts()
+        flog(ok and any("Media DNA in Captain" in t for t in seen) and any("On-device AI recaps" in t for t in seen),
              "Settings has Rediscover shelf, Media DNA and On-device AI switches")
         tap_text("Home", exact=True); time.sleep(2)
 

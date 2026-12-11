@@ -60,7 +60,15 @@ object AtlasXNav {
 
     fun hideForDetails() { if (stack.top != null) { hidden = true; publish() } }
 
-    fun showAgain() { if (hidden) { hidden = false; publish() } }
+    fun showAgain() { if (hidden) { hidden = false; hiddenAtDepth = -1; publish() } }
+
+    /** Navigator depth of the details page a title was opened from (-1: not from a details page). */
+    private var hiddenAtDepth = -1
+
+    internal fun openedFromDepth(depth: Int) { hiddenAtDepth = depth }
+
+    /** True once, when the details page at [depth] is on top again after a title was opened from it. */
+    internal fun returnedTo(depth: Int): Boolean = depth >= 0 && hidden && hiddenAtDepth == depth
 
     fun open(screen: AtlasXScreen) { hidden = false; stack.push(screen); publish() }
 
