@@ -235,3 +235,49 @@ Same dataset as the earlier run (131 works, 122 confirmed by a catalog; 9 Wester
   Specials); long page titles truncate on the Fold cover ("Complete Franchi…").
 - Still needs the owner's device: OCR (models download), Discovery timings with 139 books, scroll-at-top, Companion
   backfill on real read chapters, portraits on a TV show with Wikidata images.
+
+## Round 3 (Dec 11) — owner's 10 items
+Build: **run 48756821965** (app ce1f62e+, tsundoku round 3), composeApp 2325 / 0 failures, tsundoku 876 / 0 failures.
+
+1. **Fold inner failures — root causes (from the job logs and screenshots, not assumed):**
+   - Details step: the typed query reached the field as "Friere" (last character lost by the emulator's input
+     injection on that size); the app searched "Friere" and found nothing. The app's search field is plain local
+     state (no async round-trip), so this isn't the app dropping input. Script now verifies the typed text and
+     retypes.
+   - Reading Atlas / rotation: the "Reading Atlas" settings row was at y 1757–1782 under the floating bottom bar
+     (1752–1941); the tap hit the bar, Reading Atlas never opened and the "rotation" check ran on Settings. Script
+     now only taps rows above the bar.
+   - Reader LTR "Next · Chapter 3" + edge taps (Fold inner Dec 10, phone Dec 11): the book reopened in chapter 3 at
+     2/3 after the previous mode's run; the ending correctly said "No next chapter available", and the ending page
+     has no page number for the edge-tap check. Not an app bug. Script starts every mode in chapter 2.
+   - Reader "Local source not found" (Fold inner run 105): the opening upward scroll began on the Spotlight row and
+     opened the "Show on home" sheet over the Library tab. Script closes sheets and uses the tab.
+2. Reading Atlas tab: already in saved state (rememberSaveable); now also kept in the per-profile model so a screen
+   recreated by a window change reopens the same tab. Emulator rotation PASS on phone / Fold cover / tablet (Dec 10);
+   folding/unfolding is not reproducible on the emulator (wm-size override) → DEVICE.
+3. Fold inner chapter-ending labels / edge taps: see 1 — the app behaved correctly; re-checked in round 3 run.
+4. Complete Franchise: `seasonCount` excludes specials and optional works (unit test).
+5. Fold cover titles: expansion page titles shrink 24 → 17 sp to stay on one line before ellipsis; header layout
+   otherwise unchanged.
+6. Cinema scroll test: go_mode swiped the island left (stays in Library); Library swipes RIGHT to Cinema. Fixed; the
+   test now asserts it's on the Cinema home first.
+7. Isolated test data (emulator only): `MUGI_ONLY=populated` marks an anime (Frieren) and a Western-animation show
+   (Avatar: The Last Airbender) watched, and adds a 5-chapter local novel ("Ember Road") with chapters 1–3 marked
+   read; Companion is then turned on (offline backfill) and must show names from chapters 1–3 but not "Mira Coll"
+   (first appears in chapter 4).
+8. Navigation: populated flow checks Back from Story Memory / Universe / Franchise to the same details page, and a
+   title opened inside Universe → Back → Universe, on all four sizes.
+9. **Secret Library review (code):**
+   - Reading Atlas / Companion lists: `loadLibrary` filters `Vault.isPrivate` before anything else.
+   - Companion processing (`process`, viewport, backfill) refuses private books; backfill re-checks before every
+     chapter and stops if the book becomes private.
+   - New: moving books to the Secret Library cancels their Companion runs and deletes their OCR text immediately
+     (`Vault.makePrivate` → `MugiCompanionBackfill.onMadePrivate`); `MugiOcr.cached/store` refuse private books.
+   - OCR / pages never leave the phone (ML Kit on-device); the only network use is the book's own source when you
+     press "fetch", like the reader. Discovery timings count regular-Library books only.
+   - Cinema has no Secret Library; Wikidata portrait lookups send only the public TMDB id.
+   - Not device-verified: needs a private book on the Fold (Companion picker must not list it).
+10. **OCR:** cache per profile per chapter (re-runs skip recognised chapters; Clear and Secret Library delete it);
+    pause / resume / cancel now take effect between pages; waits while you read or search and while battery saver
+    is on; one chapter at a time; bitmaps decoded in slices and recycled per slice. Pure parts unit-tested (slicing,
+    paragraphs, case). Real recognition speed, memory and battery → DEVICE (the emulator has no Play-services models).
