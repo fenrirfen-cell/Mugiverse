@@ -77,13 +77,12 @@ class AtlasXStackTest {
     @Test fun aTitleOpenedFromAPageBringsThePageBack() {
         val nav = AtlasXNav
         nav.open(AtlasXScreen.Universe(AtlasSeed("tt0417299", "series", "Avatar", null)))
-        val host = Any()
-        nav.hiddenBy = host
+        nav.hiddenFor = "tt0417299"
         nav.hideForDetails()
         assertNull(nav.screen.value)
         nav.showAgain()
         assertTrue(nav.screen.value is AtlasXScreen.Universe)
-        assertNull(nav.hiddenBy)
+        assertNull(nav.hiddenFor)
         nav.closeAll()
     }
 }

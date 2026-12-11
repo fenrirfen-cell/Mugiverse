@@ -57,10 +57,11 @@ fun AtlasExpansionHost(onOpen: ((MetaPreview) -> Unit)?, pageId: String? = null,
         AtlasXHosts.owners.add(me)
         onDispose { AtlasXHosts.owners.remove(me) }
     }
-    // a title opened from this host's page has closed and this page is on top again (it stayed composed, so the
-    // details host's "re-entered" check doesn't run): bring the expansion page back
+    // a title opened from this details page has closed and this page is on top again: bring the expansion page
+    // back. Matched by the page's id, not by this composable: the page can be rebuilt without its saved state
+    // (emulator, Dec 11: Dune → Universe → Dune: Part Two → Back showed Dune without Universe)
     val onTop = AtlasXHosts.owners.lastOrNull() === me
-    LaunchedEffect(onTop) { if (onTop && AtlasXNav.hiddenBy === me) AtlasXNav.showAgain() }
+    LaunchedEffect(onTop, pageId) { if (onTop && pageId != null && AtlasXNav.hiddenFor == pageId) AtlasXNav.showAgain() }
     if (!onTop) return
     val screen by AtlasXNav.screen.collectAsState()
     val pending by AtlasXNav.pendingOpen.collectAsState()
@@ -78,7 +79,7 @@ fun AtlasExpansionHost(onOpen: ((MetaPreview) -> Unit)?, pageId: String? = null,
             // copy of the page; Back then works as on that page — owner's Dec 11 Universe report)
             AtlasXNav.closeAll()
         } else {
-            AtlasXNav.hiddenBy = me
+            AtlasXNav.hiddenFor = pageId
             com.nuvio.app.features.atlas.AtlasNav.putAwayForDetails(); onOpen?.invoke(p)
         }
     }

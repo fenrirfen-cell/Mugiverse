@@ -60,13 +60,13 @@ object AtlasXNav {
 
     fun hideForDetails() { if (stack.top != null) { hidden = true; publish() } }
 
-    fun showAgain() { if (hidden) { hidden = false; hiddenBy = null; publish() } }
+    fun showAgain() { if (hidden) { hidden = false; hiddenFor = null; publish() } }
 
-    /** The host (page) a title was opened from while the expansion pages are hidden. */
-    internal var hiddenBy: Any? = null
+    /** The id of the details page a title was opened from while the expansion pages are hidden. */
+    internal var hiddenFor: String? = null
 
     /** Closes every expansion page (no return to the Library: you stay on the page underneath). */
-    internal fun closeAll() { hidden = false; hiddenBy = null; while (stack.top != null) stack.pop(); publish() }
+    internal fun closeAll() { hidden = false; hiddenFor = null; while (stack.top != null) stack.pop(); publish() }
 
     /** The title asked for is the page you're on: same id, or the same name ignoring case and punctuation. */
     internal fun isSameTitle(id: String, name: String?, pageId: String, pageTitle: String?): Boolean {

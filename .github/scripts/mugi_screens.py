@@ -493,11 +493,16 @@ def nested_universe(f):
             other = (x, y); break
     if not other:
         flog(False, "populated: Universe lists another Dune film"); return
-    adb(f"shell input tap {other[0]} {other[1]}"); time.sleep(3)
+    adb(f"shell input tap {other[0]} {other[1]}"); time.sleep(4)
+    # the map re-centres on the film tapped ("‹ Back to Dune"); its "Open" can sit below the fold on small screens
     opened = False
-    for t, d, x, y in nodes():
-        if t == "Open":
-            adb(f"shell input tap {x} {y}"); opened = True; break
+    for attempt in range(4):
+        for t, d, x, y in nodes():
+            if t == "Open" and y < size()[1] * 0.85:
+                adb(f"shell input tap {x} {y}"); opened = True; break
+        if opened:
+            break
+        scroll(400); time.sleep(1.5)
     time.sleep(8); shot(f, "p3e_other_title")
     tx = texts()
     flog(opened and not any("Universe Explorer" in t for t in tx), "populated: a different title opens from Universe (its own page)")
