@@ -1,0 +1,36 @@
+PASS Details page has Story tools (Universe · Story Memory · Story Bridge · Plan)
+PASS Universe opens from details
+PASS Franchise opens from details
+PASS Complete Franchise shows its orderings
+PASS Story Memory opens from details
+FAIL Plan opens from details
+PASS Captain's Log has Media DNA
+PASS Alerts menu lists Release Radar
+PASS Release Radar opens from Alerts
+PASS Release Radar opens from Calendar
+PASS Compass opens Atlas
+FAIL Settings has Rediscover shelf, Media DNA and On-device AI switches
+PASS Reading Atlas tab Story Paths opened
+PASS Reading Atlas tab Expedition opened
+PASS Reading Atlas tab Companion opened
+PASS Reading Atlas tab Discovery opened
+PASS scroll test runs on the Cinema home (not the Library)
+PASS Back from Universe returns to the same details page
+PASS Reading Atlas keeps its tab through rotation
+PASS Compass tap in the Library opens Reading Atlas (not Cinema)
+PASS populated: details page for Frieren opened
+PASS populated: Frieren marked watched (test history)
+PASS populated: Story Memory shows watched progress for Frieren
+PASS populated: Back from Story Memory returns to the Frieren details page
+FAIL populated: Back from a title opened in Universe returns to Universe (Frieren)
+FAIL populated: Back from Universe returns to the Frieren details page
+PASS populated: details page for Avatar opened
+PASS populated: Avatar marked watched (test history)
+PASS populated: Story Memory shows watched progress for Avatar
+PASS populated: Back from Story Memory returns to the Avatar details page
+FAIL populated: Back from a title opened in Universe returns to Universe (Avatar)
+FAIL populated: Back from Universe returns to the Avatar details page
+PASS populated: test novel added to My Library (not the Secret Library)
+PASS populated: chapters 1-3 marked read
+PASS populated: Companion found characters in the chapters already read
+PASS populated: Companion shows nothing from unread chapters (Mira Coll appears in chapter 4)
