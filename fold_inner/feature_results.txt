@@ -1,0 +1,25 @@
+PASS reader rtl: reading mode set to Right → left from the reader menu
+PASS reader rtl: chapter ending shown
+PASS reader rtl: 'Next · Chapter 3' shown
+PASS reader rtl: cue 'Swipe right to continue'
+PASS reader rtl: add-to-library row offered at the end of chapter 2 (unsaved book)
+PASS reader rtl: 'Not now' keeps the page (no tap-zone page turn) and keeps the row height
+PASS reader rtl: continues to chapter 3
+PASS reader rtl: edge tap zone moves the page ((3, 3) -> (1, 3), backward edge on the last page)
+PASS reader ltr: reading mode set to Left → right from the reader menu
+PASS reader ltr: chapter ending shown
+PASS reader ltr: 'Next · Chapter 3' shown
+PASS reader ltr: cue 'Swipe left to continue'
+PASS reader ltr: continues to chapter 3
+PASS reader ltr: edge tap zone moves the page ((3, 3) -> (1, 3), backward edge on the last page)
+PASS reader vpager: reading mode set to Vertical from the reader menu
+PASS reader vpager: chapter ending shown
+PASS reader vpager: 'Next · Chapter 3' shown
+PASS reader vpager: cue 'Swipe up to continue'
+PASS reader vpager: continues to chapter 3
+FAIL reader webtoon: reading mode set to Webtoon from the reader menu
+FAIL reader webtoon: chapter ending shown
+FAIL reader webtoon: 'Next · Chapter 3' shown
+FAIL reader webtoon: cue 'Scroll down to continue'
+FAIL reader webtoon: continues to chapter 3
+FAIL reader webtoon: bottom tap zone scrolls the strip (screen changed)
