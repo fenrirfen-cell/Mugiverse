@@ -440,7 +440,8 @@ def seeded_watch_history(f):
                     time.sleep(8); shot(f, f"p3b_nested_details_{tag}")
                     back(); time.sleep(4); shot(f, f"p3c_back_to_universe_{tag}")
                     flog(any("Universe Explorer" in t for t in texts()), f"populated: Back from a title opened in Universe returns to Universe ({query})")
-                back(); time.sleep(2)
+                back(); time.sleep(3)
+                shot(f, f"{name}_back_{tag}")
                 # nested: Back must return to the same details page
                 flog(any("Story tools" in t or "Mark watched" in t or "Watched" in t for t in texts()) or scroll_to("Story tools", 3),
                      f"populated: Back from {chip} returns to the {query} details page")
@@ -468,11 +469,12 @@ def seeded_library(f):
             if d == "Collections":
                 adb(f"shell input tap {x} {y}"); added = True; break
     time.sleep(3)
-    for label in ("Add", "OK", "Save", "Default", "Done"):
-        if tap_text(label, exact=True):
-            time.sleep(1.5)
+    # the Collections cover opens: My Library / Secret Library — the test novel goes to My Library
+    added = tap_text("My Library", exact=True) and added
+    time.sleep(2)
+    tap_text("Close cover", exact=True); time.sleep(1.5)
     shot(f, "p5a_added_to_library")
-    flog(added, "populated: test novel added to the Library")
+    flog(added, "populated: test novel added to My Library (not the Secret Library)")
     scroll_to("Chapter 1", 6)
     # chapters 1-3 marked read (an explicit history; 4 and 5 stay unread)
     for t, d, x, y in nodes():
