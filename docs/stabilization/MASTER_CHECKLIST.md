@@ -361,3 +361,12 @@ the four sizes, before/after timings on the Fold, Secret Library device check, r
   installed on the Fold with `install -r` (data kept): 1.1.0-beta.3-r691. App starts, no crash.
 - DEVICE checks not done: the Fold was locked (charging); timings (`adb logcat -s MugiPerf`), screenshots on the four
   sizes, Companion on Peaceful Camping Life, Universe lanes, Following, Discovery still need the owner's hands.
+
+### Round 4b (Dec 12) — kept state, labels, test build
+- Reading Atlas keeps list positions on the wide Story Paths columns, every Companion page and Expedition.
+- Atlas kept-state cap 48 → 160 (Universe lanes add per-lane entries); franchise "gaps" toggle survives scrolling.
+- Buttons wrap long labels to two lines; single-line labels end in "…" instead of being cut.
+- Tests: Atlas composeApp tests + full tsundoku unit tests pass; `assembleFullFast` r700 built.
+- Owner asked for a phone download: test pre-release `test-atlas3-r700` (not latest, not a `fenrir-` tag so the
+  in-app updater ignores it), APK built locally with the Fold's key. Emulator: installs and starts, no crash.
+- Still DEVICE: timings, four-size screenshots with data, Companion on a real novel, Secret Library check.
