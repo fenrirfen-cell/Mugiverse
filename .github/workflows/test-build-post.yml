@@ -1,0 +1,64 @@
+name: Post test build
+
+# Posts the APK of a finished build run (publish off) as a test pre-release, after checking it.
+# Started by pushing .github/test-build-request.txt (two lines: run id, tag) on a feature/ branch.
+# Test tags never start with "fenrir-", so the in-app updater (r701+) never offers them.
+on:
+  push:
+    branches: ["feature/**"]
+    paths: [".github/test-build-request.txt"]
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Read request
+        id: req
+        run: |
+          RUN=$(sed -n 1p .github/test-build-request.txt | tr -d '[:space:]')
+          TAG=$(sed -n 2p .github/test-build-request.txt | tr -d '[:space:]')
+          case "$TAG" in fenrir-*|"") echo "::error::Test tags must not start with fenrir-"; exit 1;; esac
+          echo "run=$RUN" >> "$GITHUB_OUTPUT"; echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          name: MugiVerse-apk
+          run-id: ${{ steps.req.outputs.run }}
+          github-token: ${{ github.token }}
+          path: new
+      - name: Check the APK against the previous published build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          NEW=$(ls new/*.apk | head -n1)
+          gh release download fenrir-1.1.0-beta.3-r649 -p '*.apk' -D old
+          OLD=$(ls old/*.apk | head -n1)
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)
+          echo "== package / version"; "$BT/aapt2" dump badging "$NEW" | grep -E "^package" ; "$BT/aapt2" dump badging "$OLD" | grep -E "^package"
+          echo "== signing certificates"; "$BT/apksigner" verify --print-certs "$NEW" | grep -E "SHA-256"; "$BT/apksigner" verify --print-certs "$OLD" | grep -E "SHA-256"
+          c1=$("$BT/apksigner" verify --print-certs "$NEW" | grep "SHA-256" | head -1 | awk '{print $NF}')
+          c2=$("$BT/apksigner" verify --print-certs "$OLD" | grep "SHA-256" | head -1 | awk '{print $NF}')
+          [ "$c1" = "$c2" ] || { echo "::error::Different signing key"; exit 1; }
+          v=$("$BT/aapt2" dump badging "$NEW" | grep -o "versionCode='[0-9]*'" | grep -o '[0-9]*')
+          [ "$v" -gt 1000700 ] 2>/dev/null || echo "::warning::versionCode $v"
+          echo "versionCode=$v"
+          # account + tracker keys: every 64-hex id and the Supabase key in the published build must be in this one too
+          keys() { for d in $(unzip -Z1 "$1" | grep -E '^classes[0-9]*\.dex$'); do unzip -p "$1" "$d" | strings -n 20; done | grep -oE '\b[0-9a-f]{64}\b|eyJhbGciOi[A-Za-z0-9._-]{40,}|https://[a-z0-9]{20}\.supabase\.co' | sort -u; }
+          keys "$OLD" > old.txt; keys "$NEW" > new.txt
+          echo "keys in r649: $(wc -l < old.txt), in new: $(wc -l < new.txt), missing: $(comm -23 old.txt new.txt | wc -l)"
+          [ -s old.txt ] && [ "$(comm -23 old.txt new.txt | wc -l)" -eq 0 ] || { echo "::error::Account/tracker keys missing from the new APK"; exit 1; }
+      - name: Post pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NEW=$(ls new/*.apk | head -n1)
+          TAG=${{ steps.req.outputs.tag }}
+          cp "$NEW" "MugiVerse-$TAG.apk"
+          gh release create "$TAG" "MugiVerse-$TAG.apk" --prerelease --latest=false --target "$GITHUB_SHA" \
+            --title "MugiVerse test build ${TAG##*-} (sign-in fix, not checked on the Fold)" \
+            --notes "Test build from feature/atlas-3: r700's Atlas changes plus the fix so a lost sign-in never deletes the phone's data, built by GitHub Actions with the Nuvio and Trakt keys (run ${{ steps.req.outputs.run }}). Same signing key, installs over r700 and keeps your data. Not offered by the in-app updater."
