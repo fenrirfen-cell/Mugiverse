@@ -323,7 +323,7 @@ private fun DnaPicksAndFavourites(inputs: VoyageInputs, showReading: Boolean, dn
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(p.title, color = X.Text, fontSize = 14.sp, maxLines = 1)
+                Text(p.title, color = X.Text, fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 Text(p.why, color = X.Muted, fontSize = 12.sp)
             }
         }
@@ -343,7 +343,7 @@ private fun DnaPicksAndFavourites(inputs: VoyageInputs, showReading: Boolean, dn
 @Composable
 private fun ShareBar(s: DnaShare) {
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).semantics(mergeDescendants = true) { contentDescription = "${s.label} ${s.percent} percent" }, verticalAlignment = Alignment.CenterVertically) {
-        Text(s.label, color = X.Text, fontSize = 13.sp, modifier = Modifier.width(120.dp), maxLines = 1)
+        Text(s.label, color = X.Text, fontSize = 13.sp, modifier = Modifier.width(120.dp), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(50)).background(X.Border)) {
             Box(Modifier.fillMaxWidth(s.percent / 100f).fillMaxHeight().clip(RoundedCornerShape(50)).background(X.Accent))
         }

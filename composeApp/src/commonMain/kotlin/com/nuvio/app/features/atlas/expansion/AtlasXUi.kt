@@ -225,7 +225,7 @@ internal fun XSegmented(options: List<String>, selected: Int, modifier: Modifier
                 Modifier.weight(1f).fillMaxSize().then(if (on) Modifier.xGlass(XGlass.Selected, 21.dp) else Modifier.clip(RoundedCornerShape(21.dp)))
                     .clickable(role = Role.Tab, onClickLabel = l) { onSelect(i) }.semantics { this.selected = on },
                 contentAlignment = Alignment.Center,
-            ) { Text(l, color = if (on) X.OnAccent else X.Text, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1) }
+            ) { Text(l, color = if (on) X.OnAccent else X.Text, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
         }
     }
 }
@@ -269,7 +269,7 @@ internal fun XBigAction(label: String, modifier: Modifier = Modifier, enabled: B
             .then(if (enabled) Modifier.xGlass(XGlass.Selected, 28.dp) else Modifier.xGlass(radius = 28.dp))
             .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Text(label, color = if (enabled) X.OnAccent else X.Muted, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+    ) { Text(label, color = if (enabled) X.OnAccent else X.Muted, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, lineHeight = 18.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
 }
 
 /** Filled accent action (dark text on ice blue), 48dp tall. */
@@ -280,7 +280,7 @@ internal fun AccentButton(label: String, modifier: Modifier = Modifier, enabled:
         modifier.defaultMinSize(minHeight = 48.dp).then(if (enabled) Modifier.xGlass(XGlass.Selected, 24.dp) else Modifier.clip(shape).background(X.Accent.copy(alpha = 0.35f)))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 18.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(label, color = X.OnAccent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+    ) { Text(label, color = X.OnAccent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, lineHeight = 18.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
 }
 
 /** Outlined action, 48dp tall. */
@@ -291,7 +291,7 @@ internal fun GhostButton(label: String, modifier: Modifier = Modifier, enabled: 
         modifier.defaultMinSize(minHeight = 48.dp).xGlass(radius = 24.dp)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(label, color = if (enabled) X.Text else X.Muted, fontSize = 14.sp, maxLines = 1) }
+    ) { Text(label, color = if (enabled) X.Text else X.Muted, fontSize = 14.sp, maxLines = 2, lineHeight = 18.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
 }
 
 /** Selectable chip (segmented choices); 40dp tall inside a 48dp row. */

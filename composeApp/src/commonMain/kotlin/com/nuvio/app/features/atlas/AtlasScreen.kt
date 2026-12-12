@@ -217,7 +217,7 @@ private fun Tabs(selected: Int, onSelect: (Int) -> Unit) {
                         .clickable(role = Role.Tab, onClickLabel = l) { onSelect(i) }.semantics { this.selected = on },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(l, color = if (on) OnAccent else MugiModern.Text, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
+                    Text(l, color = if (on) OnAccent else MugiModern.Text, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
             }
         }
@@ -271,7 +271,7 @@ private fun EntryCard(e: AtlasEntry, onClick: () -> Unit) {
             if (e.poster != null) AsyncImage(model = e.poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().mugiGlassCover(com.nuvio.app.mugi.MugiAppStyle.modern, 10.dp))
         }
         Spacer(Modifier.height(6.dp))
-        Text(chip, color = chipColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(chip, color = chipColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         Text(e.title, color = MugiModern.Text, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(
             listOfNotNull(
@@ -330,7 +330,7 @@ private fun AtlasFranchise.nextEntry(): AtlasEntry? =
 
 @Composable
 private fun FranchiseCard(f: AtlasFranchise, open: (AtlasEntry) -> Unit, followed: Boolean) {
-    var showGaps by remember(f.key) { mutableStateOf(false) }
+    var showGaps by com.nuvio.app.features.atlas.expansion.AtlasKept.value(f.key, "atlas.gaps") { false }
     // featured franchise: frosted glass (Atlas reference)
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp).then(Modifier.xGlass(XGlass.Frosted, 22.dp))) {
         // artwork band with the franchise name over it (the franchise's own poster; nothing generated)
@@ -344,7 +344,7 @@ private fun FranchiseCard(f: AtlasFranchise, open: (AtlasEntry) -> Unit, followe
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color(0xF2101216))))
             Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 14.dp, vertical = 10.dp)) {
                 Text(f.title, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 29.sp)
-                Text(f.kind, color = Color(0xFFD5D9E0), fontSize = 14.sp, maxLines = 1)
+                Text(f.kind, color = Color(0xFFD5D9E0), fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
         }
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
@@ -375,7 +375,7 @@ private fun FranchiseCard(f: AtlasFranchise, open: (AtlasEntry) -> Unit, followe
                         Icon(androidx.compose.material.icons.Icons.Rounded.PlayArrow, contentDescription = null, tint = MugiModern.Text, modifier = Modifier.size(22.dp))
                         Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("Next entry", color = MugiModern.Muted, fontSize = 11.sp, maxLines = 1)
+                            Text("Next entry", color = MugiModern.Muted, fontSize = 11.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             Text(next.title, color = MugiModern.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
@@ -662,7 +662,7 @@ private fun PathControls(
                 Modifier.height(42.dp).atlasGlass(pill).clickable(role = Role.DropdownList, onClickLabel = "Choose order") { orderMenu = true }.padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(order.label, color = MugiModern.Text, fontSize = 14.sp, maxLines = 1)
+                Text(order.label, color = MugiModern.Text, fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 Icon(androidx.compose.material.icons.Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = MugiModern.Text, modifier = Modifier.size(20.dp))
             }
             androidx.compose.material3.DropdownMenu(
@@ -683,7 +683,7 @@ private fun PathControls(
             Modifier.height(42.dp).padding(horizontal = 4.dp).clickable(role = Role.Switch, onClickLabel = "Optional extras") { onExtras(!extras) },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Optional extras", color = MugiModern.Text, fontSize = 14.sp, maxLines = 1)
+            Text("Optional extras", color = MugiModern.Text, fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Spacer(Modifier.width(8.dp))
             androidx.compose.material3.Switch(
                 checked = extras, onCheckedChange = onExtras,
@@ -695,7 +695,7 @@ private fun PathControls(
                 Modifier.height(42.dp).atlasGlass(pill).clickable(role = Role.DropdownList, onClickLabel = "Recaps") { recapMenu = true }.padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(recaps.label, color = MugiModern.Text, fontSize = 14.sp, maxLines = 1)
+                Text(recaps.label, color = MugiModern.Text, fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 Icon(androidx.compose.material.icons.Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = MugiModern.Text, modifier = Modifier.size(20.dp))
             }
             androidx.compose.material3.DropdownMenu(
@@ -889,7 +889,7 @@ private fun Following(state: AtlasRepository.State, open: (AtlasEntry) -> Unit, 
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(f.title, color = MugiModern.Text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${f.kind} · you've watched part of it", color = MugiModern.Muted, fontSize = 11.sp, maxLines = 1)
+                        Text("${f.kind} · you've watched part of it", color = MugiModern.Muted, fontSize = 11.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
                     FollowButton(f.key, false)
                     Text(

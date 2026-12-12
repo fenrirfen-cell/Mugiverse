@@ -344,7 +344,7 @@ private fun FranchiseCard(
                     Text(i.title, color = X.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (parent != null && seasons.isEmpty()) Text("Part of ${parent.title}", color = X.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val meta = i.meta()
-                    if (meta.isNotBlank()) Text(meta, color = X.Muted, fontSize = 12.sp, maxLines = 1)
+                    if (meta.isNotBlank()) Text(meta, color = X.Muted, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (i.role != FranchiseViews.Role.MAIN && i.role != FranchiseViews.Role.SEASON) {
                             Tag(i.role.label, if (i.role == FranchiseViews.Role.PERSONAL || i.role == FranchiseViews.Role.MEMBER) X.Warn else X.Muted)
@@ -375,7 +375,7 @@ private fun FranchiseCard(
                     Column(Modifier.weight(1f)) {
                         Text(s.title, color = X.Text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val m = listOfNotNull(s.dateText?.take(4), s.role.takeIf { it.optional }?.label).joinToString(" · ")
-                        if (m.isNotBlank()) Text(m, color = X.Muted, fontSize = 12.sp, maxLines = 1)
+                        if (m.isNotBlank()) Text(m, color = X.Muted, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
                     if (s.progress == NodeProgress.UPCOMING) ProgressTag(s.progress) else StatusMark(s.progress)
                 }

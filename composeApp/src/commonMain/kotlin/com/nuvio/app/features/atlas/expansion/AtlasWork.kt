@@ -24,7 +24,7 @@ internal object AtlasWork {
  */
 internal object AtlasKept {
     private val values = object : LinkedHashMap<String, Any>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Any>?): Boolean = size > 48
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Any>?): Boolean = size > 160
     }
 
     @Suppress("UNCHECKED_CAST")

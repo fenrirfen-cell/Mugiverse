@@ -139,7 +139,7 @@ internal fun CatchUpPlanner(franchiseKey: String, onBack: () -> Unit, onOpen: ((
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(WEEKDAYS[d.weekday].take(3).uppercase(), color = if (on) X.OnAccent else X.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            Text(prettyDate(d.iso).substringAfter(", "), color = if (on) X.OnAccent else X.Muted, fontSize = 11.sp, maxLines = 1)
+                            Text(prettyDate(d.iso).substringAfter(", "), color = if (on) X.OnAccent else X.Muted, fontSize = 11.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
                     }
                 }

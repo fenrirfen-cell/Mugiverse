@@ -392,7 +392,7 @@ private fun NextReleaseCard(today: String, e: RadarEntry, onClick: () -> Unit) {
         }
         Box(Modifier.padding(horizontal = 12.dp).width(1.dp).size(width = 1.dp, height = 40.dp).background(X.Border))
         Column(Modifier.weight(1f)) {
-            Text(if (e.dateText == today) "Releasing today" else "Next release · ${prettyDate(e.dateText)}", color = X.Muted, fontSize = 12.sp, maxLines = 1)
+            Text(if (e.dateText == today) "Releasing today" else "Next release · ${prettyDate(e.dateText)}", color = X.Muted, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Text(e.franchiseTitle, color = X.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!e.title.equals(e.franchiseTitle, ignoreCase = true)) Text(e.title, color = X.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
