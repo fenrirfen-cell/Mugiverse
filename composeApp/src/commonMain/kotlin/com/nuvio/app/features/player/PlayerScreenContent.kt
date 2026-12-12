@@ -79,6 +79,11 @@ internal fun PlayerScreenContent(args: PlayerScreenArgs) {
 
     val runtime = remember { PlayerScreenRuntime(args) }
     runtime.args = args
+    // background work elsewhere (Library Companion processing) waits while the player is open
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        PlayerPresence.open++
+        onDispose { PlayerPresence.open-- }
+    }
 
     // The engine publishes a playback snapshot every 250ms. Reading the raw snapshot from this
     // scope would recompose the whole player subtree four times per second, so the values

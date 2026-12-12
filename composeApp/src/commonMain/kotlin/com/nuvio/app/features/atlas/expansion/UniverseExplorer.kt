@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -105,7 +106,7 @@ internal fun UniverseExplorer(seed: AtlasSeed, onBack: () -> Unit, onOpen: (Meta
                             GhostButton("‹ Back to ${u.nodes[trail.getOrNull(trail.size - 2) ?: u.rootKey]?.title ?: "start"}") { trail.removeAt(trail.lastIndex) }
                         }
                     }
-                    if (mapMode) item(key = "map-$focusKey") {
+                    if (mapMode) item(key = "map") {
                         UniverseMap(u, focus, seed, onFocus = { k -> if (k != focusKey) trail += k }, onOpen = { openNode(it, onOpen, onBack) })
                     } else {
                         val rows = listRows(u)
@@ -160,180 +161,231 @@ private fun UniverseHero(u: Universe, focus: UNode) {
                 u.formats.joinToString(" · ") { it.label } + " · ${u.nodes.size} ${if (u.nodes.size == 1) "entry" else "entries"}",
                 color = X.Accent, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            val watched = u.nodes.values.count { it.progress == NodeProgress.WATCHED }
-            val screen = u.nodes.values.count { !it.kind.reading }
-            if (screen > 0) Text("Watched $watched of $screen screen entries", color = X.Muted, fontSize = 12.sp)
+            // finished entries, entries in progress and episodes apart: "0 finished" never hides episodes you've watched
+            val sp = u.screenProgress
+            if (sp.entries > 0) Text(
+                buildList {
+                    add("${sp.finished} of ${sp.entries} finished")
+                    if (sp.inProgress > 0) add("${sp.inProgress} in progress")
+                    if (sp.episodesTotal > 0 && sp.episodesWatched > 0) add("${sp.episodesWatched} of ${sp.episodesTotal} episodes")
+                }.joinToString(" · "),
+                color = X.Muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
 
-/** Groups around the focus, as the reference map: before above, after below, other formats left, extras right. */
+/**
+ * The whole universe at once, grouped into lanes (main story, seasons, side stories, other formats), with the
+ * focus entry in a compact panel above. Tap a tile to focus it; the panel opens it. Each lane keeps its scroll
+ * position, and wide screens (Fold unfolded, tablets) wrap the lanes so nothing hides off-screen.
+ * Pinch (two fingers) zooms and moves; one finger is left to the page and the lanes.
+ */
 @Composable
 private fun UniverseMap(u: Universe, focus: UNode, keep: Any, onFocus: (String) -> Unit, onOpen: (UNode) -> Unit) {
-    val near = u.neighbours(focus.key).map { (l, n) -> l to n }
-    val before = near.filter { it.first.type == LinkType.PREQUEL || it.first.type == LinkType.PARENT }
-    val after = near.filter { it.first.type == LinkType.SEQUEL || it.first.type == LinkType.COLLECTION }
-    val formats = near.filter { it.first.type == LinkType.SOURCE || it.first.type == LinkType.ADAPTATION || it.first.type == LinkType.ALTERNATIVE }
-    val extras = near.filter { it.first.type in setOf(LinkType.SIDE_STORY, LinkType.SPIN_OFF, LinkType.RECAP, LinkType.SEASON, LinkType.SPECIALS) }
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+    val lanes = remember(u) { universeLanes(u) }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         val wide = maxWidth >= 600.dp
-        // Starts fitted to the screen width (scale 1). Pinch to zoom; once zoomed, one finger pans within the
-        // graph's bounds. At fitted size a one-finger drag is left to the page, so the page keeps scrolling.
-        // kept per page and focus, so coming back from a details page restores the same zoom and position
-        var scale by AtlasKept.value(keep, "universe.zoom." + focus.key) { 1f }
-        var offset by AtlasKept.value(keep, "universe.pan." + focus.key) { androidx.compose.ui.geometry.Offset.Zero }
+        val tileW = when { maxWidth >= 840.dp -> 116.dp; wide -> 104.dp; else -> 88.dp }
+        var scale by AtlasKept.value(keep, "universe.zoom") { 1f }
+        var offset by AtlasKept.value(keep, "universe.pan") { androidx.compose.ui.geometry.Offset.Zero }
         var box by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
         fun clampOffset(o: androidx.compose.ui.geometry.Offset, sc: Float): androidx.compose.ui.geometry.Offset {
             val mx = box.width * (sc - 1f) / 2f
             val my = box.height * (sc - 1f) / 2f
             return androidx.compose.ui.geometry.Offset(o.x.coerceIn(-mx, mx), o.y.coerceIn(-my, my))
         }
-        Box(
-            Modifier.fillMaxWidth().clipToBounds()
-                .onSizeChanged { box = it }
-                .pointerInput(focus.key) {
-                    awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false)
-                        do {
-                            val ev = awaitPointerEvent()
-                            val fingers = ev.changes.count { it.pressed }
-                            if (fingers >= 2 || scale > 1.01f) {
-                                val z = ev.calculateZoom()
-                                val pan = ev.calculatePan()
-                                val ns = (scale * z).coerceIn(1f, 2.5f)
-                                offset = clampOffset(offset + pan, ns)
-                                scale = ns
-                                ev.changes.forEach { if (it.positionChanged()) it.consume() }
-                            }
-                        } while (ev.changes.any { it.pressed })
+        Column(Modifier.fillMaxWidth()) {
+            FocusPanel(u, focus, onFocus, onOpen)
+            Box(
+                Modifier.fillMaxWidth().clipToBounds()
+                    .onSizeChanged { box = it }
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                            do {
+                                val ev = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                                if (ev.changes.count { it.pressed } >= 2) {
+                                    val ns = (scale * ev.calculateZoom()).coerceIn(1f, 2.5f)
+                                    offset = clampOffset(offset + ev.calculatePan(), ns)
+                                    scale = ns
+                                    ev.changes.forEach { if (it.positionChanged()) it.consume() }
+                                }
+                            } while (ev.changes.any { it.pressed })
+                        }
+                    },
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y }
+                        .padding(top = 44.dp),
+                ) {
+                    lanes.forEach { g -> LaneBlock(g, focus.key, keep, wide, tileW, onFocus) }
+                    if (lanes.isEmpty()) Note("No linked entries are stated for this one.", Modifier.padding(top = 8.dp))
+                }
+                Row(
+                    Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (scale > 1.01f) Text("${(scale * 100).toInt()}%", color = X.Muted, fontSize = 11.sp)
+                    listOf(
+                        Triple("−", "Zoom out") { scale = (scale - 0.5f).coerceAtLeast(1f); offset = clampOffset(offset, scale) },
+                        Triple("+", "Zoom in") { scale = (scale + 0.5f).coerceAtMost(2.5f) },
+                        Triple("⤢", "Fit to screen") { scale = 1f; offset = androidx.compose.ui.geometry.Offset.Zero },
+                    ).forEach { (sym, label, go) ->
+                        Box(
+                            Modifier.size(36.dp).xGlass(radius = 18.dp).clickable(role = Role.Button, onClickLabel = label, onClick = go)
+                                .semantics { contentDescription = label },
+                            contentAlignment = Alignment.Center,
+                        ) { Text(sym, color = X.Text, fontSize = 16.sp) }
                     }
                 }
-                .pointerInput(focus.key) { detectTapGestures(onDoubleTap = { scale = 1f; offset = androidx.compose.ui.geometry.Offset.Zero }) },
-        ) {
-        Column(
-            Modifier.fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y },
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            if (before.isNotEmpty()) {
-                NodeRow(u, before, onFocus)
-                Connector(before.map { relationLabel(u, it.first) }.distinct().take(2).joinToString(" · "))
+                Text(
+                    "${lanes.sumOf { it.nodes.size }} entries · tap one to focus",
+                    color = X.Muted, fontSize = 11.sp, maxLines = 1,
+                    modifier = Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 12.dp),
+                )
             }
-            if (wide) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    SideColumn(u, formats, onFocus, Modifier.weight(1f), alignEnd = true)
-                    FocusCard(focus, onOpen)
-                    SideColumn(u, extras, onFocus, Modifier.weight(1f), alignEnd = false)
-                }
-            } else FocusCard(focus, onOpen)
-            if (after.isNotEmpty()) {
-                Connector(after.map { relationLabel(u, it.first) }.distinct().take(2).joinToString(" · "))
-                NodeRow(u, after, onFocus)
-            }
-            if (!wide) {
-                if (formats.isNotEmpty()) { Connector("Other formats"); NodeRow(u, formats, onFocus) }
-                if (extras.isNotEmpty()) { Connector(if (extras.all { it.first.type == LinkType.SEASON || it.first.type == LinkType.SPECIALS }) "Seasons of this series" else "Side stories & extras"); NodeRow(u, extras, onFocus) }
-            }
-            if (near.isEmpty()) Note("No linked entries are stated for this one.", Modifier.padding(top = 8.dp))
-        }
-        // zoom controls (labelled for TalkBack); "Fit" returns to the fitted view
-        Row(Modifier.align(Alignment.TopEnd).padding(end = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(
-                Triple("−", "Zoom out") { scale = (scale - 0.5f).coerceAtLeast(1f); offset = clampOffset(offset, scale) },
-                Triple("+", "Zoom in") { scale = (scale + 0.5f).coerceAtMost(2.5f) },
-                Triple("⤢", "Fit to screen") { scale = 1f; offset = androidx.compose.ui.geometry.Offset.Zero },
-            ).forEach { (sym, label, go) ->
-                Box(
-                    Modifier.size(40.dp).xGlass(radius = 20.dp).clickable(role = Role.Button, onClickLabel = label, onClick = go)
-                        .semantics { contentDescription = label },
-                    contentAlignment = Alignment.Center,
-                ) { Text(sym, color = X.Text, fontSize = 18.sp) }
-            }
-        }
         }
     }
 }
 
+/** The focus entry: compact, with what it's linked to (tap a link to move there) and Open. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun Connector(label: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.width(2.dp).height(14.dp).background(X.Accent.copy(alpha = 0.85f)))
-        Box(Modifier.size(9.dp).clip(RoundedCornerShape(50)).background(X.Accent).border(2.dp, X.Accent.copy(alpha = 0.35f), RoundedCornerShape(50)))
-        Text(label, color = relationColor(label), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 2.dp))
-        Box(Modifier.width(2.dp).height(14.dp).background(X.Accent.copy(alpha = 0.85f)))
-    }
-}
-
-@Composable
-private fun NodeRow(u: Universe, nodes: List<Pair<ULink, UNode>>, onFocus: (String) -> Unit) {
+private fun FocusPanel(u: Universe, n: UNode, onFocus: (String) -> Unit, onOpen: (UNode) -> Unit) {
+    val near = remember(u, n.key) { u.neighbours(n.key).sortedBy { it.second.date ?: it.second.dateText ?: "9999" } }
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).xGlass(XGlass.Frosted, 18.dp).padding(10.dp),
+        verticalAlignment = Alignment.Top,
     ) {
-        nodes.sortedBy { it.second.date ?: it.second.dateText ?: "9999" }.forEach { (link, n) -> NodeCard(n, relationLabel(u, link), link, nodeWidth()) { onFocus(n.key) } }
-    }
-}
-
-@Composable
-private fun SideColumn(u: Universe, nodes: List<Pair<ULink, UNode>>, onFocus: (String) -> Unit, modifier: Modifier, alignEnd: Boolean) {
-    Column(modifier.padding(horizontal = 8.dp), horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        nodes.take(4).forEach { (link, n) ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (!alignEnd) { Box(Modifier.width(14.dp).height(2.dp).background(X.Accent.copy(alpha = 0.8f))) }
-                NodeCard(n, relationLabel(u, link), link, 104.dp) { onFocus(n.key) }
-                if (alignEnd) { Box(Modifier.width(14.dp).height(2.dp).background(X.Accent.copy(alpha = 0.8f))) }
-            }
-        }
-        if (nodes.size > 4) Text("+${nodes.size - 4} more in List", color = X.Muted, fontSize = 11.sp)
-    }
-}
-
-@Composable
-private fun NodeCard(n: UNode, relation: String, link: ULink, width: Dp, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
-    val reviewed = link.source == KbCorrections.SOURCE || link.confidence == com.nuvio.app.features.atlas.AtlasConfidence.VERIFIED
-    Column(
-        Modifier.width(width).clip(shape).clickable(role = Role.Button, onClickLabel = "Explore from ${n.title}", onClick = onClick)
-            .semantics(mergeDescendants = true) {
-                contentDescription = "$relation: ${n.title}, ${n.kind.label}, ${progressText(n)}. Link stated by ${link.source}" + if (reviewed) ", reviewed" else ", one source"
-            },
-    ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(0.72f).xGlass(radius = 12.dp)) {
+        Box(Modifier.width(72.dp).aspectRatio(0.7f).border(1.5.dp, X.Accent, RoundedCornerShape(12.dp))) {
             XArt(n.cover, Modifier.matchParentSize(), radius = 12.dp)
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color(0xE6121519))))
-            RelationBadge(if (reviewed) "$relation ✓" else relation, Modifier.align(Alignment.TopStart).padding(5.dp))
-            ProgressBadge(n, Modifier.align(Alignment.TopEnd).padding(4.dp))
-            Column(Modifier.align(Alignment.BottomStart).padding(6.dp)) {
-                Text(n.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp)
-                Text(listOfNotNull(n.kind.label, n.dateText?.take(4)).joinToString(" · "), color = Color(0xFFD5D9E0), fontSize = 11.sp, maxLines = 1)
+            ProgressBadge(n, Modifier.align(Alignment.TopEnd).padding(3.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(n.title, color = X.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                listOfNotNull(n.kind.label, n.format?.takeIf { it != n.kind.label }, n.dateText, unitsText(n)).joinToString(" · "),
+                color = X.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            NodeProgressLine(n, Modifier.padding(top = 4.dp))
+            if (near.isNotEmpty()) androidx.compose.foundation.layout.FlowRow(
+                Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                near.take(6).forEach { (l, m) ->
+                    val label = relationLabel(u, l)
+                    Text(
+                        "$label · ${m.title}", color = X.Text, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 200.dp).clip(RoundedCornerShape(50))
+                            .border(1.dp, relationColor(label).copy(alpha = 0.7f), RoundedCornerShape(50))
+                            .clickable(role = Role.Button, onClickLabel = "Focus ${m.title}") { onFocus(m.key) }
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+                if (near.size > 6) Text("+${near.size - 6} more below", color = X.Muted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 3.dp))
+            }
+            Row(Modifier.padding(top = 6.dp)) {
+                if (n.kind.reading) GhostButton("Find in Library", enabled = AtlasXHooks.findInLibrary != null) { onOpen(n) }
+                else if (n.openId != null || n.aniListId != null) AccentButton("Open") { onOpen(n) }
             }
         }
     }
 }
 
+/** One lane: a header with its progress, then its entries (scrolling on phones, wrapping on wide screens). */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun FocusCard(n: UNode, onOpen: (UNode) -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
-    Column(Modifier.width(156.dp).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        // the focus: frosted card with an ice outline glow
-        Box(
-            Modifier.fillMaxWidth().aspectRatio(0.72f)
-                .border(4.dp, X.Accent.copy(alpha = 0.18f), shape).padding(2.dp)
-                .border(1.5.dp, X.Accent, shape).xGlass(XGlass.Frosted, 16.dp),
-        ) {
-            XArt(n.cover, Modifier.matchParentSize(), radius = 16.dp)
-            RelationBadge("Main", Modifier.align(Alignment.TopStart).padding(6.dp))
-            ProgressBadge(n, Modifier.align(Alignment.TopEnd).padding(6.dp))
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(n.title, color = X.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-        Text(
-            listOfNotNull(n.kind.label, n.format?.takeIf { it != n.kind.label }, n.dateText, unitsText(n)).joinToString(" · "),
-            color = X.Muted, fontSize = 11.sp, maxLines = 2, textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(6.dp))
-        if (n.kind.reading) GhostButton("Find in Library", enabled = AtlasXHooks.findInLibrary != null) { onOpen(n) }
-        else if (n.openId != null) AccentButton("Open") { onOpen(n) }
+private fun LaneBlock(g: LaneGroup, focusKey: String, keep: Any, wide: Boolean, tileW: Dp, onFocus: (String) -> Unit) {
+    val color = when (g.lane) {
+        UniverseLane.MAIN -> relationColor("Main story")
+        UniverseLane.SEASONS -> relationColor("Series / season")
+        UniverseLane.EXTRAS -> relationColor("Extras")
+        UniverseLane.FORMATS -> relationColor("Adaptation")
     }
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(8.dp).clip(RoundedCornerShape(50)).background(color))
+        Text(" ${g.lane.title}", color = X.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            "  " + when {
+                g.screen == 0 -> "${g.nodes.size} · reading progress stays in your Library"
+                else -> buildList {
+                    add("${g.finished} of ${g.screen} finished")
+                    if (g.inProgress > 0) add("${g.inProgress} in progress")
+                }.joinToString(" · ")
+            },
+            color = X.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
+    val chain = g.lane == UniverseLane.MAIN || g.lane == UniverseLane.SEASONS
+    if (wide) {
+        androidx.compose.foundation.layout.FlowRow(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            g.nodes.forEachIndexed { i, n -> LaneTile(n, n.key == focusKey, tileW, chain && i > 0, color) { onFocus(n.key) } }
+        }
+    } else {
+        val scroll = AtlasKept.get(keep, "universe.lane." + g.lane.name) { androidx.compose.foundation.ScrollState(0) }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(scroll).padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            g.nodes.forEachIndexed { i, n -> LaneTile(n, n.key == focusKey, tileW, chain && i > 0, color) { onFocus(n.key) } }
+        }
+    }
+}
+
+@Composable
+private fun LaneTile(n: UNode, focused: Boolean, width: Dp, joined: Boolean, laneColor: Color, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
+    Column(
+        Modifier.width(width).clip(shape).clickable(role = Role.Button, onClickLabel = "Focus ${n.title}", onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = "${n.title}, ${n.kind.label}, ${progressText(n)}" + if (focused) ", in focus" else "" },
+    ) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(0.7f)
+                .then(if (focused) Modifier.border(2.dp, X.Accent, shape) else Modifier.border(1.dp, laneColor.copy(alpha = 0.25f), shape)),
+        ) {
+            XArt(n.cover, Modifier.matchParentSize().padding(if (focused) 2.dp else 0.dp), radius = 10.dp)
+            if (n.cover == null) Text(
+                n.title, color = X.Muted, fontSize = 11.sp, maxLines = 4, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                modifier = Modifier.align(Alignment.Center).padding(6.dp),
+            )
+            ProgressBadge(n, Modifier.align(Alignment.TopEnd).padding(3.dp))
+            if (joined) Text("›", color = laneColor, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.TopStart).padding(start = 4.dp))
+        }
+        // progress bar: full when watched, watched/total episodes when started
+        val frac = when {
+            n.progress == NodeProgress.WATCHED -> 1f
+            n.progress == NodeProgress.STARTED && (n.episodes ?: 0) > 0 -> (n.watchedUnits.toFloat() / n.episodes!!).coerceIn(0.05f, 1f)
+            n.progress == NodeProgress.STARTED -> 0.15f
+            else -> 0f
+        }
+        Box(Modifier.fillMaxWidth().padding(top = 3.dp).height(3.dp).clip(RoundedCornerShape(50)).background(X.Glass)) {
+            if (frac > 0f) Box(Modifier.fillMaxWidth(frac).height(3.dp).background(X.Accent))
+        }
+        Text(n.title, color = if (focused) X.Accent else X.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 14.sp, modifier = Modifier.padding(top = 3.dp))
+        Text(tileMeta(n), color = X.Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+private fun tileMeta(n: UNode): String = listOfNotNull(
+    n.dateText?.take(4),
+    when {
+        n.progress == NodeProgress.STARTED && n.episodes != null && n.watchedUnits > 0 -> "${n.watchedUnits}/${n.episodes} ep"
+        n.progress == NodeProgress.UPCOMING -> "Upcoming"
+        else -> unitsText(n)
+    },
+).joinToString(" · ").ifEmpty { n.kind.label }
+
+@Composable
+private fun NodeProgressLine(n: UNode, modifier: Modifier) {
+    Text(
+        progressText(n).replaceFirstChar { it.uppercase() },
+        color = if (n.progress == NodeProgress.WATCHED || n.progress == NodeProgress.STARTED) X.Accent else X.Muted,
+        fontSize = 11.sp, maxLines = 1, modifier = modifier,
+    )
 }
 
 @Composable
@@ -348,8 +400,12 @@ private fun ProgressBadge(n: UNode, modifier: Modifier) {
 }
 
 internal fun progressText(n: UNode): String = when (n.progress) {
-    NodeProgress.WATCHED -> "watched"
-    NodeProgress.STARTED -> "started, ${n.watchedUnits} episodes watched"
+    NodeProgress.WATCHED -> "finished"
+    NodeProgress.STARTED -> when {
+        n.watchedUnits > 0 && n.episodes != null -> "in progress, ${n.watchedUnits} of ${n.episodes} episodes"
+        n.watchedUnits > 0 -> "in progress, ${n.watchedUnits} episodes watched"
+        else -> "in progress"
+    }
     NodeProgress.UPCOMING -> "upcoming"
     NodeProgress.NOT_STARTED -> "not started"
     NodeProgress.NOT_TRACKED_HERE -> "reading progress not shown in Cinema"
@@ -457,12 +513,4 @@ private fun RelationLegend() {
             }
         }
     }
-}
-
-/** Node size grows on Fold inner screens and tablets so the graph uses the space. */
-@Composable
-private fun nodeWidth(): androidx.compose.ui.unit.Dp {
-    val w = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width
-    val dp = with(androidx.compose.ui.platform.LocalDensity.current) { w.toDp() }
-    return when { dp >= 840.dp -> 140.dp; dp >= 600.dp -> 120.dp; else -> 104.dp }
 }

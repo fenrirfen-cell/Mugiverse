@@ -65,6 +65,10 @@ data class AtlasEntry(
     val remainingEpisodes: List<Int>? = null,
     /** TV seasons: the season number (0 = specials). */
     val seasonNumber: Int? = null,
+    /** Episodes you've watched of this entry (history, or a tracker's count — see AtlasProgressRules); null = none known. */
+    val unitsWatched: Int? = null,
+    /** Episodes in this entry as the catalog lists them (1 for a movie); null = unknown. */
+    val unitsTotal: Int? = null,
 ) {
     companion object {
         /** Pure (tested): episodes 1..[count] minus the ones in your history. */
@@ -204,6 +208,9 @@ data class AtlasFranchise(
     /** Optional extras (specials, OVAs, side stories, spin-offs) counted separately. */
     val optional: AtlasProgress get() = entries.filter { it.role == AtlasRole.OPTIONAL && released(it) }
         .let { l -> AtlasProgress(l.count { it.status == AtlasStatus.WATCHED }, l.size, l.count { it.status == AtlasStatus.STARTED }) }
+
+    /** Every measure kept apart (finished / in progress / episodes / upcoming) — what each screen's summary line shows. */
+    val progress: AtlasProgressRules.Summary get() = AtlasProgressRules.summary(entries)
 
     /** Released main-story entries you haven't finished. */
     private val mainLeft: List<AtlasEntry> get() = entries.filter {

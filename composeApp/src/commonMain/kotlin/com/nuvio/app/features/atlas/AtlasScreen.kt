@@ -349,17 +349,15 @@ private fun FranchiseCard(f: AtlasFranchise, open: (AtlasEntry) -> Unit, followe
         }
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
             if (f.main.total > 0) {
-                val pct = (f.main.done * 100 / f.main.total)
+                // finished entries, entries in progress and episodes apart (AtlasProgressRules): six episodes of a
+                // season are never shown as plain "0 finished"; the bar follows episodes when they're known
+                val s = f.progress
+                val pct = (s.fraction * 100).toInt()
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        // entries (seasons / films) finished — not episodes; episode progress lives on the season rows
-                        "${f.main.done} of ${f.main.total} ${if (f.main.total == 1) "entry" else "entries"} finished" +
-                            (if (f.main.started > 0) " · ${f.main.started} in progress" else ""),
-                        color = MugiModern.Text, fontSize = 15.sp, modifier = Modifier.weight(1f),
-                    )
+                    Text(AtlasProgressRules.line(s), color = MugiModern.Text, fontSize = 15.sp, modifier = Modifier.weight(1f))
                     Text("$pct%", color = MugiModern.Text, fontSize = 15.sp)
                 }
-                AtlasProgressBar(f.main.done.toFloat() / f.main.total, Modifier.padding(top = 6.dp))
+                AtlasProgressBar(s.fraction, Modifier.padding(top = 6.dp))
                 if (f.optional.total > 0) Text("Extras ${f.optional.done} / ${f.optional.total}", color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
             }
             TimeLeftLine(f)
@@ -509,10 +507,10 @@ private fun StoryPaths(state: AtlasRepository.State, open: (AtlasEntry) -> Unit,
                         Text(
                             buildList {
                                 add(f.kind)
-                                if (f.main.total > 0) add("Main ${f.main.done}/${f.main.total}" + (if (f.main.started > 0) " (${f.main.started} in progress)" else ""))
+                                if (f.main.total > 0) add(AtlasProgressRules.line(f.progress))
                                 if (f.optional.total > 0) add("Extras ${f.optional.done}/${f.optional.total}")
                             }.joinToString(" · "),
-                            color = MugiModern.Muted, fontSize = 12.sp, maxLines = 1,
+                            color = MugiModern.Muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                         )
                         if (order != PathOrder.RELEASE || custom != null) Box(Modifier.padding(top = 4.dp)) { ConfidenceChip(confidence) }
                     }
@@ -611,10 +609,10 @@ private fun StoryPaths(state: AtlasRepository.State, open: (AtlasEntry) -> Unit,
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.weight(1f)) { TimelineRow(e, i + 1, e.title, null, open, titles, last = i == ordered.lastIndex) }
                                     val keys = ordered.map { it.key }
-                                    IconButton(onClick = { AtlasStore.setOrder(f.key, keys.toMutableList().apply { if (i > 0) add(i - 1, removeAt(i)) }) }, enabled = i > 0) {
+                                    IconButton(onClick = { AtlasStore.setOrder(f.key, AtlasStore.moved(custom ?: keys, keys, i, up = true)) }, enabled = i > 0) {
                                         Icon(androidx.compose.material.icons.Icons.Rounded.KeyboardArrowUp, contentDescription = "Move ${e.title} up", tint = MugiModern.Text)
                                     }
-                                    IconButton(onClick = { AtlasStore.setOrder(f.key, keys.toMutableList().apply { if (i < size - 1) add(i + 1, removeAt(i)) }) }, enabled = i < ordered.size - 1) {
+                                    IconButton(onClick = { AtlasStore.setOrder(f.key, AtlasStore.moved(custom ?: keys, keys, i, up = false)) }, enabled = i < ordered.size - 1) {
                                         Icon(androidx.compose.material.icons.Icons.Rounded.KeyboardArrowDown, contentDescription = "Move ${e.title} down", tint = MugiModern.Text)
                                     }
                                 }
@@ -766,11 +764,12 @@ private fun TimelineRow(e: AtlasEntry?, n: Int?, title: String, sub: String?, op
             }
             if (e != null) {
                 val (label, color) = when {
-                    e.status == AtlasStatus.WATCHED -> "✓ Completed" to Color(0xFF4CD787)
+                    e.status == AtlasStatus.WATCHED -> "✓ Finished" to Color(0xFF4CD787)
+                    // your progress first, also on optional entries; episodes when they're known
+                    e.status == AtlasStatus.STARTED -> (e.unitsWatched?.let { w -> e.unitsTotal?.takeIf { it > 0 }?.let { "$w/$it ep" } } ?: "In progress") to MugiAether.Accent
                     e.status == AtlasStatus.UPCOMING -> "Upcoming" to MugiModern.Muted
                     e.role == AtlasRole.SKIPPABLE -> "Recap" to MugiModern.Muted
                     e.role == AtlasRole.OPTIONAL -> "Optional" to MugiModern.Text
-                    e.status == AtlasStatus.STARTED -> "In progress" to MugiAether.Accent
                     else -> null to MugiModern.Muted
                 }
                 if (label != null) Text(
@@ -824,11 +823,8 @@ private fun Following(state: AtlasRepository.State, open: (AtlasEntry) -> Unit, 
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = MugiAether.Accent) }
         return
     }
-    val rows = followed.map { f ->
-        val p = f.path(AtlasView.COMPLETE, recaps = false)
-        val inOrder = p.placed + p.unplaced
-        Triple(f, inOrder.filter { it.status == AtlasStatus.UPCOMING } + p.announced, inOrder.filter { it.status == AtlasStatus.NOT_STARTED || it.status == AtlasStatus.STARTED }.take(4))
-    }
+    // Continue · Next · Newly released · Upcoming · Not watched yet (one line per universe), see AtlasFollowing
+    val rows = remember(followed) { AtlasFollowing.rows(followed, com.nuvio.app.features.anidrama.AniDramaTime.todayIso()) }
     LazyColumn(state = AtlasViewState.list(2), contentPadding = PaddingValues(bottom = 24.dp)) {
         if (followed.isEmpty()) item {
             Text("You're not following anything yet. Follow a universe to keep its new and upcoming entries here.", color = MugiModern.Muted, fontSize = 14.sp, modifier = Modifier.padding(16.dp))
@@ -845,9 +841,9 @@ private fun Following(state: AtlasRepository.State, open: (AtlasEntry) -> Unit, 
                         Text(f.kind, color = MugiModern.Muted, fontSize = 12.sp)
                         if (f.main.total > 0) {
                             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.weight(1f)) { AtlasProgressBar(f.main.done.toFloat() / f.main.total) }
-                                Text("  ${f.main.done} / ${f.main.total}" + (if (f.main.started > 0) " · ${f.main.started} started" else ""), color = MugiModern.Text, fontSize = 13.sp)
+                                Box(Modifier.weight(1f)) { AtlasProgressBar(f.progress.fraction) }
                             }
+                            Text(AtlasProgressRules.line(f.progress), color = MugiModern.Text, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                         TimeLeftLine(f)
                         f.communityOrdersLine?.let { Text(it, color = MugiModern.Muted, fontSize = 11.sp, maxLines = 2) }
@@ -858,15 +854,16 @@ private fun Following(state: AtlasRepository.State, open: (AtlasEntry) -> Unit, 
                 Spacer(Modifier.height(8.dp))
             }
         }
-        val upcoming = rows.flatMap { (f, up, _) -> up.map { f to it } }
-        val out = rows.flatMap { (f, _, o) -> o.map { f to it } }
         if (followed.isNotEmpty()) {
-            item { SectionTitle("Upcoming", "Followed entries that are on the way.") }
-            if (upcoming.isEmpty()) item { Text("Nothing announced with a date yet.", color = MugiModern.Muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
-            items(upcoming, key = { "u-" + it.first.key + it.second.key }) { (f, e) -> FollowingEntryCard(f, e, upcoming = true, open = open) }
-            item { SectionTitle("Out now (not watched)", "Available entries from your followed universes.") }
-            if (out.isEmpty()) item { Text("All caught up.", color = MugiModern.Muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
-            items(out, key = { "o-" + it.first.key + it.second.key }) { (f, e) -> FollowingEntryCard(f, e, upcoming = false, open = open) }
+            AtlasFollowing.Bucket.entries.forEach { b ->
+                val inB = rows.filter { it.bucket == b }
+                if (inB.isEmpty()) return@forEach
+                item(key = "h-" + b.name) { SectionTitle(b.title, b.sub) }
+                items(inB, key = { "r-" + b.name + it.franchise.key + it.entry.key }) { r -> FollowingEntryCard(r, open = open) }
+            }
+            if (rows.none { it.bucket != AtlasFollowing.Bucket.UPCOMING }) item {
+                Text("All caught up.", color = MugiModern.Muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            }
             item {
                 // Release Radar: one tap from Following (all followed universes)
                 Row(
@@ -914,7 +911,10 @@ private fun SectionTitle(title: String, sub: String?) {
 }
 
 @Composable
-private fun FollowingEntryCard(f: AtlasFranchise, e: AtlasEntry, upcoming: Boolean, open: (AtlasEntry) -> Unit) {
+private fun FollowingEntryCard(r: AtlasFollowing.Row, open: (AtlasEntry) -> Unit) {
+    val f = r.franchise
+    val e = r.entry
+    val upcoming = r.bucket == AtlasFollowing.Bucket.UPCOMING
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp).atlasGlass(RoundedCornerShape(16.dp))
             .clickable(onClickLabel = "Open ${e.title}") { open(e) }.padding(10.dp),
@@ -926,13 +926,12 @@ private fun FollowingEntryCard(f: AtlasFranchise, e: AtlasEntry, upcoming: Boole
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(e.title, color = MugiModern.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull(e.relation.label, e.detail, if (upcoming) "Upcoming" else "Now available").joinToString(" · "), color = MugiModern.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (upcoming) {
-                // only what the source states: a full date, a partial one, or TBA
-                Text("Release: " + (e.date ?: e.dateText ?: "TBA"), color = MugiModern.Text, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-            }
-            Text(f.title, color = MugiModern.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // grouped by universe: the universe first, then the entry (a catalog line names the universe only)
+            Text(f.title, color = MugiModern.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (r.bucket != AtlasFollowing.Bucket.CATALOG) Text(e.title, color = MugiModern.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // only what the source states: a full date, a partial one, or TBA; your progress; never "new" for old entries
+            Text(r.label, color = if (r.bucket == AtlasFollowing.Bucket.CATALOG) MugiModern.Text else MugiAether.Accent, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+            if (r.bucket != AtlasFollowing.Bucket.CATALOG) e.detail?.let { Text(it, color = MugiModern.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         if (!upcoming) {
             // available now: opens the entry (its page has the real play options)

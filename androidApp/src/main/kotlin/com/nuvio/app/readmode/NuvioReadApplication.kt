@@ -124,6 +124,7 @@ class NuvioReadApplication : App() {
         ReadModeBridge.openRead = modes::openReadFromCurrentActivity
 
         EmbeddedHost.watchLabel = ReadModeBridge.watchLabel
+        eu.kanade.presentation.library.components.MugiSourceHealth.playbackOpen = { com.nuvio.app.features.player.PlayerPresence.playing }
         EmbeddedHost.readLabel = ReadModeBridge.readLabel
         EmbeddedHost.openWatch = modes::openWatch
         EmbeddedHost.openAniDrama = modes::openAniDrama

@@ -77,4 +77,19 @@ object AtlasStore {
         val d = _data.value
         save(d.copy(orders = if (keys == null) d.orders - franchiseKey else d.orders + (franchiseKey to keys)))
     }
+
+    /**
+     * Pure (tested): your order after moving the visible entry at [index] one step up or down. Only the two visible
+     * entries swap places in the full order, so entries hidden by a filter (recaps, optional) keep their positions.
+     */
+    fun moved(full: List<String>, visible: List<String>, index: Int, up: Boolean): List<String> {
+        val other = visible.getOrNull(if (up) index - 1 else index + 1) ?: return full
+        val me = visible.getOrNull(index) ?: return full
+        val all = (full + visible.filter { it !in full }).toMutableList()
+        val a = all.indexOf(me)
+        val b = all.indexOf(other)
+        all[a] = other
+        all[b] = me
+        return all
+    }
 }

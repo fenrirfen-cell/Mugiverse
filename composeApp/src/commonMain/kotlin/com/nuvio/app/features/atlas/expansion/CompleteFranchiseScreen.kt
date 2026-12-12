@@ -302,7 +302,7 @@ private fun FranchiseViews.Item.meta(): String = listOfNotNull(
 @Composable
 private fun ProgressTag(p: NodeProgress?) {
     when (p) {
-        NodeProgress.WATCHED -> Tag("✓ Watched", X.Good)
+        NodeProgress.WATCHED -> Tag("✓ Finished", X.Good)
         NodeProgress.STARTED -> Tag("In progress", X.Accent)
         NodeProgress.UPCOMING -> Tag("Upcoming", X.Muted)
         else -> {}

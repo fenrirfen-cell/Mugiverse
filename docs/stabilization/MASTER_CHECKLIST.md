@@ -331,3 +331,33 @@ scroll-at-top feel, portraits on live-action shows, Companion backfill on real d
   Companion/Reading Atlas populated checks didn't run on this APK; they passed on builds 48802311452 / 48812382042 and
   no Library or Companion code changed since. Fold cover: the Franchise chip tap didn't open Franchise (script).
 - Back from a title opened in Complete Franchise / Release Radar: same fix, not separately tested → DEVICE.
+
+## Round 4 (Dec 11) — Atlas stabilization (`stabilize/atlas-3`, both repos)
+From the owner's 5:42 Fold recording (35232.mp4) and the 13-section spec. Status: CODE = written and unit-tested,
+DEVICE = still needs the Fold.
+
+| # | Problem (recording time) | Root cause | Fix | Status |
+|---|---|---|---|---|
+| 1 | Story Paths skeleton ~20 s (0:40–0:59) | Every tab switch rebuilt the atlas from the network; the saved copy wasn't shown first | Cache-first (`load(cacheOnly)`), no rebuild within 5 min unless an identity changed; `MugiPerf storyPaths` log | CODE · timing DEVICE |
+| 2 | Companion "0 of 119" on a novel, OCR wording | Format decided by the source's `isNovelSource` (null when the source isn't loaded yet → images); background work waited on a reader counter that outlived the reader | Format from the book + each chapter's real pages (text / images / mixed); waits for sources; per-chapter retry, stop after 5 failures with the reason; "waiting" reason shown; pause only while the reader is in front, a search runs or a video plays; OCR explanation in an ⓘ dialog | CODE · real book DEVICE |
+| 2b | Duplicate characters | "Kael's" / "Kael-sama" were different names | `cleanName` (possessives, honorifics) + more interjection stop words | CODE |
+| 3/4 | SpongeBob 0 completed, Beyblade 0 of 20, Haikyuu S3 different per screen | Each screen counted its own way; anime seed always "watched"; Universe history capped at 40 titles; tracker counts read as one episode | `AtlasProgressRules` (finished / in progress / episodes apart, tracker rule), Universe overlay from the Atlas graph (same key → same answer, never backwards) | CODE |
+| 5 | Modern Family: guests first | Episode guests listed before the season cast | `castTier` / `rankCast` by episode count and billing (main → recurring → supporting → guest) | CODE |
+| 6 | Universe = vertical poster chain, empty space | Map showed only the focus's direct neighbours, one large poster each | Whole universe in lanes (main story / seasons / extras / other formats), progress bar on every tile, compact focus panel with tappable links, two-finger zoom + Fit, kept lane scroll + zoom, wraps on Fold inner / tablet, one tile per work | CODE · layout DEVICE |
+| 7 | Custom order | Moving with recaps/optional hidden saved only visible keys (hidden ones lost their place). Persistence itself is fine (store installed in `NuvioReadApplication`) | `AtlasStore.moved` swaps only the two visible entries | CODE |
+| 8 | Discovery slow Find, reloads on return | Find waited for every source (25 s); tab return re-ran the load; scroll not kept; anime mixed into reading recs | Find opens the first verified match; 10-min reuse; kept scroll (both wide columns); reading recs only; lesser-known lift + label | CODE |
+| 9 | Following: Rookie seasons listed as "Now available" | One row per entry, "new" not limited by date | `AtlasFollowing` buckets: Continue / Next / New (≤45 days) / Upcoming / Not watched yet, one line per franchise | CODE |
+| 10 | Reading Atlas → Cinema | Not reproduced: frame-by-frame (1:58–2:10) Back returned to the Library; the next move was a swipe to Cinema | none | NOT REPRODUCED |
+
+Unresolved / not done in this round: visual pass beyond the Universe and Following screens (section 11), screenshots on
+the four sizes, before/after timings on the Fold, Secret Library device check, real OCR on an image book.
+
+### Round 4 — build & test results (Dec 12, local)
+- composeApp: 2368 tests, 1 failure: `DownloadSubtitlesTest.externalPlayersReceiveReadableLocalSubtitlesWithoutAddonRequests`,
+  fails the same way alone; code unchanged since Nov 28 and unrelated to Atlas; CI (Linux) passed this suite before →
+  likely Windows-host specific. All new Atlas tests pass (progress rules, Following, cast rank, Universe lanes, order).
+- tsundoku: full `testDebugUnitTest` passes (incl. Companion format/backfill, name cleaning, Discovery lesser-known).
+- `assembleFullFast` built locally with GITHUB_RUN_NUMBER=691 (signed with the same key as the Fold's r690) and
+  installed on the Fold with `install -r` (data kept): 1.1.0-beta.3-r691. App starts, no crash.
+- DEVICE checks not done: the Fold was locked (charging); timings (`adb logcat -s MugiPerf`), screenshots on the four
+  sizes, Companion on Peaceful Camping Life, Universe lanes, Following, Discovery still need the owner's hands.

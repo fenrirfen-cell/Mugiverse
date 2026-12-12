@@ -292,6 +292,47 @@ data class Universe(
 
     /** Every format in the universe, in a stable order ("Anime · Manga · Light novel"). */
     val formats: List<MediaKind> get() = nodes.values.map { it.kind }.distinct().sortedBy { it.ordinal }
+
+    /**
+     * Screen progress, every measure apart: finished entries, entries in progress, episodes watched of the known
+     * total. Series containers (a show above its seasons) aren't entries of their own. Reading works aren't counted.
+     */
+    data class ScreenProgress(val finished: Int, val inProgress: Int, val entries: Int, val episodesWatched: Int, val episodesTotal: Int)
+
+    val screenProgress: ScreenProgress get() {
+        val containers = links.filter { it.type == LinkType.SEASON || it.type == LinkType.SPECIALS }.map { it.from }.toSet()
+        val screen = nodes.values.filter { !it.kind.reading && it.key !in containers }
+        val withLength = screen.filter { (it.episodes ?: 0) > 0 }
+        return ScreenProgress(
+            finished = screen.count { it.progress == NodeProgress.WATCHED },
+            inProgress = screen.count { it.progress == NodeProgress.STARTED },
+            entries = screen.size,
+            episodesWatched = withLength.sumOf { it.watchedUnits.coerceAtMost(it.episodes ?: 0) },
+            episodesTotal = withLength.sumOf { it.episodes ?: 0 },
+        )
+    }
+}
+
+/**
+ * Pure (tested): progress for a universe's nodes from the Atlas graph's entries with the same key, so Universe,
+ * Story Paths and the Atlas cards say the same thing about the same entry. Only ever moves a node forward
+ * (not started → started → watched); reading works are never touched.
+ */
+fun overlayProgress(u: Universe, known: Map<String, com.nuvio.app.features.atlas.AtlasEntry>): Universe {
+    if (known.isEmpty()) return u
+    fun rank(p: NodeProgress) = when (p) { NodeProgress.WATCHED -> 2; NodeProgress.STARTED -> 1; else -> 0 }
+    val nodes = u.nodes.mapValues { (k, n) ->
+        if (n.kind.reading) return@mapValues n
+        val e = known[k] ?: return@mapValues n
+        val p = when (e.status) {
+            com.nuvio.app.features.atlas.AtlasStatus.WATCHED -> NodeProgress.WATCHED
+            com.nuvio.app.features.atlas.AtlasStatus.STARTED -> NodeProgress.STARTED
+            else -> return@mapValues n
+        }
+        if (rank(p) < rank(n.progress) && n.watchedUnits >= (e.unitsWatched ?: 0)) n
+        else n.copy(progress = if (rank(p) >= rank(n.progress)) p else n.progress, watchedUnits = maxOf(n.watchedUnits, e.unitsWatched ?: 0))
+    }
+    return u.copy(nodes = nodes)
 }
 
 /* ───────────── small local store (per profile, this device only, never synced) ───────────── */

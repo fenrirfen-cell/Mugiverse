@@ -83,17 +83,22 @@ object AtlasUniverseRepository {
         }.getOrNull() ?: return u
         val key = "bridge|anilist:$al"
         memory[key]?.let { return it }
-        return (runCatching { aniList(al) }.getOrNull() ?: return u).also { memory[key] = it }
+        return (runCatching { aniList(al) }.getOrNull() ?: return u).also { memory[key] = it }.let { withAtlasProgress(it) }
     }
 
     /** Builds (or reuses this session's copy of) the universe around a seed; null = no reliable id. */
     suspend fun universe(seed: AtlasSeed, force: Boolean = false): Universe? {
         val cacheKey = seed.franchiseKey ?: seed.id
-        if (!force) memory[cacheKey]?.let { return it }
+        if (!force) memory[cacheKey]?.let { return withAtlasProgress(it) }
         val built = aniListIdOf(seed)?.let { aniList(it) } ?: tmdb(seed)
         if (built != null) memory[cacheKey] = built
-        return built
+        return built?.let { withAtlasProgress(it) }
     }
+
+    /** The Atlas graph's progress for the same entries (one answer per entry on every screen). */
+    private fun withAtlasProgress(u: Universe): Universe = overlayProgress(
+        u, com.nuvio.app.features.atlas.AtlasRepository.state.value.franchises.flatMap { it.entries }.associateBy { it.key },
+    )
 
     // ------------------------------------------------------------------ AniList
 
@@ -108,20 +113,17 @@ object AtlasUniverseRepository {
         return json.decodeFromString<Resp>(text).data?.media
     }
 
-    /** Watched episodes per AniList id from Cinema history (AniList, MAL and Kitsu ids). */
+    /**
+     * Watched episodes per AniList / MAL id from Cinema history (AniList, MAL and Kitsu ids), counted the same way
+     * as the Atlas graph (AtlasProgressRules: per episode; a tracker's single mark N = episodes 1..N).
+     */
     private suspend fun watchedByAniList(): Pair<Map<Int, Int>, Map<Int, Int>> {
         val items = WatchedRepository.uiState.value.items
-        fun count(prefix: String): Map<Int, Int> = items.filter { it.id.startsWith("$prefix:") }
-            .groupBy { it.id.removePrefix("$prefix:").substringBefore(':').toIntOrNull() }
-            .filterKeys { it != null }
-            .mapKeys { it.key!! }
-            .mapValues { (_, v) -> v.map { (it.season ?: 0) * 10_000 + (it.episode ?: 0) }.distinct().size.coerceAtLeast(1) }
-        val byAni = count("anilist").toMutableMap()
-        val kitsu = count("kitsu")
-        if (kitsu.isNotEmpty()) runCatching { kitsuToAniList(kitsu.keys.toList()) }.getOrNull()?.forEach { (k, a) ->
-            byAni[a] = (byAni[a] ?: 0) + (kitsu[k] ?: 0)
-        }
-        return byAni to count("mal")
+        val kitsuIds = items.mapNotNull { w -> w.id.takeIf { it.startsWith("kitsu:") }?.split(':')?.getOrNull(1)?.toIntOrNull() }.distinct()
+        val kitsuMap = if (kitsuIds.isEmpty()) emptyMap() else runCatching { kitsuToAniList(kitsuIds) }.getOrDefault(emptyMap())
+        val (ani, mal) = com.nuvio.app.features.atlas.AtlasProgressRules.animeEpisodes(items, kitsuMap)
+        return ani.mapValues { com.nuvio.app.features.atlas.AtlasProgressRules.knownEpisodes(it.value) } to
+            mal.mapValues { com.nuvio.app.features.atlas.AtlasProgressRules.knownEpisodes(it.value) }
     }
 
     private fun AniMedia.kind(): MediaKind = when {
@@ -352,7 +354,9 @@ object AtlasUniverseRepository {
     /** (season, episode) pairs you've watched of one TMDB show. */
     internal suspend fun watchedEpisodeSet(tmdbId: String): Set<Pair<Int, Int>> {
         val items = WatchedRepository.uiState.value.items.filter { it.season != null && it.episode != null }
-        val ids = items.map { it.id }.distinct().take(40)
+        // every show in your history (was the first 40 ids only, so a show further down counted as unwatched);
+        // anime ids can't be this TMDB show, and the exact TMDB id needs no lookup
+        val ids = items.map { it.id }.distinct().filter { !it.startsWith("anilist:") && !it.startsWith("mal:") && !it.startsWith("kitsu:") }.take(150)
         val matching = ids.filter { id -> id == "tmdb:$tmdbId" || runCatching { TmdbService.ensureTmdbId(id, "tv") }.getOrNull() == tmdbId }.toSet()
         return items.filter { it.id in matching }.map { it.season!! to it.episode!! }.toSet()
     }

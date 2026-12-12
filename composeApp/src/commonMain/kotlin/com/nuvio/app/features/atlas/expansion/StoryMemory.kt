@@ -93,7 +93,48 @@ fun firstCredits(eps: List<EpisodeInfo>, movies: Boolean): LinkedHashMap<String,
 }
 
 /** One credited role: the character (what's shown) and who plays them (shown as "Played by", never as a portrait). */
-data class CastCredit(val character: String, val actor: String?, val season: Int, val episode: Int, val at: String)
+data class CastCredit(
+    val character: String, val actor: String?, val season: Int, val episode: Int, val at: String,
+    /** Episodes this character is credited in, among the ones you've met (whole seasons: TMDB's count for the role). */
+    val episodes: Int = 1,
+    /** Billing order (0 = top-billed; series regulars credited in an episode keep theirs; guests come after). */
+    val billing: Int = Int.MAX_VALUE,
+)
+
+/** How central a character is, from credits only (never guessed): Main · Recurring · Supporting · Guest. */
+enum class CastTier(val label: String) { MAIN("Main"), RECURRING("Recurring"), SUPPORTING("Supporting"), GUEST("Guest") }
+
+/**
+ * Pure (tested): a TMDB character's tier. TV: by the share of episodes they're credited in (relative to the
+ * most-credited character you've met) — half or more is Main, three or more Recurring, otherwise a billed regular is
+ * Supporting and anyone else a Guest. Movies: by billing order.
+ */
+fun castTier(episodes: Int, maxEpisodes: Int, billing: Int, movies: Boolean): CastTier = when {
+    movies -> when { billing < 6 -> CastTier.MAIN; billing < 15 -> CastTier.SUPPORTING; else -> CastTier.GUEST }
+    maxEpisodes >= 4 && episodes * 2 >= maxEpisodes -> CastTier.MAIN
+    maxEpisodes < 4 && billing < 6 -> CastTier.MAIN
+    episodes >= 3 -> CastTier.RECURRING
+    billing < 20 -> CastTier.SUPPORTING
+    else -> CastTier.GUEST
+}
+
+/**
+ * Pure (tested): the order characters are shown in — main cast first, then recurring, supporting and guests; within a
+ * tier the most-credited, then the best-billed, then the earliest met. Before this the episode guests of your first
+ * watched episodes filled the first cards (Modern Family: Dr. Miura and Jenkins before the family).
+ */
+fun <T> rankCast(items: List<T>, key: (T) -> String, weights: Map<String, CastCredit>, movies: Boolean): List<Pair<T, CastTier>> {
+    val max = weights.values.maxOfOrNull { it.episodes } ?: 1
+    return items.withIndex().map { (i, c) ->
+        val w = weights[key(c)]
+        Triple(c, castTier(w?.episodes ?: 1, max, w?.billing ?: Int.MAX_VALUE, movies), i)
+    }.sortedWith(
+        compareBy<Triple<T, CastTier, Int>> { it.second.ordinal }
+            .thenByDescending { weights[key(it.first)]?.episodes ?: 1 }
+            .thenBy { weights[key(it.first)]?.billing ?: Int.MAX_VALUE }
+            .thenBy { it.third },
+    ).map { it.first to it.second }
+}
 
 /**
  * Pure (tested): where you first met each character, in story order (season, then episode; a whole finished
@@ -101,13 +142,17 @@ data class CastCredit(val character: String, val actor: String?, val season: Int
  * same episode is kept (callers pass the most-credited first).
  */
 fun firstMet(credits: List<CastCredit>): List<CastCredit> {
-    val seen = HashSet<String>()
+    val at = HashMap<String, Int>()
     val out = ArrayList<CastCredit>()
     credits.sortedWith(compareBy({ it.season }, { it.episode })).forEach { c ->
         StoryCharacters.creditNames(c.character).forEach { n ->
             if (StoryCharacters.isGroup(n) || StoryCharacters.isRoleDescription(n)) return@forEach
             val k = StoryCharacters.nameKey(n)
-            if (k.isNotEmpty() && seen.add(k)) out += c.copy(character = n)
+            if (k.isEmpty()) return@forEach
+            val i = at[k]
+            // first meeting kept; credits from later seasons / episodes add up (how central the character is)
+            if (i == null) { at[k] = out.size; out += c.copy(character = n) }
+            else out[i] = out[i].copy(episodes = out[i].episodes + c.episodes, billing = minOf(out[i].billing, c.billing))
         }
     }
     return out
@@ -398,9 +443,9 @@ internal object StoryMemoryRepository {
             val agg = runCatching {
                 json.decodeFromString<TAggregate>(AtlasUniverseRepository.tmdbText("tv/$tmdbId/season/$s/aggregate_credits", 30 * AniDramaDiskCache.DAY) ?: return@runCatching null)
             }.getOrNull() ?: return@forEach
-            agg.cast.sortedByDescending { it.totalEpisodes }.forEach { p ->
+            agg.cast.sortedByDescending { it.totalEpisodes }.forEachIndexed { billing, p ->
                 p.roles.sortedByDescending { it.episodes }.forEach { r ->
-                    r.character?.takeIf { it.isNotBlank() }?.let { out += CastCredit(it, p.name, s, 0, "Season $s") }
+                    r.character?.takeIf { it.isNotBlank() }?.let { out += CastCredit(it, p.name, s, 0, "Season $s", episodes = r.episodes.coerceAtLeast(1), billing = billing) }
                 }
             }
         }
@@ -411,8 +456,12 @@ internal object StoryMemoryRepository {
                     AtlasUniverseRepository.tmdbText("tv/$tmdbId/season/${e.season}/episode/${e.episode}/credits", 30 * AniDramaDiskCache.DAY) ?: return@runCatching null,
                 )
             }.getOrNull()
-            (c?.cast.orEmpty().sortedBy { it.order } + c?.guests.orEmpty()).forEach { p ->
-                p.character?.takeIf { it.isNotBlank() }?.let { out += CastCredit(it, p.name, e.season, e.episode, at) }
+            // series regulars credited in this episode keep their billing; guests come after them
+            c?.cast.orEmpty().sortedBy { it.order }.forEach { p ->
+                p.character?.takeIf { it.isNotBlank() }?.let { out += CastCredit(it, p.name, e.season, e.episode, at, billing = p.order) }
+            }
+            c?.guests.orEmpty().forEach { p ->
+                p.character?.takeIf { it.isNotBlank() }?.let { out += CastCredit(it, p.name, e.season, e.episode, at, billing = 100 + p.order) }
             }
             // without the episode lookup, the guest roles the season listing already gave
             if (c == null) e.guestActors.forEach { (ch, actor) -> out += CastCredit(ch, actor, e.season, e.episode, at) }
@@ -438,7 +487,7 @@ internal object StoryMemoryRepository {
                 val c = runCatching {
                     json.decodeFromString<TEpisodeCredits>(AtlasUniverseRepository.tmdbText("movie/${n.providerId}/credits", 30 * AniDramaDiskCache.DAY) ?: return@runCatching null)
                 }.getOrNull()
-                c?.cast.orEmpty().sortedBy { it.order }.take(30).mapNotNull { p -> p.character?.takeIf { it.isNotBlank() }?.let { CastCredit(it, p.name, 1, i + 1, n.title) } }
+                c?.cast.orEmpty().sortedBy { it.order }.take(30).mapNotNull { p -> p.character?.takeIf { it.isNotBlank() }?.let { CastCredit(it, p.name, 1, i + 1, n.title, billing = p.order) } }
             })
         }.orEmpty()
         val summaries = seen.mapIndexed { i, n ->
@@ -713,6 +762,13 @@ private fun CharacterGallery(seed: AtlasSeed, d: MemoryData) {
                     )
                 }
         }.orEmpty()
+        // TMDB characters: main cast first (credits only), with their tier as the card label; AniList keeps its own roles
+        cast = cast?.let { list ->
+            if (list.any { it.aniListId != null }) list else {
+                val weights = d.cast.associateBy { StoryCharacters.nameKey(it.character) }
+                AtlasWork.run { rankCast(list, { StoryCharacters.nameKey(it.name) }, weights, d.movies).map { (c, tier) -> c.copy(role = c.role ?: tier.label.uppercase()) } } ?: list
+            }
+        }
         // TV / movies without AniList: the characters' own images from Wikidata / Commons (never an actor's photo)
         val tmdbId = d.open?.id?.takeIf { d.aniListId == null && it.startsWith("tmdb:") }?.removePrefix("tmdb:")
         val current = cast

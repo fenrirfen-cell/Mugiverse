@@ -44,8 +44,21 @@ object AtlasRepository {
         val expanding: Set<String> = emptySet(),
     )
 
-    private var watchedAniListIds: Set<Int> = emptySet()
-    private var watchedMalIds: Set<Int> = emptySet()
+    /** Episodes watched per AniList / MAL id (history; a tracker's single mark = 1..N, see AtlasProgressRules). */
+    private var animeEps: Map<Int, Set<Int>> = emptyMap()
+    private var malEps: Map<Int, Set<Int>> = emptyMap()
+
+    private fun animeUnits(id: Int, mal: Int?): Int = maxOf(
+        AtlasProgressRules.knownEpisodes(animeEps[id].orEmpty()),
+        mal?.let { AtlasProgressRules.knownEpisodes(malEps[it].orEmpty()) } ?: 0,
+    )
+
+    /**
+     * An anime entry's status from the episodes you've watched of it — not "any episode = watched" (that made an
+     * anime you'd started "Completed" in Story Paths while Story Memory said "In progress").
+     */
+    private fun animeStatus(id: Int, mal: Int?, format: String?, episodes: Int?, released: AtlasStatus): AtlasStatus =
+        AtlasProgressRules.status(animeUnits(id, mal), episodes, format == "MOVIE", released)
     private const val MAX_PATH = 15
     private const val DIRECT_ONLY = "Only direct links shown (open the path to load the full story line)"
 
@@ -153,14 +166,11 @@ object AtlasRepository {
         }.awaitAll().filterNotNull()
 
         val seedsLinked = animeSeeds.filter { !it.id.startsWith("kitsu:") } + linkedKitsu
-        val watchedAniList = seedsLinked.mapNotNull { it.id.removePrefix("anilist:").takeIf { _ -> it.id.startsWith("anilist:") }?.substringBefore(':')?.toIntOrNull() }.toSet()
-        val watchedMal = seedsLinked.mapNotNull { it.id.removePrefix("mal:").takeIf { _ -> it.id.startsWith("mal:") }?.substringBefore(':')?.toIntOrNull() }.toSet()
-        watchedAniListIds = watchedAniList
-        watchedMalIds = watchedMal
+        AtlasProgressRules.animeEpisodes(items, kitsuMap).let { (a, m) -> animeEps = a; malEps = m }
         val animeFranchises = seedsLinked.map { seed ->
             async {
                 aniListPermits.withPermit {
-                    runCatching { animeRelations(seed.id, watchedAniList, watchedMal, today) }.getOrNull()
+                    runCatching { animeRelations(seed.id, today) }.getOrNull()
                 }
             }
         }.awaitAll().filterNotNull().distinctBy { it.key }
@@ -268,6 +278,8 @@ object AtlasRepository {
                 unitsLeft = if (s.episodeCount > 0) (s.episodeCount - seen).coerceAtLeast(0) else null,
                 remainingEpisodes = if (s.episodeCount > 0) AtlasEntry.remaining(s.episodeCount, seenSet) else null,
                 seasonNumber = s.seasonNumber,
+                unitsWatched = seen.takeIf { it > 0 },
+                unitsTotal = s.episodeCount.takeIf { it > 0 },
                 unitMinutes = tv.episodeRunTime.filter { it > 0 }.takeIf { it.isNotEmpty() }?.let { it.sum() / it.size },
             )
         }
@@ -292,16 +304,18 @@ object AtlasRepository {
         }
     """
 
-    private suspend fun animeRelations(seedId: String, watchedAniList: Set<Int>, watchedMal: Set<Int>, today: String): AtlasFranchise? {
+    private suspend fun animeRelations(seedId: String, today: String): AtlasFranchise? {
         val media = media(seedId) ?: return null
         val gaps = mutableListOf<String>()
-        fun watched(id: Int, mal: Int?) = id in watchedAniList || (mal != null && mal in watchedMal)
+        fun watched(id: Int, mal: Int?) = animeUnits(id, mal) > 0
         val seed = AtlasEntry(
             key = "anilist:${media.id}", title = media.title?.best() ?: "Anime", poster = media.coverImage?.large,
             date = media.startDate?.iso(), relation = AtlasRelation.SEQUEL, role = AtlasRole.MAIN,
-            status = AtlasStatus.WATCHED, source = AtlasSource.ANILIST,
+            // it's in your history, so at least started; finished only when every episode is
+            status = animeStatus(media.id, media.idMal, media.format, media.episodes, AtlasStatus.STARTED), source = AtlasSource.ANILIST,
             detail = media.format?.pretty(), openId = "anilist:${media.id}", openType = "series",
             aniListId = media.id, malId = media.idMal,
+            unitsWatched = animeUnits(media.id, media.idMal).takeIf { it > 0 }, unitsTotal = media.episodes,
         )
         val related = media.relations?.edges.orEmpty().mapNotNull { e ->
             val n = e.node ?: return@mapNotNull null
@@ -317,13 +331,15 @@ object AtlasRepository {
                 else -> return@mapNotNull null
             }
             val date = n.startDate?.iso()
-            val status = when {
-                watched(n.id, n.idMal) -> AtlasStatus.WATCHED
-                n.status == "NOT_YET_RELEASED" -> AtlasStatus.UPCOMING
-                date == null -> AtlasStatus.UNKNOWN
-                date > today -> AtlasStatus.UPCOMING
-                else -> AtlasStatus.NOT_STARTED
-            }
+            val status = animeStatus(
+                n.id, n.idMal, n.format, n.episodes,
+                when {
+                    n.status == "NOT_YET_RELEASED" -> AtlasStatus.UPCOMING
+                    date == null -> AtlasStatus.UNKNOWN
+                    date > today -> AtlasStatus.UPCOMING
+                    else -> AtlasStatus.NOT_STARTED
+                },
+            )
             if (date == null && status != AtlasStatus.WATCHED) gaps += "No start date for ${n.title?.best() ?: "an entry"}"
             AtlasEntry(
                 key = "anilist:${n.id}", title = n.title?.best() ?: "Untitled", poster = n.coverImage?.large,
@@ -331,8 +347,9 @@ object AtlasRepository {
                 detail = listOfNotNull(n.format?.pretty(), n.episodes?.let { "$it ep" }).joinToString(" · ").ifBlank { null },
                 openId = "anilist:${n.id}", openType = if (n.format == "MOVIE") "movie" else "series",
                 aniListId = n.id, malId = n.idMal,
-                minutesLeft = if (n.episodes != null && n.duration != null) n.episodes * n.duration else null,
-                unitsLeft = n.episodes, unitMinutes = n.duration,
+                minutesLeft = if (n.episodes != null && n.duration != null) (n.episodes - animeUnits(n.id, n.idMal)).coerceAtLeast(0) * n.duration else null,
+                unitsLeft = n.episodes?.let { (it - animeUnits(n.id, n.idMal)).coerceAtLeast(0) }, unitMinutes = n.duration,
+                unitsWatched = animeUnits(n.id, n.idMal).takeIf { it > 0 }, unitsTotal = n.episodes,
                 dateText = n.startDate?.partial(),
                 // side stories / recaps come after the entry they're linked from (the one you watched)
                 anchor = if (role != AtlasRole.MAIN) "anilist:${media.id}" else null,
@@ -410,14 +427,16 @@ object AtlasRepository {
                     .filter { it.type == "ANIME" && it.isAdult != true && it.id !in visited }
                     .forEach { queue.addLast(it.id) }
             }
-            fun watched(id: Int, mal: Int?) = id in watchedAniListIds || (mal != null && mal in watchedMalIds)
-            fun status(m: AniMedia, date: String?) = when {
-                watched(m.id, m.idMal) -> AtlasStatus.WATCHED
-                m.status == "NOT_YET_RELEASED" -> AtlasStatus.UPCOMING
-                date == null -> AtlasStatus.UNKNOWN
-                date > today -> AtlasStatus.UPCOMING
-                else -> AtlasStatus.NOT_STARTED
-            }
+            fun watched(id: Int, mal: Int?) = animeUnits(id, mal) > 0
+            fun status(m: AniMedia, date: String?) = animeStatus(
+                m.id, m.idMal, m.format, m.episodes,
+                when {
+                    m.status == "NOT_YET_RELEASED" -> AtlasStatus.UPCOMING
+                    date == null -> AtlasStatus.UNKNOWN
+                    date > today -> AtlasStatus.UPCOMING
+                    else -> AtlasStatus.NOT_STARTED
+                },
+            )
             val gaps = mutableListOf<String>()
             // Story order first (AniList SEQUEL / PREQUEL links among the story entries): it decides
             // where chain OVAs / specials sit and which entry each extra comes after
@@ -456,8 +475,9 @@ object AtlasRepository {
                     status = status(m, date), source = AtlasSource.ANILIST,
                     detail = listOfNotNull(m.format?.pretty(), m.episodes?.let { "$it ep" }).joinToString(" · ").ifBlank { null },
                     openId = "anilist:${m.id}", openType = if (m.format == "MOVIE") "movie" else "series", aniListId = m.id, malId = m.idMal,
-                    minutesLeft = if (m.episodes != null && m.duration != null) m.episodes * m.duration else null,
-                    unitsLeft = m.episodes, unitMinutes = m.duration,
+                    minutesLeft = if (m.episodes != null && m.duration != null) (m.episodes - animeUnits(m.id, m.idMal)).coerceAtLeast(0) * m.duration else null,
+                    unitsLeft = m.episodes?.let { (it - animeUnits(m.id, m.idMal)).coerceAtLeast(0) }, unitMinutes = m.duration,
+                    unitsWatched = animeUnits(m.id, m.idMal).takeIf { it > 0 }, unitsTotal = m.episodes,
                     dateText = m.startDate?.partial(),
                     anchor = if (optional) prevOf[m.id]?.let { "anilist:$it" } else null,
                 )
@@ -488,8 +508,9 @@ object AtlasRepository {
                     relation = relation, role = role, status = status(n, date), source = AtlasSource.ANILIST,
                     detail = listOfNotNull(n.format?.pretty(), n.episodes?.let { "$it ep" }).joinToString(" · ").ifBlank { null },
                     openId = "anilist:${n.id}", openType = if (n.format == "MOVIE") "movie" else "series", aniListId = n.id, malId = n.idMal,
-                    minutesLeft = if (n.episodes != null && n.duration != null) n.episodes * n.duration else null,
-                    unitsLeft = n.episodes, unitMinutes = n.duration,
+                    minutesLeft = if (n.episodes != null && n.duration != null) (n.episodes - animeUnits(n.id, n.idMal)).coerceAtLeast(0) * n.duration else null,
+                    unitsLeft = n.episodes?.let { (it - animeUnits(n.id, n.idMal)).coerceAtLeast(0) }, unitMinutes = n.duration,
+                    unitsWatched = animeUnits(n.id, n.idMal).takeIf { it > 0 }, unitsTotal = n.episodes,
                     dateText = n.startDate?.partial(),
                     // placed after the story entry it's linked to; other links are alternative placements
                     anchor = anchors.firstOrNull()?.let { "anilist:$it" },
