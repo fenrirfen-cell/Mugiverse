@@ -130,7 +130,7 @@ object FenrirUpdateNotifier {
             val json = if (text.trimStart().startsWith("[")) {
                 val arr = org.json.JSONArray(text)
                 (0 until arr.length()).map { arr.getJSONObject(it) }
-                    .filter { !it.optBoolean("draft") }
+                    .filter { !it.optBoolean("draft") && FenrirUpdates.isChannelRelease(it.optString("tag_name")) }
                     .filter { r -> r.optJSONArray("assets")?.let { a -> (0 until a.length()).any { a.getJSONObject(it).optString("name").endsWith(".apk", true) } } == true }
                     .maxByOrNull { FenrirUpdates.buildOf(it.optString("tag_name")) ?: FenrirUpdates.buildOf(it.optString("name")) ?: -1 }
                     ?: return null

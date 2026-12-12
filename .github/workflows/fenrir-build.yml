@@ -22,6 +22,10 @@ on:
         description: "Publish a release (off: build and keep the APK with the run only, e.g. to check screenshots first)"
         type: boolean
         default: true
+      build_number:
+        description: "Optional build number for the APK (empty = this run's number), e.g. to install over a higher test build"
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -189,6 +193,7 @@ jobs:
         env:
           # Optional: your own Sentry crash-report address. Empty = crash reports stay off.
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+          FENRIR_BUILD_NUMBER: ${{ inputs.build_number }}
         run: |
           chmod +x gradlew
           ./gradlew :androidApp:assembleFullFast --stacktrace

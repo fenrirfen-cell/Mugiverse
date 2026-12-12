@@ -19,6 +19,12 @@ object FenrirUpdates {
         if (FenrirUpdateNotify.beta.value) "https://api.github.com/repos/$repo/releases?per_page=20"
         else "https://api.github.com/repos/$repo/releases/latest"
 
+    /**
+     * Only MugiVerse's own channel releases ("fenrir-…") are updates. Test builds posted for one person
+     * ("test-atlas3-r701") are never offered, even with beta builds on.
+     */
+    fun isChannelRelease(tag: String?): Boolean = tag?.startsWith("fenrir-") == true
+
     fun buildOf(tagOrName: String?): Int? =
         tagOrName?.let { Regex("-r(\\d+)(?:\\D|$)").find(it)?.groupValues?.get(1)?.toIntOrNull() }
 }

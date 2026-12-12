@@ -315,6 +315,12 @@ fun runtimeConfigBoolean(key: String, default: Boolean): Boolean =
         else -> default
     }
 
+// MugiVerse: say it loudly when the account and tracker keys are missing (a fresh clone has no local.properties):
+// such a build can't sign in to Nuvio, Trakt or Simkl. CI gets them from the LOCAL_PROPERTIES secret.
+listOf("NUVIO_SUPABASE_URL", "NUVIO_SUPABASE_ANON_KEY", "TRAKT_CLIENT_ID").filter { runtimeConfigValue(it).isBlank() }
+    .takeIf { it.isNotEmpty() }
+    ?.let { logger.warn("MugiVerse: missing ${it.joinToString()} in local.properties - this build can't sign in to Nuvio/Trakt. Copy the full local.properties (same as the LOCAL_PROPERTIES secret) before building an APK to install.") }
+
 val generateRuntimeConfigs = tasks.register<GenerateRuntimeConfigsTask>("generateRuntimeConfigs") {
     outputDir.set(generatedRuntimeConfigDir)
     localPropertiesFile.set(rootProject.layout.projectDirectory.file("local.properties"))

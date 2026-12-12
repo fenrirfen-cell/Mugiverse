@@ -77,7 +77,7 @@ internal object AppUpdaterRepository {
         // beta builds on: a list of releases; take the highest build that has an APK
         val release = if (response.body.trimStart().startsWith("[")) {
             json.decodeFromString<List<GitHubReleaseDto>>(response.body)
-                .filter { !it.draft && chooseBestApkAsset(it.assets, abis) != null }
+                .filter { !it.draft && com.nuvio.app.readmode.FenrirUpdates.isChannelRelease(it.tagName) && chooseBestApkAsset(it.assets, abis) != null }
                 .maxByOrNull { r -> com.nuvio.app.readmode.FenrirUpdates.buildOf(r.tagName) ?: com.nuvio.app.readmode.FenrirUpdates.buildOf(r.name) ?: -1 }
                 ?: throw NoChannelReleaseException()
         } else {

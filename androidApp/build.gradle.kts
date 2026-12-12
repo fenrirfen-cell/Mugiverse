@@ -74,7 +74,8 @@ android {
         // MugiVerse: every published build gets its own, higher version code (Nuvio's code x 1000
         // + build number). Phones cache an app's icon per version, so a code that never changed kept
         // showing an icon saved from an old install.
-        val fenrirBuildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+        // FENRIR_BUILD_NUMBER (optional) overrides the run number, e.g. so a test build installs over a higher one
+        val fenrirBuildNumber = System.getenv("FENRIR_BUILD_NUMBER")?.toIntOrNull() ?: System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
         versionCode = if (fenrirBuildNumber != null) releaseAppVersionCode * 1000 + fenrirBuildNumber else releaseAppVersionCode
         versionName = if (fenrirBuildNumber != null) "$releaseAppVersionName-r$fenrirBuildNumber" else releaseAppVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
