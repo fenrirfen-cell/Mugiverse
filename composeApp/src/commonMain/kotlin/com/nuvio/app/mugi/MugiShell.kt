@@ -399,11 +399,16 @@ private fun MugiBell(narrow: Boolean = false, compact: Boolean = false, width: a
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                 )
             }
-            // Atlas expansion: Release Radar (followed franchises; same alerts, no second system)
-            com.nuvio.app.features.atlas.expansion.RadarAlertsRow { open = false }
+            // Atlas expansion: Release Radar (followed franchises; same alerts, no second system).
+            // Atlas is hidden for now (owner, Dec 13): the entry stays off until Atlas comes back.
+            // TODO(lead): switch to AppFeaturePolicy.atlasEnabled once that flag is merged.
+            if (MugiShellAtlasEntries) com.nuvio.app.features.atlas.expansion.RadarAlertsRow { open = false }
         }
     }
 }
+
+/** Atlas entries in the shell (Release Radar row). Off while Atlas is hidden. */
+private const val MugiShellAtlasEntries = false
 
 /** An extra button in the compass menu (e.g. Assistant), shown above the three modes. */
 class MugiMenuAction(
