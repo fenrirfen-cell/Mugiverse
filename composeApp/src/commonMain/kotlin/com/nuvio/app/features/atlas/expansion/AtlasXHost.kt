@@ -96,6 +96,7 @@ fun AtlasExpansionHost(onOpen: ((MetaPreview) -> Unit)?, pageId: String? = null,
         is AtlasXScreen.Universe -> UniverseExplorer(s.seed, back, open)
         is AtlasXScreen.Bridge -> StoryBridge(s.seed, back, open)
         is AtlasXScreen.Memory -> StoryMemory(s.seed, back, open)
+        is AtlasXScreen.Characters -> StoryCharactersPage(s.seed, back)
         is AtlasXScreen.Planner -> CatchUpPlanner(s.franchiseKey, back, open)
         is AtlasXScreen.PlannerFor -> PlannerForSeed(s.seed, back, open)
         is AtlasXScreen.Radar -> ReleaseRadar(s.franchiseKey, back, open)
@@ -133,6 +134,18 @@ private fun ActionChip(label: String, onClick: () -> Unit) {
             .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
     )
+}
+
+/**
+ * Title page: one "Characters" button. Opens the Story Memory character gallery on its own page, keeping
+ * its Spoiler Shield (Spoiler-safe by default). Nothing loads until tapped. Works with Atlas hidden.
+ */
+@Composable
+fun DetailsCharactersButton(metaId: String, type: String, name: String, poster: String?) {
+    val seed = AtlasSeed(metaId, type, name, poster)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp)) {
+        ActionChip("Characters") { AtlasXNav.open(AtlasXScreen.Characters(seed)) }
+    }
 }
 
 /**

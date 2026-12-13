@@ -82,18 +82,27 @@ internal fun FenrirFoundInRow(metaId: String, modifier: Modifier = Modifier, onP
             season = target.season,
             episode = target.episode,
         )
-        value = true to emptyMap()
+        // "Plugins · checking" shows only while a plugin search is actually running (not while the
+        // plugins are still loading, and never after every search has finished).
+        var running = 0
         coroutineScope {
             hosts.map { host ->
                 launch {
                     if (!host.awaitSources()) return@launch
-                    runCatching {
-                        com.nuvio.app.readmode.FenrirFoundLinks.find(host, query) { site, found ->
-                            if (found.isNotEmpty()) {
-                                val key = host.id to site
-                                value = true to (value.second + (key to ((value.second[key] ?: 0) + found.size)))
+                    running++
+                    value = true to value.second
+                    try {
+                        runCatching {
+                            com.nuvio.app.readmode.FenrirFoundLinks.find(host, query) { site, found ->
+                                if (found.isNotEmpty()) {
+                                    val key = host.id to site
+                                    value = value.first to (value.second + (key to ((value.second[key] ?: 0) + found.size)))
+                                }
                             }
                         }
+                    } finally {
+                        running--
+                        value = (running > 0) to value.second
                     }
                 }
             }.joinAll()

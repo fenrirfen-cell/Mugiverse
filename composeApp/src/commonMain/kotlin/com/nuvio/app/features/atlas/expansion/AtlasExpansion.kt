@@ -31,6 +31,8 @@ sealed interface AtlasXScreen {
     data class Universe(val seed: AtlasSeed) : AtlasXScreen
     data class Bridge(val seed: AtlasSeed) : AtlasXScreen
     data class Memory(val seed: AtlasSeed) : AtlasXScreen
+    /** From a details page: only the Story Memory character gallery (with its Spoiler Shield). */
+    data class Characters(val seed: AtlasSeed) : AtlasXScreen
     data class Planner(val franchiseKey: String) : AtlasXScreen
     /** From a details page: the planner for whichever Atlas franchise holds this title. */
     data class PlannerFor(val seed: AtlasSeed) : AtlasXScreen

@@ -1223,8 +1223,8 @@ fun MetaDetailsScreen(
                                                                 onSaveLongClick = openLibraryListPicker,
                                                             )
                                                             FenrirFoundInRow(metaId = meta.id, onPlay = onPrimaryPlayClick)
-                                                            if (com.nuvio.app.mugi.mugiModern()) com.nuvio.app.mugi.MugiServices.AvailabilityCard(meta.id, meta.type)
-                                                            if (com.nuvio.app.mugi.mugiOn()) com.nuvio.app.features.atlas.expansion.AtlasStoryTools(meta.id, meta.type, meta.name, meta.poster)
+                                                            // Characters (Story Memory's gallery, Spoiler Shield on); no availability card or Story tools here
+                                                            if (com.nuvio.app.mugi.mugiOn()) com.nuvio.app.features.atlas.expansion.DetailsCharactersButton(meta.id, meta.type, meta.name, meta.poster)
                                                         }
                                                     }
                                                 } else {
@@ -2405,10 +2405,9 @@ private fun ConfiguredMetaSections(
                         onSaveLongClick = onSaveLongClick,
                     )
                     FenrirFoundInRow(metaId = meta.id, onPlay = onPrimaryPlayClick)
-                    // official availability (JustWatch via TMDB): separate from the add-ons' playback sources
-                    if (com.nuvio.app.mugi.mugiModern()) com.nuvio.app.mugi.MugiServices.AvailabilityCard(meta.id, meta.type)
-                    // Atlas expansion: Universe / Story Memory / Story Bridge (nothing loads until tapped)
-                    if (com.nuvio.app.mugi.mugiOn()) com.nuvio.app.features.atlas.expansion.AtlasStoryTools(meta.id, meta.type, meta.name, meta.poster)
+                    // The official availability card and the Story tools row are not on the title page (owner's
+                    // design); one "Characters" button opens Story Memory's gallery with its Spoiler Shield.
+                    if (com.nuvio.app.mugi.mugiOn()) com.nuvio.app.features.atlas.expansion.DetailsCharactersButton(meta.id, meta.type, meta.name, meta.poster)
                 }
             }
             MetaScreenSectionKey.OVERVIEW -> {
