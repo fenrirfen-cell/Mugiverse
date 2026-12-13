@@ -94,7 +94,8 @@ internal object AtlasExpansionWiring {
         }
         EmbeddedHost.followedWorks = { AtlasXStore.data.value.readingFollows.keys }
         EmbeddedHost.openRadar = { activity ->
-            AtlasXNav.openFromLibrary(com.nuvio.app.features.atlas.expansion.AtlasXScreen.Radar())
+            // Atlas is hidden (AppFeaturePolicy.atlasEnabled = false): Library's Radar link just switches to Cinema
+            if (com.nuvio.app.core.build.AppFeaturePolicy.atlasEnabled) AtlasXNav.openFromLibrary(com.nuvio.app.features.atlas.expansion.AtlasXScreen.Radar())
             modes.openWatch(activity)
         }
         // watch states: verified playback (this profile's playback progress) and streams found on request
@@ -104,7 +105,7 @@ internal object AtlasExpansionWiring {
         }
         // Complete Franchise from the Library (Story Paths): opens Cinema's franchise view for an AniList work
         EmbeddedHost.openFranchise = { activity, aniListId, title ->
-            AtlasXNav.openFromLibrary(com.nuvio.app.features.atlas.expansion.AtlasXScreen.Franchise(
+            if (com.nuvio.app.core.build.AppFeaturePolicy.atlasEnabled) AtlasXNav.openFromLibrary(com.nuvio.app.features.atlas.expansion.AtlasXScreen.Franchise(
                 com.nuvio.app.features.atlas.expansion.AtlasSeed(id = "anilist:$aniListId", type = "anime", name = title),
             ))
             modes.openWatch(activity)
