@@ -23,7 +23,9 @@ jobs:
           RUN=$(sed -n 1p .github/test-build-request.txt | tr -d '[:space:]')
           TAG=$(sed -n 2p .github/test-build-request.txt | tr -d '[:space:]')
           case "$TAG" in fenrir-*|"") echo "::error::Test tags must not start with fenrir-"; exit 1;; esac
+          NOTES=$(sed -n '3,$p' .github/test-build-request.txt)
           echo "run=$RUN" >> "$GITHUB_OUTPUT"; echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          { echo "notes<<EOF_NOTES"; echo "$NOTES"; echo "EOF_NOTES"; } >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
           name: MugiVerse-apk
@@ -60,5 +62,7 @@ jobs:
           TAG=${{ steps.req.outputs.tag }}
           cp "$NEW" "MugiVerse-$TAG.apk"
           gh release create "$TAG" "MugiVerse-$TAG.apk" --prerelease --latest=false --target "$GITHUB_SHA" \
-            --title "MugiVerse test build ${TAG##*-} (sign-in fix, not checked on the Fold)" \
-            --notes "Test build from feature/atlas-3: r700's Atlas changes plus the fix so a lost sign-in never deletes the phone's data, built by GitHub Actions with the Nuvio and Trakt keys (run ${{ steps.req.outputs.run }}). Same signing key, installs over r700 and keeps your data. Not offered by the in-app updater."
+            --title "MugiVerse test build ${TAG##*-} (not checked on the Fold yet)" \
+            --notes "${{ steps.req.outputs.notes }}
+
+          Built by GitHub Actions run ${{ steps.req.outputs.run }}; same signing key as the published builds. Test build: the in-app updater never offers it."

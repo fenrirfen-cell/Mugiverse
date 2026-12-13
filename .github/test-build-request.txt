@@ -1,2 +1,3 @@
-48963387989
-test-atlas3-r701
+49175262249
+test-atlas4-r703
+Test build from feature/atlas-4 (Claude A + B merged): use-your-own Trakt/Simkl/MDBList key, one Settings header and bottom padding, title page without the availability box and with a Characters button, Atlas hidden, round Watch/Library buttons as the only mode switch, island swipe off, compass tap does nothing, and your place is kept when switching. First check: install over r701 without uninstalling and confirm your data is all there.
