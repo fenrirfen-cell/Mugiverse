@@ -15,4 +15,5 @@ actual object AppFeaturePolicy {
     actual val mediaPlaybackForegroundServiceEnabled: Boolean = false
     actual val downloadForegroundServiceEnabled: Boolean = false
     actual val customServerConnectionsEnabled: Boolean = true
+    actual val atlasEnabled: Boolean = false
 }

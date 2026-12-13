@@ -20,4 +20,9 @@ expect object AppFeaturePolicy {
     val mediaPlaybackForegroundServiceEnabled: Boolean
     val downloadForegroundServiceEnabled: Boolean
     val customServerConnectionsEnabled: Boolean
+    /**
+     * MugiVerse Atlas entry points (compass tap, Atlas screen, Story tools, Radar alerts row). Hidden for
+     * now without deleting code; Story Memory (via Characters), Rediscover and Release Radar data keep working.
+     */
+    val atlasEnabled: Boolean
 }

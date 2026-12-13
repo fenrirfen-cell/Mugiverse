@@ -154,6 +154,8 @@ fun DetailsCharactersButton(metaId: String, type: String, name: String, poster: 
  */
 @Composable
 fun AtlasStoryTools(metaId: String, type: String, name: String, poster: String?) {
+    // Not on the title page any more (Characters replaces it); hidden with Atlas
+    if (!com.nuvio.app.core.build.AppFeaturePolicy.atlasEnabled) return
     val seed = AtlasSeed(metaId, type, name, poster)
     val anime = metaId.startsWith("anilist:") || metaId.startsWith("mal:") || metaId.startsWith("kitsu:")
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {

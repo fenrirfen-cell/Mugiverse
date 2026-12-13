@@ -472,6 +472,8 @@ private fun RadarRow(e: RadarEntry, today: String, x: AtlasXStore.Data, onOpen: 
 /** Calendar header / Alerts menu entry point. */
 @Composable
 fun ReleaseRadarButton(modifier: Modifier = Modifier) {
+    // Atlas hidden: no Release Radar entry (its data and alerts keep working)
+    if (!com.nuvio.app.core.build.AppFeaturePolicy.atlasEnabled) return
     Text(
         "Release Radar", color = X.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
         modifier = modifier.defaultMinSize(minHeight = 48.dp).clip(RoundedCornerShape(50))
@@ -494,6 +496,8 @@ fun radarSoonCount(): Int {
 /** The Alerts menu row (Modern): Release Radar with how many releases are close. */
 @Composable
 fun RadarAlertsRow(onOpened: () -> Unit) {
+    // Atlas hidden: no Release Radar entry (its data and alerts keep working)
+    if (!com.nuvio.app.core.build.AppFeaturePolicy.atlasEnabled) return
     val count = remember { radarSoonCount() }
     Row(
         Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).clip(RoundedCornerShape(12.dp))
