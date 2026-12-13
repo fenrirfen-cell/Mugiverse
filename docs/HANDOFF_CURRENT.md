@@ -1,5 +1,11 @@
 # MugiVerse — current handoff (Dec 7, 2026)
 
+> **Dec 13: planned, NOT STARTED — anime/drama sources in the Ani-Drama section** (CloudStream, Aniyomi, Stremio):
+> `docs/plans/SOURCE_SECTIONS.md`. The owner wants it in the next big update, not as its own build.
+
+> **Dec 11 evening: latest APK = build run 48875838154 (not published)** — Universe/Franchise/Radar → title → Back
+> fixed and emulator-verified; results at the end of `docs/stabilization/MASTER_CHECKLIST.md`.
+
 > **Dec 10 evening: final stabilization APK = build run 48668660497 (not published).** Results, emulator checks and known
 > issues: end of `docs/stabilization/MASTER_CHECKLIST.md`. KB PR #7 reviewed, awaits the owner.
 
