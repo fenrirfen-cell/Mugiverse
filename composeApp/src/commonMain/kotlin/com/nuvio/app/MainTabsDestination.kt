@@ -117,9 +117,7 @@ internal fun MainTabsDestination(
         val mugi = fenrirBar && mugiStyleOn && ReadModeBridge.isAvailable
         var mugiMode by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(com.nuvio.app.mugi.MugiMode.WATCH) }
         val mugiLastTab = androidx.compose.runtime.remember { mutableMapOf<com.nuvio.app.mugi.MugiMode, AppScreenTab>() }
-        // when each mode was left: coming back within a minute returns to the same tab, later to its first tab
-        val mugiLeftAt = androidx.compose.runtime.remember { mutableMapOf<com.nuvio.app.mugi.MugiMode, kotlin.time.TimeMark>() }
-        fun mugiBackSoon(m: com.nuvio.app.mugi.MugiMode) = mugiLeftAt[m]?.let { it.elapsedNow().inWholeSeconds < 60 } == true
+        // switching modes keeps your place (no time limit): see mugiReturnTab
         androidx.compose.runtime.LaunchedEffect(selectedTab) {
             when (selectedTab) {
                 AppScreenTab.Home -> { mugiMode = com.nuvio.app.mugi.MugiMode.WATCH; com.nuvio.app.mugi.MugiAether.lastCinema = mugiMode }
@@ -140,10 +138,11 @@ internal fun MainTabsDestination(
             val want = mugiRequest ?: return@LaunchedEffect
             com.nuvio.app.mugi.MugiModeRequest.pending.value = null
             if (want == com.nuvio.app.mugi.MugiMode.READ) return@LaunchedEffect
-            val home = if (want == com.nuvio.app.mugi.MugiMode.ANI_DRAMA) AppScreenTab.AniDrama else AppScreenTab.Home
-            val last = mugiLastTab[want]?.takeIf { mugiBackSoon(want) }
+            // back from the Library: the same mode keeps its tab and scroll untouched (re-selecting the
+            // showing tab would scroll it to the top); another mode opens the tab it was last on
+            val target = com.nuvio.app.mugi.mugiReturnTab(want, mugiMode, selectedTab, mugiLastTab[want])
             mugiMode = want
-            onTabSelected(if (last == null || last == AppScreenTab.Home || last == AppScreenTab.AniDrama) home else last)
+            if (target != null) onTabSelected(target)
         }
         var mugiMenuOpen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
         val fenrirNavItems = listOfNotNull(
@@ -745,16 +744,15 @@ internal fun MainTabsDestination(
                                 alpha = 1f - islandHidden
                             },
                     ) {
-                        // Clear Water island + Eternal Lens: swipe the lens to roll between modes, tap it for the popover
+                        // Clear Water island + Eternal Lens; the round Library button beside it switches to the Library
                         val mugiSwitch: (com.nuvio.app.mugi.MugiMode) -> Unit = { picked ->
-                            mugiLeftAt[mugiMode] = kotlin.time.TimeSource.Monotonic.markNow()
                             when (picked) {
+                                // Cinema stays alive behind the Library (REORDER_TO_FRONT): tab and scroll are kept
                                 com.nuvio.app.mugi.MugiMode.READ -> ReadModeBridge.openRead?.invoke()
                                 else -> {
-                                    val home = if (picked == com.nuvio.app.mugi.MugiMode.ANI_DRAMA) AppScreenTab.AniDrama else AppScreenTab.Home
-                                    val last = mugiLastTab[picked]?.takeIf { mugiBackSoon(picked) }
+                                    val target = com.nuvio.app.mugi.mugiReturnTab(picked, mugiMode, selectedTab, mugiLastTab[picked])
                                     mugiMode = picked
-                                    onTabSelected(if (last == null || last == AppScreenTab.Home || last == AppScreenTab.AniDrama) home else last)
+                                    if (target != null) onTabSelected(target)
                                 }
                             }
                         }
