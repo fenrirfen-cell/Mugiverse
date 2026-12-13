@@ -1,0 +1,23 @@
+# Handoff: Atlas-4 test build (r703) — for any Claude that continues this
+
+Owner-approved plan (2026-12-13): first release from docs/stabilization/REVIEW_DESIGN_HANDOFF_2.md.
+- Claude A (Cinema fixes) → branch `feature/atlas-4-a` (app repo only): use-your-own Trakt/Simkl/MDBList key,
+  Settings single header + bottom padding, title page (no availability card, Characters button instead of Story tools,
+  "Plugins · checking" only while checking), `AppFeaturePolicy.atlasEnabled` (default false).
+- Claude B (navigation) → branch `feature/atlas-4-b` in BOTH repos (app + tsundoku1.0.0, submodule pinned): round
+  Library/Watch buttons as the only mode switch, island swipe off, compass tap does nothing (hold = Secret Library),
+  keep tab/category/sort/scroll when switching, Atlas Radar entry hidden.
+- B owns all navigation files (cm/mugi/MugiClearWater.kt, MainTabsDestination.kt, MugiShell.kt, androidApp/, reader
+  HomeScreen + MugiReadClearWater); A reports needed changes there instead of editing.
+
+## Lead's remaining steps
+1. Wait for both CI runs (fenrir-build.yml, publish=false, build_number 702) to pass on each branch.
+2. Create `feature/atlas-4` from `feature/atlas-3`, merge `-a` then `-b` (app); submodule pin = B's reader commit.
+   Apply any cross-file notes from the helpers' reports.
+3. Review the combined diff. Run fenrir-build.yml on `feature/atlas-4` with publish=false, build_number=703.
+4. Post it: write `.github/test-build-request.txt` (line 1 run id, line 2 `test-atlas4-r703`) and push — the
+   test-build-post.yml workflow checks signing key/package vs r649 and posts a pre-release (never `fenrir-*`).
+5. Give the owner the Fold checklist IN THIS ORDER: (1) install over r701 without uninstalling and confirm Library,
+   Secret Library, plugins, add-ons and settings are intact; (2) mode switch keeps place both ways; (3) paste Trakt key,
+   sign in, progress source Trakt, Continue Watching returns; then Settings rows/header, title page, compass, Atlas gone.
+Nothing goes to the update channel until the owner has tested it.
