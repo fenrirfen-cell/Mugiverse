@@ -21,3 +21,11 @@ Owner-approved plan (2026-12-13): first release from docs/stabilization/REVIEW_D
    Secret Library, plugins, add-ons and settings are intact; (2) mode switch keeps place both ways; (3) paste Trakt key,
    sign in, progress source Trakt, Continue Watching returns; then Settings rows/header, title page, compass, Atlas gone.
 Nothing goes to the update channel until the owner has tested it.
+
+## Status 2026-12-13 (lead)
+Done: A and B merged into `feature/atlas-4` (follow-ups: dead swipe settings removed; Atlas entries use
+`AppFeaturePolicy.atlasEnabled`). CI run 49175262249 green (build + all tests). Posted as pre-release
+`test-atlas4-r703` (versionCode 161703, package com.fenrirread.app, same signing cert as r649/r701).
+Next: owner's Fold test (checklist above + locked Secret Library Watch button → Cinema, Library stays locked on return).
+Nothing published to the fenrir-* channel. Known risks: Keystore failure falls back to plain Trakt tokens; iOS keys
+unencrypted; other profiles' Simkl/MDBList caches not cleared on key change; lens sits off-centre beside the new button.
