@@ -2,6 +2,7 @@ package com.nuvio.app.features.mdblist
 
 import com.nuvio.app.core.build.AppVersionConfig
 import com.nuvio.app.features.profiles.ProfileRepository
+import com.nuvio.app.features.tracking.TrackerKeys
 import com.nuvio.app.features.tracking.TrackingAuthProvider
 import com.nuvio.app.features.tracking.TrackingCapability
 import com.nuvio.app.features.tracking.TrackingProviderDescriptor
@@ -19,7 +20,7 @@ object MdbListTracker : TrackingAuthProvider {
     private val coroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val activeProfile = MutableStateFlow(ProfileRepository.activeProfileId)
     internal val store = MdbListAuthStore(PlatformMdbListAuthPersistence, activeProfile.value)
-    private val configuration = MdbListConfiguration(MdbListConfig.CLIENT_ID, AppVersionConfig.VERSION_NAME)
+    private val configuration = MdbListConfiguration({ TrackerKeys.mdbListClientId }, AppVersionConfig.VERSION_NAME)
     private val http = MdbListHttpClient(MdbListNetworkEngine(configuration))
     val auth = MdbListAuthRepository(http, configuration, store)
     internal val api = MdbListApiClient(http, auth, store)
@@ -77,6 +78,17 @@ object MdbListTracker : TrackingAuthProvider {
         activeProfile.value = ProfileRepository.activeProfileId
         store.selectProfile(activeProfile.value)
         authenticated.value = store.state.value.isAuthenticated
+    }
+
+    /**
+     * The MDBList client id changed (user key saved or removed): tokens belong to the old client,
+     * so sign MDBList out on every profile of this device.
+     */
+    fun onClientKeysChanged() {
+        account.stopPolling()
+        auth.cancelDeviceAuthorization()
+        store.clearAllProfiles()
+        authenticated.value = false
     }
 
     override fun clearLocalState() {

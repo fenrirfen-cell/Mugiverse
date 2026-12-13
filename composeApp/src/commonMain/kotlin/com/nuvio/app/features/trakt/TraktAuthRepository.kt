@@ -5,6 +5,7 @@ import com.nuvio.app.features.addons.httpGetTextWithHeaders
 import com.nuvio.app.features.addons.httpPostJsonWithHeaders
 import com.nuvio.app.features.addons.httpRequestRaw
 import com.nuvio.app.features.profiles.ProfileRepository
+import com.nuvio.app.features.tracking.TrackerKeys
 import com.nuvio.app.features.tracking.TrackingAuthProvider
 import com.nuvio.app.features.tracking.TrackingCapability
 import com.nuvio.app.features.tracking.TrackingProviderDescriptor
@@ -113,8 +114,7 @@ object TraktAuthRepository : TrackingAuthProvider {
         return _uiState.value
     }
 
-    fun hasRequiredCredentials(): Boolean =
-        TraktConfig.CLIENT_ID.isNotBlank() && TraktConfig.CLIENT_SECRET.isNotBlank()
+    fun hasRequiredCredentials(): Boolean = TrackerKeys.traktCredentials().isComplete
 
     fun onConnectRequested(profileId: Int = ProfileRepository.activeProfileId): String? {
         ensureLoaded(profileId)
@@ -161,8 +161,8 @@ object TraktAuthRepository : TrackingAuthProvider {
     fun onAuthCallbackReceived(callbackUrl: String) {
         val profileId = ProfileRepository.activeProfileId
         ensureLoaded(profileId)
-        if (!callbackUrl.startsWith("${TraktConfig.REDIRECT_URI}?", ignoreCase = true) &&
-            !callbackUrl.equals(TraktConfig.REDIRECT_URI, ignoreCase = true)
+        if (!callbackUrl.startsWith("${TrackerKeys.TRAKT_REDIRECT_URI}?", ignoreCase = true) &&
+            !callbackUrl.equals(TrackerKeys.TRAKT_REDIRECT_URI, ignoreCase = true)
         ) {
             return
         }
@@ -179,7 +179,7 @@ object TraktAuthRepository : TrackingAuthProvider {
     }
 
     private fun isTraktAuthCallback(url: String): Boolean =
-        url == TraktConfig.REDIRECT_URI || url.startsWith("${TraktConfig.REDIRECT_URI}?")
+        url == TrackerKeys.TRAKT_REDIRECT_URI || url.startsWith("${TrackerKeys.TRAKT_REDIRECT_URI}?")
 
     suspend fun authorizedHeaders(profileId: Int = currentProfileId): Map<String, String>? {
         ensureLoaded(profileId)
@@ -193,7 +193,7 @@ object TraktAuthRepository : TrackingAuthProvider {
 
         return mapOf(
             "trakt-api-version" to API_VERSION,
-            "trakt-api-key" to TraktConfig.CLIENT_ID,
+            "trakt-api-key" to TrackerKeys.traktClientId,
             "Authorization" to "Bearer $accessToken",
         )
     }
@@ -222,6 +222,21 @@ object TraktAuthRepository : TrackingAuthProvider {
         persist(profileId)
         publish()
         return authState.username
+    }
+
+    /**
+     * The Trakt client id/secret changed (user key saved or removed). Tokens belong to the old
+     * client, so this signs Trakt out locally on every profile of this device (no revoke: the old
+     * key may be gone).
+     */
+    fun onClientKeysChanged(profileIds: Iterable<Int>) {
+        val activeProfileId = ProfileRepository.activeProfileId
+        ensureLoaded(activeProfileId)
+        profileIds.filter { it != activeProfileId }.forEach(TraktAuthStorage::removeProfile)
+        TraktWatchedShowSnapshotRepository.clear()
+        authState = TraktAuthState()
+        persist(activeProfileId)
+        publish(isLoading = false, statusMessage = null, errorMessage = null)
     }
 
     fun onDisconnectRequested(profileId: Int = currentProfileId) {
@@ -293,9 +308,9 @@ object TraktAuthRepository : TrackingAuthProvider {
         val body = json.encodeToString(
             TraktAuthorizationCodeRequest(
                 code = code,
-                clientId = TraktConfig.CLIENT_ID,
-                clientSecret = TraktConfig.CLIENT_SECRET,
-                redirectUri = TraktConfig.REDIRECT_URI,
+                clientId = TrackerKeys.traktClientId,
+                clientSecret = TrackerKeys.traktClientSecret,
+                redirectUri = TrackerKeys.TRAKT_REDIRECT_URI,
             ),
         )
 
@@ -354,8 +369,8 @@ object TraktAuthRepository : TrackingAuthProvider {
             val body = json.encodeToString(
                 TraktRevokeRequest(
                     token = token,
-                    clientId = TraktConfig.CLIENT_ID,
-                    clientSecret = TraktConfig.CLIENT_SECRET,
+                    clientId = TrackerKeys.traktClientId,
+                    clientSecret = TrackerKeys.traktClientSecret,
                 ),
             )
             runCatching {
@@ -391,9 +406,9 @@ object TraktAuthRepository : TrackingAuthProvider {
         val body = json.encodeToString(
             TraktRefreshTokenRequest(
                 refreshToken = refreshToken,
-                clientId = TraktConfig.CLIENT_ID,
-                clientSecret = TraktConfig.CLIENT_SECRET,
-                redirectUri = TraktConfig.REDIRECT_URI,
+                clientId = TrackerKeys.traktClientId,
+                clientSecret = TrackerKeys.traktClientSecret,
+                redirectUri = TrackerKeys.TRAKT_REDIRECT_URI,
             ),
         )
 
@@ -518,8 +533,8 @@ object TraktAuthRepository : TrackingAuthProvider {
 
     private fun buildAuthorizationUrl(state: String): String {
         val responseType = "code"
-        val encodedClientId = TraktConfig.CLIENT_ID.encodeURLParameter()
-        val encodedRedirectUri = TraktConfig.REDIRECT_URI.encodeURLParameter()
+        val encodedClientId = TrackerKeys.traktClientId.encodeURLParameter()
+        val encodedRedirectUri = TrackerKeys.TRAKT_REDIRECT_URI.encodeURLParameter()
         val encodedState = state.encodeURLParameter()
         return "$AUTHORIZE_URL?response_type=$responseType&client_id=$encodedClientId&redirect_uri=$encodedRedirectUri&state=$encodedState"
     }

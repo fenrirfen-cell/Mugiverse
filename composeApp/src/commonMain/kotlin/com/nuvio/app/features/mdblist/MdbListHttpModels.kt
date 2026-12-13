@@ -5,11 +5,20 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-data class MdbListConfiguration(
-    val clientId: String,
+/** [clientId] is read on every use, so a key the user pastes at runtime applies at once. */
+class MdbListConfiguration(
+    private val clientIdProvider: () -> String,
     val appVersion: String,
     val baseUrl: String = "https://api.mdblist.com"
-)
+) {
+    constructor(
+        clientId: String,
+        appVersion: String,
+        baseUrl: String = "https://api.mdblist.com"
+    ) : this({ clientId }, appVersion, baseUrl)
+
+    val clientId: String get() = clientIdProvider()
+}
 
 enum class MdbListHttpMethod { GET, POST, PUT, DELETE }
 

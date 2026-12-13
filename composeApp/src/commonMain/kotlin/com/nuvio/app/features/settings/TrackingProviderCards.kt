@@ -74,6 +74,10 @@ import com.nuvio.app.features.simkl.SimklBrandAsset
 import com.nuvio.app.features.simkl.SimklConnectionMode
 import com.nuvio.app.features.simkl.SimklSyncRepository
 import com.nuvio.app.features.simkl.simklBrandPainter
+import com.nuvio.app.features.tracking.TrackerKeyActions
+import com.nuvio.app.features.tracking.TrackerKeyField
+import com.nuvio.app.features.tracking.TrackerKeys
+import com.nuvio.app.features.tracking.TrackerUserKeys
 import com.nuvio.app.features.tracking.TrackingProviderId
 import com.nuvio.app.features.tracking.TrackingRefreshIntent
 import com.nuvio.app.features.trakt.TraktAuthRepository
@@ -121,6 +125,10 @@ import nuvio.composeapp.generated.resources.settings_trakt_missing_credentials
 import nuvio.composeapp.generated.resources.settings_trakt_open_login
 import nuvio.composeapp.generated.resources.settings_trakt_save_actions_description
 import nuvio.composeapp.generated.resources.settings_trakt_sign_in_description
+import nuvio.composeapp.generated.resources.tracker_key_client_id
+import nuvio.composeapp.generated.resources.tracker_key_client_secret
+import nuvio.composeapp.generated.resources.tracker_key_redirect_hint
+import nuvio.composeapp.generated.resources.tracker_key_unavailable
 import org.jetbrains.compose.resources.stringResource
 
 internal enum class TrackingBrand(val displayName: String) {
@@ -174,6 +182,7 @@ internal fun TrackingProviderCards(
         SimklSyncRepository.state
     }.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val userKeys by remember { TrackerKeys.userKeys }.collectAsStateWithLifecycle()
     var showSyncInfo by rememberSaveable { mutableStateOf(false) }
     val onSimklSyncRequested: () -> Unit = {
         scope.launch {
@@ -193,17 +202,19 @@ internal fun TrackingProviderCards(
     ) {
         TraktProviderCard(
             uiState = traktUiState,
+            userKeys = userKeys,
             modifier = Modifier.fillMaxWidth(),
         )
         SimklProviderCard(
             uiState = simklUiState,
+            userKeys = userKeys,
             isSyncing = syncState.isLoading,
             syncErrorMessage = syncState.errorMessage,
             onSyncRequested = onSimklSyncRequested,
             onInfoRequested = { showSyncInfo = true },
             modifier = Modifier.fillMaxWidth(),
         )
-        MdbListProviderCard(Modifier.fillMaxWidth())
+        MdbListProviderCard(userKeys = userKeys, modifier = Modifier.fillMaxWidth())
     }
 
     if (showSyncInfo) {
@@ -214,8 +225,15 @@ internal fun TrackingProviderCards(
 @Composable
 private fun TraktProviderCard(
     uiState: TraktAuthUiState,
+    userKeys: TrackerUserKeys,
     modifier: Modifier,
 ) {
+    val showKeyEditor = !uiState.credentialsConfigured ||
+        userKeys.has(TrackerKeyField.TRAKT_CLIENT_ID) ||
+        userKeys.has(TrackerKeyField.TRAKT_CLIENT_SECRET)
+    val keyHint = stringResource(Res.string.tracker_key_redirect_hint, "trakt.tv/oauth/applications", TrackerKeys.TRAKT_REDIRECT_URI)
+    val clientIdLabel = stringResource(Res.string.tracker_key_client_id)
+    val clientSecretLabel = stringResource(Res.string.tracker_key_client_secret)
     TrackingProviderCard(
         brand = TrackingBrand.TRAKT,
         mode = uiState.mode.toTrackingConnectionCardMode(),
@@ -245,18 +263,40 @@ private fun TraktProviderCard(
         onCancelAuthorization = TraktAuthRepository::onCancelAuthorization,
         onDisconnect = TraktAuthRepository::onDisconnectRequested,
         modifier = modifier,
+        showKeyEditor = showKeyEditor,
+        keyEditor = {
+            TrackerKeyEditor(
+                trackerName = TrackingBrand.TRAKT.displayName,
+                inputs = listOf(
+                    TrackerKeyInput(TrackerKeyField.TRAKT_CLIENT_ID, clientIdLabel),
+                    TrackerKeyInput(TrackerKeyField.TRAKT_CLIENT_SECRET, clientSecretLabel),
+                ),
+                storedKeys = userKeys,
+                hint = keyHint,
+                onSave = { values ->
+                    TrackerKeyActions.saveTrakt(
+                        clientId = values[TrackerKeyField.TRAKT_CLIENT_ID],
+                        clientSecret = values[TrackerKeyField.TRAKT_CLIENT_SECRET],
+                    )
+                },
+            )
+        },
     )
 }
 
 @Composable
 private fun SimklProviderCard(
     uiState: SimklAuthUiState,
+    userKeys: TrackerUserKeys,
     isSyncing: Boolean,
     syncErrorMessage: String?,
     onSyncRequested: () -> Unit,
     onInfoRequested: () -> Unit,
     modifier: Modifier,
 ) {
+    val showKeyEditor = !uiState.credentialsConfigured || userKeys.has(TrackerKeyField.SIMKL_CLIENT_ID)
+    val keyHint = stringResource(Res.string.tracker_key_redirect_hint, "simkl.com/settings/developer", TrackerKeys.SIMKL_REDIRECT_URI)
+    val clientIdLabel = stringResource(Res.string.tracker_key_client_id)
     TrackingProviderCard(
         brand = TrackingBrand.SIMKL,
         mode = uiState.mode.toTrackingConnectionCardMode(),
@@ -290,6 +330,16 @@ private fun SimklProviderCard(
         onInfoRequested = onInfoRequested,
         onDisconnect = SimklAuthRepository::onDisconnectRequested,
         modifier = modifier,
+        showKeyEditor = showKeyEditor,
+        keyEditor = {
+            TrackerKeyEditor(
+                trackerName = TrackingBrand.SIMKL.displayName,
+                inputs = listOf(TrackerKeyInput(TrackerKeyField.SIMKL_CLIENT_ID, clientIdLabel)),
+                storedKeys = userKeys,
+                hint = keyHint,
+                onSave = { values -> TrackerKeyActions.saveSimkl(values[TrackerKeyField.SIMKL_CLIENT_ID]) },
+            )
+        },
     )
 }
 
@@ -323,6 +373,8 @@ internal fun TrackingProviderCard(
     onSyncRequested: (() -> Unit)? = null,
     onInfoRequested: (() -> Unit)? = null,
     onDisconnect: () -> Unit,
+    showKeyEditor: Boolean = false,
+    keyEditor: @Composable () -> Unit = {},
 ) {
     val tokens = MaterialTheme.nuvio
     val uriHandler = LocalUriHandler.current
@@ -342,7 +394,11 @@ internal fun TrackingProviderCard(
     val connectionLabel = when (mode) {
         TrackingConnectionCardMode.CONNECTED -> connectedLabel
         TrackingConnectionCardMode.AWAITING_APPROVAL -> finishSignInLabel
-        TrackingConnectionCardMode.DISCONNECTED -> stringResource(Res.string.settings_tracking_not_connected)
+        TrackingConnectionCardMode.DISCONNECTED -> if (credentialsConfigured) {
+            stringResource(Res.string.settings_tracking_not_connected)
+        } else {
+            stringResource(Res.string.tracker_key_unavailable)
+        }
     }
 
     fun openUrl(url: String?) {
@@ -498,7 +554,7 @@ internal fun TrackingProviderCard(
                                 enabled = credentialsConfigured && !isLoading,
                                 onClick = { actionScope.launch { openUrl(onConnectRequested()) } },
                             )
-                            if (!credentialsConfigured) {
+                            if (!credentialsConfigured && !showKeyEditor) {
                                 TrackingBrandMessage(
                                     text = missingCredentialsMessage,
                                     isError = true,
@@ -506,6 +562,8 @@ internal fun TrackingProviderCard(
                             }
                         }
                     }
+
+                    if (showKeyEditor) keyEditor()
 
                     statusMessage?.takeIf(String::isNotBlank)?.let { message ->
                         TrackingBrandMessage(text = message, isError = false)
