@@ -62,24 +62,26 @@ fun HomescreenSettingsScreen(
         HomeCatalogSettingsRepository.syncCollections(collections)
     }
 
-    NuvioScreen(
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        stickyHeader {
-            NuvioScreenHeader(
-                title = stringResource(Res.string.compose_settings_page_homescreen),
-                onBack = onBack,
+    ProvideSettingsIslandPadding {
+        NuvioScreen(
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            stickyHeader {
+                NuvioScreenHeader(
+                    title = stringResource(Res.string.compose_settings_page_homescreen),
+                    onBack = onBack,
+                )
+            }
+            homescreenSettingsContent(
+                isTablet = false,
+                heroEnabled = homescreenSettingsUiState.heroEnabled,
+                showCatalogType = homescreenSettingsUiState.showCatalogType,
+                hideUnreleasedContent = homescreenSettingsUiState.hideUnreleasedContent,
+                items = homescreenSettingsUiState.items,
+                isCatalogLoading = addonManifestsLoading,
+                catalogErrorMessage = addonManifestErrorMessage,
             )
         }
-        homescreenSettingsContent(
-            isTablet = false,
-            heroEnabled = homescreenSettingsUiState.heroEnabled,
-            showCatalogType = homescreenSettingsUiState.showCatalogType,
-            hideUnreleasedContent = homescreenSettingsUiState.hideUnreleasedContent,
-            items = homescreenSettingsUiState.items,
-            isCatalogLoading = addonManifestsLoading,
-            catalogErrorMessage = addonManifestErrorMessage,
-        )
     }
 }
 
@@ -92,19 +94,21 @@ fun MetaScreenSettingsScreen(
         MetaScreenSettingsRepository.uiState
     }.collectAsStateWithLifecycle()
 
-    NuvioScreen(
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        stickyHeader {
-            NuvioScreenHeader(
-                title = stringResource(Res.string.compose_settings_page_meta_screen),
-                onBack = onBack,
+    ProvideSettingsIslandPadding {
+        NuvioScreen(
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            stickyHeader {
+                NuvioScreenHeader(
+                    title = stringResource(Res.string.compose_settings_page_meta_screen),
+                    onBack = onBack,
+                )
+            }
+            metaScreenSettingsContent(
+                isTablet = false,
+                uiState = metaScreenSettingsUiState,
             )
         }
-        metaScreenSettingsContent(
-            isTablet = false,
-            uiState = metaScreenSettingsUiState,
-        )
     }
 }
 
@@ -117,27 +121,29 @@ fun ContinueWatchingSettingsScreen(
         ContinueWatchingPreferencesRepository.uiState
     }.collectAsStateWithLifecycle()
 
-    NuvioScreen(
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        stickyHeader {
-            NuvioScreenHeader(
-                title = stringResource(Res.string.compose_settings_page_continue_watching),
-                onBack = onBack,
+    ProvideSettingsIslandPadding {
+        NuvioScreen(
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            stickyHeader {
+                NuvioScreenHeader(
+                    title = stringResource(Res.string.compose_settings_page_continue_watching),
+                    onBack = onBack,
+                )
+            }
+            continueWatchingSettingsContent(
+                isTablet = false,
+                isVisible = continueWatchingPreferencesUiState.isVisible,
+                style = continueWatchingPreferencesUiState.style,
+                upNextFromFurthestEpisode = continueWatchingPreferencesUiState.upNextFromFurthestEpisode,
+                useEpisodeThumbnails = continueWatchingPreferencesUiState.useEpisodeThumbnails,
+                showUnairedNextUp = continueWatchingPreferencesUiState.showUnairedNextUp,
+                blurNextUp = continueWatchingPreferencesUiState.blurNextUp,
+                showResumePromptOnLaunch = continueWatchingPreferencesUiState.showResumePromptOnLaunch,
+                sortMode = continueWatchingPreferencesUiState.sortMode,
+                clickAction = continueWatchingPreferencesUiState.clickAction,
             )
         }
-        continueWatchingSettingsContent(
-            isTablet = false,
-            isVisible = continueWatchingPreferencesUiState.isVisible,
-            style = continueWatchingPreferencesUiState.style,
-            upNextFromFurthestEpisode = continueWatchingPreferencesUiState.upNextFromFurthestEpisode,
-            useEpisodeThumbnails = continueWatchingPreferencesUiState.useEpisodeThumbnails,
-            showUnairedNextUp = continueWatchingPreferencesUiState.showUnairedNextUp,
-            blurNextUp = continueWatchingPreferencesUiState.blurNextUp,
-            showResumePromptOnLaunch = continueWatchingPreferencesUiState.showResumePromptOnLaunch,
-            sortMode = continueWatchingPreferencesUiState.sortMode,
-            clickAction = continueWatchingPreferencesUiState.clickAction,
-        )
     }
 }
 
@@ -149,16 +155,18 @@ fun AddonsSettingsScreen(
         AddonRepository.initialize()
     }
 
-    NuvioScreen(
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        stickyHeader {
-            NuvioScreenHeader(
-                title = stringResource(Res.string.compose_settings_page_addons),
-                onBack = onBack,
-            )
+    ProvideSettingsIslandPadding {
+        NuvioScreen(
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            stickyHeader {
+                NuvioScreenHeader(
+                    title = stringResource(Res.string.compose_settings_page_addons),
+                    onBack = onBack,
+                )
+            }
+            addonsSettingsContent()
         }
-        addonsSettingsContent()
     }
 }
 
@@ -175,16 +183,18 @@ fun PluginsSettingsScreen(
         PluginRepository.initialize()
     }
 
-    NuvioScreen(
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        stickyHeader {
-            NuvioScreenHeader(
-                title = stringResource(Res.string.compose_settings_page_plugins),
-                onBack = onBack,
-            )
+    ProvideSettingsIslandPadding {
+        NuvioScreen(
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            stickyHeader {
+                NuvioScreenHeader(
+                    title = stringResource(Res.string.compose_settings_page_plugins),
+                    onBack = onBack,
+                )
+            }
+            pluginsSettingsContent()
         }
-        pluginsSettingsContent()
     }
 }
 
@@ -192,17 +202,19 @@ fun PluginsSettingsScreen(
 fun AccountSettingsScreen(
     onBack: () -> Unit,
 ) {
-    NuvioScreen(
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        stickyHeader {
-            NuvioScreenHeader(
-                title = stringResource(Res.string.compose_settings_page_account),
-                onBack = onBack,
+    ProvideSettingsIslandPadding {
+        NuvioScreen(
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            stickyHeader {
+                NuvioScreenHeader(
+                    title = stringResource(Res.string.compose_settings_page_account),
+                    onBack = onBack,
+                )
+            }
+            accountSettingsContent(
+                isTablet = false,
             )
         }
-        accountSettingsContent(
-            isTablet = false,
-        )
     }
 }
