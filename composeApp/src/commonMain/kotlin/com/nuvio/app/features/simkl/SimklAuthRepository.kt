@@ -1,6 +1,7 @@
 package com.nuvio.app.features.simkl
 
 import co.touchlab.kermit.Logger
+import com.nuvio.app.features.tracking.TrackerKeys
 import com.nuvio.app.features.tracking.TrackingAuthProvider
 import com.nuvio.app.features.tracking.TrackingCapability
 import com.nuvio.app.features.tracking.TrackingProviderDescriptor
@@ -88,7 +89,7 @@ object SimklAuthRepository : TrackingAuthProvider {
         return uiState.value
     }
 
-    fun hasRequiredCredentials(): Boolean = SimklConfig.CLIENT_ID.isNotBlank()
+    fun hasRequiredCredentials(): Boolean = TrackerKeys.simklClientId.isNotBlank()
 
     fun onConnectRequested(): String? {
         ensureLoaded()
@@ -145,7 +146,7 @@ object SimklAuthRepository : TrackingAuthProvider {
 
     override fun handleAuthCallback(url: String): Boolean {
         ensureLoaded()
-        return when (val callback = parseSimklAuthCallback(url, SimklConfig.REDIRECT_URI)) {
+        return when (val callback = parseSimklAuthCallback(url, TrackerKeys.SIMKL_REDIRECT_URI)) {
             SimklAuthCallback.NotSimkl -> false
             SimklAuthCallback.Invalid -> {
                 clearPendingAuthorization()
@@ -169,6 +170,15 @@ object SimklAuthRepository : TrackingAuthProvider {
         persistMetadata()
         SimklSyncRepository.clearLocalState()
         publish(error = null)
+    }
+
+    /**
+     * The Simkl client id changed (user key saved or removed): the old tokens belong to the old
+     * client, so sign Simkl out on every profile of this device.
+     */
+    fun onClientKeysChanged(profileIds: Iterable<Int>, activeProfileId: Int) {
+        profileIds.filter { it != activeProfileId }.forEach(SimklAuthStorage::removeProfile)
+        onDisconnectRequested()
     }
 
     internal fun authorizedAccessToken(): String? {
@@ -229,9 +239,9 @@ object SimklAuthRepository : TrackingAuthProvider {
 
             val request = SimklTokenRequest(
                 code = callback.code,
-                clientId = SimklConfig.CLIENT_ID,
+                clientId = TrackerKeys.simklClientId,
                 codeVerifier = verifier,
-                redirectUri = SimklConfig.REDIRECT_URI,
+                redirectUri = TrackerKeys.SIMKL_REDIRECT_URI,
             )
             val response = try {
                 SimklApi.client.execute(
@@ -384,9 +394,9 @@ object SimklAuthRepository : TrackingAuthProvider {
 
     private fun authorizationUrl(material: SimklPkceMaterial): String =
         buildSimklAuthorizationUrl(
-            clientId = SimklConfig.CLIENT_ID,
-            redirectUri = SimklConfig.REDIRECT_URI,
-            appName = SimklConfig.APP_NAME,
+            clientId = TrackerKeys.simklClientId,
+            redirectUri = TrackerKeys.SIMKL_REDIRECT_URI,
+            appName = TrackerKeys.SIMKL_APP_NAME,
             appVersion = simklAppVersion,
             material = material,
         )

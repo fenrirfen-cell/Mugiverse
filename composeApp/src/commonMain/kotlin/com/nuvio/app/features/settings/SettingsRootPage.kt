@@ -81,10 +81,11 @@ internal fun LazyListScope.settingsRootContent(
     mugi: Boolean = false,
     mugiGroup: MugiSettingsGroup? = null,
     onSearchClick: (() -> Unit)? = null,
+    mugiHeaderInScreen: Boolean = false,
 ) {
     // MugiVerse: Captain's Log, Watch Party, then four categories (each opens its own list).
     if (mugi && category == null) {
-        mugiSettingsRootContent(isTablet, mugiGroup, onPageClick, onSwitchProfileClick, onWatchPartyClick, onSearchClick)
+        mugiSettingsRootContent(isTablet, mugiGroup, onPageClick, onSwitchProfileClick, onWatchPartyClick, onSearchClick, mugiHeaderInScreen)
         return
     }
     // MugiVerse: Captain's Log (stats, streaks and bounties) at the very top.
@@ -402,9 +403,10 @@ private fun LazyListScope.mugiSettingsRootContent(
     onSwitchProfileClick: (() -> Unit)?,
     onWatchPartyClick: (() -> Unit)?,
     onSearchClick: (() -> Unit)?,
+    headerInScreen: Boolean,
 ) {
     item(key = "mugi-settings-title") {
-        MugiSettingsTitle(group, onSearchClick)
+        MugiSettingsTitle(group, onSearchClick, headerInScreen)
     }
     if (group == null) {
         item(key = "mugi-profile-card") { MugiProfileCard(onSwitchProfileClick) }
@@ -538,9 +540,10 @@ private fun LazyListScope.mugiSettingsRootContent(
 }
 
 @Composable
-private fun MugiSettingsTitle(group: MugiSettingsGroup?, onSearchClick: (() -> Unit)?) {
-    // Modern root: the page title and its search button are in the screen header
-    if (com.nuvio.app.mugi.MugiAppStyle.modern && group == null) return
+private fun MugiSettingsTitle(group: MugiSettingsGroup?, onSearchClick: (() -> Unit)?, headerInScreen: Boolean) {
+    // Modern: the screen header shows the page title (and Back when a group is open, search only
+    // on the Settings home), so no second title row is drawn here.
+    if (com.nuvio.app.mugi.MugiAppStyle.modern && (group == null || headerInScreen)) return
     Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 4.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -563,7 +566,8 @@ private fun MugiSettingsTitle(group: MugiSettingsGroup?, onSearchClick: (() -> U
             maxLines = 1,
             modifier = Modifier.weight(1f),
         )
-        if (onSearchClick != null) {
+        // Settings search only on the Settings home, not inside an open group
+        if (onSearchClick != null && group == null) {
             androidx.compose.foundation.layout.Box(
                 Modifier
                     .size(48.dp)

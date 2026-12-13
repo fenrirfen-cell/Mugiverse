@@ -1,6 +1,7 @@
 package com.nuvio.app.features.simkl
 
 import com.nuvio.app.core.build.AppVersionConfig
+import com.nuvio.app.features.tracking.TrackerKeys
 import io.ktor.http.encodeURLParameter
 
 internal const val SIMKL_API_BASE_URL = "https://api.simkl.com"
@@ -18,8 +19,8 @@ internal fun buildSimklApiUrl(
     }
     val parameters = linkedMapOf<String, String>().apply {
         putAll(query)
-        put("client_id", SimklConfig.CLIENT_ID)
-        put("app-name", SimklConfig.APP_NAME)
+        put("client_id", TrackerKeys.simklClientId)
+        put("app-name", TrackerKeys.SIMKL_APP_NAME)
         put("app-version", simklAppVersion)
     }
     return buildString {
@@ -38,7 +39,7 @@ internal fun simklRequestHeaders(
     accessToken: String? = null,
     contentTypeJson: Boolean = false,
 ): Map<String, String> = buildMap {
-    put("User-Agent", "${SimklConfig.APP_NAME}/$simklAppVersion")
+    put("User-Agent", "${TrackerKeys.SIMKL_APP_NAME}/$simklAppVersion")
     put("Accept", "application/json")
     accessToken?.trim()?.takeIf(String::isNotBlank)?.let { token ->
         put("Authorization", "Bearer $token")

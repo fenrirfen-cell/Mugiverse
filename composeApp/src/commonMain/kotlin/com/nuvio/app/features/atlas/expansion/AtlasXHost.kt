@@ -96,6 +96,7 @@ fun AtlasExpansionHost(onOpen: ((MetaPreview) -> Unit)?, pageId: String? = null,
         is AtlasXScreen.Universe -> UniverseExplorer(s.seed, back, open)
         is AtlasXScreen.Bridge -> StoryBridge(s.seed, back, open)
         is AtlasXScreen.Memory -> StoryMemory(s.seed, back, open)
+        is AtlasXScreen.Characters -> StoryCharactersPage(s.seed, back)
         is AtlasXScreen.Planner -> CatchUpPlanner(s.franchiseKey, back, open)
         is AtlasXScreen.PlannerFor -> PlannerForSeed(s.seed, back, open)
         is AtlasXScreen.Radar -> ReleaseRadar(s.franchiseKey, back, open)
@@ -136,11 +137,25 @@ private fun ActionChip(label: String, onClick: () -> Unit) {
 }
 
 /**
+ * Title page: one "Characters" button. Opens the Story Memory character gallery on its own page, keeping
+ * its Spoiler Shield (Spoiler-safe by default). Nothing loads until tapped. Works with Atlas hidden.
+ */
+@Composable
+fun DetailsCharactersButton(metaId: String, type: String, name: String, poster: String?) {
+    val seed = AtlasSeed(metaId, type, name, poster)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp)) {
+        ActionChip("Characters") { AtlasXNav.open(AtlasXScreen.Characters(seed)) }
+    }
+}
+
+/**
  * Details page (Modern): "Story tools" row under the availability card. Bridge only for titles with an
  * AniList-linked id (anime); nothing is fetched until you tap.
  */
 @Composable
 fun AtlasStoryTools(metaId: String, type: String, name: String, poster: String?) {
+    // Not on the title page any more (Characters replaces it); hidden with Atlas
+    if (!com.nuvio.app.core.build.AppFeaturePolicy.atlasEnabled) return
     val seed = AtlasSeed(metaId, type, name, poster)
     val anime = metaId.startsWith("anilist:") || metaId.startsWith("mal:") || metaId.startsWith("kitsu:")
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {

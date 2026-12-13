@@ -12,6 +12,9 @@ import com.nuvio.app.features.mdblist.messageResource
 import com.nuvio.app.features.mdblist.MdbListAuthError
 import com.nuvio.app.features.mdblist.MdbListSyncError
 import com.nuvio.app.features.mdblist.MdbListTracker
+import com.nuvio.app.features.tracking.TrackerKeyActions
+import com.nuvio.app.features.tracking.TrackerKeyField
+import com.nuvio.app.features.tracking.TrackerUserKeys
 import com.nuvio.app.features.tracking.TrackingProviderId
 import com.nuvio.app.features.tracking.TrackingRefreshIntent
 import com.nuvio.app.features.watchprogress.WatchProgressSourceCoordinator
@@ -20,7 +23,10 @@ import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-internal fun MdbListProviderCard(modifier: Modifier = Modifier) {
+internal fun MdbListProviderCard(
+    userKeys: TrackerUserKeys,
+    modifier: Modifier = Modifier,
+) {
     val auth by remember { MdbListTracker.ensureLoaded(); MdbListTracker.auth.state }.collectAsStateWithLifecycle()
     val accountStatus by MdbListTracker.account.status.collectAsStateWithLifecycle()
     val sync by MdbListTracker.sync.state.collectAsStateWithLifecycle()
@@ -30,6 +36,11 @@ internal fun MdbListProviderCard(modifier: Modifier = Modifier) {
     LaunchedEffect(auth.scope) {
         if (auth.session != null) MdbListTracker.account.resumePolling(auth.scope)
     }
+    // userKeys is read here so the card recomposes when a key is saved or removed.
+    val credentialsConfigured = MdbListTracker.auth.hasRequiredCredentials()
+    val showKeyEditor = !credentialsConfigured || userKeys.has(TrackerKeyField.MDBLIST_CLIENT_ID)
+    val clientIdLabel = stringResource(Res.string.tracker_key_client_id)
+    val keyHint = stringResource(Res.string.tracker_key_mdblist_hint)
     TrackingProviderCard(
         brand = TrackingBrand.MDBLIST,
         mode = when {
@@ -37,7 +48,7 @@ internal fun MdbListProviderCard(modifier: Modifier = Modifier) {
             auth.session != null -> TrackingConnectionCardMode.AWAITING_APPROVAL
             else -> TrackingConnectionCardMode.DISCONNECTED
         },
-        credentialsConfigured = MdbListTracker.auth.hasRequiredCredentials(),
+        credentialsConfigured = credentialsConfigured,
         isLoading = status?.isBusy == true,
         connectedLabel = stringResource(Res.string.settings_mdblist_connected_as, auth.user?.username ?: stringResource(Res.string.settings_mdblist_account_fallback)),
         connectedDescription = stringResource(Res.string.settings_mdblist_connected_description),
@@ -79,6 +90,16 @@ internal fun MdbListProviderCard(modifier: Modifier = Modifier) {
             }
         },
         modifier = modifier,
+        showKeyEditor = showKeyEditor,
+        keyEditor = {
+            TrackerKeyEditor(
+                trackerName = TrackingBrand.MDBLIST.displayName,
+                inputs = listOf(TrackerKeyInput(TrackerKeyField.MDBLIST_CLIENT_ID, clientIdLabel)),
+                storedKeys = userKeys,
+                hint = keyHint,
+                onSave = { values -> TrackerKeyActions.saveMdbList(values[TrackerKeyField.MDBLIST_CLIENT_ID]) },
+            )
+        },
     )
 }
 

@@ -673,6 +673,33 @@ internal fun StoryMemory(seed: AtlasSeed, onBack: () -> Unit, onOpen: (MetaPrevi
 }
 
 /**
+ * Details page "Characters": the Story Memory character gallery on its own page, with the same Spoiler
+ * Shield (Spoiler-safe by default, Full story only after a warning). Same data as Story Memory.
+ */
+@Composable
+internal fun StoryCharactersPage(seed: AtlasSeed, onBack: () -> Unit) {
+    var data by remember(seed) { mutableStateOf<MemoryData?>(null) }
+    var loading by remember(seed) { mutableStateOf(true) }
+    LaunchedEffect(seed) {
+        data = runCatching { AtlasWork.run { StoryMemoryRepository.load(seed) } }.getOrNull()
+        loading = false
+    }
+    XPage("Characters", onBack, subtitle = data?.title ?: seed.name) {
+        val d = data
+        when {
+            loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = X.Accent) }
+            d == null -> Note("This title has no reliable TMDB or AniList link, so its characters can't be listed safely. Titles are never matched by name.", Modifier.padding(top = 16.dp))
+            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+                item(key = "chars") { Column { CharacterGallery(seed, d) } }
+                item(key = "credits") {
+                    XCredits { IntelSourcesNote(setOf("tmdb", "wikidata", "kb", "anidb")) }
+                }
+            }
+        }
+    }
+}
+
+/**
  * Optional on-device condensing of the revealed summaries (Settings → On-device AI recaps). Only on tap; the
  * result is shown only if every name and number in it appears in the source summaries.
  */

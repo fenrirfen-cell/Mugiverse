@@ -141,6 +141,11 @@ private val OnAccent = Color(0xFF06222E)
  */
 @Composable
 fun AtlasScreen(onDismiss: () -> Unit, onOpen: ((MetaPreview) -> Unit)?) {
+    // Atlas is hidden for now (AppFeaturePolicy.atlasEnabled): never show it, and drop the open request
+    if (!com.nuvio.app.core.build.AppFeaturePolicy.atlasEnabled) {
+        androidx.compose.runtime.LaunchedEffect(Unit) { AtlasNav.closedByUser() }
+        return
+    }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val state by AtlasRepository.state.collectAsState()
         val scope = rememberCoroutineScope()
