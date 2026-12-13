@@ -18,6 +18,12 @@ class MdbListConfiguration(
     ) : this({ clientId }, appVersion, baseUrl)
 
     val clientId: String get() = clientIdProvider()
+
+    fun copy(
+        clientId: String = this.clientId,
+        appVersion: String = this.appVersion,
+        baseUrl: String = this.baseUrl,
+    ): MdbListConfiguration = MdbListConfiguration(clientId, appVersion, baseUrl)
 }
 
 enum class MdbListHttpMethod { GET, POST, PUT, DELETE }
