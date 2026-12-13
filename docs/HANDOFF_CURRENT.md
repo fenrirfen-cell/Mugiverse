@@ -1,5 +1,15 @@
 # MugiVerse — current handoff (Dec 7, 2026)
 
+> **Dec 13: OWNER-REPORTED BUG (not investigated on a device yet) — stuck on a CloudStream/Aniyomi source.** Once a
+> source/plugin is picked as Home, the owner can't switch back to the Stremio add-on home ("Nuvio Home").
+> Leads: the picker (`readmode/FenrirSourceHomeUi.kt` → `FenrirSourcePickerPanel`) does have a "Nuvio Home · Stremio
+> add-on catalogs" row that calls `select(null)`, so the likely problem is reaching the picker or that row in
+> MugiVerse: check how the picker opens once a source is selected (`MainTabsDestination.kt`: `showKind` hides the
+> Movies/TV selector when `FenrirSourceHome.selected != null`; `aetherSources` → `FenrirSourceSheet`), whether the
+> row is visible/tappable in the MugiVerse sheet, and that the pick isn't restored again from the saved setting
+> (`FenrirSourceHome.install`). Fix with the source-sections work below (same picker); verify on the emulator: pick a
+> CloudStream source, then return to Nuvio Home, on all four sizes.
+
 > **Dec 13: planned, NOT STARTED — anime/drama sources in the Ani-Drama section** (CloudStream, Aniyomi, Stremio):
 > `docs/plans/SOURCE_SECTIONS.md`. The owner wants it in the next big update, not as its own build.
 

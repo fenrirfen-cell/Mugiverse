@@ -22,6 +22,11 @@ section, not Cinema. **Owner said: wait — do it as part of the next big update
 3. **Ani-Drama gets the same source picker**, listing only anime/drama sources; Cinema's lists the rest.
 4. Unchanged: Continue Watching, playback, existing picks, "keep these rows on Home too" setting. No servers.
 
+## Also fix in this update (owner report, Dec 13)
+After picking a CloudStream/Aniyomi source as Home, the owner can't get back to the Stremio add-on home. Details and
+leads in `docs/HANDOFF_CURRENT.md` (Dec 13 bug note). The reworked pickers must always show a clear way back to
+"Nuvio Home" (Stremio add-ons) in both Cinema and Ani-Drama.
+
 ## Limits
 - A CloudStream plugin without `tvTypes` is sorted by name, else defaults to Cinema → the override fixes it.
 
