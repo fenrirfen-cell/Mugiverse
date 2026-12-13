@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.History
@@ -370,14 +371,29 @@ fun ClearWaterBar(
     ) {
     // first use only: how to switch worlds (gone after "Got it" or the first real switch)
     // at most twice on its own (counted only when it really shows), or once more when replayed from Settings
-    if (motion.swipeModes && MugiMotion.swipeHintEligible(motion)) {
+    // (the island swipe is off: the round Library button switches, so the swipe tip never shows)
+    if (MugiIslandSwipe && motion.swipeModes && MugiMotion.swipeHintEligible(motion)) {
         androidx.compose.runtime.LaunchedEffect(Unit) { MugiMotion.countSwipeHintImpression() }
         MugiSwipeHint(onDismiss = { MugiMotion.dismissSwipeHint() })
         Spacer(Modifier.height(8.dp))
     }
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+    // the round Library button sits to the left of the island (one switch target per mode)
+    val sideTarget = MugiMode.READ.takeIf { shown != MugiMode.READ && canEnter(it) }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.Bottom) {
+        if (sideTarget != null) {
+            MugiModeSideButton(
+                label = "Switch to Library",
+                icon = Icons.Rounded.AutoStories,
+                enabled = !busy && !popoverOpen,
+                onClick = { if (!busy && enter(sideTarget)) commit(sideTarget, 1) },
+                // centred on the 64 dp pill, which sits at the bottom of the 76 dp lens row
+                modifier = Modifier.padding(bottom = (islandH - MugiSideButtonSize) / 2),
+            )
+            Spacer(Modifier.width(8.dp))
+        }
         Box(
             Modifier
+                .weight(1f, fill = false)
                 .widthIn(max = 560.dp)
                 .fillMaxWidth()
                 .height(lensSize + 4.dp)
@@ -404,8 +420,8 @@ fun ClearWaterBar(
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         if (busy || popOpen || MugiScrollGuard.recentlyScrolled) return@awaitEachGesture
-                        // swiping turned off in Appearance & Motion: tap the lens to switch
-                        if (!MugiMotion.settings.value.swipeModes) return@awaitEachGesture
+                        // the island swipe is off (owner, Dec 13): the round Library button switches
+                        if (!MugiIslandSwipe || !MugiMotion.settings.value.swipeModes) return@awaitEachGesture
                         val full = (size.width * 0.42f).coerceAtLeast(commitPx * 1.6f)
                         var dx = 0f
                         var dy = 0f
@@ -533,8 +549,9 @@ fun ClearWaterBar(
                 toMode = r?.to?.takeIf { !r.closed },
                 progress = p,
                 needleAngle = needle.value,
-                // Aether: a tap opens Cinema Atlas (swipe the island for Library)
-                onTap = { if (!busy) { if (MugiAether.on) com.nuvio.app.features.atlas.AtlasNav.open.value = true else onPopoverChange(!popoverOpen) } },
+                // Aether: a plain tap does nothing (Atlas is hidden; the round Library button switches).
+                // Voyage keeps its mode popover.
+                onTap = { if (!busy && !MugiAether.on) onPopoverChange(!popoverOpen) },
                 onSwipe = { dir -> step(dir) },
                 modifier = Modifier.align(Alignment.TopCenter).size(lensSize),
             )
@@ -574,6 +591,53 @@ fun ClearWaterBar(
     }
     }
 }
+
+/** The island's sideways swipe between modes. Off: the round side button is the one switch target. */
+const val MugiIslandSwipe = false
+
+private val MugiSideButtonSize = 52.dp
+
+/**
+ * The round mode-switch button beside the island ("Library" in Cinema; the Library's twin is "Watch").
+ * Clear glass like the island's edge: a light transparent tint (no frosted fill), the island's thin
+ * reflective rim and a short highlight along the top edge. 52 dp, so the touch target is over 48 dp.
+ */
+@Composable
+internal fun MugiModeSideButton(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val rim = remember { Brush.linearGradient(*MugiGlass.IslandRim) }
+    Box(
+        modifier
+            .size(MugiSideButtonSize)
+            .clip(CircleShape)
+            .background(MugiSideButtonTint)
+            .border(1.dp, rim, CircleShape)
+            .drawBehind {
+                // edge highlight: a soft light along the upper rim
+                val w = 1.2.dp.toPx()
+                val inset = 1.6.dp.toPx()
+                drawArc(
+                    Color(0x59FFFFFF), startAngle = 205f, sweepAngle = 80f, useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = androidx.compose.ui.geometry.Size(size.width - 2 * inset, size.height - 2 * inset),
+                    style = Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+                )
+            }
+            .clickable(enabled = enabled, onClickLabel = label, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = Color(0xFFF5F7FA).copy(alpha = if (enabled) 1f else 0.5f), modifier = Modifier.size(24.dp))
+    }
+}
+
+/** The side button's clear tint: lets the page show through, a little darker toward the bottom. */
+private val MugiSideButtonTint = Brush.verticalGradient(0f to Color(0x1FFFFFFF), 0.45f to Color(0x26101216), 1f to Color(0x4D101216))
 
 /** The one-time tip above the bar. Tapping Got it (or switching once) hides it for good. */
 @Composable
@@ -733,8 +797,8 @@ fun EternalLens(
             .pointerInput(Unit) { detectTapGestures(onTap = { tap() }) }
             .semantics {
                 role = Role.Button
-                contentDescription = if (MugiAether.on) "Compass, Cinema. Tap to open Atlas, swipe for Library" else "Mode compass, ${mode.title}. Tap to choose a mode"
-                onClick(label = if (MugiAether.on) "Open Atlas" else "Choose mode") { tap(); true }
+                contentDescription = if (MugiAether.on) "Compass, Cinema" else "Mode compass, ${mode.title}. Tap to choose a mode"
+                if (!MugiAether.on) onClick(label = "Choose mode") { tap(); true }
                 customActions = listOf(
                     CustomAccessibilityAction("Next mode") { swipe(1); true },
                     CustomAccessibilityAction("Previous mode") { swipe(-1); true },

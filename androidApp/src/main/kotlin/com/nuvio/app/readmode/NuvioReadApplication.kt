@@ -233,7 +233,8 @@ class NuvioReadApplication : App() {
         // Appearance & Motion reaches the Read side too
         EmbeddedHost.reduceMotion = { com.nuvio.app.mugi.MugiMotion.reduceMotion() }
         EmbeddedHost.showDecorations = { com.nuvio.app.mugi.MugiMotion.showDecorations() }
-        EmbeddedHost.swipeModes = { com.nuvio.app.mugi.MugiMotion.settings.value.swipeModes }
+        // the island swipe is off on both sides (round Watch / Library buttons switch instead)
+        EmbeddedHost.swipeModes = { com.nuvio.app.mugi.MugiIslandSwipe && com.nuvio.app.mugi.MugiMotion.settings.value.swipeModes }
         EmbeddedHost.weekStartsSunday = { com.nuvio.app.mugi.MugiMotion.settings.value.weekStartsSunday }
         com.nuvio.app.mugi.MugiMotion.playClick = {
             runCatching {
