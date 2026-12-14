@@ -1,3 +1,6 @@
-49203873668
-test-atlas4-r704
-Test build from feature/atlas-4: everything in r703, plus tracker sign-in now returns to mugiverse://auth/trakt (and mugiverse://auth/simkl). Register mugiverse://auth/trakt as the redirect on your own Trakt app (Development). First check: install over r703 (or r701) without uninstalling and confirm your data is all there.
+49207606304
+test-atlas4-r705
+MugiVerse r705 test build (not on the update channel).
+- Trakt sign-in works with a Trakt app that has only a Client ID (PKCE, no secret).
+- Anime title pages: 'Based on a manga/novel/...' chip; tap for the source title and Find in Library.
+- Changing the MDBList key clears synced lists on every profile.
