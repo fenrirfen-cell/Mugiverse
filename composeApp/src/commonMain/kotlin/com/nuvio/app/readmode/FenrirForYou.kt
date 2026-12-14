@@ -117,6 +117,15 @@ object FenrirForYou {
     }
 
     /**
+     * Modern Cinema Home's "For You" shelf (owner, Dec 14 17:56 ET; PDF p.4): the saved rows at once, refreshed in the
+     * background when older than 6 h. Never opens the panel.
+     */
+    fun prepare() {
+        restore()
+        load()
+    }
+
+    /**
      * Once a day, a minute after the app opens, refresh the saved rows in the background so the next open is instant
      * even right after new watching. Nothing runs if the saved rows are newer than a day.
      */

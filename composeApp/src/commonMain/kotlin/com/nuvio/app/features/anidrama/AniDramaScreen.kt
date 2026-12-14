@@ -136,6 +136,16 @@ private fun AniDramaScreenBody(
     }
 
     val region = AniDramaRegion.entries[regionIndex]
+    // Owner (Dec 14 17:56 ET): Modern opens full lists from the overview's shelf headings and "More lists";
+    // Back returns to the overview (the p.5 top bar stays as it is)
+    val openList: ((Int) -> Unit)? = if (aetherRail) { index ->
+        airingExpanded = false
+        if (region == AniDramaRegion.Anime) animeChipIndex = index else dramaChipIndex = index
+    } else null
+    val inList = aetherRail && (if (region == AniDramaRegion.Anime) animeChipIndex !in setOf(AnimeChip.Airing.ordinal, AnimeChip.Calendar.ordinal) else dramaChipIndex !in setOf(DramaChip.AiringNow.ordinal, DramaChip.Calendar.ordinal))
+    com.nuvio.app.core.ui.PlatformBackHandler(enabled = inList) {
+        if (region == AniDramaRegion.Anime) animeChipIndex = AnimeChip.Airing.ordinal else dramaChipIndex = DramaChip.AiringNow.ordinal
+    }
     val animeChip = AnimeChip.entries[animeChipIndex]
     val dramaChip = DramaChip.entries[dramaChipIndex]
     val audio = AnimeAudioFilter.entries[audioIndex]
@@ -299,6 +309,7 @@ private fun AniDramaScreenBody(
         Box(modifier = Modifier.fillMaxSize()) {
             if (region == AniDramaRegion.Anime) {
                 AnimeContent(
+                    openList = openList,
                     chip = animeChip,
                     audio = audio,
                     airingExpanded = airingExpanded,
@@ -311,6 +322,7 @@ private fun AniDramaScreenBody(
                 )
             } else {
                 DramaContent(
+                    openList = openList,
                     region = region,
                     chip = dramaChip,
                     airingExpanded = airingExpanded,
@@ -357,6 +369,7 @@ private fun ChipRows(labels: List<String>, selectedIndex: Int, onSelect: (Int) -
 
 @Composable
 private fun AnimeContent(
+    openList: ((Int) -> Unit)?,
     chip: AnimeChip,
     audio: AnimeAudioFilter,
     airingExpanded: Boolean,
@@ -381,6 +394,7 @@ private fun AnimeContent(
             )
         } else {
             AnimeOverview(
+                openList = openList,
                 audio = audio,
                 onSeeAllAiring = { onExpandAiring(true) },
                 onItemClick = onItemClick,
@@ -413,6 +427,7 @@ private fun AnimeContent(
 
 @Composable
 private fun AnimeOverview(
+    openList: ((Int) -> Unit)?,
     audio: AnimeAudioFilter,
     onSeeAllAiring: () -> Unit,
     onItemClick: (AniDramaItem) -> Unit,
@@ -468,8 +483,17 @@ private fun AnimeOverview(
                 items = todayItems,
                 loading = schedule.loading,
                 showDubBadge = true,
+                onSeeAll = openList?.let { { it(AnimeChip.Calendar.ordinal) } },
                 onItemClick = onItemClick,
                 onItemLongClick = onItemLongClick,
+            )
+        }
+        // lists without a shelf of their own (owner-approved, Dec 14 17:56 ET): one compact row
+        if (openList != null) item(key = "more-lists") {
+            MoreListsRow(
+                listOf(AnimeChip.Trending, AnimeChip.Popular, AnimeChip.Top100, AnimeChip.Upcoming, AnimeChip.Seasons, AnimeChip.Genres)
+                    .map { it.label to it.ordinal },
+                openList,
             )
         }
     }
@@ -578,6 +602,7 @@ private fun AnimeGenres(
 
 @Composable
 private fun DramaContent(
+    openList: ((Int) -> Unit)?,
     region: AniDramaRegion,
     chip: DramaChip,
     airingExpanded: Boolean,
@@ -600,7 +625,7 @@ private fun DramaContent(
                 onItemLongClick = onItemLongClick,
             )
         } else {
-            DramaOverview(region, { onExpandAiring(true) }, onItemClick, onItemLongClick, onPosterClick, onPosterLongClick, onCatalogClick)
+            DramaOverview(region, { onExpandAiring(true) }, onItemClick, onItemLongClick, onPosterClick, onPosterLongClick, onCatalogClick, openList)
         }
         DramaChip.New, DramaChip.Upcoming, DramaChip.Popular, DramaChip.TopRated -> DramaGrid(
             region = region,
@@ -635,7 +660,9 @@ private fun DramaOverview(
     onPosterClick: ((MetaPreview) -> Unit)?,
     onPosterLongClick: ((MetaPreview) -> Unit)?,
     onCatalogClick: ((HomeCatalogSection) -> Unit)?,
+    openList: ((Int) -> Unit)? = null,
 ) {
+    val newest = openList?.let { { it(DramaChip.New.ordinal) } }
     val (schedule, _) = rememberAniDramaLoad("drama-overview-schedule-$region") { DramaRepository.weekSchedule(region) }
     val todayIso = remember { AniDramaTime.todayIso() }
     val monthStart = remember { todayIso.take(8) + "01" }
@@ -690,22 +717,23 @@ private fun DramaOverview(
     ) {
         // empty shelves are hidden (a loading shelf still shows its placeholder)
         if (schedule.loading || releasedToday.isNotEmpty()) item(key = "released-today") {
-            AniDramaShelf(title = "Released today", items = releasedToday, loading = schedule.loading, onItemClick = onItemClick, onItemLongClick = onItemLongClick)
+            AniDramaShelf(title = "Released today", items = releasedToday, onSeeAll = newest, loading = schedule.loading, onItemClick = onItemClick, onItemLongClick = onItemLongClick)
         }
         if (schedule.loading || releasedThisWeek.isNotEmpty()) item(key = "released-week") {
-            AniDramaShelf(title = "Earlier this week", items = releasedThisWeek, loading = schedule.loading, onItemClick = onItemClick, onItemLongClick = onItemLongClick)
+            AniDramaShelf(title = "Earlier this week", items = releasedThisWeek, onSeeAll = newest, loading = schedule.loading, onItemClick = onItemClick, onItemLongClick = onItemLongClick)
         }
         if (month.loading || releasedThisMonth.isNotEmpty()) item(key = "released-month") {
-            AniDramaShelf(title = "Earlier this month", items = releasedThisMonth, loading = month.loading, onItemClick = onItemClick, onItemLongClick = onItemLongClick)
+            AniDramaShelf(title = "Earlier this month", items = releasedThisMonth, onSeeAll = newest, loading = month.loading, onItemClick = onItemClick, onItemLongClick = onItemLongClick)
         }
         if (month.loading || premieredThisMonth.isNotEmpty()) item(key = "premiered-month") {
-            AniDramaShelf(title = "Recently premiered", items = premieredThisMonth, loading = month.loading, onItemClick = onItemClick, onItemLongClick = onItemLongClick)
+            AniDramaShelf(title = "Recently premiered", items = premieredThisMonth, onSeeAll = newest, loading = month.loading, onItemClick = onItemClick, onItemLongClick = onItemLongClick)
         }
         item(key = "coming-soon") {
             AniDramaShelf(
                 title = "Coming soon",
                 items = comingSoon.value.orEmpty(),
                 loading = comingSoon.loading,
+                onSeeAll = openList?.let { { it(DramaChip.Upcoming.ordinal) } },
                 onItemClick = onItemClick,
                 onItemLongClick = onItemLongClick,
             )
@@ -719,6 +747,48 @@ private fun DramaOverview(
                 onItemClick = onItemClick,
                 onItemLongClick = onItemLongClick,
             )
+        }
+        if (openList != null) item(key = "more-lists") {
+            MoreListsRow(
+                listOf(DramaChip.Popular, DramaChip.TopRated, DramaChip.Genres, DramaChip.Networks).map { it.label to it.ordinal },
+                openList,
+            )
+        }
+    }
+}
+
+/**
+ * One compact "More lists" row at the end of the Anime / Asian Drama overview (owner-approved, Dec 14 17:56 ET): the
+ * full lists that have no shelf heading of their own. Labels are plain pills; each opens its full list.
+ */
+@Composable
+private fun MoreListsRow(lists: List<Pair<String, Int>>, open: (Int) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        Text(
+            "More lists",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+        Spacer(Modifier.height(8.dp))
+        androidx.compose.foundation.lazy.LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(lists.size) { i ->
+                val (label, index) = lists[i]
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                        .clickable(onClickLabel = "Open $label") { open(index) }
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                )
+            }
         }
     }
 }

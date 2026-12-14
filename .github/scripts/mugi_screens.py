@@ -1412,6 +1412,100 @@ def fold_checks(f):
     open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
 
 
+DOCK_LABELS = ("Home", "Search", "My List", "Profile", "Library", "Switch to Watch", "Previous book", "Next book", "Compass, Library")
+
+
+def dock_boxes():
+    """Bounds of the Fold dock tap targets (accessibility tree), keyed by label."""
+    w, h = size()
+    out = {}
+    for t, d, x1, y1, x2, y2 in boxes():
+        k = d or t
+        if k in DOCK_LABELS and y1 > h * 0.75:
+            out[k] = (x1, y1, x2, y2)
+        if d.startswith("Thumbwheel"):
+            out["Thumbwheel"] = (x1, y1, x2, y2)
+    return out
+
+
+def steady_targets(f, side, tag):
+    """Owner decision (Dec 14 17:56 ET): only the drawn dock compacts; every tap target keeps its full-size bounds."""
+    w, h = size()
+    scroll(-3000); scroll(-3000); time.sleep(2)
+    full = dock_boxes(); shot(f, f"g01_{tag}_dock_expanded")
+    adb(f"shell input swipe {w//2} {int(h*0.7)} {w//2} {int(h*0.45)} 500"); time.sleep(1.2)
+    compact = dock_boxes(); shot(f, f"g02_{tag}_dock_compact")
+    moved = [k for k in full if k in compact and full[k] != compact[k]]
+    flog(bool(full) and not moved, f"{side}: dock tap targets steady expanded→compact ({len(full)} found{'; moved: ' + ', '.join(f'{k} {full[k]}→{compact[k]}' for k in moved) if moved else ''})")
+    # final rows: the bottom of the page must scroll fully above the dock
+    for _ in range(12):
+        adb(f"shell input swipe {w//2} {int(h*0.8)} {w//2} {int(h*0.2)} 150"); time.sleep(0.4)
+    time.sleep(2); shot(f, f"g03_{tag}_page_end")
+    adb(f"shell input swipe {w//2} {int(h*0.3)} {w//2} {int(h*0.5)} 500"); time.sleep(1.5)
+    shot(f, f"g04_{tag}_page_end_expanded")
+    return full
+
+
+def fold_read_checks(f):
+    """Read side on the Fold sizes: Watch circle anchored, slim Category · count | Sort bar, wheel drag with three covers +
+    title/index, release jumps + highlights and never opens a book."""
+    w, h = size()
+    seed_books()
+    scroll(-3000)
+    if not tap_text("Library", exact=True):
+        flog(False, "read: Library circle not found"); return
+    time.sleep(6); past_read_setup(f); tap_text("GOT IT", exact=True)
+    shot(f, "r00_library_first")
+    for i, (title, _, _) in enumerate(BOOKS):
+        try:
+            open_local_book(f, title, "My Library", 1, "abc"[i])
+        except Exception as e:
+            print("book", title, e, flush=True)
+    for _ in range(3):
+        if node_with("Switch to Watch"):
+            break
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+    tap_text("Library", exact=True); time.sleep(3)
+    shot(f, "r01_library_top")
+    steady_targets(f, "read", "read")
+    scroll(-3000); scroll(-3000); time.sleep(1.5)
+    full = dock_boxes()
+    wheel = full.get("Thumbwheel")
+    if not wheel:
+        flog(False, "read: thumbwheel grip not found (no books in the Library?)"); return
+    x1, y1, x2, y2 = wheel
+    cy = (y1 + y2) // 2
+    # slow drag with frames while the finger is down
+    sh(f"adb shell input swipe {x1 + 8} {cy} {x2 - 8} {cy} 3500 >/dev/null 2>&1 &", timeout=5)
+    time.sleep(1.6)
+    sh(f"adb exec-out screencap -p > {f}/r02_wheel_drag.png")
+    mid = boxes()
+    time.sleep(2.6)
+    shot(f, "r03_wheel_released")
+    after = [t for t, d, *_ in boxes()]
+    flog(any("/" in t or " of " in t for t, d, *_ in mid), "read: wheel preview shows a title + index while dragging")
+    flog(not any("Viewing full screen" in t or t == "GOT IT" for t in after) and node_with("Switch to Watch") is not None,
+         "read: wheel release stays in the Library (never opens a book)")
+    after_full = dock_boxes()
+    flog(after_full.get("Switch to Watch") == full.get("Switch to Watch"), "read: Watch circle anchored through the wheel drag")
+    if tap_text("Switch to Watch") or (node_with("Switch to Watch") and adb("shell input tap %d %d" % node_with("Switch to Watch")) is not None):
+        time.sleep(5); shot(f, "r04_back_to_watch")
+
+
+def fold_all(f):
+    try:
+        fold_checks(f)
+    except Exception as e:
+        flog(False, f"fold checks stopped: {e}")
+    for name, fn in [("watch dock", lambda f: (tap_text("Movies", exact=True), time.sleep(6), steady_targets(f, "watch", "watch"))),
+                     ("read", fold_read_checks)]:
+        try:
+            fn(f)
+        except Exception as e:
+            flog(False, f"{name} stopped: {e}")
+        open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
+
+
 def visual_states(f):
     """Short visual capture (no assertions): the Modern Glass states to compare with the references."""
     scroll(-3000); time.sleep(1); shot(f, "v01_cinema_top")
@@ -1989,11 +2083,7 @@ def run(tag):
             open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
         return
     if os.environ.get("MUGI_ONLY") == "fold":
-        try:
-            fold_checks(f)
-        except Exception as e:
-            flog(False, f"fold checks stopped: {e}")
-            open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
+        fold_all(f)
         return
     if os.environ.get("MUGI_ONLY") == "visual":
         visual_states(f)

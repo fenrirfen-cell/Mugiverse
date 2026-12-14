@@ -963,6 +963,11 @@ fun HomeScreen(
     val mugiTrendingTop by androidx.compose.runtime.produceState(emptyList<MetaPreview>(), mugiHome, mugiKind) {
         value = if (mugiHome && com.nuvio.app.mugi.MugiAppStyle.modern) com.nuvio.app.mugi.MugiTop10.trending(mugiKind) else emptyList()
     }
+    // Modern Cinema: For You shelf rows (cached; refreshed in the background, never opens the panel)
+    val forYouRows by com.nuvio.app.readmode.FenrirForYou.rows.collectAsStateWithLifecycle()
+    val modernForYou = mugiHome && com.nuvio.app.mugi.MugiAppStyle.modern
+    LaunchedEffect(modernForYou) { if (modernForYou) com.nuvio.app.readmode.FenrirForYou.prepare() }
+    val mugiForYou = androidx.compose.runtime.remember(forYouRows) { forYouRows.flatMap { it.items }.distinctBy { it.id } }
     // MugiVerse: the header follows the list's real position (no page movement, no glitch at the top)
     if (com.nuvio.app.mugi.mugiOn()) {
         androidx.compose.runtime.DisposableEffect(Unit) {
@@ -1473,6 +1478,34 @@ fun HomeScreen(
                                         com.nuvio.app.readmode.FenrirTopEntry("${m.type}:${m.id}", m.name, m.poster) { onPosterClick?.invoke(m) }
                                     },
                                     horizontalPadding = homeSectionPadding,
+                                )
+                            }
+                        }
+                    }
+
+                    // Modern Cinema: For You as a regular Home shelf (owner, Dec 14 17:56 ET; PDF p.4) — the cached
+                    // "titles like the ones you watched" rows, this tab's kind only; the heading opens the full panel
+                    if (mugiHome && com.nuvio.app.mugi.MugiAppStyle.modern) {
+                        val forYou = mugiForYou.filter { com.nuvio.app.mugi.MugiWatch.matches(it.type, mugiKind) }
+                        if (forYou.size >= 3) {
+                            item(key = "mugi_for_you", contentType = "catalog") {
+                                HomeCatalogRowSection(
+                                    section = HomeCatalogSection(
+                                        key = "mugi_for_you",
+                                        title = "For You",
+                                        subtitle = "",
+                                        addonName = "",
+                                        target = com.nuvio.app.features.catalog.CatalogTarget.Library(contentType = if (mugiKind == com.nuvio.app.mugi.WatchKind.MOVIES) "movie" else "series", sectionType = "for_you"),
+                                        items = forYou,
+                                    ),
+                                    entries = forYou.take(HOME_CATALOG_PREVIEW_LIMIT),
+                                    modifier = Modifier.padding(bottom = 12.dp),
+                                    sectionPadding = homeSectionPadding,
+                                    onViewAllClick = { com.nuvio.app.readmode.FenrirForYou.show() },
+                                    watchedKeys = watchedUiState.watchedKeys,
+                                    fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
+                                    onPosterClick = onPosterClick,
+                                    onPosterLongClick = onPosterLongClick,
                                 )
                             }
                         }
