@@ -117,3 +117,9 @@ both docks per spec; Library island tabs removed (their destinations: header + â
   what each provider supplies); Library rails as single glass bars (shortcuts, shelves without counts); category tabs
   with count + sort icon; Continue Reading card backdrop + corner Sources + Resume pill; 3:4 covers + progress bars;
   accent #19f4ff where the prototype uses it.
+- DONE: Cinema header icons only (MugiHeaderTile hides labels when MugiAether.on; tiles 48dp); ToolsRow = one glass rail
+  Calendar | Catalogs | sliders (MugiDiscover.SlidersButton: feeds + Genres sheet); in-page FilterBar hidden in Aether.
+- DONE (reader d966eaaa18705284d8e0280aa5557a8d3c6aa34f): Library rails = MugiGlassRail (Browse | Updates n | History; Rediscover | New | Offline | For You |
+  Moreâ–¾ with Expected soon / Almost finished / Show all books).
+- REMAINING Part 1: gold-hat bottom sheet (Home / Sources collapsible grouped / Browse from / Trackers [+Assistant]);
+  Browse from feature; Continue Reading card restyle; category tabs count + sort icon; covers 3:4 + progress bars check.
