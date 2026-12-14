@@ -103,3 +103,17 @@ bottom sheet Home / Sources (collapsible, grouped Aniyomi/CloudStream, check) / 
 Browse | Updates n | History; Continue Reading card w/ backdrop, Sources corner tab, Resume pill; shelf rail Rediscover |
 New | Offline | For You | More (no counts); category tabs "Webtoon 8" + sort icon; 3:4 covers w/ title + progress;
 both docks per spec; Library island tabs removed (their destinations: header + ⋮ menu).
+### Part 1 progress
+- DONE a58601f: Cinema Fold dock (mugi/MugiFoldDock.kt; ClearWaterBar uses it when Modern+Aether and not READ; capsule
+  hidden). No compass on Cinema → Assistant needs a home: TODO add "Assistant" row to the gold-hat sheet (ask owner).
+- DONE (reader, pinned in app): Library Fold dock `ReadFoldDock` in MugiReadClearWater.kt (early return in
+  ClearWaterReadBar when modern && sideSwitch); shared `MugiWheel` (MugiWheelGrip.kt) set by LibraryContent; preview
+  `MugiWheelPreview` above the dock; highlight via MugiWheelHighlight. Island tabs gone in Modern. Header rebuilt
+  (EmbeddedModeSwitch.MugiReadModernHeader): "Library" + Search · Surprise · Alerts · ⋮ (FenrirReadWordmarkMenu with new
+  rows Captain's Log, Reading Assistant, More & settings). Cinema|Library tabs removed. Check build 715 = run 49352968050.
+- TODO Part 1: Cinema header icons without labels; one glass rail Calendar | Catalogs | sliders (genres into the sliders
+  menu; remove the in-page FilterBar); gold-hat bottom sheet (Home, Sources collapsible grouped w/ check, Browse from,
+  Trackers [+Assistant?]); Browse from = AniList/MAL/TMDB/Simkl for Home recs + Search where supported (needs design of
+  what each provider supplies); Library rails as single glass bars (shortcuts, shelves without counts); category tabs
+  with count + sort icon; Continue Reading card backdrop + corner Sources + Resume pill; 3:4 covers + progress bars;
+  accent #19f4ff where the prototype uses it.
