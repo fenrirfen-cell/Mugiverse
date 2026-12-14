@@ -1225,7 +1225,17 @@ fun HomeScreen(
 
                             heroShown.isNotEmpty() && fenrirStyleOn && (homeMaxWidth < 600.dp || com.nuvio.app.mugi.mugiWatchOn()) -> FenrirHeroCard(
                                 items = homeHeroState.items,
-                                height = (homeMaxHeight * 0.50f).coerceIn(340.dp, 480.dp),
+                                // Fold cover screen (owner): with the full header open and the page at its top, the
+                                // Spotlight title, rating and Play / Add / Info must sit above the dock. So the card
+                                // never exceeds the room left under the header's list room and above the dock.
+                                height = run {
+                                    val base = (homeMaxHeight * 0.50f).coerceIn(340.dp, 480.dp)
+                                    val room = with(androidx.compose.ui.platform.LocalDensity.current) { com.nuvio.app.readmode.MugiHeaderScroll.listRoomPx.toDp() }
+                                    val dock = com.nuvio.app.mugi.MugiBarSpace.height.value.takeIf { it > 0.dp } ?: 100.dp
+                                    if (com.nuvio.app.mugi.mugiOn() && com.nuvio.app.readmode.MugiHeaderScroll.listDriven)
+                                        minOf(base, (homeMaxHeight - room - dock - 56.dp).coerceAtLeast(240.dp))
+                                    else base
+                                },
                                 onOpen = { onPosterClick?.invoke(it) },
                                 // Fenrir: the banner starts at the top of the screen, behind the bar
                                 topBarRoom = if (com.nuvio.app.readmode.ReadModeBridge.isAvailable) com.nuvio.app.readmode.modeBarContentRoom() else 0.dp,
