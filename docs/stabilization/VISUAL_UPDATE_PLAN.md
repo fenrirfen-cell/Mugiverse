@@ -312,3 +312,45 @@ owner on device), 721 = run 49393236339 (b024b82, result not yet checked).
 8. Then: combined build + tests, emulator runs at cover and unfolded sizes (slow scroll, flick, reverse, top, mode
    switch and back, wheel drag/release), side-by-side with PDF pages, ONE APK, report by PDF page.
 Outstanding Fold checks: everything above (nothing has been verified on the device; r720 rejected).
+
+## ROUND 5 (Dec 14 evening, Claude 2 taking over) — START HERE NEXT
+Owner (Dec 14 16:36 ET): Atlas paused (option 1, `atlasEnabled = false`, out of Settings); Characters and Calendar →
+Following continue. Order: islands first, then the rest of the PDF. 38713.mp4 was NOT attached to this session (only
+the PDF and the owner's text) — timings below come from the owner's message.
+
+### Build 721 (b024b82)
+Failed once on Android host-test setup (HTTP I/O while downloading); `gh run rerun --failed` → **success: 2392 Watch
+tests / 891 Library tests, 0 failures** (run 49393236339).
+
+### Done in round 5 (app 75c213e5, reader 7981cdb5; build 722 = run 49403366089)
+- Islands [p.2–3, p.12]: one geometry on both sides — side circle → 68 % around its centre (anchored), island →
+  73 % uniformly toward it (gap kept, icons stay inside the glass), labels fade, 210 ms; touch areas follow the visible
+  buttons (layer transform; page layout never moves). Read: held during the thumbwheel drag (existing `frozenAt`).
+  Code: MugiFoldDock.kt (`CircleCompact`, `IslandCompact`, `islandShift`), reader MugiReadClearWater.kt ReadFoldDock.
+- Dock clearance [38713 @0:15, 0:43, 0:53, Read 0:02–0:07]: prototype `.dock:before` fade (transparent 40 dp above
+  the dock → page colour 83 % at 41 % → solid at 70 %) now drawn with gesture navigation too (it was nav-bar only).
+  Bottom list padding was already dock + nav (MainTabsDestination extraBottomSpace / MugiReadBarSpace).
+- Return-to-top [p.3/p.4]: `MugiHeaderSnap(listState)` on Home and Anime/Drama — when a list-driven page stops inside
+  the header room it finishes to fully open (< half) or fully away; `snapTarget` unit-tested. The slim bar can no
+  longer rest over a half-open header.
+- Read header [p.12 "2 · Scrolling down"]: `MugiSlimLibraryBar` — full-width clear glass "Category · count" + Sort,
+  shown only when `FenrirFollowBar.tucked` (full header completely away); tap title = full header back.
+- Browse · Updates · History moved out of the turning Continue Reading pager slot to a fixed spot under the title.
+
+### Reachability answers (code-checked, not device-checked)
+- Gold-hat footer removal: **Manage sources** → still Settings → Sources (SettingsRootPage FenrirSourcesGroup).
+  **Add extensions** → Settings → Sources → "+ Add" (FenrirSourcesHub). **For You lost its only Modern route**
+  (`FenrirForYou.show()` was in the footer; FenrirStyle's button is Fenrir-only). Proposal: PDF p.4 — For You as a
+  regular Home row (cached rows from FenrirForYou.rows), no sheet entry.
+- p.5 rails without sliders: unreachable in Modern now — Anime: Trending, Popular, Top 100, Upcoming, Seasons,
+  Genres grids (AniDramaScreen AnimeChip); Drama: New, Upcoming, Popular, Top rated, Genres, Networks (DramaChip).
+  Only Calendar and Airing remain. Proposal: shelf headings on the Anime/Drama overview open their full list
+  ("Trending ›" → Trending grid…), plus one last "More lists" row (Top 100 · Seasons · Genres · Upcoming / Top rated ·
+  Genres · Networks) at the end of the overview. Waiting for owner's choice.
+
+### Next (in order)
+1. Build 722 result; then `gh workflow run mugi-screens.yml --ref feature/atlas-4 -f run_id=49403366089 -f only=fold`
+   and compare islands (expanded/compact, both sides), dock fade, return-to-top, slim Library bar with PDF p.2/3/12.
+2. p.6 behaviours (selected-source label above Continue Watching; Try again / Back to Home) — verify on emulator.
+3. Then items 4–8 of the round-4 list (Calendar/Following, Library pages, Settings/Trackers, title pages, Surprise/
+   My List), combined build, emulator at cover + unfolded sizes, ONE APK, report by PDF page.
