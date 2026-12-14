@@ -1244,7 +1244,10 @@ private fun SurpriseScreen(actions: VoyageActions, onBack: () -> Unit, leave: ()
     val candidates = remember(source, read, library, watched, series, home, discover, aniLatest, regions) {
         val watchedIds = watched.items.map { it.id }.toSet()
         fun MetaPreview.toCandidate(known: com.nuvio.app.features.anidrama.AniDramaRegion? = null): SurpriseCandidate {
-            val region = known ?: regions[id] ?: if (voyageMode() == VoyageMode.ANI_DRAMA) com.nuvio.app.features.anidrama.AniDramaRegion.Anime else null
+            // what TMDB already told us (shared rule, VoyageDramas) before guessing from the current mode
+            val region = known ?: regions[id]
+                ?: if (VoyageDramas.isAnime(id)) com.nuvio.app.features.anidrama.AniDramaRegion.Anime else null
+                ?: if (voyageMode() == VoyageMode.ANI_DRAMA) com.nuvio.app.features.anidrama.AniDramaRegion.Anime else null
             val k = when (region) {
                 com.nuvio.app.features.anidrama.AniDramaRegion.Anime -> SurpriseKind.ANIME
                 com.nuvio.app.features.anidrama.AniDramaRegion.KDrama -> SurpriseKind.KDRAMA
