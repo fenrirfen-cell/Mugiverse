@@ -1,6 +1,6 @@
-49216501608
-test-atlas4-r707
-MugiVerse r707 test build (not on the update channel).
-- Owner profile: 'PIN to open' On/Off (PIN still guards adding/managing profiles).
-- Owner can remove the owner PIN when there's no Kids profile (with a warning).
-- Includes r706 (Trakt Client ID built in, Based on chip).
+49222420917
+test-atlas4-r708
+MugiVerse r708 test build (not on the update channel).
+- Library home: Smart Shelves chips under Rediscover (For You, New chapters, Expected soon, Ready offline, Almost finished); tap to filter, tap again to clear. Never in the Secret Library.
+- Library thumbwheel on pages with 30+ books: drag the wheel on the right edge to fly through your books.
+- Includes r707 (owner PIN options).
