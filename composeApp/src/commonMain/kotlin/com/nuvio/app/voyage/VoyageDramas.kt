@@ -54,13 +54,13 @@ object VoyageDramas {
         learnShows(watched.map { Triple(it.id, it.type, null) })
 
     /**
-     * Looks up shows not checked yet: (id, type, tmdb id if known). Movies and ids that already
-     * say "anime" are skipped. One small TMDB call per new show, done once and kept.
+     * Looks up shows and films not checked yet: (id, type, tmdb id if known). Ids that already say "anime" are
+     * skipped; films are only checked for "anime film". One small TMDB call per new show, done once and kept.
      */
     suspend fun learnShows(shows: List<Triple<String, String, Int?>>) = mutex.withLock {
         ensureLoaded()
         val todo = shows
-            .filter { (id, type, _) -> !type.equals("movie", true) && voyageModeForWatch(id, type) == VoyageMode.WATCH && id !in checked }
+            .filter { (id, type, _) -> voyageModeForWatch(id, type) == VoyageMode.WATCH && id !in checked }
             .distinctBy { it.first }
             .take(60)
         if (todo.isEmpty()) return@withLock
@@ -68,14 +68,21 @@ object VoyageDramas {
         val anime = _animeIds.value.toMutableSet()
         val asked = ArrayList<String>()
         var anyAnswer = false
-        todo.forEach { (id, _, knownTmdb) ->
+        todo.forEach { (id, type, knownTmdb) ->
             val tmdb = knownTmdb ?: id.removePrefix("tmdb:").takeIf { id.startsWith("tmdb:") }?.toIntOrNull()
             val imdb = id.takeIf { it.startsWith("tt") }
             if (tmdb == null && imdb == null) { checked += id; return@forEach }
-            val region = runCatching { com.nuvio.app.features.anidrama.DramaRepository.regionOf(tmdb, imdb) }.getOrNull()
-            if (region == com.nuvio.app.features.anidrama.AniDramaRegion.Anime) anime += id
-            else if (region?.isDrama == true) dramas += id
-            if (region != null) anyAnswer = true
+            // films: only "is it an anime film" (Asian live-action films stay Movies); shows: the full shared rule
+            if (type.equals("movie", true)) {
+                val isAnime = runCatching { com.nuvio.app.features.anidrama.DramaRepository.isAnimeFilm(tmdb, imdb) }.getOrNull()
+                if (isAnime == true) anime += id
+                if (isAnime != null) anyAnswer = true
+            } else {
+                val region = runCatching { com.nuvio.app.features.anidrama.DramaRepository.regionOf(tmdb, imdb) }.getOrNull()
+                if (region == com.nuvio.app.features.anidrama.AniDramaRegion.Anime) anime += id
+                else if (region?.isDrama == true) dramas += id
+                if (region != null) anyAnswer = true
+            }
             asked += id
         }
         // "no answer" means "not anime or a drama" when the phone is online; if nothing at all came

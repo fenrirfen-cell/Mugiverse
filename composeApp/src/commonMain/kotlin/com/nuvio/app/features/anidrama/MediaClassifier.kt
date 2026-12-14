@@ -29,6 +29,12 @@ object MediaClassifier {
     private val chinese = setOf("CN", "TW", "HK")
     private val otherAsian = setOf("TH", "PH", "VN", "SG", "MY", "ID")
 
+    /** A film is an anime film when it's animation from Japan (Your Name, Spirited Away). Live-action films stay Movies. */
+    fun isAnimeFilm(originCountries: Collection<String>, originalLanguage: String?, genreIds: Collection<Int>): Boolean {
+        val countries = originCountries.map { it.uppercase() }.toSet()
+        return ANIMATION_GENRE in genreIds && ("JP" in countries || (countries.isEmpty() && originalLanguage?.lowercase() == "ja"))
+    }
+
     fun classifyTv(originCountries: Collection<String>, originalLanguage: String?, genreIds: Collection<Int>): MediaClass {
         val countries = originCountries.map { it.uppercase() }.toSet()
         val lang = originalLanguage?.lowercase()

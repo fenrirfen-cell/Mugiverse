@@ -407,12 +407,44 @@ internal object DramaRepository {
     )
 
     @Serializable
-    private data class FindResult(@SerialName("tv_results") val tvResults: List<FindTv> = emptyList())
+    private data class FindResult(
+        @SerialName("tv_results") val tvResults: List<FindTv> = emptyList(),
+        @SerialName("movie_results") val movieResults: List<FindTv> = emptyList(),
+    )
+
+    @Serializable
+    private data class MovieOrigin(
+        @SerialName("origin_country") val originCountry: List<String> = emptyList(),
+        @SerialName("production_countries") val production: List<Country> = emptyList(),
+        @SerialName("original_language") val originalLanguage: String? = null,
+        val genres: List<Named> = emptyList(),
+    )
+
+    @Serializable
+    private data class Country(@SerialName("iso_3166_1") val code: String = "")
 
     @Serializable
     private data class FindTv(val id: Int)
 
     private val regionCache = mutableMapOf<String, AniDramaRegion?>()
+    private val filmCache = mutableMapOf<String, Boolean?>()
+
+    /**
+     * Is this film an anime film (Japanese animation)? Takes a TMDB movie id or an IMDb id. Null when it can't be told
+     * (offline, no data). Uses the movie's origin country, else its production countries.
+     */
+    suspend fun isAnimeFilm(tmdbId: Int?, imdbId: String?): Boolean? {
+        val cacheKey = tmdbId?.let { "movie:$it" } ?: imdbId ?: return null
+        if (filmCache.containsKey(cacheKey)) return filmCache[cacheKey]
+        val id = tmdbId ?: imdbId?.takeIf { it.startsWith("tt") }?.let { imdb ->
+            fetch<FindResult>("find/$imdb", mapOf("external_source" to "imdb_id"))?.movieResults?.firstOrNull()?.id
+        } ?: return null
+        val info = fetch<MovieOrigin>("movie/$id", mapOf("language" to "en-US")) ?: return null
+        val countries = info.originCountry.ifEmpty { info.production.map { it.code } }
+        val result = MediaClassifier.isAnimeFilm(countries, info.originalLanguage, info.genres.map { it.id })
+        filmCache[cacheKey] = result
+        return result
+    }
 
     /**
      * Which Ani-Drama shelf a TV show belongs to, from TMDB's country and language: Anime

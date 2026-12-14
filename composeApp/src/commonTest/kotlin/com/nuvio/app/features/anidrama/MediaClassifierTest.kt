@@ -38,4 +38,12 @@ class MediaClassifierTest {
         assertEquals(null, MediaClass.OTHER_ASIAN_DRAMA.aniDramaRegion)
         assertEquals(null, MediaClass.TV.aniDramaRegion)
     }
+
+    @Test
+    fun animeFilms() {
+        assertEquals(true, MediaClassifier.isAnimeFilm(listOf("JP"), "ja", listOf(16, 10749))) // Your Name
+        assertEquals(false, MediaClassifier.isAnimeFilm(listOf("US"), "en", listOf(16))) // Toy Story stays a movie
+        assertEquals(false, MediaClassifier.isAnimeFilm(listOf("KR"), "ko", listOf(18))) // Parasite stays a movie
+        assertEquals(true, MediaClassifier.isAnimeFilm(emptyList(), "ja", listOf(16)))
+    }
 }
