@@ -1157,6 +1157,21 @@ fun LazyListScope.fenrirSourceHomeItems(
                             .clickable { FenrirSourceHome.load(sourceId, force = true) }
                             .padding(horizontal = 20.dp, vertical = 10.dp),
                     )
+                    // never stuck on a source that's down: one tap back to the normal Home
+                    Text(
+                        "Use the normal Home",
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .padding(top = 10.dp)
+                            .clip(CircleShape)
+                            .clickable { FenrirSourceHome.select(null) }
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                    )
+                    Text(
+                        "The site may be down or its plugin may need an update.",
+                        color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp),
+                    )
                 }
             }
         }
