@@ -51,4 +51,4 @@ df6f77e ("Based on" chip, build uses repo variable TRAKT_CLIENT_ID).
   bundled KB (basedOn.json + types.json/titles.json); shown only when all source works share one kind (1,912 of 2,435
   anime). Tap shows the source title and "Find in Library" (AtlasXHooks.findInLibraryIds with the AniList id).
   Never says "Original". Lookup runs on Dispatchers.Default. Tests: BasedOnTest.
-- CI run 49207606304 (build_number 705). If green, post test-atlas4-r705 via .github/test-build-request.txt.
+- CI run 49207606304 green. Posted pre-release test-atlas4-r705 (post run 49210329954). Next: owner Fold test.
