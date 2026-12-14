@@ -1492,6 +1492,81 @@ def fold_read_checks(f):
         time.sleep(5); shot(f, "r04_back_to_watch")
 
 
+def fold_pages(f):
+    """PDF page tour at Fold sizes: Anime / Drama overview end (More lists), title page (Follow beside Characters),
+    Calendar | Following (four categories), Settings home and subpages (one header, bottom clearance)."""
+    w, h = size()
+    def home_tab():
+        for _ in range(4):
+            if node_with("Library") and any(t in ("Movies", "Calendar") for t, d, *_ in boxes()):
+                return
+            adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+        back_to_home()
+    # Anime / Asian Drama: the end of the overview (More lists), one heading list and Back
+    for cat, tag in (("Anime", "anime"), ("Asian Drama", "drama")):
+        home_tab(); scroll(-3000)
+        if not tap_text(cat, exact=True):
+            continue
+        time.sleep(7)
+        for _ in range(14):
+            adb(f"shell input swipe {w//2} {int(h*0.8)} {w//2} {int(h*0.25)} 250"); time.sleep(0.5)
+        time.sleep(2); shot(f, f"p5_{tag}_overview_end")
+        flog(any(t == "More lists" for t, d, *_ in boxes()), f"p.5 {cat}: one More lists row at the end of the overview")
+        first = "Trending" if cat == "Anime" else "Popular"
+        if tap_text(first, exact=True):
+            time.sleep(6); shot(f, f"p5_{tag}_list_{first.lower()}")
+            adb("shell input keyevent KEYCODE_BACK"); time.sleep(3)
+            shot(f, f"p5_{tag}_back_to_overview")
+            flog(node_with("Library") is not None, f"p.5 {cat}: Back from {first} stays in Cinema")
+    # title page: open the first Spotlight Details (Movies), Follow beside Characters
+    home_tab(); scroll(-3000); tap_text("Movies", exact=True); time.sleep(6)
+    det = node_with("Details")
+    if det:
+        adb(f"shell input tap {det[0]} {det[1]}"); time.sleep(7)
+        for _ in range(3):
+            if any(d.startswith("Follow ") or t == "Follow" for t, d, *_ in boxes()):
+                break
+            scroll(500)
+        shot(f, "p9_title_page")
+        fol = [(x1, y1, x2, y2) for t, d, x1, y1, x2, y2 in boxes() if t == "Follow"]
+        flog(bool(fol), "p.9 title page: Follow beside Characters")
+        if fol:
+            x1, y1, x2, y2 = fol[0]
+            adb(f"shell input tap {(x1+x2)//2} {(y1+y2)//2}"); time.sleep(1.5)
+            shot(f, "p9_title_followed")
+            flog(any(t == "Following" for t, d, *_ in boxes()), "p.9 title page: Follow → Following")
+        home_tab()
+    # Calendar | Following
+    scroll(-3000)
+    if tap_text("Calendar", exact=True):
+        time.sleep(5); shot(f, "p7_calendar")
+        if tap_text("Following", exact=True):
+            for cat in ("Movies", "TV Shows", "Anime", "Asian Drama"):
+                tap_text(cat, exact=True); time.sleep(5)
+                shot(f, "p8_following_" + cat.replace(" ", "_").lower())
+            flog(True, "p.7 Calendar | Following switch present")
+        else:
+            flog(False, "p.7 Calendar | Following switch present")
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
+    # Settings home + subpages (p.15–20)
+    home_tab()
+    tap_text("Profile", exact=True); time.sleep(3)
+    scroll(-3000); shot(f, "p15_settings_home")
+    for _ in range(10):
+        adb(f"shell input swipe {w//2} {int(h*0.8)} {w//2} {int(h*0.25)} 200"); time.sleep(0.4)
+    time.sleep(1.5); shot(f, "p15_settings_home_end")
+    for label, tag in (("Account & Profiles", "account"), ("Sources & Extensions", "sources"), ("Notifications", "notifications"),
+                       ("Playback", "playback"), ("Tracking", "tracking"), ("Trackers", "trackers"), ("About", "about")):
+        if tap_scrolling(label) or tap_scrolling(label, exact=False):
+            time.sleep(3); shot(f, f"p16_{tag}")
+            heads = [t for t, d, x1, y1, x2, y2 in boxes() if y1 < h * 0.2 and t in ("Settings", label)]
+            flog(heads.count("Settings") == 0 or label == "Settings", f"p.16 {label}: one header (top band: {heads})")
+            for _ in range(10):
+                adb(f"shell input swipe {w//2} {int(h*0.8)} {w//2} {int(h*0.25)} 200"); time.sleep(0.4)
+            time.sleep(1.5); shot(f, f"p16_{tag}_end")
+            adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
+
+
 def fold_all(f):
     try:
         fold_checks(f)
@@ -1505,7 +1580,7 @@ def fold_all(f):
         back_to_home(); tap_text("Movies", exact=True); time.sleep(6)
         steady_targets(f, "watch", "watch")
     for name, fn in [("watch dock", watch_dock),
-                     ("read", fold_read_checks)]:
+                     ("read", fold_read_checks), ("pages", fold_pages)]:
         try:
             fn(f)
         except Exception as e:
