@@ -367,7 +367,32 @@ meta id; works for titles without watch history), (b) a "Calendar | Following" s
 `ReleaseRadar` content inline (not via AtlasXNav) filtered by the four media categories with the shared classifier
 (p.8), each with its own empty state, (c) Release alerts stay in Settings → Notifications (p.7).
 
+### Owner decisions (Dec 14 17:56 ET) — binding for the next session
+- **Tap targets stay steady in both modes**: only the visible controls shrink. Round-5 code scales the whole
+  island/circle with a graphicsLayer (touch areas follow the visuals) — CHANGE IT: keep every clickable / pointer
+  area at its full-size layout position; apply the scale + shift only to what is drawn (glass, icons, labels), e.g.
+  draw the glass with `drawBehind` at the compact rect and move each icon with its own `graphicsLayer` inside a
+  fixed-size clickable cell (the cell never moves or scales). Same on Read (Watch circle, −, compass hold, +, wheel
+  grip: hit areas fixed; the compass hold and the wheel grip must keep working while compact).
+- Islands/scroll are NOT done until seen on screen: Spotlight metadata and carousel dots clear of the dock; final
+  rows scroll fully above it; Read: Watch button anchored, three-cover wheel drag with title + index, jump-and-
+  highlight on release (never opens); Watch: slow and fast returns to the top — header snap leaves the feed steady,
+  no jump, no double header.
+- Anime / Asian Drama: approved proposal — each shelf heading opens its full list ("Trending ›" → Trending grid
+  etc.), plus ONE compact "More lists" row at the end of each overview for lists without a shelf. Keep Anime and Asian
+  Drama separate; keep the p.5 top bars exactly as they are.
+- For You: restore as a regular Cinema Home shelf (p.4; FenrirForYou.rows, cached/background). Manage sources and Add
+  extensions stay in Settings → Sources (no sheet footer).
+- Calendar → Following independent of Atlas: `atlasEnabled = false`, no Settings toggle. Follow on title pages
+  (p.9); "Calendar | Following" switch inside Calendar; Movies, TV Shows, Anime, Asian Drama separate in BOTH views
+  with their own empty states (shared classifier p.8); Release alerts in Settings → Notifications (p.7).
+- 38713.mp4: the owner will reattach it to compare the recording with the PDF (ask for it if it isn't available).
+- Then the remaining PDF screens → ONE combined APK (build number, link) with a page-by-page verification report;
+  say exactly what still needs the owner's Fold. Out of time → push both branches, update this handoff (commits,
+  test results, exact next step).
+
 ### Next (in order)
+0. Apply the owner decisions above (tap targets first, then Anime/Drama lists, For You shelf).
 1. Fix the emulator flow (see above), rerun `only=fold` on build 722 and compare islands (expanded/compact, both
    sides), dock fade, return-to-top, slim Library bar with PDF p.2/3/12.
 2. p.6 behaviours (selected-source label above Continue Watching; Try again / Back to Home) — verify on emulator.
