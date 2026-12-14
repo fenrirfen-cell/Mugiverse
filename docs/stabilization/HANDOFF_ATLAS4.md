@@ -86,3 +86,15 @@ swipes or the island; wheel lands on the right book.
   restore drops rows whose seed book is now private and items now in either library (`keepSaved`, tests in
   ReadForYouSavedTest); refresh after 6 h. No warm-up on the reader side (needs source calls; only on open).
 - CI run 49226892964 green; posted test-atlas4-r709. Next per plan: shared Movies/TV/Anime/Drama classifier, then Calendar Following + title-page Follow.
+
+## r710 (lead, in progress): one shared Movies / TV / Anime / Drama rule
+- `features/anidrama/MediaClassifier.kt` (+ MediaClassifierTest): classifyTv (Japanese animation → Anime; other
+  animation → TV; live action by origin country KR/CN·TW·HK/JP/other Asian, language only when no country) and
+  isAnimeFilm. Used by: CinemaReleases (TV calendar now keeps Western cartoons, drops anime and K/C/J dramas;
+  discover no longer excludes genre 16), DramaRepository.search + regionOf, AtlasRepository.tvKind,
+  AtlasUniverseRepository.tvKind. New DramaRepository.isAnimeFilm (movie origin/production countries).
+- VoyageDramas.learnShows now also checks films (anime film → anime set, so Library mugiKind = Anime and Voyage
+  counts it); checked set renamed voyage_drama_checked_v2 so old "not a drama" answers are asked again once.
+- Surprise: falls back to VoyageDramas.isAnime before the mode guess.
+- Not changed (no TMDB facts there, id/genre based): voyageModeForWatch, FenrirHomeFilter.kindOf.
+- CI run 49310024301 (build 710). Next: Calendar "Following" + title-page Follow (see review table row).
