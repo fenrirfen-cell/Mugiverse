@@ -848,7 +848,7 @@ private fun OverviewColumn(
         verticalArrangement = Arrangement.spacedBy(if (com.nuvio.app.mugi.MugiAppStyle.modern) 8.dp else 18.dp),
     ) {
         // list-driven header: room for the full header at the top of the list
-        if (com.nuvio.app.mugi.mugiOn()) item(key = "mugi-header-room") { com.nuvio.app.readmode.MugiListHeaderRoom() }
+        item(key = "mugi-header-room") { com.nuvio.app.readmode.MugiListHeaderRoom() }
         // MugiVerse: the filters, then the Spotlight cards, then Continue Watching (this category's shows; hidden when empty)
         topHeader?.let { h -> item(key = "ani-filters") { h() } }
         if (spotlight != null) item(key = "spotlight-$region") { spotlight() }
