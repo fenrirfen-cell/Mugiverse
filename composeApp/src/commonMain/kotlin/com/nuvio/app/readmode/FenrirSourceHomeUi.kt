@@ -653,17 +653,7 @@ private fun FenrirSourcePickerPanel(
                     }
 }
                 if (sheet) {
-                    // Not on p.6, kept reachable (owner to confirm placement): For You, Manage sources, Add extensions
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).height(1.dp).background(pc.divider))
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        SheetFooterLink("For You") { onDismiss(); FenrirForYou.show() }
-                        if (!noPlugins) SheetFooterLink("Manage sources") { onDismiss(); FenrirSourcesHub.open() }
-                        SheetFooterLink("+ Add extensions") { onDismiss(); FenrirSourcesHub.openAdd() }
-                    }
+                    // PDF p.6 has no footer: For You / Manage sources / Add extensions removed (r720 review)
                 } else if (!noPlugins) {
                 Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).height(1.dp).background(if (pc.mugi) pc.divider else Color(0xFF2A2A34)))
                 Row(
@@ -718,6 +708,9 @@ private fun HatRow(
     onClick: () -> Unit,
     end: (@Composable () -> Unit)? = null,
     indent: Boolean = false,
+    /** PDF p.6: thin line under Home, Sources group, Browse from and Trackers. */
+    divider: Boolean = false,
+    big: Boolean = false,
 ) {
     val pc = LocalPickerColors.current
     Row(
@@ -725,7 +718,10 @@ private fun HatRow(
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .padding(start = if (indent) 14.dp else 0.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .then(if (divider) Modifier.drawWithContent {
+                drawContent()
+                drawRect(pc.divider, topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - 1.dp.toPx()), size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx()))
+            } else Modifier)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -735,7 +731,7 @@ private fun HatRow(
             Spacer(Modifier.width(12.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(title, color = pc.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, color = pc.text, fontSize = if (big) 18.sp else 15.sp, fontWeight = if (big) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!subtitle.isNullOrBlank()) {
                 Text(subtitle, color = pc.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -785,12 +781,12 @@ private fun androidx.compose.foundation.lazy.LazyListScope.hatSheetItems(
 ) {
     // Home: the default Cinema feed; never waits for an extension
     item(key = "hat-home") {
-        HatRow(Icons.Rounded.Home, "Home", "Default Cinema feed", onClick = { onPick(null) }, end = { HatCheck(selected == null) })
+        HatRow(Icons.Rounded.Home, "Home", "Default Cinema feed", onClick = { onPick(null) }, divider = true)
     }
     item(key = "hat-sources") {
         val pc = LocalPickerColors.current
         HatRow(
-            Icons.Rounded.Layers, "Sources", null, onClick = onToggleSources,
+            null, "Sources", null, onClick = onToggleSources, big = true,
             end = {
                 Icon(
                     if (sourcesOpen) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
@@ -817,13 +813,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.hatSheetItems(
         val pc = LocalPickerColors.current
         val cat by com.nuvio.app.mugi.MugiBrowseFrom.category.collectAsStateWithLifecycle()
         HatRow(
-            Icons.Rounded.TravelExplore, "Browse from", com.nuvio.app.mugi.MugiBrowseFrom.summary(cat), onClick = onToggleBrowseFrom,
-            end = {
-                Icon(
-                    if (browseFromOpen) Icons.Rounded.KeyboardArrowUp else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = null, tint = pc.secondary,
-                )
-            },
+            Icons.Rounded.Layers, "Browse from", "AniList · MAL · TMDB · Simkl", onClick = onToggleBrowseFrom, divider = !browseFromOpen,
         )
     }
     if (browseFromOpen) {
@@ -850,7 +840,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.hatSheetItems(
         val n = com.nuvio.app.mugi.MugiTrackersRow.connectedCount()
         HatRow(
             Icons.Rounded.Link, "Trackers", if (n == 0) "None connected" else "$n connected",
-            onClick = { onDismiss(); com.nuvio.app.mugi.MugiTrackersRow.open() }, end = { HatChevron() },
+            onClick = { onDismiss(); com.nuvio.app.mugi.MugiTrackersRow.open() }, end = { HatChevron() }, divider = true,
         )
     }
     // Owner (Dec 14): Assistant is its own row near the bottom, outside the Sources group

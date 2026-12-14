@@ -67,7 +67,8 @@ fun FenrirHeroCard(
     if (items.isEmpty()) return
     val scope = rememberCoroutineScope()
     val library by LibraryRepository.uiState.collectAsStateWithLifecycle()
-    val spotlight = com.nuvio.app.mugi.mugiWatchOn()
+    // Modern (Aether): the full-bleed hero's own labels ("#1 TRENDING", year · kind · genres), as approved at 1:06 in 38713.mp4
+    val spotlight = com.nuvio.app.mugi.mugiWatchOn() && !(com.nuvio.app.mugi.MugiAether.on && com.nuvio.app.mugi.MugiAppStyle.modern)
     val pages = remember(items, library, spotlight) {
         items.mapIndexed { i, item ->
             val saved = LibraryRepository.isSaved(item.id, item.type)

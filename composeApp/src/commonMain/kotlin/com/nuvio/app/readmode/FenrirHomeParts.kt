@@ -199,7 +199,10 @@ fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, mod
     if (pages.isEmpty()) return
     val currentPages = androidx.compose.runtime.rememberUpdatedState(pages)
     val heroMugi = com.nuvio.app.mugi.mugiOn()
-    val mugiWatch = com.nuvio.app.mugi.mugiWatchOn()
+    // Modern (Aether): the approved full-bleed layout (owner, Dec 14: "La Bola Negra" at 1:06 in 38713.mp4) on all
+    // four Cinema tabs, drawn with this hero's plain (non-Voyage) styling; the card carousel stays for other looks
+    val aetherBleed = com.nuvio.app.mugi.MugiAether.on && com.nuvio.app.mugi.MugiAppStyle.modern
+    val mugiWatch = com.nuvio.app.mugi.mugiWatchOn() && !aetherBleed
     val pagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { currentPages.value.size })
     androidx.compose.runtime.LaunchedEffect(pagerState, pages.size, mugiWatch) {
         if (pages.size <= 1) return@LaunchedEffect
@@ -223,7 +226,7 @@ fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, mod
         androidx.compose.foundation.pager.HorizontalPager(
             state = pagerState,
             // MugiVerse Watch: about 20% shorter, so more of Continue Watching shows beneath it
-            modifier = Modifier.fillMaxWidth().height((if (mugiWatch) height * 0.7f else height) + topBarRoom),
+            modifier = Modifier.fillMaxWidth().height((if (aetherBleed) aetherSpotlightHeight() else if (mugiWatch) height * 0.7f else height) + topBarRoom),
             key = { pages.getOrNull(it)?.key ?: "gone-$it" },
         ) { i ->
             val p = pages.getOrNull(i) ?: return@HorizontalPager
@@ -389,6 +392,11 @@ private fun HeroRoundButton(icon: androidx.compose.ui.graphics.vector.ImageVecto
 @Composable
 fun MugiSpotlightCarousel(pages: List<FenrirHeroPage>, purple: Boolean, modifier: Modifier = Modifier) {
     if (pages.isEmpty()) return
+    // Modern (Aether): Anime / Asian Drama use the same full-bleed Spotlight as Movies / TV (owner, Dec 14)
+    if (com.nuvio.app.mugi.MugiAether.on && com.nuvio.app.mugi.MugiAppStyle.modern) {
+        FenrirBleedHero(pages = pages, height = aetherSpotlightHeight(), topBarRoom = 0.dp, modifier = modifier)
+        return
+    }
     val currentPages = androidx.compose.runtime.rememberUpdatedState(pages)
     val pagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { currentPages.value.size })
     // a new category (Movies / TV, Anime / a drama region): start again from its first title
@@ -432,6 +440,20 @@ fun MugiSpotlightCarousel(pages: List<FenrirHeroPage>, purple: Boolean, modifier
 /** Whether a Home with a Spotlight is the screen showing (the tabs set this). */
 object SpotlightGate {
     val homeShowing = androidx.compose.runtime.mutableStateOf(true)
+}
+
+/**
+ * Full-bleed Spotlight height (Modern): on the Fold cover screen the Spotlight, Continue Watching and the start of
+ * the Featured shelf share the room between the header and the dock (owner, Dec 14). Starting split: 52% of that
+ * room, 260–420 dp. TO VERIFY on the emulator against 38713.mp4 @ 1:06 and PDF p.3/p.5.
+ */
+@Composable
+internal fun aetherSpotlightHeight(): Dp {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val winH = with(density) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() }
+    val headerRoom = with(density) { com.nuvio.app.readmode.MugiHeaderScroll.listRoomPx.toDp() }
+    val dock = com.nuvio.app.mugi.MugiBarSpace.height.value.takeIf { it > 0.dp } ?: 100.dp
+    return ((winH - headerRoom - dock) * 0.52f).coerceIn(260.dp, 420.dp)
 }
 
 /** Tallest Spotlight artwork that keeps its footer (title, rating, Play / Add / Info) above the dock at rest. */

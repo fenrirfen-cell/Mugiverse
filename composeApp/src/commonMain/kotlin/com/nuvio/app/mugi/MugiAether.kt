@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.LiveTv
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.Tune
@@ -198,7 +199,7 @@ object MugiAether {
         val flow = if (drama) AniRail.dramaChip else AniRail.animeChip
         val chip by flow.collectAsState()
         val on = chip == 0 // AnimeChip.Airing / DramaChip.AiringNow are first
-        RailPart(if (drama) "Airing now" else "Airing", Icons.Outlined.LiveTv, { flow.value = 0 }, modifier, active = on)
+        RailPart(if (drama) "Airing now" else "Airing", Icons.Outlined.Explore, { flow.value = 0 }, modifier, active = on)
     }
 
     /** Anime: Both / Sub / Dub. Asian Drama: K-Drama / C-Drama / J-Drama. */
@@ -212,7 +213,7 @@ object MugiAether {
             else audios[audio.coerceIn(0, audios.lastIndex)].label
         var menu by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
         Box(modifier.fillMaxHeight()) {
-            RailPart(label, if (drama) Icons.Outlined.Public else Icons.Outlined.Translate, { menu = true }, Modifier.fillMaxSize(), arrow = true)
+            RailPart(label, if (drama) Icons.Outlined.Public else Icons.Outlined.Translate, { menu = true }, Modifier.fillMaxSize())
             androidx.compose.material3.DropdownMenu(
                 expanded = menu, onDismissRequest = { menu = false },
                 shape = RoundedCornerShape(14.dp), containerColor = MugiGlass.Panel,
