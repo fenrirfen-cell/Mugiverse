@@ -64,7 +64,7 @@ df6f77e ("Based on" chip, build uses repo variable TRAKT_CLIENT_ID).
   On pause / Not started / Finished), and so do Rediscover and For You on both sides. "Has an anime" on book pages
   waits for engine/book-identification-v2 (it rewrites MugiBookIdentity). Proposed next: Library home redesign.
 
-## r708 (lead, in progress): Library home
+## r708 (lead): Library home — posted test-atlas4-r708 (run 49222420917; first run failed on a compile error, fixed in reader 2nd commit)
 Reader branch `feature/library-home` (tsundoku1.0.0, from 6d348cb): ec4a7c2 Smart Shelves chips, 42f29a7 thumbwheel.
 App pins it in a9ea687. Most of the approved Library layout already existed (slim Continue Reading, Rediscover row,
 category rail with counts + Sort, title under covers), so r708 adds the two missing parts:
