@@ -1,7 +1,6 @@
-49346731125
-test-visual-r714
-MugiVerse r714 test build (not on the update channel).
-- Cinema glitch at the top fixed (header follows the list; page never moves) on Home, Anime, Asian Drama; switching feed starts at the top.
-- Gold-hat menu: Trackers row. Cinema browse bar: genres + sliders (Browse feed).
-- Library: Browse · Updates · History shortcuts, one shelf row, wheel grip at the island (3 turning covers), island compacts on scroll.
-- Includes r712 and r710.
+49372529787
+test-visual-r719
+MugiVerse r719 test build (not on the update channel).
+- Watch: gold-hat menu in p.6 order (Home, Sources with check, Browse from, Trackers, Assistant); Anime and Asian Drama header rails; TMDB results in Movies and TV Search; Spotlight kept above the dock on short screens.
+- Read: Continue Reading card with backdrop, corner Sources tab and Resume pill; category tabs with count and sort; 3:4 covers with progress bars; cyan accent.
+- Not checked on the Fold yet.
