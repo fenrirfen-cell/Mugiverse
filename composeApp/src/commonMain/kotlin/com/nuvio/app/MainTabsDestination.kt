@@ -597,8 +597,10 @@ internal fun MainTabsDestination(
                                 val collapsed = maxPx > 0f && maxPx + com.nuvio.app.readmode.MugiHeaderScroll.offsetPx <= slimPx
                                 androidx.compose.animation.AnimatedVisibility(
                                     visible = collapsed,
-                                    enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(160), expandFrom = Alignment.Top),
-                                    exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(140), shrinkTowards = Alignment.Top),
+                                    // swap instantly at one point (owner's recording 38704 @8.3 s: a 140 ms shrink left the
+                                    // slim bar over the returning header, so Catalogs showed twice)
+                                    enter = androidx.compose.animation.EnterTransition.None,
+                                    exit = androidx.compose.animation.ExitTransition.None,
                                     modifier = Modifier.align(Alignment.TopStart),
                                 ) {
                                     com.nuvio.app.mugi.MugiCatalogs.SlimBar(

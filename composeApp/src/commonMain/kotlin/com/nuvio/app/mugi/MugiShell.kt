@@ -73,6 +73,8 @@ import nuvio.composeapp.generated.resources.mugi_library_cabin
 import nuvio.composeapp.generated.resources.mugi_logo
 import nuvio.composeapp.generated.resources.mugi_logo_modern
 import nuvio.composeapp.generated.resources.mugi_intro_hat_modern
+import nuvio.composeapp.generated.resources.mugi_intro_hat
+import nuvio.composeapp.generated.resources.mugi_compass
 import nuvio.composeapp.generated.resources.mugi_mode_anidrama
 import nuvio.composeapp.generated.resources.mugi_mode_read
 import nuvio.composeapp.generated.resources.mugi_mode_watch
@@ -643,15 +645,14 @@ fun MugiProfileAvatar(mode: MugiMode, voyage: Boolean = false) {
 /** The gold straw-hat emblem (design handoff p.4/p.6): the hat in a thin gold ring, 44 dp, opens the icon menu. */
 @Composable
 fun MugiGoldHat() {
+    // the gold compass with the red-ribbon straw hat on top (handoff p.4/p.6), 52 dp so it reads at a glance
     Box(
         Modifier
-            .size(44.dp)
-            .clip(CircleShape)
-            .background(Brush.radialGradient(listOf(Color(0xFF3A2A12), Color(0xFF140E06))))
-            .border(1.5.dp, Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF8A6526))), CircleShape)
+            .size(52.dp)
             .semantics { contentDescription = "Menu: Home, Sources and Trackers" },
         contentAlignment = Alignment.Center,
     ) {
-        Image(painterResource(Res.drawable.mugi_intro_hat_modern), null, Modifier.size(32.dp), contentScale = ContentScale.Fit)
+        Image(painterResource(Res.drawable.mugi_compass), null, Modifier.size(46.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+        Image(painterResource(Res.drawable.mugi_intro_hat), null, Modifier.size(width = 50.dp, height = 30.dp).align(Alignment.TopCenter), contentScale = ContentScale.Fit)
     }
 }
