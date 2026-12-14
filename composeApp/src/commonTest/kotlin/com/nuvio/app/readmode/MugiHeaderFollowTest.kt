@@ -1,6 +1,7 @@
 package com.nuvio.app.readmode
 
 import kotlin.test.Test
+import androidx.compose.ui.unit.dp
 import kotlin.test.assertEquals
 
 class MugiHeaderFollowTest {
@@ -20,5 +21,24 @@ class MugiHeaderFollowTest {
         val down = (0..300 step 30).map { MugiHeaderScroll.headerOffsetFor(0, it, 250f) }
         val up = (300 downTo 0 step 30).map { MugiHeaderScroll.headerOffsetFor(0, it, 250f) }.reversed()
         assertEquals(down, up)
+    }
+
+    @Test
+    fun aLateDisposeKeepsTheNewPageListDriven() {
+        // Home → Asian Drama: the new page claims before the old one lets go (r719 emulator return-to-top failure)
+        val home = Any(); val drama = Any()
+        MugiHeaderScroll.claimListDriven(home)
+        MugiHeaderScroll.claimListDriven(drama)
+        MugiHeaderScroll.releaseListDriven(home)
+        assertEquals(true, MugiHeaderScroll.listDriven)
+        MugiHeaderScroll.releaseListDriven(drama)
+        assertEquals(false, MugiHeaderScroll.listDriven)
+    }
+
+    @Test
+    fun spotlightArtworkGivesWayOnShortWindows() {
+        // room = window - header room - dock - tab (36) - footer (84) - 8, never under 110 dp
+        assertEquals(400.dp, spotlightImageMax(800.dp, 172.dp, 100.dp))
+        assertEquals(110.dp, spotlightImageMax(400.dp, 172.dp, 100.dp))
     }
 }

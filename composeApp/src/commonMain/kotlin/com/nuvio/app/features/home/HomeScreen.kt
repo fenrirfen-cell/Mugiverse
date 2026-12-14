@@ -966,8 +966,9 @@ fun HomeScreen(
     // MugiVerse: the header follows the list's real position (no page movement, no glitch at the top)
     if (com.nuvio.app.mugi.mugiOn()) {
         androidx.compose.runtime.DisposableEffect(Unit) {
-            com.nuvio.app.readmode.MugiHeaderScroll.listDriven = true
-            onDispose { com.nuvio.app.readmode.MugiHeaderScroll.listDriven = false }
+            val owner = Any()
+            com.nuvio.app.readmode.MugiHeaderScroll.claimListDriven(owner)
+            onDispose { com.nuvio.app.readmode.MugiHeaderScroll.releaseListDriven(owner) }
         }
         LaunchedEffect(homeListState) {
             androidx.compose.runtime.snapshotFlow { homeListState.firstVisibleItemIndex to homeListState.firstVisibleItemScrollOffset }

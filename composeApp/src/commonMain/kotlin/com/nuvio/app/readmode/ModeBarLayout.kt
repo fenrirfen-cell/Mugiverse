@@ -101,6 +101,24 @@ object MugiHeaderScroll {
      */
     var listDriven by mutableStateOf(false)
 
+    /**
+     * Pages that are list-driven right now. A boolean set/cleared by each page's DisposableEffect went false while
+     * Home or a Drama page was showing whenever the previous page left a frame later (emulator, r719: the
+     * return-to-top fling stopped inside the header room and the slim bar covered a half-open header — the
+     * 38704 @ 8.3 s symptom). With owners, a late dispose only removes its own claim.
+     */
+    private val listOwners = mutableSetOf<Any>()
+
+    fun claimListDriven(owner: Any) {
+        listOwners += owner
+        listDriven = true
+    }
+
+    fun releaseListDriven(owner: Any) {
+        listOwners -= owner
+        listDriven = listOwners.isNotEmpty()
+    }
+
     /** Room the list leaves at its top for the full header (set by the layout from the same range as [maxPx]). */
     var listRoomPx by mutableStateOf(0f)
 

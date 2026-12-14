@@ -836,8 +836,9 @@ private fun OverviewColumn(
     // MugiVerse: the header follows this list's real position (same model as Cinema Home: no page movement)
     if (com.nuvio.app.mugi.mugiOn()) {
         androidx.compose.runtime.DisposableEffect(Unit) {
-            com.nuvio.app.readmode.MugiHeaderScroll.listDriven = true
-            onDispose { com.nuvio.app.readmode.MugiHeaderScroll.listDriven = false }
+            val owner = Any()
+            com.nuvio.app.readmode.MugiHeaderScroll.claimListDriven(owner)
+            onDispose { com.nuvio.app.readmode.MugiHeaderScroll.releaseListDriven(owner) }
         }
         LaunchedEffect(overviewListState) {
             androidx.compose.runtime.snapshotFlow { overviewListState.firstVisibleItemIndex to overviewListState.firstVisibleItemScrollOffset }
