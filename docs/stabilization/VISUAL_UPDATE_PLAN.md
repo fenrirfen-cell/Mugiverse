@@ -57,7 +57,7 @@ Status per step is logged below.
 - Empty source: "Try again | Back to Home" text actions (1bae69d).
 - D partial: reader feature/library-home a76cce8 — shelf row = Rediscover chip (MugiRediscoverLink chip=true) · New ·
   Offline · For You · More (Expected soon / Almost finished behind More); separate Rediscover row removed.
-- Combined build 712 dispatched.
+- Combined build 712: run 49325546734 green (2 reruns for Robolectric download IOException); posted test-visual-r712.
 - STILL TODO for the full design: icon menu content (p.6: Home row, Sources grouped with check, Browse from, Trackers);
   Library top row (Library title + Search/Surprise/Alerts/More, Browse · Updates n · History chips), Continue Reading
   card Sources tab, compact "Webtoon · 37" pill; reader island compaction; island thumbwheel with 3 rotating covers
