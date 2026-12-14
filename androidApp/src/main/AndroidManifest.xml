@@ -54,7 +54,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
 
                 <data
-                    android:scheme="nuvio"
+                    android:scheme="mugiverse"
                     android:host="auth"
                     android:path="/simkl" />
             </intent-filter>
@@ -65,7 +65,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
 
                 <data
-                    android:scheme="nuvio"
+                    android:scheme="mugiverse"
                     android:host="auth"
                     android:path="/trakt" />
             </intent-filter>
