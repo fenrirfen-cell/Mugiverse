@@ -654,7 +654,7 @@ def shelf_save(f, where, tag):
 
 def open_local_book(f, title, where, chapter, tag):
     """Browse → Local source → book → (save via the cover bookmark) → read a chapter → back."""
-    if not tap_text("Browse", exact=True):
+    if not (tap_text("Browse", exact=True) or tap_text("Add a book", exact=True)):
         # since the Aether nav, Library is entered from Cinema Home's "Cinema | Library" switch
         tap_text("Home", exact=True); time.sleep(3)
         tap_text("Library", exact=True); time.sleep(4)
@@ -1497,7 +1497,14 @@ def fold_all(f):
         fold_checks(f)
     except Exception as e:
         flog(False, f"fold checks stopped: {e}")
-    for name, fn in [("watch dock", lambda f: (tap_text("Movies", exact=True), time.sleep(6), steady_targets(f, "watch", "watch"))),
+    def watch_dock(f):
+        for _ in range(3):
+            if node_with("Library") and any(t == "Movies" for t, d, *_ in boxes()):
+                break
+            adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+        back_to_home(); tap_text("Movies", exact=True); time.sleep(6)
+        steady_targets(f, "watch", "watch")
+    for name, fn in [("watch dock", watch_dock),
                      ("read", fold_read_checks)]:
         try:
             fn(f)

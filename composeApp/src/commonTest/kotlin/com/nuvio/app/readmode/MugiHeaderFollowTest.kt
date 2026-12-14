@@ -49,5 +49,8 @@ class MugiHeaderFollowTest {
         assertEquals(400, MugiHeaderScroll.snapTarget(0, 260, room)) // mostly away → fully away
         assertEquals(null, MugiHeaderScroll.snapTarget(0, 0, room)) // already open
         assertEquals(null, MugiHeaderScroll.snapTarget(2, 30, room)) // past the header: nothing to do
+        // direction wins (r722 emulator: a fast return to the top rested half-open under the slim bar)
+        assertEquals(0, MugiHeaderScroll.snapTarget(0, 260, room, towardTop = true))
+        assertEquals(400, MugiHeaderScroll.snapTarget(0, 60, room, towardTop = false))
     }
 }

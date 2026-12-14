@@ -136,9 +136,15 @@ object MugiHeaderScroll {
      * or null when it's already at rest outside the room. Nearer side wins; a header is never left half-open under
      * the slim bar (r719/r720 emulator + 38713: return-to-top stuck 56–70 dp inside the room).
      */
-    fun snapTarget(index: Int, offset: Int, room: Float): Int? {
+    fun snapTarget(index: Int, offset: Int, room: Float, towardTop: Boolean? = null): Int? {
         if (index != 0 || room <= 0f || offset <= 0 || offset >= room) return null
-        return if (offset < room / 2f) 0 else room.toInt()
+        // the direction the list was moving wins (a fast return to the top always ends fully open, never half-open
+        // under the slim bar — emulator r722 Movies / TV); without one, the nearer side
+        return when (towardTop) {
+            true -> 0
+            false -> room.toInt()
+            null -> if (offset < room / 2f) 0 else room.toInt()
+        }
     }
 
     /** Pure: 0 at the top, minus the scrolled distance, fully away (-max) once past the first item. */
@@ -406,14 +412,24 @@ fun modeBarContentRoom(): Dp = if (com.nuvio.app.mugi.mugiOn()) 0.dp else modeBa
 @androidx.compose.runtime.Composable
 fun MugiHeaderSnap(state: androidx.compose.foundation.lazy.LazyListState) {
     androidx.compose.runtime.LaunchedEffect(state) {
-        androidx.compose.runtime.snapshotFlow { state.isScrollInProgress }.collect { scrolling ->
+        var lastIndex = state.firstVisibleItemIndex
+        var lastOffset = state.firstVisibleItemScrollOffset
+        var towardTop: Boolean? = null
+        androidx.compose.runtime.snapshotFlow {
+            Triple(state.isScrollInProgress, state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset)
+        }.collect { (scrolling, index, offset) ->
+            if (index < lastIndex || (index == lastIndex && offset < lastOffset)) towardTop = true
+            else if (index > lastIndex || offset > lastOffset) towardTop = false
+            lastIndex = index; lastOffset = offset
             if (scrolling || !MugiHeaderScroll.listDriven) return@collect
-            val room = MugiHeaderScroll.listRoomPx.takeIf { it > 0f } ?: MugiHeaderScroll.maxPx
-            val offset = state.firstVisibleItemScrollOffset
-            val target = MugiHeaderScroll.snapTarget(state.firstVisibleItemIndex, offset, room) ?: return@collect
+            // the header hides over maxPx (headerOffsetFor): settling at the smaller list room left it half-open
+            val room = maxOf(MugiHeaderScroll.listRoomPx, MugiHeaderScroll.maxPx)
+            val target = MugiHeaderScroll.snapTarget(index, offset, room, towardTop) ?: return@collect
+            println("MugiSnap index=$index offset=$offset room=$room up=$towardTop -> $target")
             runCatching {
                 state.animateScrollBy((target - offset).toFloat(), androidx.compose.animation.core.tween(180))
             }
+            towardTop = null
         }
     }
 }
