@@ -85,4 +85,4 @@ swipes or the island; wheel lands on the right book.
 - Library (reader feature/library-home, `FenrirRecs.kt` FenrirReadForYou): saved in `mugi_foryou_read` per profile;
   restore drops rows whose seed book is now private and items now in either library (`keepSaved`, tests in
   ReadForYouSavedTest); refresh after 6 h. No warm-up on the reader side (needs source calls; only on open).
-- CI run 49226892964 (build 709). If green, post test-atlas4-r709.
+- CI run 49226892964 green; posted test-atlas4-r709. Next per plan: shared Movies/TV/Anime/Drama classifier, then Calendar Following + title-page Follow.
