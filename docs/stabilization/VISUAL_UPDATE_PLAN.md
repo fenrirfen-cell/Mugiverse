@@ -137,3 +137,48 @@ category tabs (existing rail, count/sort styling not matched); covers (3:4 + pro
 LEFT: Browse from (AniList/MAL/TMDB/Simkl for Home recs + Search); Spotlight hidden under the dock at the top on the
 cover screen (check after the rail change; may need hero height for small screens); accent #19f4ff everywhere the
 prototype uses it (only new components use it now); Anime/Asian Drama header rail (Calendar + filters, prototype p.5).
+
+## HANDOFF (Dec 14, 13:45 ET) — for the next Claude
+Branches: app fenrirfen-cell/Mugiverse **feature/atlas-4** @ 6402e1e ; reader fenrirfen-cell/tsundoku1.0.0
+**feature/library-home** @ d966eaa (app pins tsundoku @ d966eaa — re-pin after reader commits:
+`git update-index --cacheinfo 160000,<sha>,tsundoku`). Build: `gh workflow run fenrir-build.yml --ref feature/atlas-4
+-f publish=false -f build_number=<n>`; post a test APK by pushing .github/test-build-request.txt (run id / tag / notes).
+Robolectric "classMethod FAILED" + IOException = download flake → `gh run rerun`.
+Owner rules: ONE APK only when BOTH sides match Handoff 2 + combined build/tests pass; send link, build number, what was
+verified. Do not simplify/redesign without asking. Preserve all functionality and data. Part 2 needs separate approval.
+
+### Owner decisions (Dec 14 13:35)
+- Assistant = its own row near the bottom of the gold-hat sheet, outside the expandable Sources group (row exists:
+  key "mugi-assistant" in FenrirSourceHomeUi.FenrirSourcePickerPanel; reorder with the rest).
+- Gold-hat sheet must follow PDF p.6 exactly: Home (Default Cinema feed) · Sources (expandable; sub-groups Aniyomi /
+  CloudStream; active source has a check; inactive rows blank right edge) · Browse from (AniList · MAL · TMDB · Simkl) ·
+  Trackers (n connected, opens Trackers) · Assistant. Selecting an extension closes the sheet and shows its name +
+  provider above Continue Watching. Gold hat → Home always works without waiting for the extension.
+- Watch toolbar = PDF p.4: Calendar | Catalogs | All genres | sliders — DONE in 6402e1e (MugiDiscover.GenresPart +
+  SlidersButton = Browse feed). Verify visually against the PDF.
+
+### Tested so far
+Only GitHub builds/tests. Last green: run 49356812561 (docks, Library header, rails). Run 49361016652 (build 717:
+instant slim-bar swap, 52 dp hat, hat sheet + Assistant) was in progress at handoff; 6402e1e (All genres part) not yet
+built. NOTHING device-tested on the Fold.
+
+### Exact next steps
+1. Check run 49361016652; then build $A and fix any compile errors.
+2. Gold-hat sheet layout per p.6 (above). Today the sheet = the old FenrirSourcePickerPanel content (For You, show-on-home
+   list, CloudStream/Aniyomi groups, Manage/Add buttons) + Trackers + Assistant rows. Rebuild the sheet content in
+   that order; keep plugin search/manage reachable (ask owner where if p.6 has no place).
+3. Browse from: a provider choice (AniList, MAL, TMDB, Simkl) applied to Home recommendations and Search where the
+   provider supports it. Find what each provider can supply in code (AniListClient, TMDB discover, Simkl/MAL APIs) and
+   present a short plan to the owner before wiring it (it's new behaviour).
+4. Cover screen Spotlight at rest: with the full header open the Spotlight title, rating and Play / Add / Info must be
+   visible above the dock without scrolling (header = status+172 dp; FenrirHeroCard height = 50% of page, 340–480 dp;
+   dock ≈ 56 dp + 16 dp + nav). Likely reduce hero height when the page is short (e.g. height ≤ page − header − dock −
+   info row). Then check Movies, TV Shows, Anime, Asian Drama.
+5. Return-to-top gesture (owner video 38704 @8.3 s) on all 4 categories: slim bar and full header must never show
+   together and the page must not jump (slim bar now swaps instantly at maxPx+offset ≤ 56 dp; header follows the list
+   via MugiHeaderScroll.listDriven on Home and Anime/Drama overview — confirm the Drama region pages use the same list).
+6. Read side remaining: Continue Reading card (backdrop art, corner "Sources ⌄" tab, "Resume" pill, title/chapter/
+   progress — MugiReadingCard.kt), category tabs with count ("Webtoon 8") + sort icon at right, 3:4 covers with
+   title + progress bar under each (FenrirLibraryGridItem), accent #19f4ff in the Library (today mixes #7DD3FC).
+7. Anime / Asian Drama header rail (p.5) to match the Movies rail style.
+8. Combined build + tests → post ONE APK → tell the owner the link, build number and what was verified.
