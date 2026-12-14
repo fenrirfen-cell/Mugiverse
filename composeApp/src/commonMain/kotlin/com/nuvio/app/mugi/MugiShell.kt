@@ -72,6 +72,7 @@ import nuvio.composeapp.generated.resources.mugi_walnut_panel
 import nuvio.composeapp.generated.resources.mugi_library_cabin
 import nuvio.composeapp.generated.resources.mugi_logo
 import nuvio.composeapp.generated.resources.mugi_logo_modern
+import nuvio.composeapp.generated.resources.mugi_intro_hat_modern
 import nuvio.composeapp.generated.resources.mugi_mode_anidrama
 import nuvio.composeapp.generated.resources.mugi_mode_read
 import nuvio.composeapp.generated.resources.mugi_mode_watch
@@ -536,13 +537,9 @@ fun MugiModernHeader(mode: MugiMode, modifier: Modifier = Modifier, onSourcePick
         val narrow = false
         Box(Modifier.weight(1f)) {
             if (MugiAether.on) {
-                // Aether: the logo alone (the world pill's source menu is now the Sources button)
-                Image(
-                    painterResource(Res.drawable.mugi_logo_modern),
-                    contentDescription = "MugiVerse",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.height(34.dp).aspectRatio(995f / 246f),
-                )
+                // design handoff p.4/p.6: the gold hat button opens the menu (Home, Sources…); the active source
+                // shows under the header as "AniChan · CloudStream"
+                com.nuvio.app.readmode.FenrirWordmarkSourceButton(onPicked = onSourcePicked, label = { _ -> MugiGoldHat() })
             } else {
                 com.nuvio.app.readmode.FenrirWordmarkSourceButton(onPicked = onSourcePicked, label = { _ -> MugiModernBrand(mode, dropdown = true) })
             }
@@ -551,7 +548,8 @@ fun MugiModernHeader(mode: MugiMode, modifier: Modifier = Modifier, onSourcePick
         MugiHeaderTile("Log", narrow, compact = compact, width = tileW, onClick = { com.nuvio.app.voyage.VoyageNav.open(com.nuvio.app.voyage.VoyageScreen.LOG) }) {
             Icon(Icons.Outlined.MenuBook, null, tint = MugiModern.Text, modifier = Modifier.size(24.dp))
         }
-        if (MugiAether.on && com.nuvio.app.readmode.ReadModeBridge.isAvailable) {
+        // design handoff p.4: Log · Surprise · Alerts (the Assistant stays in the compass menu)
+        if (!MugiAether.on && com.nuvio.app.readmode.ReadModeBridge.isAvailable) {
             MugiHeaderTile("Assistant", narrow, compact = compact, width = tileW, onClick = { com.nuvio.app.assistant.AssistantController.show() }) {
                 Icon(MugiAether.AssistantIcon, null, tint = MugiModern.Text, modifier = Modifier.size(24.dp))
             }
@@ -638,5 +636,21 @@ fun MugiProfileAvatar(mode: MugiMode, voyage: Boolean = false) {
         ) {
             Text(profile?.name?.trim()?.take(1)?.uppercase()?.ifEmpty { "?" } ?: "?", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
         }
+    }
+}
+
+/** The gold straw-hat emblem (design handoff p.4/p.6): the hat in a thin gold ring, 44 dp, opens the icon menu. */
+@Composable
+fun MugiGoldHat() {
+    Box(
+        Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(Brush.radialGradient(listOf(Color(0xFF3A2A12), Color(0xFF140E06))))
+            .border(1.5.dp, Brush.verticalGradient(listOf(Color(0xFFF1CF7E), Color(0xFF8A6526))), CircleShape)
+            .semantics { contentDescription = "Menu: Home, Sources and Trackers" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(painterResource(Res.drawable.mugi_intro_hat_modern), null, Modifier.size(32.dp), contentScale = ContentScale.Fit)
     }
 }

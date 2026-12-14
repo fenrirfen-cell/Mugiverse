@@ -545,9 +545,7 @@ internal fun MainTabsDestination(
                                     .fillMaxWidth()
                                     .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + com.nuvio.app.mugi.MugiAether.environmentTop + com.nuvio.app.mugi.MugiHeaderSpace.extra.value),
                             ) {
-                                com.nuvio.app.mugi.MugiAether.EnvironmentRow(onLibrary = { ReadModeBridge.openRead?.invoke() })
-                                // breathing room between Cinema | Library and the categories
-                                androidx.compose.foundation.layout.Spacer(Modifier.height(com.nuvio.app.mugi.MugiAether.categoryGap))
+                                // (no Cinema | Library row: the island's Library button switches, design handoff p.2)
                                 Box(Modifier.fillMaxWidth().height(50.dp), contentAlignment = Alignment.Center) {
                                     com.nuvio.app.mugi.MugiAether.CategorySelector(
                                         selected = category,
@@ -573,8 +571,8 @@ internal fun MainTabsDestination(
                                 com.nuvio.app.mugi.MugiAether.ToolsRow(
                                     // the Cinema Calendar over any category (the category stays as it is)
                                     onCalendar = { aetherCalendar = true },
-                                    // the compact Sources sheet (the existing picker: For You, Nuvio Home, CloudStream, Aniyomi)
-                                    onSources = { aetherSources = true },
+                                    // Sources moved to the gold hat button in the top row (design handoff p.6)
+                                    onSources = null,
                                     // Movies / TV Shows: the catalog organizer (Nuvio Home's add-on catalogs)
                                     onCatalogs = if (showKind) ({ com.nuvio.app.mugi.MugiCatalogs.sheetOpen.value = true }) else null,
                                 )

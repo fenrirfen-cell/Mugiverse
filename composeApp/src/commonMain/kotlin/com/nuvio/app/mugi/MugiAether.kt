@@ -102,7 +102,9 @@ object MugiAether {
      * row, less its bottom padding (the page starts right under the buttons). Kept equal to what's
      * drawn, so the page never overlaps or leaves a gap.
      */
-    val extraHeight = 44.dp + categoryGap + toolsRowHeight - toolsRowPad
+    // design handoff p.4: no Cinema | Library row any more (the island's Library button switches), so only the
+    // tools row adds height under the category tabs
+    val extraHeight = toolsRowHeight - toolsRowPad
     /** modeBarHeight's share above Cinema | Library beyond the standard 70: environmentTop - 70 + toolsRowPad. */
     val logoExtra = environmentTop - 70.dp + toolsRowPad
 
@@ -147,7 +149,7 @@ object MugiAether {
      * down). Movies / TV Shows add the Catalogs shortcut between them (icon only on narrow screens).
      */
     @Composable
-    fun ToolsRow(onCalendar: () -> Unit, onSources: () -> Unit, modifier: Modifier = Modifier, onCatalogs: (() -> Unit)? = null) {
+    fun ToolsRow(onCalendar: () -> Unit, onSources: (() -> Unit)?, modifier: Modifier = Modifier, onCatalogs: (() -> Unit)? = null) {
         androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
             val narrow = maxWidth < 380.dp
             // one row of compact, equal buttons, centred (bounded on unfolded / tablet screens)
@@ -160,7 +162,7 @@ object MugiAether {
                     if (narrow) MugiCatalogs.CatalogsButton(onCatalogs, iconOnly = true)
                     else MugiCatalogs.CatalogsButton(onCatalogs, modifier = Modifier.weight(1f))
                 }
-                ToolButton("Sources", Icons.Outlined.Layers, onSources, Modifier.weight(1f))
+                if (onSources != null) ToolButton("Sources", Icons.Outlined.Layers, onSources, Modifier.weight(1f))
             }
         }
     }
@@ -185,41 +187,35 @@ object MugiAether {
         }
     }
 
-    /** Movies · TV Shows · Anime · Asian Drama: one compact segmented row. */
+    /** Movies · TV Shows · Anime · Asian Drama: text tabs with an accent underline (design handoff p.2/p.4). */
     @Composable
     fun CategorySelector(selected: Category, onSelect: (Category) -> Unit, modifier: Modifier = Modifier) {
-        val shape = RoundedCornerShape(50)
-        Box(modifier.fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-            Row(
-                Modifier
-                    .widthIn(max = 600.dp)
-                    .fillMaxWidth()
-                    .height(44.dp)
-                    .clip(shape)
-                    .background(MugiGlass.Smoke)
-                    .border(1.dp, MugiGlass.Edge, shape)
-                    .padding(3.dp),
-            ) {
+        Box(modifier.fillMaxWidth().padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+            Row(Modifier.widthIn(max = 600.dp).fillMaxWidth().height(44.dp)) {
                 Category.entries.forEach { c ->
                     val on = c == selected
-                    Box(
+                    Column(
                         Modifier
                             .weight(if (c == Category.DRAMA) 1.25f else 1f)
                             .fillMaxHeight()
-                            .clip(shape)
-                            .background(if (on) Accent else Color.Transparent)
                             .clickable(role = Role.Tab, onClickLabel = c.label) { onSelect(c) }
                             .semantics { this.selected = on },
-                        contentAlignment = Alignment.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Bottom,
                     ) {
                         Text(
                             c.label,
-                            color = if (on) OnAccent else MugiModern.Text,
-                            fontSize = 13.sp,
+                            color = if (on) MugiModern.Text else MugiModern.Muted,
+                            fontSize = 14.sp,
                             fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                        Spacer(Modifier.height(7.dp))
+                        Box(
+                            Modifier.fillMaxWidth(0.7f).height(3.dp).clip(RoundedCornerShape(2.dp))
+                                .background(if (on) Accent else Color.Transparent),
                         )
                     }
                 }
