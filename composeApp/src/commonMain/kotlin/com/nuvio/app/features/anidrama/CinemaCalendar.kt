@@ -115,6 +115,20 @@ fun CinemaCalendar(
                     }
                 },
             )
+            // PDF p.7–8: Following lives inside Calendar (Calendar | Following), same four categories, no Atlas
+            var following by rememberSaveable { mutableStateOf(false) }
+            val category = if (western >= 0) western else if (region == 0) 2 else 3
+            Segmented(
+                labels = listOf("Calendar", "Following"),
+                selected = if (following) 1 else 0,
+                onSelect = { following = it == 1 },
+                small = true,
+            )
+            if (following) {
+                Box(Modifier.fillMaxWidth().weight(1f)) {
+                    com.nuvio.app.mugi.MugiFollowingView(category) { meta -> onDismiss(); onPosterClick?.invoke(meta) }
+                }
+            } else {
             if (western < 0 && region != 0) {
                 Segmented(
                     labels = AniDramaRegion.entries.drop(1).map { it.label },
@@ -206,6 +220,7 @@ fun CinemaCalendar(
                         onItemLongClick = long,
                     )
                 }
+            }
             }
         }
     }

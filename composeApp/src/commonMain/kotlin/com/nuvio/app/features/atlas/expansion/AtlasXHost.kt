@@ -141,14 +141,16 @@ private fun ActionChip(label: String, onClick: () -> Unit) {
  * its Spoiler Shield (Spoiler-safe by default). Nothing loads until tapped. Works with Atlas hidden.
  */
 @Composable
-fun DetailsCharactersButton(metaId: String, type: String, name: String, poster: String?) {
+fun DetailsCharactersButton(metaId: String, type: String, name: String, poster: String?, leading: @Composable () -> Unit = {}) {
     val seed = AtlasSeed(metaId, type, name, poster)
     // "Based on a manga/novel/…": from the Knowledge Base shipped in the app, offline; hidden when unknown
     var basedOn by androidx.compose.runtime.remember(metaId) { androidx.compose.runtime.mutableStateOf<BasedOnInfo?>(null) }
     var open by androidx.compose.runtime.remember(metaId) { androidx.compose.runtime.mutableStateOf(false) }
     LaunchedEffect(metaId, type) { basedOn = BasedOn.lookup(metaId, type) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            // PDF p.9: Follow beside the normal title actions
+            leading()
             ActionChip("Characters") { AtlasXNav.open(AtlasXScreen.Characters(seed)) }
             basedOn?.let { b -> ActionChip(b.label) { open = !open } }
         }

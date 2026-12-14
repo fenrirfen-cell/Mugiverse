@@ -390,7 +390,27 @@ object EpisodeReleaseNotificationsRepository {
                 }
             }.getOrDefault(emptyList())
 
-            if (trackedShowsByKey.isEmpty() && atlasRequests.isEmpty()) {
+            // MugiVerse Following (PDF p.7–9, independent of Atlas): releases of titles followed on their title page
+            val followRequests = runCatching {
+                com.nuvio.app.mugi.MugiFollowing.ensureLoaded()
+                val today = CurrentDateProvider.todayIsoDate()
+                com.nuvio.app.mugi.MugiFollowing.titles.value
+                    .filter { buildTrackedShowKey(it.type, it.id) !in trackedShowsByKey }
+                    .flatMap { t -> com.nuvio.app.mugi.MugiFollowing.upcoming(t, today) }
+                    .mapNotNull { e ->
+                        val d = e.dateIso?.takeIf { it >= today && it >= e.title.since } ?: return@mapNotNull null
+                        EpisodeReleaseNotificationRequest(
+                            requestId = "follow-${ProfileRepository.activeProfileId}-${kotlin.math.abs((e.title.id + e.label).hashCode())}-$d",
+                            notificationTitle = e.title.name,
+                            notificationBody = e.label,
+                            releaseDateIso = d,
+                            deepLinkUrl = buildMetaDeepLinkUrl(type = e.title.type, id = e.title.id),
+                            backdropUrl = e.title.poster,
+                        )
+                    }
+            }.getOrDefault(emptyList())
+
+            if (trackedShowsByKey.isEmpty() && atlasRequests.isEmpty() && followRequests.isEmpty()) {
                 runCatching { EpisodeReleaseNotificationPlatform.clearScheduledEpisodeReleaseNotifications() }
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
@@ -413,7 +433,7 @@ object EpisodeReleaseNotificationsRepository {
                         buildRequestsForShow(trackedShow)
                     }
                 }
-            }.awaitAll().flatten() + atlasRequests
+            }.awaitAll().flatten() + atlasRequests + followRequests
 
             runCatching {
                 EpisodeReleaseNotificationPlatform.scheduleEpisodeReleaseNotifications(requests)

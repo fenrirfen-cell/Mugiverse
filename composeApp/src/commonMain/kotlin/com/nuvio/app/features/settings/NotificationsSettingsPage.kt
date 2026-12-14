@@ -47,9 +47,12 @@ internal fun LazyListScope.notificationsSettingsContent(
             isTablet = isTablet,
         ) {
             SettingsGroup(isTablet = isTablet) {
+                // MugiVerse (PDF p.7): "Release alerts" — alerts for titles you follow (and saved shows), kept separate
+                // from the act of following
+                val mugiAlerts = com.nuvio.app.mugi.mugiOn()
                 SettingsSwitchRow(
-                    title = stringResource(Res.string.settings_notifications_episode_release_alerts),
-                    description = stringResource(Res.string.settings_notifications_episode_release_alerts_description),
+                    title = if (mugiAlerts) "Release alerts" else stringResource(Res.string.settings_notifications_episode_release_alerts),
+                    description = if (mugiAlerts) "Alerts for new releases from titles you follow" else stringResource(Res.string.settings_notifications_episode_release_alerts_description),
                     checked = uiState.isEnabled,
                     enabled = !uiState.isLoading,
                     isTablet = isTablet,
