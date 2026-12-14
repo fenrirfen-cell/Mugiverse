@@ -1,6 +1,6 @@
-49222420917
-test-atlas4-r708
-MugiVerse r708 test build (not on the update channel).
-- Library home: Smart Shelves chips under Rediscover (For You, New chapters, Expected soon, Ready offline, Almost finished); tap to filter, tap again to clear. Never in the Secret Library.
-- Library thumbwheel on pages with 30+ books: drag the wheel on the right edge to fly through your books.
-- Includes r707 (owner PIN options).
+49226892964
+test-atlas4-r709
+MugiVerse r709 test build (not on the update channel).
+- For You opens instantly on both sides (Cinema and Library): saved results show at once and refresh in the background.
+- Library For You never shows a row about a book you've moved to the Secret Library.
+- Includes r708 (Smart Shelves chips, thumbwheel) and r707 (owner PIN options).
