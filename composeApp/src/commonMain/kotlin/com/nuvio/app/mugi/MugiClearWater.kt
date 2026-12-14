@@ -611,9 +611,12 @@ internal fun MugiModeSideButton(
     modifier: Modifier = Modifier,
 ) {
     val rim = remember { Brush.linearGradient(*MugiGlass.IslandRim) }
+    val compact = MugiIslandCompact.fraction()
     Box(
         modifier
             .size(MugiSideButtonSize)
+            // compacts with the island (visual only; the 52 dp touch target stays)
+            .graphicsLayer { val s = 1f - 0.12f * compact; scaleX = s; scaleY = s }
             .clip(CircleShape)
             .background(MugiSideButtonTint)
             .border(1.dp, rim, CircleShape)
@@ -758,13 +761,18 @@ private fun androidx.compose.foundation.layout.RowScope.ClearWaterTab(item: Mugi
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
+        // design handoff p.3/p.4: scrolling down compacts the island visually (smaller icons, labels faded); layout and
+        // touch targets never change, so nothing under the finger moves
+        val compact = MugiIslandCompact.fraction()
+        val iconScale = Modifier.graphicsLayer { val s = 1f - 0.12f * compact; scaleX = s; scaleY = s; translationY = 6.dp.toPx() * compact }
         when {
-            item.icon != null -> Icon(item.icon, null, tint = tint, modifier = Modifier.size(23.dp))
-            item.painter != null -> Icon(item.painter, null, tint = tint, modifier = Modifier.size(23.dp))
+            item.icon != null -> Icon(item.icon, null, tint = tint, modifier = iconScale.size(23.dp))
+            item.painter != null -> Icon(item.painter, null, tint = tint, modifier = iconScale.size(23.dp))
         }
         Text(
             item.label, color = tint, fontSize = if (modern) 12.sp else 11.5.sp, fontFamily = if (modern) null else MugiPlayfair, maxLines = 1,
             fontWeight = if (item.selected) FontWeight.Bold else FontWeight.Normal,
+            modifier = Modifier.graphicsLayer { alpha = 1f - compact },
         )
         Box(
             Modifier.padding(top = 2.dp).width(14.dp).height(2.dp).clip(RoundedCornerShape(1.dp))
@@ -951,5 +959,17 @@ fun ModernModeIcon(kind: String, modifier: Modifier = Modifier) {
             org.jetbrains.compose.resources.painterResource(res), contentDescription = null,
             modifier = Modifier.size(34.dp), contentScale = ContentScale.Fit,
         )
+    }
+}
+
+/**
+ * Island compaction while scrolling down (design handoff p.3/p.4): 0 = full, 1 = compact. Driven by the existing
+ * scroll-direction state (FenrirBarScroll); visual only (scale / alpha), Modern only.
+ */
+object MugiIslandCompact {
+    @Composable
+    fun fraction(): Float {
+        val target = if (MugiAppStyle.modern && !com.nuvio.app.readmode.FenrirBarScroll.visible) 1f else 0f
+        return androidx.compose.animation.core.animateFloatAsState(target, androidx.compose.animation.core.tween(220), label = "islandCompact").value
     }
 }
