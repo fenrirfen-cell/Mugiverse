@@ -35,3 +35,5 @@ Only change: tracker sign-in redirects renamed to mugiverse://auth/trakt and mug
 nuvio:// in his setup; small group = his own Trakt Development app, up to 16 users). If the build passes, post it with
 .github/test-build-request.txt (run id, `test-atlas4-r704`, notes). Dropped: 3:4 covers (640:700 is the tome frame
 picture, the cover window inside is already portrait) and the leftReadAt cleanup (no visible gain).
+
+r704 posted: pre-release test-atlas4-r704 (versionCode 161704, same cert). Verified the APK carries mugiverse://auth/trakt and /simkl. Next: owner Fold test.
