@@ -19,6 +19,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -39,8 +41,8 @@ import androidx.compose.ui.unit.sp
 
 /**
  * The Fold dock from the owner's design handoff (FoldVisuals.kt reference, design.css): a 56 dp clear-glass side
- * circle and a 56 dp glass island. While scrolling down it compacts by drawing smaller *inside* its own bounds
- * (height −23 %, width −4 %), icons settle 7 dp and labels fade, over 210 ms — layout and touch areas never change.
+ * circle and a 56 dp glass island. While scrolling down only the drawing compacts (glass, icons, labels), over
+ * 210 ms — layout and every tap target stay at their full-size positions.
  */
 object MugiFold {
     val Cyan = Color(0xFF19F4FF)
@@ -49,27 +51,41 @@ object MugiFold {
     val SecretAccent = Color(0xFFFF797D)
     val DockHeight = 56.dp
 
-    /** Clear glass painted inside the original bounds (reference `Modifier.glass`). */
-    fun Modifier.foldGlass(progress: Float, circle: Boolean): Modifier = drawBehind {
-        val h = size.height * (1f - .23f * progress)
-        val w = if (circle) h else size.width * (1f - .04f * progress)
-        val origin = Offset((size.width - w) / 2, (size.height - h) / 2)
+    /**
+     * Clear glass drawn at the *visible* (compact) rect inside unchanged bounds (reference `Modifier.glass`).
+     * [scale] shrinks it around the vertical centre; [originX] = 0.5 shrinks around the centre (circle),
+     * 0 from the left edge (island); [shiftPx] moves it sideways. The element's layout and touch area never change.
+     */
+    fun Modifier.foldGlass(scale: Float = 1f, originX: Float = 0.5f, shiftPx: Float = 0f): Modifier = drawBehind {
+        val h = size.height * scale
+        val w = size.width * scale
+        val origin = Offset(size.width * originX * (1f - scale) + shiftPx, (size.height - h) / 2)
         val radius = CornerRadius(h / 2)
         drawRoundRect(
-            Brush.verticalGradient(listOf(Color(0x20B7FAFF), Color(0x130284AE), Color(0x1258DCFF))),
+            Brush.verticalGradient(listOf(Color(0x20B7FAFF), Color(0x130284AE), Color(0x1258DCFF)), origin.y, origin.y + h),
             origin, Size(w, h), radius,
         )
         drawRoundRect(
-            Brush.verticalGradient(listOf(Color(0xBDE7FFFF), Color(0x60B6EDFF))),
+            Brush.verticalGradient(listOf(Color(0xBDE7FFFF), Color(0x60B6EDFF)), origin.y, origin.y + h),
             origin, Size(w, h), radius, style = Stroke(1.dp.toPx()),
         )
     }
 
     /**
+     * Visual-only transform for the content of cell [index] of [count] equal cells in an island [islandWidthPx] wide:
+     * it lands exactly where the uniformly shrunk, shifted island draws it. The cell itself (its clickable area)
+     * stays at its full-size position.
+     */
+    fun cellTranslationX(index: Int, count: Int, islandWidthPx: Float, scale: Float, shiftPx: Float): Float {
+        val cx = (index + 0.5f) * islandWidthPx / count
+        return shiftPx - cx * (1f - scale)
+    }
+
+    /**
      * Compact geometry from the handoff's compact frames (p.3 / p.12): the side circle shrinks to 68 % around its own
      * centre (it stays anchored), the island shrinks uniformly to 73 % (glass, icons and rim together, so nothing
-     * spills outside the glass) and is pulled toward the circle so the gap between them stays the same. Touch areas
-     * follow what's visible (a layer transform), the layout of the page never moves.
+     * spills outside the glass) and is pulled toward the circle so the gap between them stays the same. Owner decision
+     * (Dec 14 17:56 ET): only what is drawn moves — every tap target keeps its full-size position in both states.
      */
     const val CircleCompact = 0.68f
     const val IslandCompact = 0.73f
@@ -94,26 +110,33 @@ private fun FoldDockItem(
     tint: Color,
     progress: Float,
     modifier: Modifier,
+    visual: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit,
     onTap: () -> Unit,
 ) {
-    Column(
+    // the cell (tap target) never moves or scales; only the column drawn inside it does
+    Box(
         modifier
             .clickable(role = Role.Button, onClickLabel = label, onClick = onTap)
             .semantics { contentDescription = label },
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
+        contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.graphicsLayer { translationY = 6.dp.toPx() * progress }) {
-            when {
-                icon != null -> Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp))
-                painter != null -> Icon(painter, null, tint = tint, modifier = Modifier.size(22.dp))
+        Column(
+            Modifier.graphicsLayer(visual),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(Modifier.graphicsLayer { translationY = 6.dp.toPx() * progress }) {
+                when {
+                    icon != null -> Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp))
+                    painter != null -> Icon(painter, null, tint = tint, modifier = Modifier.size(22.dp))
+                }
             }
+            Text(
+                label, modifier = Modifier.graphicsLayer { alpha = 1f - progress },
+                color = tint, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1,
+                fontWeight = if (tint == MugiFold.Cyan) FontWeight.SemiBold else FontWeight.Normal,
+            )
         }
-        Text(
-            label, modifier = Modifier.graphicsLayer { alpha = 1f - progress },
-            color = tint, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1,
-            fontWeight = if (tint == MugiFold.Cyan) FontWeight.SemiBold else FontWeight.Normal,
-        )
     }
 }
 
@@ -127,35 +150,36 @@ fun MugiFoldCinemaDock(
     modifier: Modifier = Modifier,
 ) {
     val progress = MugiFold.compactProgress(compact)
+    var islandWidth by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     with(MugiFold) {
         Row(
             modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp).height(DockHeight),
             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
         ) {
+            val circleS = circleScale(progress)
             FoldDockItem(
                 "Library", androidx.compose.material.icons.Icons.Rounded.AutoStories, null, Color.White, progress,
                 Modifier.size(DockHeight)
-                    .graphicsLayer {
-                        val s = circleScale(progress)
-                        scaleX = s; scaleY = s
-                        if (!switchEnabled) alpha = 0.5f
-                    }
-                    .foldGlass(0f, circle = true),
+                    .graphicsLayer { if (!switchEnabled) alpha = 0.5f }
+                    .foldGlass(circleS),
+                visual = { scaleX = circleS; scaleY = circleS },
             ) { if (switchEnabled) onSwitch() }
+            val islandS = islandScale(progress)
+            val shift = with(androidx.compose.ui.platform.LocalDensity.current) { islandShift(progress, DockHeight.toPx()) }
             Row(
                 Modifier.weight(1f).widthIn(max = 560.dp).fillMaxHeight()
-                    .graphicsLayer {
-                        val s = islandScale(progress)
-                        scaleX = s; scaleY = s
-                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
-                        translationX = islandShift(progress, DockHeight.toPx())
-                    }
-                    .foldGlass(0f, circle = false),
+                    .onSizeChanged { islandWidth = it.width.toFloat() }
+                    .foldGlass(islandS, originX = 0f, shiftPx = shift),
             ) {
-                items.forEach { item ->
+                items.forEachIndexed { index, item ->
                     FoldDockItem(
                         item.label, item.icon, item.painter, if (item.selected) Cyan else Color.White, progress,
-                        Modifier.weight(1f).fillMaxHeight(), item.onClick,
+                        Modifier.weight(1f).fillMaxHeight(),
+                        visual = {
+                            scaleX = islandS; scaleY = islandS
+                            translationX = cellTranslationX(index, items.size, islandWidth, islandS, shift)
+                        },
+                        onTap = item.onClick,
                     )
                 }
             }
