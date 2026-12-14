@@ -114,7 +114,7 @@ object MugiHeaderScroll {
 
     /** Pure: 0 at the top, minus the scrolled distance, fully away (-max) once past the first item. */
     fun headerOffsetFor(index: Int, offset: Int, max: Float): Float =
-        if (max <= 0f) 0f else if (index > 0) -max else -offset.toFloat().coerceIn(0f, max)
+        if (max <= 0f || (index <= 0 && offset <= 0)) 0f else if (index > 0) -max else -offset.toFloat().coerceIn(0f, max)
 
     /** True once the page has moved off its very top (the header then needs its own backdrop). */
     var pageScrolled by mutableStateOf(false)
