@@ -123,3 +123,17 @@ both docks per spec; Library island tabs removed (their destinations: header + �
   More▾ with Expected soon / Almost finished / Show all books).
 - REMAINING Part 1: gold-hat bottom sheet (Home / Sources collapsible grouped / Browse from / Trackers [+Assistant]);
   Browse from feature; Continue Reading card restyle; category tabs count + sort icon; covers 3:4 + progress bars check.
+
+### Status vs Handoff 2 (Dec 14, after owner's recordings 38704/38705 of r712)
+r712 predates Part 1, so it is the OLD look plus early pieces (that's what the recordings show).
+Since r714 (not yet in any APK): Cinema dock, Library dock + header, rails, sliders, hat sheet, Assistant row,
+instant slim-bar swap (fixes "Catalogs twice" at 8.3 s: 140 ms shrink overlapped the returning header), 52 dp hat
+(compass + straw hat). Check build 717 = run 49361016652 (includes all of the above).
+FINISHED (code, CI-green, not device-tested): Cinema dock; Library dock (− ✦ +, ticks strip, 3-cover preview, jump +
+highlight, Secret hold); Library header; Library rails; Cinema header icons + one rail; glitch fix.
+PARTIAL: gold-hat sheet (sheet + Home/For You/Sources/Trackers/Assistant, but not the prototype's exact order/collapsing
+"Sources" group); Continue Reading card (existing pager, not restyled to backdrop + corner Sources tab + Resume pill);
+category tabs (existing rail, count/sort styling not matched); covers (3:4 + progress need checking against prototype).
+LEFT: Browse from (AniList/MAL/TMDB/Simkl for Home recs + Search); Spotlight hidden under the dock at the top on the
+cover screen (check after the rail change; may need hero height for small screens); accent #19f4ff everywhere the
+prototype uses it (only new components use it now); Anime/Asian Drama header rail (Calendar + filters, prototype p.5).
