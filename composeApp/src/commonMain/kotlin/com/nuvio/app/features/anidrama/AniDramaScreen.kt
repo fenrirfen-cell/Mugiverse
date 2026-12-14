@@ -844,6 +844,7 @@ private fun OverviewColumn(
             androidx.compose.runtime.snapshotFlow { overviewListState.firstVisibleItemIndex to overviewListState.firstVisibleItemScrollOffset }
                 .collect { (i, o) -> com.nuvio.app.readmode.MugiHeaderScroll.follow(i, o) }
         }
+        com.nuvio.app.readmode.MugiHeaderSnap(overviewListState)
     }
     if (!com.nuvio.app.mugi.mugiOn()) LaunchedEffect(overviewListState) {
         // 'can't scroll further up' (a zero-height first item made index checks miss the top)

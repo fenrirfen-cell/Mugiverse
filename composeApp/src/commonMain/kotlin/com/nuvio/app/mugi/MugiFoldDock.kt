@@ -65,6 +65,21 @@ object MugiFold {
         )
     }
 
+    /**
+     * Compact geometry from the handoff's compact frames (p.3 / p.12): the side circle shrinks to 68 % around its own
+     * centre (it stays anchored), the island shrinks uniformly to 73 % (glass, icons and rim together, so nothing
+     * spills outside the glass) and is pulled toward the circle so the gap between them stays the same. Touch areas
+     * follow what's visible (a layer transform), the layout of the page never moves.
+     */
+    const val CircleCompact = 0.68f
+    const val IslandCompact = 0.73f
+
+    fun circleScale(progress: Float) = 1f - (1f - CircleCompact) * progress
+    fun islandScale(progress: Float) = 1f - (1f - IslandCompact) * progress
+
+    /** How far the island moves left so it stays [gap] from the shrinking circle (px, ≤ 0). */
+    fun islandShift(progress: Float, circlePx: Float) = -circlePx * (1f - circleScale(progress)) / 2f
+
     /** 0 = full, 1 = compact (scrolling down), animated 210 ms. */
     @Composable
     fun compactProgress(compact: Boolean): Float =
@@ -88,7 +103,7 @@ private fun FoldDockItem(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.graphicsLayer { translationY = 7.dp.toPx() * progress }) {
+        Box(Modifier.graphicsLayer { translationY = 6.dp.toPx() * progress }) {
             when {
                 icon != null -> Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp))
                 painter != null -> Icon(painter, null, tint = tint, modifier = Modifier.size(22.dp))
@@ -119,9 +134,24 @@ fun MugiFoldCinemaDock(
         ) {
             FoldDockItem(
                 "Library", androidx.compose.material.icons.Icons.Rounded.AutoStories, null, Color.White, progress,
-                Modifier.size(DockHeight).foldGlass(progress, circle = true).then(if (switchEnabled) Modifier else Modifier.graphicsLayer { alpha = 0.5f }),
+                Modifier.size(DockHeight)
+                    .graphicsLayer {
+                        val s = circleScale(progress)
+                        scaleX = s; scaleY = s
+                        if (!switchEnabled) alpha = 0.5f
+                    }
+                    .foldGlass(0f, circle = true),
             ) { if (switchEnabled) onSwitch() }
-            Row(Modifier.weight(1f).widthIn(max = 560.dp).fillMaxHeight().foldGlass(progress, circle = false)) {
+            Row(
+                Modifier.weight(1f).widthIn(max = 560.dp).fillMaxHeight()
+                    .graphicsLayer {
+                        val s = islandScale(progress)
+                        scaleX = s; scaleY = s
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+                        translationX = islandShift(progress, DockHeight.toPx())
+                    }
+                    .foldGlass(0f, circle = false),
+            ) {
                 items.forEach { item ->
                     FoldDockItem(
                         item.label, item.icon, item.painter, if (item.selected) Cyan else Color.White, progress,

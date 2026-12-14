@@ -351,6 +351,21 @@ fun ClearWaterBar(
             // under them: a solid strip behind the system bar, fading up to the middle of the island.
             // With gesture navigation (or no bar) this is only a few dp and looks the same as before.
             .drawBehind {
+                // design handoff (prototype `.dock:before`): content fades out behind the Fold dock — transparent
+                // ~40 dp above it, page colour at 41 % / solid from 70 % — so shelves, dots and titles never sit
+                // half-visible under the clear glass (38713 @0:15, 0:43, 0:53), with or without a nav bar
+                if (modern && MugiAether.on && shown != MugiMode.READ) {
+                    val bg = paletteFor(shown).background
+                    val top = -40.dp.toPx()
+                    drawRect(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            0f to Color.Transparent, 0.41f to bg.copy(alpha = 0.83f), 0.70f to bg, 1f to bg,
+                            startY = top, endY = size.height,
+                        ),
+                        topLeft = androidx.compose.ui.geometry.Offset(0f, top),
+                        size = androidx.compose.ui.geometry.Size(size.width, size.height - top),
+                    )
+                }
                 val nav = navBottomPx
                 if (nav > 0f) {
                     val bg = paletteFor(shown).background

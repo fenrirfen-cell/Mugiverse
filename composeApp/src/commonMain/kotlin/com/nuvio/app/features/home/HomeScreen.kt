@@ -974,6 +974,7 @@ fun HomeScreen(
             androidx.compose.runtime.snapshotFlow { homeListState.firstVisibleItemIndex to homeListState.firstVisibleItemScrollOffset }
                 .collect { (i, o) -> com.nuvio.app.readmode.MugiHeaderScroll.follow(i, o) }
         }
+        com.nuvio.app.readmode.MugiHeaderSnap(homeListState)
     }
     // the header comes back exactly when the list is at its very top (its real position)
     if (!com.nuvio.app.mugi.mugiOn()) LaunchedEffect(homeListState) {
