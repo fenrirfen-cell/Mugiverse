@@ -1,6 +1,4 @@
-49207606304
-test-atlas4-r705
-MugiVerse r705 test build (not on the update channel).
-- Trakt sign-in works with a Trakt app that has only a Client ID (PKCE, no secret).
-- Anime title pages: 'Based on a manga/novel/...' chip; tap for the source title and Find in Library.
-- Changing the MDBList key clears synced lists on every profile.
+49212814264
+test-atlas4-r706
+MugiVerse r706 test build (not on the update channel).
+- Same as r705, with the owner's Trakt Client ID built in: Trakt sign-in needs no key.
