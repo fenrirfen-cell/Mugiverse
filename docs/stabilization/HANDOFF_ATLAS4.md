@@ -63,3 +63,17 @@ df6f77e ("Based on" chip, build uses repo variable TRAKT_CLIENT_ID).
 - Checked before choosing the next work: Smart Shelves already exist (Library status filters: Reading now / Caught up /
   On pause / Not started / Finished), and so do Rediscover and For You on both sides. "Has an anime" on book pages
   waits for engine/book-identification-v2 (it rewrites MugiBookIdentity). Proposed next: Library home redesign.
+
+## r708 (lead, in progress): Library home
+Reader branch `feature/library-home` (tsundoku1.0.0, from 6d348cb): ec4a7c2 Smart Shelves chips, 42f29a7 thumbwheel.
+App pins it in a9ea687. Most of the approved Library layout already existed (slim Continue Reading, Rediscover row,
+category rail with counts + Sort, title under covers), so r708 adds the two missing parts:
+- `MugiShelves.kt`: chips under Rediscover (Modern, regular Library only): For You (opens FenrirReadForYou), New
+  chapters (started, unread, newest chapter after last read), Expected soon (nextUpdate within 7 days, not ended),
+  Ready offline (downloaded + unread; DownloadManager counts, computed off the main thread), Almost finished (≤3
+  chapters or ≤10% left). Empty shelves hide; tap filters the current page (LibraryContent getItemsForCategory),
+  tap again / "All books" clears; dropped on entering the Secret Library. Tests: MugiShelvesTest.
+- `MugiThumbwheel.kt`: right-edge wheel on pages with ≥30 books, shows while scrolling + 1.5 s, only the handle
+  takes the drag, title bubble, haptic every 10 books; grid index = book + 1. Tests: MugiThumbwheelMathTest.
+Fold checks: chips counts look right; filter + clear; Secret Library shows no chips; wheel doesn't block edge
+swipes or the island; wheel lands on the right book.
