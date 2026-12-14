@@ -1,0 +1,195 @@
+// Optional Android reference. This file is independent of any application package.
+// Requires Jetpack Compose Foundation, Animation and Material 3.
+// Host owns state, images, icons and routes. Supply localized strings in production.
+package reference.mugiverse
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
+
+val Night = Color(0xff010f19)
+val Cyan = Color(0xff19f4ff)
+val Secondary = Color(0xffb5c5d4)
+val SecretAccent = Color(0xffff797d)
+
+// Reserve this padding plus navigationBars in the scrolling content, even when compact.
+val DockClearance = 108.dp
+
+// Paint inside the original bounds so shrinking the rim never shrinks hit targets.
+private fun Modifier.glass(progress: Float, circle: Boolean) = drawBehind {
+    val h = size.height * (1f - .23f * progress)
+    val w = if (circle) h else size.width * (1f - .04f * progress)
+    val origin = Offset((size.width - w) / 2, (size.height - h) / 2)
+    val radius = CornerRadius(h / 2)
+    drawRoundRect(
+        Brush.verticalGradient(listOf(Color(0x20b7faff), Color(0x130284ae), Color(0x1258dcff))),
+        origin, Size(w, h), radius
+    )
+    drawRoundRect(
+        Brush.verticalGradient(listOf(Color(0xbde7ffff), Color(0x60b6edff))),
+        origin, Size(w, h), radius, style = Stroke(1.dp.toPx())
+    )
+}
+
+@Composable
+private fun DockItem(
+    label: String, progress: Float, tint: Color, modifier: Modifier,
+    onTap: () -> Unit, icon: @Composable (String, Color) -> Unit
+) {
+    Column(
+        modifier.clickable(onClick = onTap),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(Modifier.graphicsLayer { translationY = 7.dp.toPx() * progress }) {
+            icon(label, tint)
+        }
+        Text(label, Modifier.graphicsLayer { alpha = 1f - progress },
+            color = tint, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1)
+    }
+}
+
+// Place at BottomCenter above a bottom edge gradient. Supply 22dp icons by label.
+// onPreview(index) displays three covers above the dock. null dismisses the preview.
+// onJump scrolls to and highlights the stable book key. It must never open the book.
+@Composable
+fun FoldDock(
+    library: Boolean, compact: Boolean, selected: String, secret: Boolean,
+    bookCount: Int, focusedIndex: Int, onSwitch: () -> Unit,
+    onTab: (String) -> Unit, onSecretHold: () -> Unit,
+    onPreview: (Int?) -> Unit, onJump: (Int) -> Unit,
+    icon: @Composable (String, Color) -> Unit
+) {
+    var dragging by remember { mutableStateOf(false) }
+    var frozen by remember { mutableFloatStateOf(0f) }
+    val animated by animateFloatAsState(if (compact) 1f else 0f, tween(210), label = "dock")
+    val progress = if (dragging) frozen else animated
+    val latestProgress by rememberUpdatedState(progress)
+    val latestIndex by rememberUpdatedState(focusedIndex)
+    val preview by rememberUpdatedState(onPreview)
+    val jump by rememberUpdatedState(onJump)
+    val hold by rememberUpdatedState(onSecretHold)
+    val accent = if (secret && library) SecretAccent else Cyan
+    Row(
+        Modifier.fillMaxWidth().navigationBarsPadding()
+            .padding(start = 16.dp, end = 16.dp, bottom = 16.dp).height(56.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        DockItem(if (library) "Watch" else "Library", progress, Color.White,
+            Modifier.size(56.dp).glass(progress, true), onSwitch, icon)
+        Box(Modifier.weight(1f).fillMaxHeight().glass(progress, false)) {
+            if (!library) {
+                Row(Modifier.fillMaxSize()) {
+                    listOf("Home", "Search", "My List", "Profile").forEach { label ->
+                        DockItem(label, progress, if (label == selected) Cyan else Color.White,
+                            Modifier.weight(1f).fillMaxHeight(), { onTab(label) }, icon)
+                    }
+                }
+            } else {
+                Row(Modifier.fillMaxSize(), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
+                    TextButton(enabled = focusedIndex > 0, onClick = { jump(focusedIndex - 1) }) {
+                        Text("−", color = accent, fontSize = 22.sp)
+                    }
+                    Box(Modifier.size(48.dp).semantics {
+                        contentDescription = "Secret Library"
+                        onLongClick("Toggle Secret Library") { hold(); true }
+                    }.pointerInput(Unit) { detectTapGestures(onLongPress = { hold() }) },
+                        contentAlignment = Alignment.Center) { icon("Compass", accent) }
+                    TextButton(enabled = focusedIndex + 1 < bookCount, onClick = { jump(focusedIndex + 1) }) {
+                        Text("+", color = accent, fontSize = 22.sp)
+                    }
+                }
+                // A dedicated top strip wins hit testing over the compass.
+                Row(Modifier.align(Alignment.TopCenter).fillMaxWidth(.56f).height(16.dp)
+                    .pointerInput(bookCount) {
+                        if (bookCount == 0) return@pointerInput
+                        val step = 22.dp.toPx()
+                        var position = 0f
+                        try {
+                            detectHorizontalDragGestures(
+                                onDragStart = {
+                                    frozen = latestProgress
+                                    dragging = true
+                                    position = latestIndex.coerceIn(0, bookCount - 1).toFloat()
+                                    preview(position.toInt())
+                                },
+                                onDragCancel = { dragging = false; preview(null) },
+                                onDragEnd = {
+                                    dragging = false
+                                    preview(null)
+                                    jump(position.roundToInt())
+                                }
+                            ) { change, dx ->
+                                change.consume()
+                                position = (position + dx / step).coerceIn(0f, bookCount - 1f)
+                                preview(position.roundToInt())
+                            }
+                        } finally {
+                            if (dragging) { dragging = false; preview(null) }
+                        }
+                    }, Arrangement.SpaceEvenly, Alignment.CenterVertically) {
+                    repeat(3) { Spacer(Modifier.size(1.dp, 7.dp).background(accent)) }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun BookTile(
+    title: String, progress: Float, selected: Boolean,
+    onOpen: () -> Unit, onSelect: () -> Unit, cover: @Composable BoxScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(10.dp)
+    Column(Modifier.fillMaxWidth().combinedClickable(onClick = onOpen, onLongClick = onSelect),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth().aspectRatio(.75f).clip(shape)
+            .border(if (selected) 2.dp else 1.dp,
+                if (selected) Cyan else Color(0x24ffffff), shape), content = cover)
+        Text(title, Modifier.padding(vertical = 4.dp), color = Color.White,
+            fontSize = 13.sp, lineHeight = 16.sp, minLines = 2, maxLines = 2,
+            overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Box(Modifier.fillMaxWidth(.82f).height(4.dp).clip(RoundedCornerShape(2.dp))
+            .background(Color(0xff53687d))) {
+            Spacer(Modifier.fillMaxHeight().fillMaxWidth(progress.coerceIn(0f, 1f)).background(Cyan))
+        }
+    }
+}
+
+@Composable
+fun SettingsLine(title: String, detail: String, onOpen: () -> Unit, trailing: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onOpen)
+        .padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            if (detail.isNotBlank()) Text(detail, color = Secondary, fontSize = 13.sp)
+        }
+        trailing()
+    }
+    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = Color(0x33b4dfff))
+}

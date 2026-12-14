@@ -84,3 +84,22 @@ Status per step is logged below.
   Compaction frozen during the drag. Right-edge MugiThumbwheel no longer placed (file kept for its math/tests).
 - W2 DONE: MugiDiscover FilterBar = genres + sliders icon (Browse feed menu); Services picker removed from Cinema Home.
 - Island tabs in the Library: still there (design shows none) — owner to confirm before removal.
+
+## PART 1 — APPROVED by owner (Dec 14). Part 2 needs separate approval.
+Reference: docs/stabilization/handoff/ (FoldVisuals.kt.txt = Compose reference, design.css, demo.js; prototype HTML and
+PDF are in the owner's upload, not committed). Follow prototype + PDF closely; adapt to app architecture; do not
+simplify/redesign without asking; preserve all functionality and data. r714 posted for testing (test-visual-r714).
+Owner decisions: Browse from (AniList · MAL · TMDB · Simkl) applies to Home recommendations AND Search where supported.
+Library island: remove old tabs, use the thumbwheel dock.
+Key specs (FoldVisuals.kt / design.css): accent Cyan #19f4ff, Night #010f19, Secondary #b5c5d4, Secret #ff797d.
+Dock: Row padding 16dp sides/bottom, height 56, gap 10; side circle 56; glass = vertical gradient
+(0x20b7faff,0x130284ae,0x1258dcff) + 1dp rim gradient (0xbde7ffff→0x60b6edff); compaction draws inside bounds:
+h*(1-.23p), w*(1-.04p) (circle uses h); icons translateY 7dp*p, labels alpha 1-p, 11sp; tween 210-220ms.
+Library dock: [−] [compass 48dp, long-press 540ms = Secret Library] [+]; − / + = previous/next book (jump, never open);
+top strip TopCenter 56% width × 16dp with 3 ticks (1×7dp) = horizontal drag, 22dp per book, preview 3 covers above dock,
+release jumps + highlights; freeze compaction during drag. DockClearance 108dp + nav bars in scrolling content.
+Part 1 list: Cinema header icons only; one glass rail Calendar | Catalogs | sliders (genres into sliders menu); gold-hat
+bottom sheet Home / Sources (collapsible, grouped Aniyomi/CloudStream, check) / Browse from / Trackers; Library rail
+Browse | Updates n | History; Continue Reading card w/ backdrop, Sources corner tab, Resume pill; shelf rail Rediscover |
+New | Offline | For You | More (no counts); category tabs "Webtoon 8" + sort icon; 3:4 covers w/ title + progress;
+both docks per spec; Library island tabs removed (their destinations: header + ⋮ menu).
