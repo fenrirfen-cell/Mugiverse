@@ -1,3 +1,3 @@
-49175262249
-test-atlas4-r703
-Test build from feature/atlas-4 (Claude A + B merged): use-your-own Trakt/Simkl/MDBList key, one Settings header and bottom padding, title page without the availability box and with a Characters button, Atlas hidden, round Watch/Library buttons as the only mode switch, island swipe off, compass tap does nothing, and your place is kept when switching. First check: install over r701 without uninstalling and confirm your data is all there.
+49203873668
+test-atlas4-r704
+Test build from feature/atlas-4: everything in r703, plus tracker sign-in now returns to mugiverse://auth/trakt (and mugiverse://auth/simkl). Register mugiverse://auth/trakt as the redirect on your own Trakt app (Development). First check: install over r703 (or r701) without uninstalling and confirm your data is all there.
