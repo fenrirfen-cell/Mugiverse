@@ -155,6 +155,7 @@ object MugiAether {
         modifier: Modifier = Modifier,
         onCatalogs: (() -> Unit)? = null,
         sliders: (@Composable (Modifier) -> Unit)? = null,
+        genres: (@Composable (Modifier) -> Unit)? = null,
     ) {
         // design handoff p.4 / prototype: ONE clear-glass rail — Calendar | Catalogs | sliders — thin dividers
         val shape = RoundedCornerShape(50)
@@ -169,7 +170,8 @@ object MugiAether {
                 RailPart("Calendar", Icons.Outlined.CalendarMonth, onCalendar, Modifier.weight(1f))
                 if (onCatalogs != null) { RailDivider(); RailPart("Catalogs", Icons.Outlined.Layers, onCatalogs, Modifier.weight(1f)) }
                 if (onSources != null) { RailDivider(); RailPart("Sources", Icons.Outlined.Layers, onSources, Modifier.weight(1f)) }
-                if (sliders != null) { RailDivider(); sliders(Modifier.width(64.dp)) }
+                if (genres != null) { RailDivider(); genres(Modifier.weight(1f)) }
+                if (sliders != null) { RailDivider(); sliders(Modifier.width(56.dp)) }
             }
         }
     }

@@ -238,21 +238,14 @@ object MugiDiscover {
         val selFlow = if (movies) movieSel else tvSel
         val sel by selFlow.collectAsState()
         val feeds = if (movies) movieFeeds else tvFeeds
-        val addons by com.nuvio.app.features.addons.AddonRepository.uiState.collectAsState()
-        val genres = remember(kind, addons) {
-            pluginGenres(kind).keys.toList().ifEmpty { (if (movies) movieGenres else tvGenres).drop(1).map { it.first } }
-        }
         var menu by remember { mutableStateOf(false) }
-        var sheet by remember { mutableStateOf(false) }
-        val active = sel.first != 0 || sel.second != null
         Box(
-            modifier.fillMaxHeight()
-                .clickable(role = Role.Button, onClickLabel = "Browse feed and genres") { menu = true },
+            modifier.fillMaxHeight().clickable(role = Role.Button, onClickLabel = "Browse feed: ${feeds[sel.first].label}") { menu = true },
             contentAlignment = Alignment.Center,
         ) {
             androidx.compose.material3.Icon(
-                Icons.Outlined.Tune, contentDescription = "Browse feed and genres",
-                tint = if (active) MugiFold.Cyan else MugiModern.Text, modifier = Modifier.size(20.dp),
+                Icons.Outlined.Tune, contentDescription = "Browse feed: ${feeds[sel.first].label}",
+                tint = if (sel.first != 0) MugiFold.Cyan else MugiModern.Text, modifier = Modifier.size(20.dp),
             )
             androidx.compose.material3.DropdownMenu(
                 expanded = menu, onDismissRequest = { menu = false },
@@ -266,13 +259,26 @@ object MugiDiscover {
                         onClick = { menu = false; selFlow.value = i to sel.second },
                     )
                 }
-                androidx.compose.material3.HorizontalDivider(color = MugiModern.Border)
-                androidx.compose.material3.DropdownMenuItem(
-                    text = { Text("Genres · ${sel.second ?: "All genres"}", color = if (sel.second != null) MugiFold.Cyan else MugiModern.Text) },
-                    leadingIcon = { androidx.compose.material3.Icon(Icons.Outlined.Category, null, tint = MugiModern.Text) },
-                    onClick = { menu = false; sheet = true },
-                )
             }
+        }
+    }
+
+    /** The rail's "All genres" part (handoff p.4): shows the picked genre and opens the Genres sheet. */
+    @Composable
+    fun GenresPart(kind: WatchKind, modifier: Modifier = Modifier) {
+        val movies = kind == WatchKind.MOVIES
+        val selFlow = if (movies) movieSel else tvSel
+        val sel by selFlow.collectAsState()
+        val addons by com.nuvio.app.features.addons.AddonRepository.uiState.collectAsState()
+        val genres = remember(kind, addons) {
+            pluginGenres(kind).keys.toList().ifEmpty { (if (movies) movieGenres else tvGenres).drop(1).map { it.first } }
+        }
+        var sheet by remember { mutableStateOf(false) }
+        Row(
+            modifier.fillMaxHeight().clickable(role = Role.Button, onClickLabel = "Genres") { sheet = true },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+        ) {
+            Text(sel.second ?: "All genres", color = if (sel.second != null) MugiFold.Cyan else MugiModern.Text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (sheet) GenreSheet(genres, sel.second, onDismiss = { sheet = false }) { g -> selFlow.value = sel.first to g }
     }

@@ -577,6 +577,7 @@ internal fun MainTabsDestination(
                                     onCatalogs = if (showKind) ({ com.nuvio.app.mugi.MugiCatalogs.sheetOpen.value = true }) else null,
                                     // Movies / TV Shows: the sliders button holds the Browse feed and Genres
                                     sliders = if (showKind) ({ m -> com.nuvio.app.mugi.MugiDiscover.SlidersButton(kindNow, m) }) else null,
+                                    genres = if (showKind) ({ m -> com.nuvio.app.mugi.MugiDiscover.GenresPart(kindNow, m) }) else null,
                                 )
                             }
                             if (showKind) {
