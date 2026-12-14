@@ -1051,7 +1051,11 @@ fun HomeScreen(
     // MugiVerse: a CloudStream source picked from the FENRIR WATCH drop-down replaces Nuvio's rows.
     val fenrirSourceId by com.nuvio.app.readmode.FenrirSourceHome.selected.collectAsStateWithLifecycle()
     val fenrirSourceState by com.nuvio.app.readmode.FenrirSourceHome.state.collectAsStateWithLifecycle()
+    // a different feed starts at its top, with the full header (gold-hat menu → source, or Back to Home)
+    val lastFeed = androidx.compose.runtime.remember { arrayOf<Any?>(Unit) }
     LaunchedEffect(fenrirSourceId) {
+        if (lastFeed[0] != Unit && lastFeed[0] != fenrirSourceId) runCatching { homeListState.scrollToItem(0) }
+        lastFeed[0] = fenrirSourceId
         fenrirSourceId?.let { com.nuvio.app.readmode.FenrirSourceHome.load(it) }
     }
     val showHeroSlot = fenrirSourceId == null && shouldShowHomeHeroSlot(
