@@ -243,7 +243,7 @@ APK (push .github/test-build-request.txt); report.
   what differs (Drama region pages: keys, loading shelves above the Spotlight).
 
 ## HANDOFF — ROUND 4 (Dec 14 ~21:10 UTC) — STANDALONE, START HERE
-Source of truth now: Handoff-2.pdf (23 pages; render with `pdftoppm -r 110`) + owner's r720 recording 38713.mp4
+Source of truth now: Handoff-2.pdf (docs/stabilization/handoff/Handoff-2.pdf, 23 pages; render with `pdftoppm -r 110`) + owner's r720 recording 38713.mp4
 (1080x1708, Fold). Precedence: owner's message > PDF > prototype (docs/stabilization/handoff/demo.js, design.css).
 Repos/branches: app fenrirfen-cell/Mugiverse **feature/atlas-4** @ b024b82 (pins tsundoku be8f7ce);
 reader fenrirfen-cell/tsundoku1.0.0 **feature/library-home** @ be8f7ce. Never touch feature/atlas-expansion.
