@@ -1339,6 +1339,79 @@ def catalog_checks(f):
         print("catalogs: FAILED", e, flush=True)
 
 
+def boxes():
+    """Every node with text or a description, with its full bounds (x1, y1, x2, y2)."""
+    adb("shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1")
+    adb("pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1")
+    try:
+        xml = open("/tmp/ui.xml", encoding="utf-8").read()
+    except Exception:
+        return []
+    out = []
+    for m in re.finditer(r'<node [^>]*>', xml):
+        n = m.group(0)
+        mt = re.search(r' text="([^"]*)"', n)
+        md = re.search(r' content-desc="([^"]*)"', n)
+        b = re.search(r' bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
+        if not b or (not mt and not md):
+            continue
+        out.append((html.unescape(mt.group(1)) if mt else "", html.unescape(md.group(1)) if md else "", *map(int, b.groups())))
+    return out
+
+
+def fold_checks(f):
+    """Owner's Fold checks (emulator stand-in, MUGI_ONLY=fold):
+    1) at the top of Movies, TV Shows, Anime and Asian Drama, with the full header open, the Spotlight title,
+       rating and Play / Add / Info sit above the dock (bounds from the accessibility tree);
+    2) the return-to-top gesture (owner video 38704 @ 8.3-8.5 s): scroll down, then a fast fling back to the top;
+       the slim bar and the full header must never show together (one "Catalogs" / one category label in the top
+       band) and the page must come to rest exactly where it started (no jump)."""
+    w, h = size()
+    for cat in ["Movies", "TV Shows", "Anime", "Asian Drama"]:
+        tag = cat.replace(" ", "_").lower()
+        scroll(-3000); time.sleep(1)
+        if not tap_text(cat, exact=True):
+            flog(False, f"fold {cat}: category tab not found"); continue
+        time.sleep(8)
+        scroll(-3000); scroll(-3000); time.sleep(2.5)
+        shot(f, f"f01_{tag}_top")
+        bs = boxes()
+        dock = [y1 for t, d, x1, y1, x2, y2 in bs if (t or d) in ("Home", "Search", "My List", "Profile", "Library") and y1 > h * 0.6]
+        dock_top = min(dock) - int(h * 0.02) if dock else None
+        play = [y2 for t, d, x1, y1, x2, y2 in bs if t == "Play" or d.startswith("Play ")]
+        add = [y2 for t, d, x1, y1, x2, y2 in bs if d in ("Add to My list", "Remove from My list")]
+        info = [y2 for t, d, x1, y1, x2, y2 in bs if d == "Details"]
+        stars = [y2 for t, d, x1, y1, x2, y2 in bs if t.startswith("★")]
+        if dock_top is None or not play:
+            flog(False, f"fold {cat}: dock or Spotlight not found (dock={dock_top}, play={play})")
+        else:
+            low = max(play[:1] + add[:1] + info[:1] + stars[:1])
+            flog(low <= dock_top, f"fold {cat}: Spotlight footer bottom {low}px vs dock top {dock_top}px (screen {w}x{h}); rating {'shown' if stars else 'not in this title'}")
+        # return-to-top gesture: down 2 screens, then a quick fling to the top (as in the recording)
+        # anchors that don't change with the Spotlight autoplay: the category tab, Calendar and the "Spotlight" tab
+        anchors = lambda bb: sorted((t, y1) for t, d, x1, y1, x2, y2 in bb if t in (cat, "Calendar", "Spotlight") and y1 < h * 0.6)
+        before = anchors(bs)
+        adb(f"shell input swipe {w//2} {int(h*0.75)} {w//2} {int(h*0.25)} 400"); time.sleep(0.8)
+        adb(f"shell input swipe {w//2} {int(h*0.75)} {w//2} {int(h*0.25)} 400"); time.sleep(1.5)
+        shot(f, f"f02_{tag}_scrolled")
+        adb(f"shell input swipe {w//2} {int(h*0.3)} {w//2} {int(h*0.85)} 120"); time.sleep(0.25)
+        adb(f"shell input swipe {w//2} {int(h*0.3)} {w//2} {int(h*0.85)} 120")
+        dupes = 0
+        for k in range(6):
+            time.sleep(0.15)
+            sh(f"adb exec-out screencap -p > {f}/f03_{tag}_return_{k}.png")
+            top = [t for t, d, x1, y1, x2, y2 in boxes() if y1 < h * 0.28 and t in ("Catalogs", cat)]
+            if top.count("Catalogs") > 1 or top.count(cat) > 1:
+                dupes += 1
+        time.sleep(2.5)
+        shot(f, f"f04_{tag}_back_top")
+        after = anchors(boxes())
+        flog(dupes == 0, f"fold {cat}: return to top, duplicate header seen in {dupes}/6 frames")
+        same = bool(before) and before == after
+        flog(same, f"fold {cat}: page at rest after return-to-top {'matches' if same else 'differs from'} the start" + ("" if same else f" ({before[:3]} vs {after[:3]})"))
+    open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
+
+
 def visual_states(f):
     """Short visual capture (no assertions): the Modern Glass states to compare with the references."""
     scroll(-3000); time.sleep(1); shot(f, "v01_cinema_top")
@@ -1913,6 +1986,13 @@ def run(tag):
             reader_checks(f)
         except Exception as e:
             flog(False, f"reader checks stopped: {e}")
+            open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
+        return
+    if os.environ.get("MUGI_ONLY") == "fold":
+        try:
+            fold_checks(f)
+        except Exception as e:
+            flog(False, f"fold checks stopped: {e}")
             open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
         return
     if os.environ.get("MUGI_ONLY") == "visual":
