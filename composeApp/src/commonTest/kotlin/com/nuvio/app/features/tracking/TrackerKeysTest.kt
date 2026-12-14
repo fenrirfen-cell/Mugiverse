@@ -34,7 +34,7 @@ class TrackerKeysTest {
     fun traktNeverMixesUserIdWithBuildSecret() {
         val credentials = resolveTraktCredentials("myId", null, "buildId", "buildSecret")
         assertEquals(TraktClientCredentials("myId", ""), credentials)
-        assertFalse(credentials.isComplete)
+        assertTrue(credentials.isComplete) // PKCE: a Client ID alone signs in
     }
 
     @Test
@@ -63,5 +63,10 @@ class TrackerKeysTest {
             setOf(1, 2, 3, 9, 42),
             trackerKeyProfileIds(activeProfileId = 42, knownProfileIds = listOf(2, 9), maxProfiles = 3),
         )
+    }
+
+    @Test
+    fun traktPkceAppNeedsNoSecret() {
+        assertTrue(resolveTraktCredentials(null, null, "buildId", "").isComplete)
     }
 }

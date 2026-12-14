@@ -3,7 +3,7 @@
     <string name="tracker_key_unavailable">Unavailable · add your key</string>
     <string name="tracker_key_title">Your own key</string>
     <string name="tracker_key_client_id">Client ID</string>
-    <string name="tracker_key_client_secret">Client Secret</string>
+    <string name="tracker_key_client_secret">Client Secret (leave empty if Trakt shows none)</string>
     <string name="tracker_key_save">Save key</string>
     <string name="tracker_key_remove">Remove my key</string>
     <string name="tracker_key_redirect_hint">Create an app on %1$s and register the redirect URI %2$s</string>

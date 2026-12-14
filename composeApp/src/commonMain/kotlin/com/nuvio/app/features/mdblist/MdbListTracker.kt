@@ -88,6 +88,8 @@ object MdbListTracker : TrackingAuthProvider {
         account.stopPolling()
         auth.cancelDeviceAuthorization()
         store.clearAllProfiles()
+        // Every profile's synced lists came from the old key's account: drop them too, not just the sign-in
+        PlatformMdbListSyncStorage.clearAll()
         authenticated.value = false
     }
 

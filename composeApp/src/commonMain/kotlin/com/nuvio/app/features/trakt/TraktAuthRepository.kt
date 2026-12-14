@@ -1,5 +1,7 @@
 package com.nuvio.app.features.trakt
 
+import com.nuvio.app.features.simkl.SimklPkceCrypto
+import com.nuvio.app.features.simkl.base64UrlWithoutPadding
 import co.touchlab.kermit.Logger
 import com.nuvio.app.features.addons.httpGetTextWithHeaders
 import com.nuvio.app.features.addons.httpPostJsonWithHeaders
@@ -124,9 +126,11 @@ object TraktAuthRepository : TrackingAuthProvider {
         }
 
         val oauthState = generateOauthState()
+        val pkce = com.nuvio.app.features.simkl.generateSimklPkceMaterial()
         authState = authState.copy(
             pendingAuthorizationState = oauthState,
             pendingAuthorizationStartedAtMillis = TraktPlatformClock.nowEpochMs(),
+            pendingCodeVerifier = pkce.verifier,
         )
         persist(profileId)
         publish(
@@ -134,13 +138,13 @@ object TraktAuthRepository : TrackingAuthProvider {
             errorMessage = null,
         )
 
-        return buildAuthorizationUrl(oauthState)
+        return buildAuthorizationUrl(oauthState, pkce.verifier)
     }
 
     fun pendingAuthorizationUrl(profileId: Int = ProfileRepository.activeProfileId): String? {
         ensureLoaded(profileId)
         val oauthState = authState.pendingAuthorizationState ?: return null
-        return buildAuthorizationUrl(oauthState)
+        return buildAuthorizationUrl(oauthState, authState.pendingCodeVerifier)
     }
 
     fun onCancelAuthorization(profileId: Int = ProfileRepository.activeProfileId) {
@@ -305,14 +309,14 @@ object TraktAuthRepository : TrackingAuthProvider {
     }
 
     private suspend fun exchangeAuthorizationCode(code: String, profileId: Int = currentProfileId) {
-        val body = json.encodeToString(
-            TraktAuthorizationCodeRequest(
-                code = code,
-                clientId = TrackerKeys.traktClientId,
-                clientSecret = TrackerKeys.traktClientSecret,
-                redirectUri = TrackerKeys.TRAKT_REDIRECT_URI,
-            ),
-        )
+        val body = traktTokenBody(
+            grant = "authorization_code",
+            clientId = TrackerKeys.traktClientId,
+            clientSecret = TrackerKeys.traktClientSecret,
+            redirectUri = TrackerKeys.TRAKT_REDIRECT_URI,
+            code = code,
+            codeVerifier = authState.pendingCodeVerifier,
+        ).toString()
 
         val response = runCatching {
             httpPostJsonWithHeaders(
@@ -351,6 +355,7 @@ object TraktAuthRepository : TrackingAuthProvider {
             expiresIn = parsed.expiresIn,
             pendingAuthorizationState = null,
             pendingAuthorizationStartedAtMillis = null,
+            pendingCodeVerifier = null,
         )
         persist(profileId)
         refreshUserSettings(profileId)
@@ -366,13 +371,12 @@ object TraktAuthRepository : TrackingAuthProvider {
 
         val token = authState.accessToken?.takeIf { it.isNotBlank() }
         if (!token.isNullOrBlank() && hasRequiredCredentials()) {
-            val body = json.encodeToString(
-                TraktRevokeRequest(
-                    token = token,
-                    clientId = TrackerKeys.traktClientId,
-                    clientSecret = TrackerKeys.traktClientSecret,
-                ),
-            )
+            val body = kotlinx.serialization.json.buildJsonObject {
+                put("token", kotlinx.serialization.json.JsonPrimitive(token))
+                put("client_id", kotlinx.serialization.json.JsonPrimitive(TrackerKeys.traktClientId))
+                TrackerKeys.traktClientSecret.takeIf { it.isNotBlank() }
+                    ?.let { put("client_secret", kotlinx.serialization.json.JsonPrimitive(it)) }
+            }.toString()
             runCatching {
                 httpPostJsonWithHeaders(
                     url = "$BASE_URL/oauth/revoke",
@@ -403,14 +407,13 @@ object TraktAuthRepository : TrackingAuthProvider {
             return@withLock true
         }
 
-        val body = json.encodeToString(
-            TraktRefreshTokenRequest(
-                refreshToken = refreshToken,
-                clientId = TrackerKeys.traktClientId,
-                clientSecret = TrackerKeys.traktClientSecret,
-                redirectUri = TrackerKeys.TRAKT_REDIRECT_URI,
-            ),
-        )
+        val body = traktTokenBody(
+            grant = "refresh_token",
+            clientId = TrackerKeys.traktClientId,
+            clientSecret = TrackerKeys.traktClientSecret,
+            redirectUri = TrackerKeys.TRAKT_REDIRECT_URI,
+            refreshToken = refreshToken,
+        ).toString()
 
         val response = runCatching {
             httpRequestRaw(
@@ -493,6 +496,7 @@ object TraktAuthRepository : TrackingAuthProvider {
         authState = authState.copy(
             pendingAuthorizationState = null,
             pendingAuthorizationStartedAtMillis = null,
+            pendingCodeVerifier = null,
         )
     }
 
@@ -531,12 +535,14 @@ object TraktAuthRepository : TrackingAuthProvider {
         TraktAuthStorage.savePayload(profileId, json.encodeToString(authState))
     }
 
-    private fun buildAuthorizationUrl(state: String): String {
+    private fun buildAuthorizationUrl(state: String, codeVerifier: String?): String {
         val responseType = "code"
         val encodedClientId = TrackerKeys.traktClientId.encodeURLParameter()
         val encodedRedirectUri = TrackerKeys.TRAKT_REDIRECT_URI.encodeURLParameter()
         val encodedState = state.encodeURLParameter()
-        return "$AUTHORIZE_URL?response_type=$responseType&client_id=$encodedClientId&redirect_uri=$encodedRedirectUri&state=$encodedState"
+        val pkce = codeVerifier?.takeIf { it.isNotBlank() }?.let { traktCodeChallenge(it) }
+            ?.let { "&code_challenge=${it.encodeURLParameter()}&code_challenge_method=S256" }.orEmpty()
+        return "$AUTHORIZE_URL?response_type=$responseType&client_id=$encodedClientId&redirect_uri=$encodedRedirectUri&state=$encodedState$pkce"
     }
 
     private fun generateOauthState(): String {
@@ -569,31 +575,6 @@ internal fun traktTokenRefreshResponseAction(status: Int): TraktTokenRefreshResp
 }
 
 @Serializable
-private data class TraktAuthorizationCodeRequest(
-    @SerialName("code") val code: String,
-    @SerialName("client_id") val clientId: String,
-    @SerialName("client_secret") val clientSecret: String,
-    @SerialName("redirect_uri") val redirectUri: String,
-    @SerialName("grant_type") val grantType: String = "authorization_code",
-)
-
-@Serializable
-private data class TraktRefreshTokenRequest(
-    @SerialName("refresh_token") val refreshToken: String,
-    @SerialName("client_id") val clientId: String,
-    @SerialName("client_secret") val clientSecret: String,
-    @SerialName("redirect_uri") val redirectUri: String,
-    @SerialName("grant_type") val grantType: String = "refresh_token",
-)
-
-@Serializable
-private data class TraktRevokeRequest(
-    @SerialName("token") val token: String,
-    @SerialName("client_id") val clientId: String,
-    @SerialName("client_secret") val clientSecret: String,
-)
-
-@Serializable
 private data class TraktTokenResponse(
     @SerialName("access_token") val accessToken: String,
     @SerialName("refresh_token") val refreshToken: String,
@@ -617,3 +598,32 @@ private data class TraktUserDto(
 private data class TraktUserIdsDto(
     val slug: String? = null,
 )
+
+/** PKCE S256 challenge for a verifier (same method as Simkl's sign-in). */
+internal fun traktCodeChallenge(verifier: String): String =
+    SimklPkceCrypto.sha256(verifier.encodeToByteArray()).base64UrlWithoutPadding()
+
+/**
+ * Body for Trakt's /oauth/token. PKCE apps (no secret) send the code verifier and no client_secret; apps
+ * with a secret still send it. Empty values are left out rather than sent blank.
+ */
+internal fun traktTokenBody(
+    grant: String,
+    clientId: String,
+    clientSecret: String,
+    redirectUri: String,
+    code: String? = null,
+    codeVerifier: String? = null,
+    refreshToken: String? = null,
+): kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.buildJsonObject {
+    fun opt(key: String, value: String?) {
+        if (!value.isNullOrBlank()) put(key, kotlinx.serialization.json.JsonPrimitive(value))
+    }
+    opt("grant_type", grant)
+    opt("client_id", clientId)
+    opt("client_secret", clientSecret)
+    opt("redirect_uri", redirectUri)
+    opt("code", code)
+    opt("code_verifier", codeVerifier)
+    opt("refresh_token", refreshToken)
+}

@@ -34,7 +34,8 @@ internal data class TraktClientCredentials(
     val clientId: String,
     val clientSecret: String,
 ) {
-    val isComplete: Boolean get() = clientId.isNotEmpty() && clientSecret.isNotEmpty()
+    /** Trakt apps made for PKCE have no secret, so the Client ID alone is enough; a secret is sent only if one exists. */
+    val isComplete: Boolean get() = clientId.isNotEmpty()
 }
 
 /** Pasted keys often carry spaces or line breaks; client ids and secrets never contain whitespace. */
