@@ -232,6 +232,19 @@ object KnowledgeBase {
     suspend fun basedOn(animeAniList: Int): List<Int> =
         ((shard("basedOn.json") as? JsonObject)?.get(animeAniList.toString()) as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.intOrNull }.orEmpty()
 
+    /** A reading work's kind (manga, manhwa, manhua, novel, oneshot) from types.json, else titles.json; null if unknown. */
+    suspend fun workKind(work: Int): String? {
+        val key = work.toString()
+        ((shard("types.json") as? JsonObject)?.get(key) as? JsonPrimitive)?.contentOrNull?.let { return it }
+        return (titlesWork(key)?.get("k") as? JsonPrimitive)?.contentOrNull
+    }
+
+    /** A reading work's main title from titles.json (first listed name); null if unknown. */
+    suspend fun workTitle(work: Int): String? = titlesWork(work.toString())?.strs("n")?.firstOrNull()
+
+    private suspend fun titlesWork(key: String): JsonObject? =
+        ((shard("titles.json") as? JsonObject)?.get("works") as? JsonObject)?.get(key) as? JsonObject
+
     data class Coverage(val start: String?, val end: String?, val url: String?, val retrieved: String?)
 
     /** MangaUpdates series id of a manga (AniList id), as Wikidata states it (one value only). */

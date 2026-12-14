@@ -169,6 +169,7 @@ jobs:
         env:
           LOCAL_PROPERTIES: ${{ secrets.LOCAL_PROPERTIES }}
           DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+          TRAKT_CLIENT_ID_VAR: ${{ vars.TRAKT_CLIENT_ID }}
         run: |
           if [ -z "$LOCAL_PROPERTIES" ] || [ -z "$DEBUG_KEYSTORE_B64" ]; then
             echo "::error::Secrets LOCAL_PROPERTIES and DEBUG_KEYSTORE_B64 must be set (Settings > Secrets and variables > Actions)."
@@ -177,6 +178,14 @@ jobs:
           # Strip Windows line endings / stray spaces picked up when pasting
           printf '%s\n' "$LOCAL_PROPERTIES" | tr -d '\r' | sed 's/^[[:space:]]*//' | grep -v '^sdk.dir' > local.properties
           echo "sdk.dir=$ANDROID_HOME" >> local.properties
+          # Trakt PKCE app: its Client ID is public (no secret), kept as a repository VARIABLE. When set, it replaces
+          # any older Trakt id/secret pair so the two never mix.
+          if [ -n "$TRAKT_CLIENT_ID_VAR" ]; then
+            grep -v '^TRAKT_CLIENT_ID=\|^TRAKT_CLIENT_SECRET=' local.properties > /tmp/lp || true
+            mv /tmp/lp local.properties
+            echo "TRAKT_CLIENT_ID=$TRAKT_CLIENT_ID_VAR" >> local.properties
+            echo "Trakt Client ID from repository variable."
+          fi
           echo "Keys file has $(grep -c '=' local.properties) settings."
           mkdir -p "$HOME/.android"
           printf '%s' "$DEBUG_KEYSTORE_B64" | tr -d '\r\n\t \"' > /tmp/ks.b64

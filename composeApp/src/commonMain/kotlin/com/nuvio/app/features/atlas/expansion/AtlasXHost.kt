@@ -143,8 +143,32 @@ private fun ActionChip(label: String, onClick: () -> Unit) {
 @Composable
 fun DetailsCharactersButton(metaId: String, type: String, name: String, poster: String?) {
     val seed = AtlasSeed(metaId, type, name, poster)
-    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp)) {
-        ActionChip("Characters") { AtlasXNav.open(AtlasXScreen.Characters(seed)) }
+    // "Based on a manga/novel/…": from the Knowledge Base shipped in the app, offline; hidden when unknown
+    var basedOn by androidx.compose.runtime.remember(metaId) { androidx.compose.runtime.mutableStateOf<BasedOnInfo?>(null) }
+    var open by androidx.compose.runtime.remember(metaId) { androidx.compose.runtime.mutableStateOf(false) }
+    LaunchedEffect(metaId, type) { basedOn = BasedOn.lookup(metaId, type) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ActionChip("Characters") { AtlasXNav.open(AtlasXScreen.Characters(seed)) }
+            basedOn?.let { b -> ActionChip(b.label) { open = !open } }
+        }
+        val b = basedOn
+        if (open && b != null) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    b.workTitle ?: "Source title unknown", color = X.Text, fontSize = 13.sp, maxLines = 2,
+                    modifier = Modifier.weight(1f).padding(start = 8.dp),
+                )
+                val find = AtlasXHooks.findInLibraryIds
+                if (find != null && b.workTitle != null) {
+                    ActionChip("Find in Library") { find(b.workTitle, mapOf("al" to b.workAniList.toString())) }
+                }
+            }
+        }
     }
 }
 
