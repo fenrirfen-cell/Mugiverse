@@ -78,3 +78,9 @@ Status per step is logged below.
   (MugiReadScrollGuard.frozen) during the drag. Then remove the right-edge MugiThumbwheel. Island tabs: p.2/p.12 show
   no tabs in the Library island (they moved to the header shortcuts) — confirm with owner before removing tabs.
 - Then: full combined build, regression checks, post ONE test APK.
+- R5 DONE (reader 0c97999 + import fix): `MugiWheelGrip` — glass grip "− ✦ −" right above the island (not inside it, so the
+  island swipe and compass hold are untouched), horizontal drag, 3 turning cover previews + "title · i / n", release
+  animates the grid to the book and highlights it (MugiWheelHighlight, LibraryComfortableGrid border 1.6 s).
+  Compaction frozen during the drag. Right-edge MugiThumbwheel no longer placed (file kept for its math/tests).
+- W2 DONE: MugiDiscover FilterBar = genres + sliders icon (Browse feed menu); Services picker removed from Cinema Home.
+- Island tabs in the Library: still there (design shows none) — owner to confirm before removal.
