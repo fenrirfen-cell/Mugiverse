@@ -62,3 +62,19 @@ Status per step is logged below.
   Library top row (Library title + Search/Surprise/Alerts/More, Browse · Updates n · History chips), Continue Reading
   card Sources tab, compact "Webtoon · 37" pill; reader island compaction; island thumbwheel with 3 rotating covers
   (replaces right-edge MugiThumbwheel).
+
+## Round 2 (owner: finish both sides, ONE APK only when everything is done; full build + regression checks)
+- W1 DONE (app): gold-hat menu Trackers row (MugiTrackersRow: real count from Trakt/Simkl/MDBList isAuthenticated;
+  opens Settings "Integrations" via MugiTrackersRow.settingsRequest handled in MainAppContent).
+- W1 OPEN: "Browse from" (AniList · MAL · TMDB · Simkl) — no such catalog switch exists in code; needs owner decision on
+  what it changes (which Home rows / Search). Not faked.
+- R1 DONE (reader ff9a454a049db87f91b80305b659249ea87c9e6f): MugiLibraryShortcuts (Browse · Updates n · History) above Continue Reading; History removed from
+  the reading-card header (Sources tab stays); compact bar text "Webtoon · 37".
+- R4 DONE: Library island compaction (MugiReadScrollGuard.compact from scroll direction, frozen flag for the wheel;
+  island Row scales 0.92 toward the Watch button).
+- NEXT (R5): thumbwheel inside the Library island (p.12): Modern Library island shows "− ✦ −" (compass centre keeps
+  hold = Secret Library); drag that starts on the top grip scrubs the grid (MugiThumbwheelMath), shows 3 rotating cover
+  previews + "title · i / n" above the island, release scrolls to and highlights the book (no open). Freeze compaction
+  (MugiReadScrollGuard.frozen) during the drag. Then remove the right-edge MugiThumbwheel. Island tabs: p.2/p.12 show
+  no tabs in the Library island (they moved to the header shortcuts) — confirm with owner before removing tabs.
+- Then: full combined build, regression checks, post ONE test APK.
