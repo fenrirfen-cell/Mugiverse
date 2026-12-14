@@ -52,7 +52,13 @@ fun MugiManageProfilesDialog(activeId: String?, onChanged: () -> Unit, onDismiss
     var pinFor by remember { mutableStateOf<MugiLocalProfiles.Profile?>(null) }
     var deleting by remember { mutableStateOf<MugiLocalProfiles.Profile?>(null) }
     var needsRestart by remember { mutableStateOf(false) }
+    var removingOwnerPin by remember { mutableStateOf<MugiLocalProfiles.Profile?>(null) }
+    var ownerAsks by remember { mutableStateOf(MugiLocalProfiles.ownerAsksToOpen?.invoke() ?: true) }
     val kidsExist = profiles.any { it.isKids }
+    fun toggleOwnerAsks() {
+        ownerAsks = !ownerAsks
+        MugiLocalProfiles.setOwnerAsksToOpen?.invoke(ownerAsks)
+    }
 
     fun reload() {
         profiles = MugiLocalProfiles.list?.invoke().orEmpty()
@@ -153,6 +159,12 @@ fun MugiManageProfilesDialog(activeId: String?, onChanged: () -> Unit, onDismiss
                         if (p.hasPin && !p.isOwner && !(kidsExist && !p.isKids)) {
                             SmallAction("Remove PIN") { MugiLocalProfiles.setPin?.invoke(p.id, null); reload() }
                         }
+                        if (MugiLocalProfiles.ownerAsksToOpen != null && p.isOwner && p.hasPin) {
+                            SmallAction(if (ownerAsks) "PIN to open: On" else "PIN to open: Off") { toggleOwnerAsks(); reload() }
+                        }
+                        if (com.nuvio.app.mugi.MugiProfileUnlock.ownerMayRemovePin(p.isOwner, p.hasPin, kidsExist)) {
+                            SmallAction("Remove PIN") { removingOwnerPin = p }
+                        }
                         if (!p.isOwner && p.id != activeId) SmallAction("Delete") { deleting = p }
                     }
                     // the adult-content filter is off (every grown-up profile sees all its sources)
@@ -188,6 +200,30 @@ fun MugiManageProfilesDialog(activeId: String?, onChanged: () -> Unit, onDismiss
         confirmButton = { TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (needsRestart) "Done (restarts)" else "Done") } },
     )
 
+    removingOwnerPin?.let { p ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { removingOwnerPin = null },
+            title = { Text("Remove the owner PIN?") },
+            text = {
+                Text(
+                    "Anyone holding this phone could then open your profile, add or delete profiles and change these " +
+                        "settings. You can set a PIN again any time. A Kids profile can't be added while your profile has no PIN.",
+                    fontSize = 14.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    MugiLocalProfiles.setOwnerChoseNoPin?.invoke(true)
+                    MugiLocalProfiles.setPin?.invoke(p.id, null)
+                    removingOwnerPin = null
+                    editing = null
+                    reload()
+                }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Remove PIN") }
+            },
+            dismissButton = { TextButton(onClick = { removingOwnerPin = null }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Keep PIN") } },
+        )
+    }
+
     editing?.takeIf { modern }?.let { p ->
         ProfileGlassPage("Edit profile", onBack = { editing = null }) {
             var name by remember(p.id) { mutableStateOf(p.name) }
@@ -202,6 +238,12 @@ fun MugiManageProfilesDialog(activeId: String?, onChanged: () -> Unit, onDismiss
                 if (!p.isKids) ProfileQuietAction(if (p.hasPin) "Change PIN" else "Set PIN") { pinFor = p }
                 if (p.hasPin && !p.isOwner && !(kidsExist && !p.isKids)) {
                     ProfileQuietAction("Remove PIN") { MugiLocalProfiles.setPin?.invoke(p.id, null); reload(); editing = profiles.firstOrNull { it.id == p.id } }
+                }
+                if (MugiLocalProfiles.ownerAsksToOpen != null && p.isOwner && p.hasPin) {
+                    ProfileQuietAction(if (ownerAsks) "Ask for PIN when opening: On" else "Ask for PIN when opening: Off") { toggleOwnerAsks(); reload() }
+                }
+                if (com.nuvio.app.mugi.MugiProfileUnlock.ownerMayRemovePin(p.isOwner, p.hasPin, kidsExist)) {
+                    ProfileQuietAction("Remove PIN") { removingOwnerPin = p }
                 }
                 if (p.isOwner && p.hasPin) ProfileQuietAction("New recovery code") {
                     MugiLocalProfiles.createRecoveryCode?.invoke()?.let { MugiLocalProfiles.pendingRecoveryCode.value = it }

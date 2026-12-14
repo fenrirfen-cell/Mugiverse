@@ -444,6 +444,11 @@ class NuvioReadApplication : App() {
         p.checkPin = { id, pin -> store.checkPin(app, id, pin) }
         p.lockedSeconds = { store.lockedForSeconds(app) }
         p.setPin = { id, pin -> store.setPin(app, id, pin) }
+        // owner PIN choices (device-wide, owner only): ask it when opening the owner profile; removed on purpose
+        p.ownerAsksToOpen = { flags.getBoolean("owner_pin_to_open", true) }
+        p.setOwnerAsksToOpen = { on -> flags.edit().putBoolean("owner_pin_to_open", on).apply() }
+        p.ownerChoseNoPin = { flags.getBoolean("owner_chose_no_pin", false) }
+        p.setOwnerChoseNoPin = { on -> flags.edit().putBoolean("owner_chose_no_pin", on).apply() }
         // Each new profile: own Read library/settings, own Watch data keys, no account sync
         p.create = { name, color, kids ->
             store.create(app, name, color, if (kids) eu.kanade.tachiyomi.mugi.MugiProfileStore.Kind.KIDS else eu.kanade.tachiyomi.mugi.MugiProfileStore.Kind.ADULT).id
@@ -482,7 +487,11 @@ class NuvioReadApplication : App() {
                 val launcher = packageManager.getLaunchIntentForPackage(packageName) ?: return
                 if (a.componentName == launcher.component) return
                 val active = store.profiles(app).firstOrNull { it.id == store.activeId(app) }
-                if (!com.nuvio.app.mugi.MugiProfileUnlock.mustSendToChooser(p.unlocked, active?.hasPin == true)) return
+                val asks = active != null && com.nuvio.app.mugi.MugiProfileUnlock.pinToOpen(
+                    active.kind == eu.kanade.tachiyomi.mugi.MugiProfileStore.Kind.OWNER, active.hasPin,
+                    flags.getBoolean("owner_pin_to_open", true),
+                )
+                if (!com.nuvio.app.mugi.MugiProfileUnlock.mustSendToChooser(p.unlocked, asks)) return
                 a.startActivity(launcher.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK))
                 a.finish()
             }

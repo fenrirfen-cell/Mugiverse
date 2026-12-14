@@ -68,6 +68,18 @@ object MugiLocalProfiles {
     var checkPin: ((id: String, pin: String) -> Boolean)? = null
     var lockedSeconds: (() -> Long)? = null
     var setPin: ((id: String, pin: String?) -> Unit)? = null
+    /** Owner's choice: ask for the owner PIN when opening the owner profile (default yes). */
+    var ownerAsksToOpen: (() -> Boolean)? = null
+    var setOwnerAsksToOpen: ((Boolean) -> Unit)? = null
+    /** The owner removed the owner PIN on purpose (no "set a PIN first" before adding/managing profiles). */
+    var ownerChoseNoPin: (() -> Boolean)? = null
+    var setOwnerChoseNoPin: ((Boolean) -> Unit)? = null
+
+    fun asksPinToOpen(p: Profile): Boolean =
+        MugiProfileUnlock.pinToOpen(p.isOwner, p.hasPin, ownerAsksToOpen?.invoke() ?: true)
+
+    fun mustSetOwnerPinFirst(owner: Profile?): Boolean =
+        MugiProfileUnlock.mustSetOwnerPinFirst(owner?.hasPin == true, ownerChoseNoPin?.invoke() == true)
     /** Adds a profile (Kids when [kids]) and returns its id. */
     var create: ((name: String, colorHex: String, kids: Boolean) -> String)? = null
     var rename: ((id: String, name: String, colorHex: String) -> Unit)? = null
@@ -147,8 +159,8 @@ fun MugiProfileChooser(onContinue: () -> Unit) {
     fun pick(p: MugiLocalProfiles.Profile) {
         if (p.id == active) {
             // already running as this profile; still ask for its PIN when it has one
-            if (p.hasPin) { pinPurpose = "open"; pinFor = p } else onContinue()
-        } else if (p.hasPin) {
+            if (MugiLocalProfiles.asksPinToOpen(p)) { pinPurpose = "open"; pinFor = p } else onContinue()
+        } else if (MugiLocalProfiles.asksPinToOpen(p)) {
             pinPurpose = "open"; pinFor = p
         } else {
             MugiLocalProfiles.switchTo?.invoke(p.id)
@@ -207,7 +219,7 @@ fun MugiProfileChooser(onContinue: () -> Unit) {
                                 modifier = Modifier.padding(top = 3.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF8FD16A)).padding(horizontal = 6.dp, vertical = 1.dp),
                             )
                         }
-                        if (p.hasPin) Text("🔒", fontSize = 12.sp)
+                        if (MugiLocalProfiles.asksPinToOpen(p)) Text("🔒", fontSize = 12.sp)
                     }
                 }
                 if (MugiLocalProfiles.create != null && profiles.size < 6) {
@@ -217,7 +229,7 @@ fun MugiProfileChooser(onContinue: () -> Unit) {
                             .clip(RoundedCornerShape(14.dp))
                             .clickable(role = Role.Button, onClickLabel = "Add a profile") {
                                 // adding a profile is an owner action
-                                if (owner?.hasPin == true) { pinPurpose = "add"; pinFor = owner } else { afterOwnerPin = "add"; settingOwnerPin = true }
+                                if (owner?.hasPin == true) { pinPurpose = "add"; pinFor = owner } else if (MugiLocalProfiles.mustSetOwnerPinFirst(owner)) { afterOwnerPin = "add"; settingOwnerPin = true } else adding = true
                             }
                             .padding(vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -247,7 +259,7 @@ fun MugiProfileChooser(onContinue: () -> Unit) {
                         .clip(RoundedCornerShape(24.dp))
                         .clickable(role = Role.Button, onClickLabel = "Manage profiles") {
                             // managing profiles is an owner action
-                            if (owner.hasPin) { pinPurpose = "manage"; pinFor = owner } else { afterOwnerPin = "manage"; settingOwnerPin = true }
+                            if (owner.hasPin) { pinPurpose = "manage"; pinFor = owner } else if (MugiLocalProfiles.mustSetOwnerPinFirst(owner)) { afterOwnerPin = "manage"; settingOwnerPin = true } else managing = true
                         }
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                 )
