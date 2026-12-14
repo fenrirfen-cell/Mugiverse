@@ -434,6 +434,10 @@ object SpotlightGate {
     val homeShowing = androidx.compose.runtime.mutableStateOf(true)
 }
 
+/** Tallest Spotlight artwork that keeps its footer (title, rating, Play / Add / Info) above the dock at rest. */
+internal fun spotlightImageMax(window: Dp, headerRoom: Dp, dock: Dp): Dp =
+    (window - headerRoom - dock - 36.dp - 84.dp - 8.dp).coerceAtLeast(110.dp)
+
 @Composable
 private fun MugiSpotlight(pages: List<FenrirHeroPage>, pagerState: androidx.compose.foundation.pager.PagerState, modifier: Modifier, purple: Boolean) {
     // Modern: graphite card, thin border, the world's accent; Voyage: the gold-framed card
@@ -454,6 +458,15 @@ private fun MugiSpotlight(pages: List<FenrirHeroPage>, pagerState: androidx.comp
         // phones: the card lines up with the page edges like the rows below (approved fix)
         val side = if (wide) 16.dp else 8.dp
         val cardW = if (wide) (maxWidth - 32.dp - 12.dp * (across - 1)) / across else maxWidth - side * 2
+        // Fold cover rule (owner, Dec 14): at the top of all four Cinema tabs, with the full header open, the
+        // Spotlight title, rating and Play / Add / Info sit above the dock. The artwork gives up height on short
+        // windows: room = window − header list room − dock − tab (≈36 dp) − footer (≈84 dp, two-line title) − 8 dp.
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val winH = with(density) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() }
+        val headerRoom = with(density) { com.nuvio.app.readmode.MugiHeaderScroll.listRoomPx.toDp() }
+        val dockRoom = com.nuvio.app.mugi.MugiBarSpace.height.value.takeIf { it > 0.dp } ?: 100.dp
+        val imageMax = if (modern && headerRoom > 0.dp) spotlightImageMax(winH, headerRoom, dockRoom) else androidx.compose.ui.unit.Dp.Infinity
+        val imageH = minOf(cardW / (if (wide) 16f / 9f else if (modern) 1.85f else 2f), imageMax)
         Column(Modifier.fillMaxWidth()) {
             com.nuvio.app.mugi.MugiParchmentTab("Spotlight", Modifier.padding(start = if (modern) 16.dp else 10.dp, bottom = 8.dp))
             androidx.compose.foundation.pager.HorizontalPager(
@@ -487,7 +500,8 @@ private fun MugiSpotlight(pages: List<FenrirHeroPage>, pagerState: androidx.comp
                             .fillMaxWidth()
                             // a little shorter than 16:9 on phones so the card sits in line with the page
                             // Modern phones: 1.85 so a 16:9 backdrop fills edge to edge with little cropping
-                            .aspectRatio(if (wide) 16f / 9f else if (modern) 1.85f else 2f)
+                            // (capped on short windows so the footer clears the dock, see imageMax)
+                            .height(imageH)
                             .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
                             .background(Color(0xFF06121A))
                             .clickable(onClickLabel = "Details for ${p.title}", onClick = p.onInfo),
