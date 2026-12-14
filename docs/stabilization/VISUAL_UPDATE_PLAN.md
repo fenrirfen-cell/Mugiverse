@@ -241,3 +241,74 @@ APK (push .github/test-build-request.txt); report.
   pre-scroll near the top; (3) MugiListHeaderRoom height (listRoomPx) changing while the slim bar is up
   (MugiWatch.selectorShown → slimReserve → rangePx). Anime passes with the same OverviewColumn as Drama, so compare
   what differs (Drama region pages: keys, loading shelves above the Spotlight).
+
+## HANDOFF — ROUND 4 (Dec 14 ~21:10 UTC) — STANDALONE, START HERE
+Source of truth now: Handoff-2.pdf (23 pages; render with `pdftoppm -r 110`) + owner's r720 recording 38713.mp4
+(1080x1708, Fold). Precedence: owner's message > PDF > prototype (docs/stabilization/handoff/demo.js, design.css).
+Repos/branches: app fenrirfen-cell/Mugiverse **feature/atlas-4** @ b024b82 (pins tsundoku be8f7ce);
+reader fenrirfen-cell/tsundoku1.0.0 **feature/library-home** @ be8f7ce. Never touch feature/atlas-expansion.
+Build: `gh workflow run fenrir-build.yml -R fenrirfen-cell/mugiverse --ref feature/atlas-4 -f publish=false -f build_number=<n>`.
+Emulator: `gh workflow run mugi-screens.yml --ref feature/atlas-4 -f run_id=<build run> -f only=fold` (results on branch
+mugi-screens-atlas-4-fold, feature_results.txt per size). Post a test APK only when everything is done: push
+.github/test-build-request.txt (run id / tag / notes). Builds so far: 718 ✓, 719 ✓ (posted), 720 ✓ (posted, REJECTED by
+owner on device), 721 = run 49393236339 (b024b82, result not yet checked).
+
+### Owner-approved decisions (Dec 14) — keep these
+- APPROVED EXCEPTION to PDF p.4 text ("leave the All genres label out"): Movies and TV Shows keep
+  Calendar | Catalogs | All genres | sliders. All genres opens the genre picker directly; sliders opens the Browse feed.
+- Browse from = option A: AniList supplies Anime; TMDB supplies Movies, TV Shows, Asian Drama (Home + Search).
+  Picker lists only the providers for the category on screen; MAL and Simkl disabled "Coming soon". NO new TMDB Home
+  row (TMDB lists stay in the sliders Browse feed). Search adds "Movies · TMDB" / "TV Shows · TMDB" rows.
+  Simkl sign-in/tracking unchanged.
+- Spotlight rebuilt to the full-bleed "La Bola Negra" layout (38713.mp4 @ ~66 s: #1 TRENDING badge, big title / logo,
+  metadata, white Play pill, + and ⓘ, dots) on Movies, TV Shows, Anime and Asian Drama; each tab keeps its controls.
+  Fold cover: Spotlight + Continue Watching + start of Featured fit together above the dock when they have content.
+- Drama regions: K-Drama, C-Drama, J-Drama only (Thai/Taiwanese stay in Asian Drama per p.8, no filter yet).
+- Continue Reading backdrop: darkened crop of the cover when there is no wide art; keep portrait cover, title,
+  chapter, corner Sources tab, Resume pill.
+- Remove additions the PDF doesn't show (done for the items listed below).
+
+### Done in round 4 (code only; build 721 pending; NOT emulator- or device-checked)
+- Spotlight: FenrirBleedHero full-bleed path for Modern+Aether (aetherBleed); MugiSpotlightCarousel delegates to it in
+  Aether (Anime/Drama); FenrirHeroCard labels "#1 TRENDING"; height = aetherSpotlightHeight() = 52% of
+  (window − header list room − dock), 260–420 dp — TUNE on the emulator against 38713 @1:06 and the cover-screen rule.
+- p.5 rails: Anime = Calendar | Airing (compass icon) | Both/Sub/Dub; Drama = Calendar | Airing now | K/C/J-Drama.
+  Sliders part and ▾ arrows removed. NOTE: the full discovery list (Trending, Popular, Seasons, Genres…) has no rail
+  entry now (only the overview shelves) — owner may want it back.
+- p.6 sheet: footer (For You / Manage sources / Add extensions) removed; Home without check; "Sources" bold header row
+  (no icon) ⌃/⌄; Browse from (layers icon, "AniList · MAL · TMDB · Simkl", expands inline); Trackers (› , n
+  connected); Assistant last; divider lines. NOTE: For You and Manage/Add are no longer in this sheet — check they are
+  reachable elsewhere in Modern (FenrirStyle.kt:210 For You button is Fenrir-only); flag to owner if not.
+- Library (reader be8f7ce): ONE Continue Reading card (no pager, dots, ⓘ); no K/C/J/novel chips under the tabs;
+  covers plain 3:4 (type tag, unread badge, unsure dot removed).
+
+### NOT DONE — in this order (PDF page in brackets)
+1. ISLANDS + DOCK CLEARANCE [p.2–3, p.11 "Library Home and thumbwheel" — the owner calls it p.12]: match expanded and
+   compact mockups (pill + separate round button left, proportions, thin rim, CLEAR glass not smoky); Watch: island and
+   Library circle shrink together on downward scroll, labels fade, expand on upward; anchor and touch targets steady;
+   feed must not move. Read: Watch circle anchored left, island compacts toward it, header → "Category · count | Sort";
+   thumbwheel drag from top grip only, island still, 3 rotating covers + title/index, release jumps + highlights,
+   never opens / switches mode / triggers Secret. Mode round trip restores view, scroll, Library category + sort.
+   Code: mugi/MugiFoldDock.kt (Cinema), reader MugiReadClearWater.kt ReadFoldDock + MugiWheelGrip.kt.
+   Clearance bugs from 38713: Movies Spotlight dots cross Search 0:14–0:15; TV shelf heading crosses dock 0:43; Anime
+   rating/episode/year/dots overlap 0:52–0:54; Read covers/titles vs controls 0:02–0:07; last item of every list must
+   scroll clear of the dock (bottom content padding = dock + nav).
+2. RETURN-TO-TOP [p.3/p.4]: emulator fails on Movies, TV, Asian Drama at phone/fold sizes (Anime + tablet pass):
+   list stops 56–70 dp inside the header room, slim bar over half-open header. Next step: temporary logging in
+   MugiHeaderScroll.follow + canScrollBackward, rerun only=fold, read logcat. Suspects: Spotlight pager eating vertical
+   drags, Home PullToRefreshBox / parent nested scroll near top, listRoomPx changing while slim bar up (slimReserve).
+   (Owner-based listDriven claim/release in cd34d90 did not fix it.)
+3. p.6 behaviours: selected-source label above Continue Watching; Try again / Back to Home on empty/failed; Home works
+   while a source loads/fails — verify on emulator.
+4. Calendar / Following [p.7–8]: Following switch inside Calendar (not visible 0:34–0:37); categories separate.
+5. Library Home [p.11]: Browse · Updates · History row directly under the title (owner says not visible); card/shelf/
+   grid spacing vs mockup; flows [p.12]: Browse, Smart Shelves, Secret Library separate category+sort, compass hold,
+   Private → Undo above the island restores location; adaptation link; check the two "I Stream DC on Marvel" cards
+   (0:06) are separate source entries.
+6. Settings / Trackers [p.15–21]: grouped Settings home, nested pages with one Back/title header and bottom clearance;
+   Watch and Read open the same Trackers screen with real statuses.
+7. Other Watch screens [p.9–10, 13–14]: title pages (Characters, Follow, Installed sources), Read the story covers,
+   Surprise Me and My List layouts.
+8. Then: combined build + tests, emulator runs at cover and unfolded sizes (slow scroll, flick, reverse, top, mode
+   switch and back, wheel drag/release), side-by-side with PDF pages, ONE APK, report by PDF page.
+Outstanding Fold checks: everything above (nothing has been verified on the device; r720 rejected).
