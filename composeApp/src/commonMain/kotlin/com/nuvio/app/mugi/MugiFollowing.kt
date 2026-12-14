@@ -1,6 +1,10 @@
 package com.nuvio.app.mugi
 
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -224,7 +228,7 @@ fun MugiFollowChip(meta: MetaDetails) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            if (on) androidx.compose.material.icons.Icons.Rounded.Check else androidx.compose.material.icons.Icons.Rounded.Add,
+            if (on) Icons.Rounded.Check else Icons.Rounded.Add,
             contentDescription = null, tint = if (on) MugiAether.Accent else MugiModern.Text, modifier = Modifier.size(16.dp),
         )
         Spacer(Modifier.width(6.dp))
@@ -302,6 +306,6 @@ private fun FollowingRow(e: FollowingEntry, onOpen: (MetaPreview) -> Unit) {
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
         }
-        Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MugiModern.Muted, modifier = Modifier.size(22.dp))
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MugiModern.Muted, modifier = Modifier.size(22.dp))
     }
 }
