@@ -52,3 +52,14 @@ df6f77e ("Based on" chip, build uses repo variable TRAKT_CLIENT_ID).
   anime). Tap shows the source title and "Find in Library" (AtlasXHooks.findInLibraryIds with the AniList id).
   Never says "Original". Lookup runs on Dispatchers.Default. Tests: BasedOnTest.
 - CI run 49207606304 green. Posted pre-release test-atlas4-r705 (post run 49210329954). Next: owner Fold test.
+
+## r706 / r707 (lead)
+- r706 (run 49212814264): same code as r705 built with the repo variable TRAKT_CLIENT_ID (log: "Trakt Client ID from
+  repository variable."). Owner signed in to Trakt with it.
+- r707 (b2c26e0, run 49216501608, posted test-atlas4-r707): owner "PIN to open" On/Off (flags mugi_profiles /
+  owner_pin_to_open; PIN still guards add/manage), owner "Remove PIN" only with no Kids profile, with a warning
+  (owner_chose_no_pin skips the "set a PIN first" step). Pure rules + tests in MugiProfileUnlock(Test). The Secret
+  Library lock is separate and unchanged. First run failed only on the Robolectric download; the re-run passed.
+- Checked before choosing the next work: Smart Shelves already exist (Library status filters: Reading now / Caught up /
+  On pause / Not started / Finished), and so do Rediscover and For You on both sides. "Has an anime" on book pages
+  waits for engine/book-identification-v2 (it rewrites MugiBookIdentity). Proposed next: Library home redesign.
