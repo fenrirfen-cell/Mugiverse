@@ -963,8 +963,19 @@ fun HomeScreen(
     val mugiTrendingTop by androidx.compose.runtime.produceState(emptyList<MetaPreview>(), mugiHome, mugiKind) {
         value = if (mugiHome && com.nuvio.app.mugi.MugiAppStyle.modern) com.nuvio.app.mugi.MugiTop10.trending(mugiKind) else emptyList()
     }
+    // MugiVerse: the header follows the list's real position (no page movement, no glitch at the top)
+    if (com.nuvio.app.mugi.mugiOn()) {
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            com.nuvio.app.readmode.MugiHeaderScroll.listDriven = true
+            onDispose { com.nuvio.app.readmode.MugiHeaderScroll.listDriven = false }
+        }
+        LaunchedEffect(homeListState) {
+            androidx.compose.runtime.snapshotFlow { homeListState.firstVisibleItemIndex to homeListState.firstVisibleItemScrollOffset }
+                .collect { (i, o) -> com.nuvio.app.readmode.MugiHeaderScroll.follow(i, o) }
+        }
+    }
     // the header comes back exactly when the list is at its very top (its real position)
-    LaunchedEffect(homeListState) {
+    if (!com.nuvio.app.mugi.mugiOn()) LaunchedEffect(homeListState) {
         // 'can't scroll further up' (a zero-height first item made index checks miss the top)
         androidx.compose.runtime.snapshotFlow { !homeListState.canScrollBackward }
             .let { flow ->
@@ -1179,6 +1190,7 @@ fun HomeScreen(
             if (com.nuvio.app.readmode.ReadModeBridge.isAvailable) {
                 item(key = "fenrir_mode_bar_space", contentType = "fenrir_mode_bar_space") {
                     com.nuvio.app.readmode.ModeBarSpacer()
+                    com.nuvio.app.readmode.MugiListHeaderRoom()
                 }
             }
             // Modern Movies / TV: "Home ▾" + genre row (TMDB extras on top; add-on catalogs untouched)

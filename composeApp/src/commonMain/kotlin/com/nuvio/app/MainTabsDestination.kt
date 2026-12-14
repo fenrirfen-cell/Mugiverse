@@ -418,13 +418,17 @@ internal fun MainTabsDestination(
                                     val slimReserve = if (com.nuvio.app.mugi.MugiAether.on && com.nuvio.app.mugi.MugiWatch.selectorShown.value) 56.dp else 0.dp
                                     val rangeDp = if (showModeBar) (fullTop - WindowInsets.statusBars.asPaddingValues().calculateTopPadding() - slimReserve).coerceAtLeast(0.dp) else 0.dp
                                     val rangePx = with(density) { rangeDp.toPx() }
+                                    androidx.compose.runtime.SideEffect { if (com.nuvio.app.readmode.MugiHeaderScroll.listRoomPx != rangePx) com.nuvio.app.readmode.MugiHeaderScroll.listRoomPx = rangePx }
                                     Modifier
                                         .padding(top = if (showModeBar) (fullTop - rangeDp).coerceAtLeast(0.dp) else 0.dp)
                                         .layout { measurable, constraints ->
                                             val placeable = measurable.measure(constraints)
                                             layout(placeable.width, placeable.height) {
                                                 val range = rangePx
-                                                val y = (range + com.nuvio.app.readmode.MugiHeaderScroll.offsetPx).coerceIn(0f, range)
+                                                // list-driven pages (Home, Anime / Drama) never move: their list leaves
+                                                // the header's room itself and the header follows the list
+                                                val y = if (com.nuvio.app.readmode.MugiHeaderScroll.listDriven) 0f
+                                                    else (range + com.nuvio.app.readmode.MugiHeaderScroll.offsetPx).coerceIn(0f, range)
                                                 placeable.place(0, y.toInt())
                                             }
                                         }

@@ -818,7 +818,18 @@ private fun OverviewColumn(
     val topHeader = LocalAniTopHeader.current
 
     val overviewListState = androidx.compose.foundation.lazy.rememberLazyListState()
-    LaunchedEffect(overviewListState) {
+    // MugiVerse: the header follows this list's real position (same model as Cinema Home: no page movement)
+    if (com.nuvio.app.mugi.mugiOn()) {
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            com.nuvio.app.readmode.MugiHeaderScroll.listDriven = true
+            onDispose { com.nuvio.app.readmode.MugiHeaderScroll.listDriven = false }
+        }
+        LaunchedEffect(overviewListState) {
+            androidx.compose.runtime.snapshotFlow { overviewListState.firstVisibleItemIndex to overviewListState.firstVisibleItemScrollOffset }
+                .collect { (i, o) -> com.nuvio.app.readmode.MugiHeaderScroll.follow(i, o) }
+        }
+    }
+    if (!com.nuvio.app.mugi.mugiOn()) LaunchedEffect(overviewListState) {
         // 'can't scroll further up' (a zero-height first item made index checks miss the top)
         androidx.compose.runtime.snapshotFlow { !overviewListState.canScrollBackward }
             .let { flow ->
@@ -836,6 +847,8 @@ private fun OverviewColumn(
         // Modern: tighter rows (no big gaps around Spotlight; an empty Continue Watching adds little)
         verticalArrangement = Arrangement.spacedBy(if (com.nuvio.app.mugi.MugiAppStyle.modern) 8.dp else 18.dp),
     ) {
+        // list-driven header: room for the full header at the top of the list
+        if (com.nuvio.app.mugi.mugiOn()) item(key = "mugi-header-room") { com.nuvio.app.readmode.MugiListHeaderRoom() }
         // MugiVerse: the filters, then the Spotlight cards, then Continue Watching (this category's shows; hidden when empty)
         topHeader?.let { h -> item(key = "ani-filters") { h() } }
         if (spotlight != null) item(key = "spotlight-$region") { spotlight() }

@@ -92,6 +92,30 @@ object MugiHeaderScroll {
 
     fun reset() { offsetPx = 0f; pagePx = 0f; upPending = 0f; pageScrolled = false }
 
+    /**
+     * List-driven mode (Cinema Home, Anime / Drama): the header follows the list's real position and the page never
+     * moves (design handoff p.4: "without changing layout", "no per-frame layout jump"). The list starts with
+     * [listRoomPx] of empty room for the full header, so the header simply scrolls away with the content and comes back
+     * with it, 1:1, at exactly the same speed — nothing is consumed, animated or guessed. This replaces the old
+     * nested-scroll model on those pages (page re-placed every frame + fling animation at the top: checklist 3b).
+     */
+    var listDriven by mutableStateOf(false)
+
+    /** Room the list leaves at its top for the full header (set by the layout from the same range as [maxPx]). */
+    var listRoomPx by mutableStateOf(0f)
+
+    /** The list's first visible item and its offset: the header's position, straight from the list. */
+    fun follow(index: Int, offset: Int) {
+        if (!listDriven) return
+        offsetPx = headerOffsetFor(index, offset, maxPx)
+        pageScrolled = index > 0 || offset > 0
+        listAtTop = index == 0 && offset == 0
+    }
+
+    /** Pure: 0 at the top, minus the scrolled distance, fully away (-max) once past the first item. */
+    fun headerOffsetFor(index: Int, offset: Int, max: Float): Float =
+        if (max <= 0f) 0f else if (index > 0) -max else -offset.toFloat().coerceIn(0f, max)
+
     /** True once the page has moved off its very top (the header then needs its own backdrop). */
     var pageScrolled by mutableStateOf(false)
         private set
@@ -123,6 +147,7 @@ object MugiHeaderScroll {
      */
     val innerConnection = object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
         override fun onPostScroll(consumed: Offset, available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
+            if (listDriven) return Offset.Zero
             val dy = available.y
             if (dy <= 0f || offsetPx >= 0f || maxPx <= 0f) return Offset.Zero
             val next = (offsetPx + dy).coerceAtMost(0f)
@@ -135,7 +160,7 @@ object MugiHeaderScroll {
 
     /** Fully collapsed (the Aether slim bar takes over); used before a catalog jump. */
     fun collapse() {
-        if (maxPx <= 0f) return
+        if (maxPx <= 0f || listDriven) return // list-driven: the jump's own scroll moves the header
         offsetPx = -maxPx
         // a jump lands mid-page without scroll events: count the page as scrolled until it's back at the top
         pagePx = -1_000_000f
@@ -149,6 +174,7 @@ object MugiHeaderScroll {
 
     val connection: NestedScrollConnection = object : NestedScrollConnection {
         override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+            if (listDriven) return Offset.Zero
             val dy = available.y
             // vertical only: a sideways poster swipe never moves the header
             if (kotlin.math.abs(available.x) > kotlin.math.abs(dy)) return Offset.Zero
@@ -178,6 +204,7 @@ object MugiHeaderScroll {
         }
 
         override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+            if (listDriven) return Offset.Zero
             // keep track of the page's own position; back at its very top, the header returns
             // (even when pull-to-refresh or a flick used up the rest of the gesture)
             pagePx = (pagePx + consumed.y).coerceAtMost(0f)
@@ -195,6 +222,7 @@ object MugiHeaderScroll {
         }
 
         override suspend fun onPostFling(consumed: androidx.compose.ui.unit.Velocity, available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+            if (listDriven) return androidx.compose.ui.unit.Velocity.Zero
             // at the top with the header part-way open: finish the short remaining distance to the
             // nearer side (only what's left moves, so nothing jumps)
             if (listAtTop && offsetPx < 0f && offsetPx > -maxPx) {
@@ -318,6 +346,14 @@ fun FenrirTopBackdrop(
                 ),
             ),
     )
+}
+
+/** List-driven pages: empty room at the top of the list for the full header (see MugiHeaderScroll.listDriven). */
+@Composable
+fun MugiListHeaderRoom() {
+    val px = MugiHeaderScroll.listRoomPx
+    if (!MugiHeaderScroll.listDriven || px <= 0f) return
+    Spacer(Modifier.fillMaxWidth().height(with(androidx.compose.ui.platform.LocalDensity.current) { px.toDp() }))
 }
 
 /** The space Home leaves above its banner for the switch (part of the scrolling list). */
