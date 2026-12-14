@@ -37,3 +37,18 @@ nuvio:// in his setup; small group = his own Trakt Development app, up to 16 use
 picture, the cover window inside is already portrait) and the leftReadAt cleanup (no visible gain).
 
 r704 posted: pre-release test-atlas4-r704 (versionCode 161704, same cert). Verified the APK carries mugiverse://auth/trakt and /simkl. Next: owner Fold test.
+
+## r705 (lead, in progress)
+Commits on feature/atlas-4: 6e2af22 (Trakt PKCE, MDBList key change clears every profile's synced lists),
+df6f77e ("Based on" chip, build uses repo variable TRAKT_CLIENT_ID).
+- Trakt: PKCE S256 (verifier stored in TraktAuthState.pendingCodeVerifier, reuses Simkl's PKCE helpers). Token,
+  refresh and revoke bodies leave client_secret out when empty. A Client ID alone counts as complete. Secret field
+  in the key editor says "leave empty if Trakt shows none". Tests: TraktPkceTest (RFC 7636 vector), TrackerKeysTest.
+- Owner's built-in Client ID: GitHub repository VARIABLE `TRAKT_CLIENT_ID` (not a secret: PKCE ids are public). The
+  workflow drops any older TRAKT_CLIENT_ID/SECRET lines from LOCAL_PROPERTIES when the variable is set. Trakt app
+  redirect must be mugiverse://auth/trakt.
+- "Based on a manga/novel/manhwa/manhua" chip beside Characters (AtlasXHost.DetailsCharactersButton). Offline from the
+  bundled KB (basedOn.json + types.json/titles.json); shown only when all source works share one kind (1,912 of 2,435
+  anime). Tap shows the source title and "Find in Library" (AtlasXHooks.findInLibraryIds with the AniList id).
+  Never says "Original". Lookup runs on Dispatchers.Default. Tests: BasedOnTest.
+- CI run 49207606304 (build_number 705). If green, post test-atlas4-r705 via .github/test-build-request.txt.
