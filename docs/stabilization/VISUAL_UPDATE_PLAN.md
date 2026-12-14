@@ -398,3 +398,40 @@ meta id; works for titles without watch history), (b) a "Calendar | Following" s
 2. p.6 behaviours (selected-source label above Continue Watching; Try again / Back to Home) — verify on emulator.
 3. Then items 4–8 of the round-4 list (Calendar/Following, Library pages, Settings/Trackers, title pages, Surprise/
    My List), combined build, emulator at cover + unfolded sizes, ONE APK, report by PDF page.
+
+## ROUND 6 (Dec 14 night, scheduled session) — START HERE NEXT
+38713.mp4 was NOT available to this session either (no attachment reached the scheduled run) — owner, please reattach it.
+
+### Done (code)
+- **Steady tap targets [owner 17:56 ET, p.2–3, p.12]** — app e03cd3fc / reader 27c7b385: the dock cells (Library circle,
+  Home, Search, My List, Profile; Watch circle, −, compass hold, +, wheel grip) never move or scale. Only the glass
+  (`foldGlass(scale, originX, shiftPx)` drawn at the compact rect) and each cell's content (`graphicsLayer` scale +
+  `cellTranslationX`) compact. Compass: `ReadEternalLens(visual = …)` keeps its hold area, the drawn compass moves.
+  Unit test MugiFoldGeometryTest.
+- **Anime / Asian Drama lists** — 87c57bdd: shelf headings open full lists (Anime: Airing today › Calendar; Drama:
+  Released/Earlier/Recently premiered › New, Coming soon › Upcoming; Airing now › as before) + one "More lists" row
+  (Anime: Trending · Popular · Top 100 · Upcoming · Seasons · Genres; Drama: Popular · Top rated · Genres · Networks).
+  Back from a list returns to the overview. p.5 top bars untouched. Modern (aetherRail) only.
+- **For You shelf** — 87c57bdd: Modern Movies/TV Home row "For You" (FenrirForYou.prepare(): cached rows + 6 h
+  background refresh; this tab's kind only; ≥ 3 titles), heading › opens the full For You panel.
+- **Calendar → Following without Atlas [p.7–9]** — b572f78c: `MugiFollowing` (per profile, VoyageBridge storage);
+  Follow chip beside Characters on title pages; Calendar | Following switch inside Calendar, Movies / TV Shows / Anime
+  / Asian Drama separate with their own empty states; shared classifier = `MugiFollowing.categoryOf` on top of
+  `MediaClassifier` (p.8; unit-tested incl. animated films, live-action Asian films, missing metadata); upcoming =
+  episode air dates (MetaDetails videos) / film release date (TMDB); This week (±7 days) / Later. Release alerts:
+  Settings → Notifications row reads "Release alerts · Alerts for new releases from titles you follow" in MugiVerse
+  and the scheduler adds followed titles' dated releases. atlasEnabled stays false.
+- **Return to top [p.3/p.4]** — 0916f074: emulator r722 showed Movies/TV resting half-open under the slim bar after a
+  fast return (header hides over maxPx, the snap used the smaller listRoomPx). Snap now uses max(listRoomPx, maxPx)
+  and the scroll direction (moving up → fully open). Logs "MugiSnap …" (workflow prints them).
+- **Library empty state [p.12]** — reader 184cd69c: Browse · Updates · History rail also when there are no books.
+- **Emulator harness** — `mugi-screens.yml` default GPU is now swangle_indirect (swiftshader_indirect crashed the
+  emulator on Watch Home in runs 49385520380 / 49410136965 — that was the "empty 01_watch_home.png"). `only=fold` now
+  also runs: dock tap-target steadiness (bounds expanded vs compact, both sides), page-end shots, Read: seeds 3 local
+  books, wheel drag frame (r02), release (r03, must stay in Library), Watch circle anchored.
+
+### Emulator results so far
+- Run 49416078588 (harness on build 722 = old code): harness works at all sizes. Watch tap targets MOVED (expected for
+  722 — this is what e03cd3fc fixes); Read 2 targets steady; Spotlight footer above the dock on all four categories at
+  cover + inner; return-to-top FAILED on Movies/TV (cover + inner) → fixed in 0916f074; Library had no books (harness
+  fixed).
