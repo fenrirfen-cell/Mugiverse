@@ -1427,6 +1427,19 @@ internal fun MainAppContent(
             WatchingActions.markContinueWatchingWatched(item)
         }
 
+        // gold-hat menu → Trackers: open that Settings page (same routing as "Connect cloud" → Debrid)
+        val mugiSettingsRequest by com.nuvio.app.mugi.MugiTrackersRow.settingsRequest.collectAsStateWithLifecycle()
+        LaunchedEffect(mugiSettingsRequest) {
+            val page = mugiSettingsRequest ?: return@LaunchedEffect
+            com.nuvio.app.mugi.MugiTrackersRow.settingsRequest.value = null
+            if (useNativeNavigation) {
+                activateTab(AppScreenTab.Settings)
+                navController.navigate(SettingsPageRoute(pageName = page, title = "Trackers"))
+            } else {
+                requestedSettingsPageName = page
+                activateTab(AppScreenTab.Settings)
+            }
+        }
         val onContinueWatchingLongPress: (ContinueWatchingItem) -> Unit = { item ->
             hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
             val zoomAnchor = PosterZoomAnchorHolder.consume()

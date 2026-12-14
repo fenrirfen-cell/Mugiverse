@@ -48,6 +48,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -577,7 +579,30 @@ private fun FenrirSourcePickerPanel(
                         }
                     }
                     }
-                }
+                                    // design handoff p.6: Trackers (one row, real connected count) opens the shared Trackers settings
+                    if (pc.mugi) item(key = "mugi-trackers") {
+                        val n = com.nuvio.app.mugi.MugiTrackersRow.connectedCount()
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(pc.surface)
+                                .border(1.dp, pc.border, RoundedCornerShape(16.dp))
+                                .clickable { onDismiss(); com.nuvio.app.mugi.MugiTrackersRow.open() }
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.Link, contentDescription = null, tint = pc.accent, modifier = Modifier.size(24.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Trackers", color = pc.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                Text(if (n == 0) "None connected" else "$n connected", color = pc.text, fontSize = 12.sp)
+                            }
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = pc.text)
+                        }
+                    }
+}
                 if (!noPlugins) {
                 Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).height(1.dp).background(if (pc.mugi) pc.divider else Color(0xFF2A2A34)))
                 Row(
