@@ -38,3 +38,16 @@ C. Island compaction.  D. Library top/compact pill.  E. Island thumbwheel.  F. O
 Status per step is logged below.
 
 ## Status
+- A DONE (09eb6ec + fix 2a1…): `MugiHeaderScroll.listDriven` + `follow(index, offset)` + `headerOffsetFor` (pure, tested in
+  MugiHeaderFollowTest). Home (HomeScreen) and Anime/Drama overview (AniDramaScreen) set listDriven via
+  DisposableEffect and follow their LazyListState; their lists start with `MugiListHeaderRoom()` (height = listRoomPx,
+  set in MainTabsDestination from rangePx). MainTabsDestination places the page at y=0 while listDriven. All nested-
+  scroll handlers in MugiHeaderScroll return early while listDriven. Other tabs keep the old model.
+- B (header look) PUSHED, needs CI: MugiAether.CategorySelector = underline tabs; EnvironmentRow (Cinema|Library) no
+  longer drawn and extraHeight = toolsRow only; ToolsRow without Sources; MugiModernHeader left = `MugiGoldHat()` inside
+  FenrirWordmarkSourceButton (opens the existing source menu); Assistant tile hidden on Modern (still in compass menu).
+  Height check: header = status+72+50+50 = modeBarHeight (70+7+50+45).
+- B remaining: icon menu content per p.6 (Home row, Sources grouped Aniyomi/CloudStream with check, Browse from,
+  Trackers n connected) — today the hat opens the existing FenrirWordmarkSourceButton menu.
+- Empty source state has "Use the normal Home" (9b9f8da); design wants quiet "Try again | Back to Home" text actions.
+- C, D, E not started (island compaction; Library top/compact pill; island thumbwheel with 3 covers).
