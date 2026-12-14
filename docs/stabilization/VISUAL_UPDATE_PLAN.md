@@ -348,9 +348,28 @@ tests / 891 Library tests, 0 failures** (run 49393236339).
   ("Trending ›" → Trending grid…), plus one last "More lists" row (Top 100 · Seasons · Genres · Upcoming / Top rated ·
   Genres · Networks) at the end of the overview. Waiting for owner's choice.
 
+### Checked after the round-5 commits
+- Build 722 (run 49403366089, app 75c213e5 / reader 7981cdb5): first attempt failed in Robolectric's
+  MavenArtifactFetcher (HTTP IOException, AppIconRepositoryTest classMethod — a download, not a test); rerun →
+  **success: 2393 Watch / 891 Library tests, 0 failures**.
+- Emulator `mugi-screens.yml only=fold` (run 49410136965, branch mugi-screens-atlas-4-fold "Screenshots (run 129)"):
+  only setup screenshots were produced — fold_cover has 00_launch.png only; fold_inner has launch/welcome/chooser/
+  setup/addon, and **01_watch_home.png is 0 bytes**. No island/scroll frames, no feature_results.txt. The harness
+  needs checking before visual verification (look at the run log around the 01_watch_home capture and whether
+  `only=fold` still runs the scroll/dock flows).
+
+### Calendar → Following finding (p.7–9)
+Following is invisible because its only entry is `ReleaseRadarButton()` in CinemaCalendar.kt, which returns while
+`AppFeaturePolicy.atlasEnabled` is false; and **Follow exists only in the paused Atlas screens**
+(AtlasScreen.kt:422/812 → `AtlasStore.setFollowed`). To make Following independent of Atlas:
+(a) a Follow action on title pages (p.9) that follows the title's franchise (AtlasRepository franchise key for the
+meta id; works for titles without watch history), (b) a "Calendar | Following" switch inside CinemaCalendar showing
+`ReleaseRadar` content inline (not via AtlasXNav) filtered by the four media categories with the shared classifier
+(p.8), each with its own empty state, (c) Release alerts stay in Settings → Notifications (p.7).
+
 ### Next (in order)
-1. Build 722 result; then `gh workflow run mugi-screens.yml --ref feature/atlas-4 -f run_id=49403366089 -f only=fold`
-   and compare islands (expanded/compact, both sides), dock fade, return-to-top, slim Library bar with PDF p.2/3/12.
+1. Fix the emulator flow (see above), rerun `only=fold` on build 722 and compare islands (expanded/compact, both
+   sides), dock fade, return-to-top, slim Library bar with PDF p.2/3/12.
 2. p.6 behaviours (selected-source label above Continue Watching; Try again / Back to Home) — verify on emulator.
 3. Then items 4–8 of the round-4 list (Calendar/Following, Library pages, Settings/Trackers, title pages, Surprise/
    My List), combined build, emulator at cover + unfolded sizes, ONE APK, report by PDF page.
