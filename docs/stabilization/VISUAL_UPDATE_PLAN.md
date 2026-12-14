@@ -51,3 +51,14 @@ Status per step is logged below.
   Trackers n connected) — today the hat opens the existing FenrirWordmarkSourceButton menu.
 - Empty source state has "Use the normal Home" (9b9f8da); design wants quiet "Try again | Back to Home" text actions.
 - C, D, E not started (island compaction; Library top/compact pill; island thumbwheel with 3 covers).
+- CI 49321829628 (A + B header look): green.
+- C DONE: `MugiIslandCompact.fraction()` in MugiClearWater (from FenrirBarScroll.visible); ClearWaterTab icons scale
+  0.88 + label alpha, side button scale; layout/touch targets unchanged. Cinema only (reader island not yet).
+- Empty source: "Try again | Back to Home" text actions (1bae69d).
+- D partial: reader feature/library-home a76cce8 — shelf row = Rediscover chip (MugiRediscoverLink chip=true) · New ·
+  Offline · For You · More (Expected soon / Almost finished behind More); separate Rediscover row removed.
+- Combined build 712 dispatched.
+- STILL TODO for the full design: icon menu content (p.6: Home row, Sources grouped with check, Browse from, Trackers);
+  Library top row (Library title + Search/Surprise/Alerts/More, Browse · Updates n · History chips), Continue Reading
+  card Sources tab, compact "Webtoon · 37" pill; reader island compaction; island thumbwheel with 3 rotating covers
+  (replaces right-edge MugiThumbwheel).
