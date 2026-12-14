@@ -272,7 +272,8 @@ fun MugiHeaderTile(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.size(if (compact) 20.dp else 24.dp), contentAlignment = Alignment.Center) { icon() }
                 if (!narrow) Spacer(Modifier.height(3.dp))
-                if (!narrow) Text(label, color = MugiModern.Text, fontSize = if (compact) 10.sp else 12.sp, maxLines = 1, lineHeight = if (compact) 12.sp else 14.sp)
+                // design handoff (Aether): plain icons, no labels (the label stays as the button's accessible name)
+                if (!narrow && !MugiAether.on) Text(label, color = MugiModern.Text, fontSize = if (compact) 10.sp else 12.sp, maxLines = 1, lineHeight = if (compact) 12.sp else 14.sp)
             }
             if (badge) Box(Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 8.dp).size(8.dp).clip(CircleShape).background(MugiMode.WATCH.accent))
         }
@@ -525,7 +526,7 @@ fun MugiModernHeader(mode: MugiMode, modifier: Modifier = Modifier, onSourcePick
         // No avatar, gear or divider (Settings and Switch profile live under Profile).
         val compact = maxWidth < 360.dp
         // logo ≈ 140dp; the four tiles share the rest (never narrower than before, up to 76dp)
-        val tileW = if (compact) null else ((maxWidth - 24.dp - 150.dp) / 4).coerceIn(58.dp, 76.dp)
+        val tileW = if (MugiAether.on) 48.dp else if (compact) null else ((maxWidth - 24.dp - 150.dp) / 4).coerceIn(58.dp, 76.dp)
         MugiHeaderSpace.report(0.dp)
     Row(
         Modifier

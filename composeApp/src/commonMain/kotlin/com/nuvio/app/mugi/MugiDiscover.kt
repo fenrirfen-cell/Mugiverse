@@ -228,6 +228,55 @@ object MugiDiscover {
         Icons.Outlined.Theaters, Icons.Outlined.CalendarMonth, Icons.Outlined.StarOutline,
     )
 
+    /**
+     * The header rail's sliders button (design handoff p.4): one menu with the Browse feeds (Home, Trending, Popular…)
+     * and Genres. Tinted while anything other than Home / All genres is picked.
+     */
+    @Composable
+    fun SlidersButton(kind: WatchKind, modifier: Modifier = Modifier) {
+        val movies = kind == WatchKind.MOVIES
+        val selFlow = if (movies) movieSel else tvSel
+        val sel by selFlow.collectAsState()
+        val feeds = if (movies) movieFeeds else tvFeeds
+        val addons by com.nuvio.app.features.addons.AddonRepository.uiState.collectAsState()
+        val genres = remember(kind, addons) {
+            pluginGenres(kind).keys.toList().ifEmpty { (if (movies) movieGenres else tvGenres).drop(1).map { it.first } }
+        }
+        var menu by remember { mutableStateOf(false) }
+        var sheet by remember { mutableStateOf(false) }
+        val active = sel.first != 0 || sel.second != null
+        Box(
+            modifier.fillMaxHeight()
+                .clickable(role = Role.Button, onClickLabel = "Browse feed and genres") { menu = true },
+            contentAlignment = Alignment.Center,
+        ) {
+            androidx.compose.material3.Icon(
+                Icons.Outlined.Tune, contentDescription = "Browse feed and genres",
+                tint = if (active) MugiFold.Cyan else MugiModern.Text, modifier = Modifier.size(20.dp),
+            )
+            androidx.compose.material3.DropdownMenu(
+                expanded = menu, onDismissRequest = { menu = false },
+                shape = RoundedCornerShape(14.dp), containerColor = MugiGlass.Panel,
+                border = androidx.compose.foundation.BorderStroke(1.dp, MugiGlass.Edge),
+            ) {
+                feeds.forEachIndexed { i, f ->
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(f.label, color = if (i == sel.first) MugiFold.Cyan else MugiModern.Text) },
+                        leadingIcon = { androidx.compose.material3.Icon(feedIcons.getOrElse(i) { Icons.Outlined.Home }, null, tint = if (i == sel.first) MugiFold.Cyan else MugiModern.Text) },
+                        onClick = { menu = false; selFlow.value = i to sel.second },
+                    )
+                }
+                androidx.compose.material3.HorizontalDivider(color = MugiModern.Border)
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text("Genres · ${sel.second ?: "All genres"}", color = if (sel.second != null) MugiFold.Cyan else MugiModern.Text) },
+                    leadingIcon = { androidx.compose.material3.Icon(Icons.Outlined.Category, null, tint = MugiModern.Text) },
+                    onClick = { menu = false; sheet = true },
+                )
+            }
+        }
+        if (sheet) GenreSheet(genres, sel.second, onDismiss = { sheet = false }) { g -> selFlow.value = sel.first to g }
+    }
+
     @Composable
     fun Section(kind: WatchKind, horizontalPadding: Dp, onOpen: (MetaPreview) -> Unit) {
         val movies = kind == WatchKind.MOVIES
@@ -242,7 +291,8 @@ object MugiDiscover {
         var sheet by remember { mutableStateOf(false) }
         var servicesOpen by remember { mutableStateOf(false) }
         val picked by MugiServices.selected.collectAsState()
-        FilterBar(
+        // design handoff (Aether): the filters live in the header's sliders button (SlidersButton); no bar here
+        if (!MugiAether.on) FilterBar(
             horizontalPadding = horizontalPadding,
             browseLabel = feeds[sel.first].label,
             browseIndex = sel.first,

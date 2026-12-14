@@ -149,21 +149,44 @@ object MugiAether {
      * down). Movies / TV Shows add the Catalogs shortcut between them (icon only on narrow screens).
      */
     @Composable
-    fun ToolsRow(onCalendar: () -> Unit, onSources: (() -> Unit)?, modifier: Modifier = Modifier, onCatalogs: (() -> Unit)? = null) {
-        androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
-            val narrow = maxWidth < 380.dp
-            // one row of compact, equal buttons, centred (bounded on unfolded / tablet screens)
+    fun ToolsRow(
+        onCalendar: () -> Unit,
+        onSources: (() -> Unit)?,
+        modifier: Modifier = Modifier,
+        onCatalogs: (() -> Unit)? = null,
+        sliders: (@Composable (Modifier) -> Unit)? = null,
+    ) {
+        // design handoff p.4 / prototype: ONE clear-glass rail — Calendar | Catalogs | sliders — thin dividers
+        val shape = RoundedCornerShape(50)
+        Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Row(
-                Modifier.align(Alignment.Center).widthIn(max = 600.dp).fillMaxWidth().height(toolsRowHeight).padding(horizontal = 16.dp, vertical = toolsRowPad),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.widthIn(max = 600.dp).fillMaxWidth().height(toolsRowHeight).padding(horizontal = 16.dp, vertical = toolsRowPad)
+                    .clip(shape)
+                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0x5916405A), Color(0x7702101A))))
+                    .border(1.dp, Color(0x33B4DFFF), shape),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                ToolButton("Calendar", Icons.Outlined.CalendarMonth, onCalendar, Modifier.weight(1f))
-                if (onCatalogs != null) {
-                    if (narrow) MugiCatalogs.CatalogsButton(onCatalogs, iconOnly = true)
-                    else MugiCatalogs.CatalogsButton(onCatalogs, modifier = Modifier.weight(1f))
-                }
-                if (onSources != null) ToolButton("Sources", Icons.Outlined.Layers, onSources, Modifier.weight(1f))
+                RailPart("Calendar", Icons.Outlined.CalendarMonth, onCalendar, Modifier.weight(1f))
+                if (onCatalogs != null) { RailDivider(); RailPart("Catalogs", Icons.Outlined.Layers, onCatalogs, Modifier.weight(1f)) }
+                if (onSources != null) { RailDivider(); RailPart("Sources", Icons.Outlined.Layers, onSources, Modifier.weight(1f)) }
+                if (sliders != null) { RailDivider(); sliders(Modifier.width(64.dp)) }
             }
+        }
+    }
+
+    @Composable
+    private fun RailDivider() { Box(Modifier.width(1.dp).fillMaxHeight(0.6f).background(Color(0x33B4DFFF))) }
+
+    @Composable
+    private fun RailPart(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit, modifier: Modifier) {
+        Row(
+            modifier.fillMaxHeight().clickable(role = Role.Button, onClickLabel = "Open $label", onClick = onClick),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = MugiModern.Text, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(label, color = MugiModern.Text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 
