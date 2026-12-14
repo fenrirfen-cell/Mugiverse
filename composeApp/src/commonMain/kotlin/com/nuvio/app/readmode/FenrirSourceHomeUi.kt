@@ -153,6 +153,8 @@ fun FenrirWordmarkSourceButton(
                 onPicked()
             },
             onDismiss = { open = false },
+            // design handoff p.6: the gold hat opens a bottom sheet (Home, Sources, Browse from, Trackers)
+            sheet = com.nuvio.app.mugi.MugiAether.on && com.nuvio.app.mugi.mugiOnNow(),
         )
     }
 }
@@ -598,6 +600,28 @@ private fun FenrirSourcePickerPanel(
                             Column(Modifier.weight(1f)) {
                                 Text("Trackers", color = pc.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                                 Text(if (n == 0) "None connected" else "$n connected", color = pc.text, fontSize = 12.sp)
+                            }
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = pc.text)
+                        }
+                    }
+                    // the Assistant's way in now that Cinema's dock has no compass (owner to confirm placement)
+                    if (pc.mugi && com.nuvio.app.readmode.ReadModeBridge.isAvailable) item(key = "mugi-assistant") {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(pc.surface)
+                                .border(1.dp, pc.border, RoundedCornerShape(16.dp))
+                                .clickable { onDismiss(); com.nuvio.app.assistant.AssistantController.show() }
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(com.nuvio.app.mugi.MugiAether.AssistantIcon, contentDescription = null, tint = pc.accent, modifier = Modifier.size(24.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Assistant", color = pc.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Ask about what to watch", color = pc.text, fontSize = 12.sp)
                             }
                             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = pc.text)
                         }
