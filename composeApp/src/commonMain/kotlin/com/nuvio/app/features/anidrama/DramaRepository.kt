@@ -164,16 +164,10 @@ internal object DramaRepository {
         ) ?: return null
         val excluded = EXCLUDED_GENRES.split(",").mapNotNull { it.toIntOrNull() }.toSet()
         val names = genreNames(AniDramaRegion.KDrama)
-        fun regionOf(show: TvResult): AniDramaRegion? {
-            val countries = show.originCountry.toSet()
-            val lang = show.originalLanguage
-            return when {
-                "KR" in countries || lang == "ko" -> AniDramaRegion.KDrama
-                countries.any { it == "CN" || it == "TW" || it == "HK" } || lang == "zh" || lang == "cn" -> AniDramaRegion.CDrama
-                "JP" in countries || lang == "ja" -> AniDramaRegion.JDrama
-                else -> null
-            }
-        }
+        // the shared rule (MediaClassifier); search results here are dramas only, never anime
+        fun regionOf(show: TvResult): AniDramaRegion? =
+            MediaClassifier.classifyTv(show.originCountry, show.originalLanguage, show.genreIds)
+                .takeIf { it.isDrama }?.aniDramaRegion
         return response.results
             .filter { show -> show.genreIds.none { it in excluded } && show.posterPath != null }
             .mapNotNull { show -> regionOf(show)?.let { it to show } }
@@ -432,13 +426,7 @@ internal object DramaRepository {
             fetch<FindResult>("find/$imdb", mapOf("external_source" to "imdb_id"))?.tvResults?.firstOrNull()?.id
         } ?: return null
         val info = fetch<OriginInfo>("tv/$id", mapOf("language" to "en-US")) ?: return null
-        val animation = info.genres.any { it.id == 16 }
-        val region = when {
-            animation && "JP" in info.originCountry -> AniDramaRegion.Anime
-            animation -> null
-            else -> listOf(AniDramaRegion.KDrama, AniDramaRegion.CDrama, AniDramaRegion.JDrama)
-                .firstOrNull { it.country in info.originCountry && info.originalLanguage == it.languageCode }
-        }
+        val region = MediaClassifier.classifyTv(info.originCountry, info.originalLanguage, info.genres.map { it.id }).aniDramaRegion
         regionCache[cacheKey] = region
         return region
     }

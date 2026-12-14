@@ -20,7 +20,9 @@ import kotlinx.coroutines.sync.withLock
 object VoyageDramas {
     private const val KEY = "voyage_drama_ids"
     private const val ANIME_KEY = "voyage_tmdb_anime_ids"
-    private const val CHECKED_KEY = "voyage_drama_checked"
+    // v2: the shared rule (MediaClassifier) judges by country first, so shows the old rule called "not a drama"
+    // (Korean show, other original language) are asked again once
+    private const val CHECKED_KEY = "voyage_drama_checked_v2"
     private val mutex = Mutex()
     private var loaded = false
     private val checked = HashSet<String>()

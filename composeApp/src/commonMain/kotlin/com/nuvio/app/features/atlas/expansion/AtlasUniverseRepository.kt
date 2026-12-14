@@ -361,11 +361,13 @@ object AtlasUniverseRepository {
         return items.filter { it.id in matching }.map { it.season!! to it.episode!! }.toSet()
     }
 
-    private fun tvKind(tv: TTv): MediaKind = when {
-        tv.genres.any { it.id == 16 } && ("JP" in tv.originCountry || tv.originalLanguage == "ja") -> MediaKind.ANIME
-        tv.genres.any { it.id == 16 } -> MediaKind.TV
-        tv.originCountry.any { it in setOf("KR", "CN", "TW", "HK", "TH", "JP", "PH", "VN", "SG", "MY", "ID") } -> MediaKind.DRAMA
-        else -> MediaKind.TV
+    private fun tvKind(tv: TTv): MediaKind {
+        val c = com.nuvio.app.features.anidrama.MediaClassifier.classifyTv(tv.originCountry, tv.originalLanguage, tv.genres.map { it.id })
+        return when {
+            c == com.nuvio.app.features.anidrama.MediaClass.ANIME -> MediaKind.ANIME
+            c.isDrama -> MediaKind.DRAMA
+            else -> MediaKind.TV
+        }
     }
 
     // ------------------------------------------------------------------ DTOs

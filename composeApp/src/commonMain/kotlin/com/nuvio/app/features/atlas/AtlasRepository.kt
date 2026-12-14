@@ -236,12 +236,13 @@ object AtlasRepository {
     }
 
     /** TMDB's own facts only: animation genre -> Anime; East/Southeast Asian origin -> Asian Drama. */
-    private fun tvKind(tv: TmdbTv): String = when {
-        // anime = Japanese animation; western animation (e.g. SpongeBob) stays a TV show
-        tv.genres.any { it.id == 16 } && ("JP" in tv.originCountry || tv.originalLanguage == "ja") -> "Anime"
-        tv.genres.any { it.id == 16 } -> "TV"
-        tv.originCountry.any { it in setOf("KR", "CN", "TW", "HK", "TH", "JP", "PH", "VN", "SG", "MY", "ID") } -> "Asian Drama"
-        else -> "TV"
+    private fun tvKind(tv: TmdbTv): String {
+        val c = com.nuvio.app.features.anidrama.MediaClassifier.classifyTv(tv.originCountry, tv.originalLanguage, tv.genres.map { it.id })
+        return when {
+            c == com.nuvio.app.features.anidrama.MediaClass.ANIME -> "Anime"
+            c.isDrama -> "Asian Drama"
+            else -> "TV"
+        }
     }
 
     private suspend fun showSeasons(tmdbId: String, watchedEpisodes: Map<Int, Set<Int>>, today: String): AtlasFranchise? {

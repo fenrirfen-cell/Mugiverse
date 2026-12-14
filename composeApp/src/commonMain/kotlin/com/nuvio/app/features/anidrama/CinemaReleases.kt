@@ -20,7 +20,7 @@ import kotlinx.serialization.json.Json
  *   each date read from the movie's release_dates for your country (not the earliest worldwide date).
  * - TV Shows: shows you watch (history) and your Library, plus well-known shows airing in the window
  *   (your country first; talk/news/soap/reality left out); every episode date comes from TMDB
- *   season details. Animation is left to the Anime calendar.
+ *   season details. Anime and Asian dramas have their own calendars; Western cartoons stay here.
  * Nothing is estimated: entries without a full date are skipped.
  */
 internal object CinemaReleases {
@@ -143,7 +143,8 @@ internal object CinemaReleases {
             .awaitAll().filterNotNull().mapNotNull { it.toIntOrNull() }
         // 2) well-known shows airing in the window: your country first, then big international ones.
         //    Talk, news, soaps and reality are left out (daily episodes crowd the calendar); anime has its own tab.
-        val noise = "16,10763,10764,10766,10767"
+        val noise = "10763,10764,10766,10767" // animation is allowed: the shared rule keeps cartoons, drops anime
+
         suspend fun discover(extra: String, page: Int) = permits.withPermit {
             runCatching {
                 get("discover/tv", "&sort_by=popularity.desc&without_genres=$noise&air_date.gte=$startIso&air_date.lte=$end$extra&page=$page", AniDramaDiskCache.DAY)
@@ -161,7 +162,8 @@ internal object CinemaReleases {
 
     private suspend fun showEntries(id: Int, start: String, end: String, kind: Kind = Kind.ALL, services: Set<Int> = emptySet()): List<AniDramaScheduleEntry> {
         val tv = json.decodeFromString<ShowDetails>(permits.withPermit { get("tv/$id", "", AniDramaDiskCache.DAY) } ?: return emptyList())
-        if (tv.genres.any { it.id == 16 }) return emptyList()
+        // TV Shows only: anime and Asian dramas have their own calendars (one shared rule, MediaClassifier)
+        if (MediaClassifier.classifyTv(tv.originCountry, tv.originalLanguage, tv.genres.map { it.id }) != MediaClass.TV) return emptyList()
         // TV network vs streaming service, from the show's own network list
         val network = tv.networks.firstOrNull()?.name
         val isStreaming = tv.networks.any { it.name.lowercase() in streamingNetworks }
@@ -219,6 +221,8 @@ internal object CinemaReleases {
         @SerialName("backdrop_path") val backdropPath: String? = null,
         @SerialName("last_episode_to_air") val lastEpisode: EpisodeRef? = null,
         @SerialName("next_episode_to_air") val nextEpisode: EpisodeRef? = null,
+        @SerialName("origin_country") val originCountry: List<String> = emptyList(),
+        @SerialName("original_language") val originalLanguage: String? = null,
     )
     @Serializable private data class Season(val episodes: List<Episode> = emptyList())
     @Serializable private data class Episode(
