@@ -220,3 +220,9 @@ DONE in code (CI pending, not device-tested):
   duplicate header + page jump). Run: gh workflow run mugi-screens.yml --ref feature/atlas-4 -f run_id=<build run> -f only=fold
 NEXT: check run 49368065526; fix compile errors; dispatch final build; run mugi-screens only=fold on that run; post ONE
 APK (push .github/test-build-request.txt); report.
+- Build 719 (run 49372529787) GREEN incl. tests; posted test-visual-r719. Emulator MUGI_ONLY=fold on r719 (run
+  49377144290, branch mugi-screens-atlas-4-fold): Spotlight footer above the dock PASS on all 4 tabs (phone, fold_cover,
+  tablet; fold_inner emulator stalled after launch). Return-to-top: PASS on tablet (all 4) and Anime (phone, cover);
+  FAIL on Movies + Asian Drama (phone, cover) and TV (phone): fling stopped inside the header room, slim bar over a
+  half-open header (= old non-list-driven model). Cause: MugiHeaderScroll.listDriven boolean cleared by a page that
+  disposed a frame late. Fix cd34d90: claimListDriven/releaseListDriven by owner (+ unit test). Build 720 = run 49381554768.
