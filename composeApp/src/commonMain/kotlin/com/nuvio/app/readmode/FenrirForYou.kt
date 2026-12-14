@@ -76,9 +76,60 @@ object FenrirForYou {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    // ---- saved results (per MugiVerse profile file + Cinema profile key): For You opens instantly
+    private var read: ((String) -> String?)? = null
+    private var write: ((String, String) -> Unit)? = null
+    private val disk = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+    private var diskLoadedFor: Int? = null
+
+    /** Platform storage for the saved rows (scoped to the local profile by the caller). */
+    fun install(read: (String) -> String?, write: (String, String) -> Unit) {
+        this.read = read
+        this.write = write
+    }
+
+    private fun diskKey() = "foryou_rows_${com.nuvio.app.features.profiles.ProfileRepository.activeProfileId}"
+
+    private fun now() = kotlin.time.Clock.System.now().toEpochMilliseconds()
+
+    /** Saved rows for this profile, shown at once (once per profile per run). */
+    private fun restore() {
+        val profile = com.nuvio.app.features.profiles.ProfileRepository.activeProfileId
+        if (diskLoadedFor == profile) return
+        diskLoadedFor = profile
+        _rows.value = emptyList()
+        loadedAt = 0L
+        val saved = read?.invoke(diskKey())?.let { runCatching { disk.decodeFromString(ForYouSaved.serializer(), it) }.getOrNull() } ?: return
+        _rows.value = saved.rows.map { it.toRow() }
+        _seedCount.value = saved.seedCount
+        loadedAt = saved.at
+    }
+
+    private fun save(rows: List<ForYouRow>, seedCount: Int, at: Long) {
+        val w = write ?: return
+        runCatching { w(diskKey(), disk.encodeToString(ForYouSaved.serializer(), ForYouSaved(at, seedCount, rows.map { SavedRow.of(it) }))) }
+    }
+
     fun show() {
         _open.value = true
+        restore()
         load()
+    }
+
+    /**
+     * Once a day, a minute after the app opens, refresh the saved rows in the background so the next open is instant
+     * even right after new watching. Nothing runs if the saved rows are newer than a day.
+     */
+    private var warmed = false
+
+    fun warmUpLater() {
+        if (warmed) return
+        warmed = true
+        scope.launch {
+            kotlinx.coroutines.delay(60_000)
+            restore()
+            if (now() - loadedAt > 24 * 3_600_000L) load(maxAgeMs = 0L)
+        }
     }
 
     fun hide() {
@@ -87,10 +138,11 @@ object FenrirForYou {
 
     private data class Seed(val id: String, val type: String, val title: String, val at: Long)
 
-    private fun load() {
+    /** Refreshes when the rows are older than [maxAgeMs] (default 6 h; saved rows keep showing meanwhile). */
+    private fun load(maxAgeMs: Long = 6 * 3_600_000L) {
         if (_loading.value) return
-        val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
-        if (_rows.value.isNotEmpty() && now - loadedAt < 30 * 60 * 1000L) return
+        val now = now()
+        if (_rows.value.isNotEmpty() && now - loadedAt < maxAgeMs) return
         _loading.value = true
         scope.launch {
             try {
@@ -139,11 +191,16 @@ object FenrirForYou {
                     .sortedByDescending { it.value }
                     .mapNotNull { byId[it.key] }
                     .take(15)
-                _rows.value = buildList {
+                val built = buildList {
                     if (top.size >= 3) add(ForYouRow(title = "Top picks", because = "for you", items = top))
                     addAll(rows)
                 }
-                loadedAt = now
+                // a failed refresh (offline) keeps the saved rows instead of emptying the screen
+                if (built.isNotEmpty() || _rows.value.isEmpty()) {
+                    _rows.value = built
+                    loadedAt = now
+                    if (built.isNotEmpty()) save(built, _seedCount.value, now)
+                }
             } finally {
                 _loading.value = false
             }
@@ -201,6 +258,7 @@ private val ForYouRed: Color get() = if (com.nuvio.app.mugi.MugiAppStyle.modern 
 /** The For you panel (Watch). [onOpen] opens a title's page. */
 @Composable
 fun FenrirForYouHost(onOpen: (MetaPreview) -> Unit) {
+    LaunchedEffect(Unit) { FenrirForYou.warmUpLater() }
     val open by FenrirForYou.open.collectAsStateWithLifecycle()
     if (!open) return
     val rows by FenrirForYou.rows.collectAsStateWithLifecycle()
@@ -299,5 +357,41 @@ fun FenrirForYouHost(onOpen: (MetaPreview) -> Unit) {
                 }
             }
         }
+    }
+}
+
+@kotlinx.serialization.Serializable
+private data class ForYouSaved(val at: Long, val seedCount: Int, val rows: List<SavedRow>)
+
+@kotlinx.serialization.Serializable
+private data class SavedRow(val title: String, val because: String, val items: List<SavedItem>) {
+    fun toRow() = FenrirForYou.ForYouRow(title, because, items.map { it.toMeta() })
+
+    companion object {
+        fun of(r: FenrirForYou.ForYouRow) = SavedRow(r.title, r.because, r.items.map { SavedItem.of(it) })
+    }
+}
+
+/** Only what the For You cards show (id, type, name, artwork, year, rating, genres). */
+@kotlinx.serialization.Serializable
+private data class SavedItem(
+    val id: String,
+    val type: String,
+    val name: String,
+    val poster: String? = null,
+    val banner: String? = null,
+    val shape: String? = null,
+    val releaseInfo: String? = null,
+    val imdbRating: String? = null,
+    val genres: List<String> = emptyList(),
+) {
+    fun toMeta() = MetaPreview(
+        id = id, type = type, name = name, poster = poster, banner = banner,
+        posterShape = runCatching { com.nuvio.app.features.home.PosterShape.valueOf(shape ?: "Poster") }.getOrDefault(com.nuvio.app.features.home.PosterShape.Poster),
+        releaseInfo = releaseInfo, imdbRating = imdbRating, genres = genres,
+    )
+
+    companion object {
+        fun of(m: MetaPreview) = SavedItem(m.id, m.type, m.name, m.poster, m.banner, m.posterShape.name, m.releaseInfo, m.imdbRating, m.genres)
     }
 }

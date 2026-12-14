@@ -29,6 +29,12 @@ internal object AtlasExpansionWiring {
             read = { k -> prefs.getString(k, null) },
             write = { k, v -> prefs.edit().putString(k, v).apply() },
         )
+        // Cinema For You: saved rows per MugiVerse profile (and keyed by Cinema profile inside), so it opens instantly
+        val forYou = app.getSharedPreferences(eu.kanade.tachiyomi.mugi.MugiProfileStore.scopedPrefsName(app, "mugi_foryou"), Context.MODE_PRIVATE)
+        com.nuvio.app.readmode.FenrirForYou.install(
+            read = { k -> forYou.getString(k, null) },
+            write = { k, v -> forYou.edit().putString(k, v).apply() },
+        )
         // Knowledge Base: the accepted index (rollback protection); global, never per profile, no personal data
         val kb = app.getSharedPreferences("mugi_kb_cinema", Context.MODE_PRIVATE)
         com.nuvio.app.features.atlas.expansion.KnowledgeBase.install(
