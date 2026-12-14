@@ -226,3 +226,18 @@ APK (push .github/test-build-request.txt); report.
   FAIL on Movies + Asian Drama (phone, cover) and TV (phone): fling stopped inside the header room, slim bar over a
   half-open header (= old non-list-driven model). Cause: MugiHeaderScroll.listDriven boolean cleared by a page that
   disposed a frame late. Fix cd34d90: claimListDriven/releaseListDriven by owner (+ unit test). Build 720 = run 49381554768.
+- Build 720 (run 49381554768, app cd34d90, reader f7fecc4) GREEN incl. tests; posted test-visual-r720 (replaces r719).
+  Emulator MUGI_ONLY=fold on r720 (run 49385520380, branch mugi-screens-atlas-4-fold): Spotlight footer above the
+  dock PASS on all 4 tabs at phone, fold_inner and tablet sizes (fold_cover emulator stalled this time; it passed on r719).
+  Return-to-top STILL FAILS on Movies, TV Shows, Asian Drama at phone / fold sizes (Anime and the tablet pass): after
+  a fast fling up, the list stops 56-70 dp inside the header room and stays there; a second fling 0.25 s later
+  does not move it; the slim bar is shown over a half-open header (the "duplicate header" count comes from header nodes
+  under the opaque slim bar; on screen only the slim bar shows). The owner-based listDriven fix did not change this.
+  EXACT NEXT STEP: add a temporary Logger line in MugiHeaderScroll.follow (index, offset, listDriven, offsetPx) and in
+  HomeScreen / OverviewColumn (canScrollBackward after the fling), rerun `gh workflow run mugi-screens.yml --ref
+  feature/atlas-4 -f run_id=<run> -f only=fold`, read the logcat section of the job log. Suspects in order: (1) the
+  Spotlight HorizontalPager / clickable image eating the second vertical drag at 0.3 h; (2) Home's PullToRefreshBox
+  nested scroll on Home and a parent connection (FenrirBarScroll.connection / navBarScrollState) consuming the fling's
+  pre-scroll near the top; (3) MugiListHeaderRoom height (listRoomPx) changing while the slim bar is up
+  (MugiWatch.selectorShown → slimReserve → rangePx). Anime passes with the same OverviewColumn as Drama, so compare
+  what differs (Drama region pages: keys, loading shelves above the Spotlight).
