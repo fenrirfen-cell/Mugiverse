@@ -77,3 +77,12 @@ category rail with counts + Sort, title under covers), so r708 adds the two miss
   takes the drag, title bubble, haptic every 10 books; grid index = book + 1. Tests: MugiThumbwheelMathTest.
 Fold checks: chips counts look right; filter + clear; Secret Library shows no chips; wheel doesn't block edge
 swipes or the island; wheel lands on the right book.
+
+## r709 (lead, in progress): instant For You on both sides
+- Cinema (app e0ed0bd, `readmode/FenrirForYou.kt`): rows saved per MugiVerse profile file `mugi_foryou` (installed in
+  AtlasExpansionWiring), key per Cinema profile. Shown at once on open; refreshed when older than 6 h; daily warm-up
+  60 s after start (FenrirForYouHost LaunchedEffect, once per run); a failed/offline refresh keeps saved rows.
+- Library (reader feature/library-home, `FenrirRecs.kt` FenrirReadForYou): saved in `mugi_foryou_read` per profile;
+  restore drops rows whose seed book is now private and items now in either library (`keepSaved`, tests in
+  ReadForYouSavedTest); refresh after 6 h. No warm-up on the reader side (needs source calls; only on open).
+- CI run 49226892964 (build 709). If green, post test-atlas4-r709.
