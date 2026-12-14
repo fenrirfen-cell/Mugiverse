@@ -168,6 +168,8 @@ fun SearchScreen(
         if (searchCat == 3 && aniRegion == 0) aniRegion = want
     }
     var aniDiscover by remember { mutableStateOf<List<com.nuvio.app.features.home.MetaPreview>?>(null) }
+    // Browse from (owner decision Dec 14): TMDB supplies Movies / TV Shows results next to the add-on results
+    var tmdbResults by remember { mutableStateOf<com.nuvio.app.features.home.HomeCatalogSection?>(null) }
     LaunchedEffect(aniSearch, aniRegion) {
         if (!aniSearch) return@LaunchedEffect
         aniDiscover = null
@@ -219,6 +221,33 @@ fun SearchScreen(
                 addons = addonsUiState.addons,
             )
         }
+    }
+    ScreenActivityEffect(query, aniSearch, discoverUiState.selectedType) { screenActive ->
+        if (!screenActive) return@ScreenActivityEffect
+        val normalizedQuery = query.trim()
+        val series = discoverUiState.selectedType.equals("series", true)
+        val cat = if (series) com.nuvio.app.mugi.MugiAether.Category.TV else com.nuvio.app.mugi.MugiAether.Category.MOVIES
+        if (normalizedQuery.isBlank() || aniSearch || !modernSearch || !com.nuvio.app.mugi.MugiAether.on ||
+            !com.nuvio.app.mugi.MugiBrowseFrom.tmdbSearch(cat)
+        ) {
+            tmdbResults = null
+            return@ScreenActivityEffect
+        }
+        delay(350)
+        val kind = if (series) com.nuvio.app.mugi.WatchKind.TV_SHOWS else com.nuvio.app.mugi.WatchKind.MOVIES
+        val found = com.nuvio.app.mugi.MugiDiscover.tmdbSearch(kind, normalizedQuery)
+        tmdbResults = if (found.isEmpty()) null else com.nuvio.app.features.home.HomeCatalogSection(
+            key = "tmdb-search-${if (series) "series" else "movie"}",
+            title = if (series) "TV Shows · TMDB" else "Movies · TMDB",
+            subtitle = "",
+            addonName = "TMDB",
+            target = com.nuvio.app.features.catalog.CatalogTarget.Addon(
+                manifestUrl = "mugiverse://tmdb",
+                contentType = if (series) "series" else "movie",
+                catalogId = "tmdb-search",
+            ),
+            items = found,
+        )
     }
 
     ScreenActivityEffect(listState, query, discoverUiState.canLoadMore, discoverUiState.isLoading) { screenActive ->
@@ -499,6 +528,18 @@ fun SearchScreen(
                             surface = com.nuvio.app.mugi.MugiScreenColors.WatchSurface,
                             onSelected = { i -> SearchRepository.selectDiscoverType(if (i == 1) "series" else "movie") },
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+                tmdbResults?.takeIf { normalizedQuery.isNotBlank() && it.target.contentType == watchType }?.let { tmdb ->
+                    item(key = "tmdb_search_results") {
+                        HomeCatalogRowSection(
+                            section = tmdb,
+                            modifier = Modifier.padding(bottom = 12.dp),
+                            watchedKeys = watchedUiState.watchedKeys,
+                            fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
+                            onPosterClick = onPosterClick,
+                            onPosterLongClick = onPosterLongClick,
                         )
                     }
                 }

@@ -19,6 +19,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.LiveTv
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.runtime.collectAsState
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.runtime.getValue
@@ -156,6 +162,8 @@ object MugiAether {
         onCatalogs: (() -> Unit)? = null,
         sliders: (@Composable (Modifier) -> Unit)? = null,
         genres: (@Composable (Modifier) -> Unit)? = null,
+        /** Anime / Asian Drama (handoff p.5): Airing and region / audio parts after Calendar. */
+        parts: List<@Composable (Modifier) -> Unit> = emptyList(),
     ) {
         // design handoff p.4 / prototype: ONE clear-glass rail — Calendar | Catalogs | sliders — thin dividers
         val shape = RoundedCornerShape(50)
@@ -168,6 +176,7 @@ object MugiAether {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RailPart("Calendar", Icons.Outlined.CalendarMonth, onCalendar, Modifier.weight(1f))
+                parts.forEach { part -> RailDivider(); part(Modifier.weight(1f)) }
                 if (onCatalogs != null) { RailDivider(); RailPart("Catalogs", Icons.Outlined.Layers, onCatalogs, Modifier.weight(1f)) }
                 if (onSources != null) { RailDivider(); RailPart("Sources", Icons.Outlined.Layers, onSources, Modifier.weight(1f)) }
                 if (genres != null) { RailDivider(); genres(Modifier.weight(1f)) }
@@ -176,19 +185,106 @@ object MugiAether {
         }
     }
 
+    /** The Anime / Asian Drama rail's state (handoff p.5), shared by the header rail and the Ani-Drama page. */
+    object AniRail {
+        val animeChip = MutableStateFlow(0)
+        val dramaChip = MutableStateFlow(0)
+        val audio = MutableStateFlow(com.nuvio.app.features.anidrama.AnimeAudioFilter.Both.ordinal)
+    }
+
+    /** "Airing" (Anime) / "Airing now" (Asian Drama): opens that discovery list. */
+    @Composable
+    fun AiringPart(drama: Boolean, modifier: Modifier) {
+        val flow = if (drama) AniRail.dramaChip else AniRail.animeChip
+        val chip by flow.collectAsState()
+        val on = chip == 0 // AnimeChip.Airing / DramaChip.AiringNow are first
+        RailPart(if (drama) "Airing now" else "Airing", Icons.Outlined.LiveTv, { flow.value = 0 }, modifier, active = on)
+    }
+
+    /** Anime: Both / Sub / Dub. Asian Drama: K-Drama / C-Drama / J-Drama. */
+    @Composable
+    fun RegionPart(drama: Boolean, modifier: Modifier) {
+        val audio by AniRail.audio.collectAsState()
+        val region by MugiAniState.region.collectAsState()
+        val dramas = com.nuvio.app.features.anidrama.AniDramaRegion.entries.filter { it.isDrama }
+        val audios = com.nuvio.app.features.anidrama.AnimeAudioFilter.entries
+        val label = if (drama) com.nuvio.app.features.anidrama.AniDramaRegion.entries.getOrNull(region)?.takeIf { it.isDrama }?.label ?: dramas.first().label
+            else audios[audio.coerceIn(0, audios.lastIndex)].label
+        var menu by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        Box(modifier.fillMaxHeight()) {
+            RailPart(label, if (drama) Icons.Outlined.Public else Icons.Outlined.Translate, { menu = true }, Modifier.fillMaxSize(), arrow = true)
+            androidx.compose.material3.DropdownMenu(
+                expanded = menu, onDismissRequest = { menu = false },
+                shape = RoundedCornerShape(14.dp), containerColor = MugiGlass.Panel,
+                border = androidx.compose.foundation.BorderStroke(1.dp, MugiGlass.Edge),
+            ) {
+                val options = if (drama) dramas.map { it.label } else audios.map { it.label }
+                options.forEachIndexed { i, o ->
+                    val picked = o == label
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(o, color = if (picked) MugiFold.Cyan else MugiModern.Text) },
+                        onClick = {
+                            menu = false
+                            if (drama) {
+                                val r = dramas[i].ordinal
+                                MugiAniState.lastDrama = r
+                                MugiAniState.region.value = r
+                            } else {
+                                AniRail.audio.value = i
+                            }
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    /** Sliders = Browse feed: every discovery list of the category (Trending, Popular, Seasons, Genres…). */
+    @Composable
+    fun AniSlidersButton(drama: Boolean, modifier: Modifier) {
+        val flow = if (drama) AniRail.dramaChip else AniRail.animeChip
+        val chip by flow.collectAsState()
+        val labels = if (drama) com.nuvio.app.features.anidrama.DramaChip.entries.map { it.label }
+            else com.nuvio.app.features.anidrama.AnimeChip.entries.map { it.label }
+        var menu by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        Box(
+            modifier.fillMaxHeight().clickable(role = Role.Button, onClickLabel = "Browse feed: ${labels.getOrNull(chip)}") { menu = true },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Outlined.Tune, contentDescription = "Browse feed: ${labels.getOrNull(chip)}", tint = if (chip != 0) MugiFold.Cyan else MugiModern.Text, modifier = Modifier.size(20.dp))
+            androidx.compose.material3.DropdownMenu(
+                expanded = menu, onDismissRequest = { menu = false },
+                shape = RoundedCornerShape(14.dp), containerColor = MugiGlass.Panel,
+                border = androidx.compose.foundation.BorderStroke(1.dp, MugiGlass.Edge),
+            ) {
+                labels.forEachIndexed { i, l ->
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(l, color = if (i == chip) MugiFold.Cyan else MugiModern.Text) },
+                        onClick = { menu = false; flow.value = i },
+                    )
+                }
+            }
+        }
+    }
+
     @Composable
     private fun RailDivider() { Box(Modifier.width(1.dp).fillMaxHeight(0.6f).background(Color(0x33B4DFFF))) }
 
     @Composable
-    private fun RailPart(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit, modifier: Modifier) {
+    private fun RailPart(
+        label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit, modifier: Modifier,
+        active: Boolean = false, arrow: Boolean = false,
+    ) {
         Row(
             modifier.fillMaxHeight().clickable(role = Role.Button, onClickLabel = "Open $label", onClick = onClick),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
-            Icon(icon, contentDescription = null, tint = MugiModern.Text, modifier = Modifier.size(18.dp))
+            val tint = if (active) MugiFold.Cyan else MugiModern.Text
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text(label, color = MugiModern.Text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, color = tint, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (arrow) Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = MugiModern.Muted, modifier = Modifier.size(16.dp))
         }
     }
 

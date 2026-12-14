@@ -105,9 +105,10 @@ private fun AniDramaScreenBody(
     val mugiRegion by com.nuvio.app.mugi.MugiAniState.region.collectAsStateWithLifecycle()
     var localRegion by rememberSaveable { mutableIntStateOf(0) }
     val regionIndex = (if (mugi) mugiRegion else localRegion).coerceIn(0, AniDramaRegion.entries.lastIndex)
-    var animeChipIndex by rememberSaveable { mutableIntStateOf(0) }
-    var dramaChipIndex by rememberSaveable { mutableIntStateOf(0) }
-    var audioIndex by rememberSaveable { mutableIntStateOf(AnimeAudioFilter.Both.ordinal) }
+    val aetherRail = mugi && com.nuvio.app.mugi.MugiAether.on
+    var animeChipIndex by rememberSaveable { mutableIntStateOf(if (aetherRail) com.nuvio.app.mugi.MugiAether.AniRail.animeChip.value else 0) }
+    var dramaChipIndex by rememberSaveable { mutableIntStateOf(if (aetherRail) com.nuvio.app.mugi.MugiAether.AniRail.dramaChip.value else 0) }
+    var audioIndex by rememberSaveable { mutableIntStateOf(if (aetherRail) com.nuvio.app.mugi.MugiAether.AniRail.audio.value else AnimeAudioFilter.Both.ordinal) }
     // Aether: the Cinema bar's Calendar button opens this category's calendar
     val regionNow by androidx.compose.runtime.rememberUpdatedState(regionIndex)
     LaunchedEffect(Unit) {
@@ -120,6 +121,19 @@ private fun AniDramaScreenBody(
         }
     }
     var airingExpanded by rememberSaveable { mutableStateOf(false) }
+    // Aether (handoff p.5): the Cinema header rail (Airing | region / audio | sliders) drives these lists
+    if (aetherRail) {
+        val rail = com.nuvio.app.mugi.MugiAether.AniRail
+        LaunchedEffect(Unit) {
+            launch { rail.animeChip.collect { if (it != animeChipIndex) { animeChipIndex = it; airingExpanded = false } } }
+            launch { rail.dramaChip.collect { if (it != dramaChipIndex) { dramaChipIndex = it; airingExpanded = false } } }
+            launch { rail.audio.collect { audioIndex = it } }
+        }
+        // local changes (e.g. the Calendar request) flow back to the rail
+        LaunchedEffect(animeChipIndex) { rail.animeChip.value = animeChipIndex }
+        LaunchedEffect(dramaChipIndex) { rail.dramaChip.value = dramaChipIndex }
+        LaunchedEffect(audioIndex) { rail.audio.value = audioIndex }
+    }
 
     val region = AniDramaRegion.entries[regionIndex]
     val animeChip = AnimeChip.entries[animeChipIndex]
@@ -182,7 +196,8 @@ private fun AniDramaScreenBody(
         )
         Spacer(Modifier.height(if (mugiArt != null) 6.dp else 10.dp))
         // MugiVerse: the filters scroll with the page (first thing in the list, not pinned over it)
-        val mugiFilters: (@Composable () -> Unit)? = if (mugiArt != null && com.nuvio.app.mugi.MugiAether.on) { {
+        // Aether: the filters moved into the Cinema header rail (handoff p.5), so nothing in the page
+        val mugiFilters: (@Composable () -> Unit)? = if (mugiArt != null && com.nuvio.app.mugi.MugiAether.on) null else if (false) { {
             // Aether: compact dropdowns (every discovery option, region / audio) instead of chip rows
             val dramaRegions = AniDramaRegion.entries.filter { it.isDrama }
             com.nuvio.app.mugi.MugiAether.DiscoveryRow(

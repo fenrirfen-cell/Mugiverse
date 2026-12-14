@@ -515,6 +515,8 @@ internal fun MainTabsDestination(
                                 kindNow == com.nuvio.app.mugi.WatchKind.TV_SHOWS -> com.nuvio.app.mugi.MugiAether.Category.TV
                                 else -> com.nuvio.app.mugi.MugiAether.Category.MOVIES
                             }
+                            // the gold-hat sheet's Browse from lists the providers for this category
+                            androidx.compose.runtime.SideEffect { com.nuvio.app.mugi.MugiBrowseFrom.category.value = category }
                             var aetherNotice by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
                             var aetherSources by remember { androidx.compose.runtime.mutableStateOf(false) }
                             var aetherCalendar by remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -576,8 +578,18 @@ internal fun MainTabsDestination(
                                     // Movies / TV Shows: the catalog organizer (Nuvio Home's add-on catalogs)
                                     onCatalogs = if (showKind) ({ com.nuvio.app.mugi.MugiCatalogs.sheetOpen.value = true }) else null,
                                     // Movies / TV Shows: the sliders button holds the Browse feed and Genres
-                                    sliders = if (showKind) ({ m -> com.nuvio.app.mugi.MugiDiscover.SlidersButton(kindNow, m) }) else null,
+                                    // Anime / Asian Drama (handoff p.5): Calendar | Airing | Both·Sub·Dub or K/C/J-Drama | sliders
+                                    sliders = if (showKind) ({ m -> com.nuvio.app.mugi.MugiDiscover.SlidersButton(kindNow, m) })
+                                        else if (showAniPicker) ({ m -> com.nuvio.app.mugi.MugiAether.AniSlidersButton(category == com.nuvio.app.mugi.MugiAether.Category.DRAMA, m) })
+                                        else null,
                                     genres = if (showKind) ({ m -> com.nuvio.app.mugi.MugiDiscover.GenresPart(kindNow, m) }) else null,
+                                    parts = if (!showKind && showAniPicker) {
+                                        val drama = category == com.nuvio.app.mugi.MugiAether.Category.DRAMA
+                                        listOf<@Composable (Modifier) -> Unit>(
+                                            { m -> com.nuvio.app.mugi.MugiAether.AiringPart(drama, m) },
+                                            { m -> com.nuvio.app.mugi.MugiAether.RegionPart(drama, m) },
+                                        )
+                                    } else emptyList(),
                                 )
                             }
                             if (showKind) {

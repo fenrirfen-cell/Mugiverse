@@ -52,6 +52,8 @@ import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
@@ -402,7 +404,29 @@ private fun FenrirSourcePickerPanel(
                 var ayQuery by remember { mutableStateOf("") }
                 var csShowHidden by remember { mutableStateOf(false) }
                 var ayShowHidden by remember { mutableStateOf(false) }
+                var sourcesOpen by remember { mutableStateOf(true) }
+                var browseFromOpen by remember { mutableStateOf(false) }
                 LazyColumn(Modifier.weight(1f, fill = false)) {
+                    if (sheet) {
+                        // design handoff p.6, in this order: Home · Sources (expandable, Aniyomi / CloudStream, check on
+                        // the active one) · Browse from · Trackers · Assistant
+                        hatSheetItems(
+                            selected = selected,
+                            onPick = onPick,
+                            onDismiss = onDismiss,
+                            noPlugins = noPlugins,
+                            ayEntries = ayEntries,
+                            csEntries = csEntries,
+                            sourcesOpen = sourcesOpen,
+                            onToggleSources = { sourcesOpen = !sourcesOpen },
+                            ayQuery = ayQuery,
+                            onAyQuery = { ayQuery = it },
+                            csQuery = csQuery,
+                            onCsQuery = { csQuery = it },
+                            browseFromOpen = browseFromOpen,
+                            onToggleBrowseFrom = { browseFromOpen = !browseFromOpen },
+                        )
+                    } else {
                     // Fenrir: For you lives here (it left the bottom bar)
                     item {
                         Row(
@@ -626,8 +650,21 @@ private fun FenrirSourcePickerPanel(
                             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = pc.text)
                         }
                     }
+                    }
 }
-                if (!noPlugins) {
+                if (sheet) {
+                    // Not on p.6, kept reachable (owner to confirm placement): For You, Manage sources, Add extensions
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).height(1.dp).background(pc.divider))
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SheetFooterLink("For You") { onDismiss(); FenrirForYou.show() }
+                        if (!noPlugins) SheetFooterLink("Manage sources") { onDismiss(); FenrirSourcesHub.open() }
+                        SheetFooterLink("+ Add extensions") { onDismiss(); FenrirSourcesHub.openAdd() }
+                    }
+                } else if (!noPlugins) {
                 Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).height(1.dp).background(if (pc.mugi) pc.divider else Color(0xFF2A2A34)))
                 Row(
                     Modifier.fillMaxWidth().padding(4.dp),
@@ -670,6 +707,208 @@ private fun FenrirSourcePickerPanel(
         }
     }
 }
+}
+
+/** Gold-hat sheet (design handoff p.6): one row with icon, title, subtitle and a right-hand end mark. */
+@Composable
+private fun HatRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector?,
+    title: String,
+    subtitle: String?,
+    onClick: () -> Unit,
+    end: (@Composable () -> Unit)? = null,
+    indent: Boolean = false,
+) {
+    val pc = LocalPickerColors.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .padding(start = if (indent) 14.dp else 0.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = pc.accent, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(12.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, color = pc.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!subtitle.isNullOrBlank()) {
+                Text(subtitle, color = pc.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        end?.invoke()
+    }
+}
+
+@Composable
+private fun HatChevron() {
+    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = LocalPickerColors.current.secondary)
+}
+
+/** Check on the active row; inactive rows keep a blank right edge of the same width (p.6). */
+@Composable
+private fun HatCheck(on: Boolean) {
+    Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+        if (on) Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = LocalPickerColors.current.accent, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun SheetFooterLink(text: String, onClick: () -> Unit) {
+    val pc = LocalPickerColors.current
+    Text(
+        text, color = pc.secondary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+        modifier = Modifier.clip(CircleShape).clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 14.dp),
+    )
+}
+
+/** The gold-hat sheet's rows (design handoff p.6), in order: Home, Sources, Browse from, Trackers, Assistant. */
+private fun androidx.compose.foundation.lazy.LazyListScope.hatSheetItems(
+    selected: String?,
+    onPick: (String?) -> Unit,
+    onDismiss: () -> Unit,
+    noPlugins: Boolean,
+    ayEntries: List<PickerEntry>,
+    csEntries: List<PickerEntry>,
+    sourcesOpen: Boolean,
+    onToggleSources: () -> Unit,
+    ayQuery: String,
+    onAyQuery: (String) -> Unit,
+    csQuery: String,
+    onCsQuery: (String) -> Unit,
+    browseFromOpen: Boolean,
+    onToggleBrowseFrom: () -> Unit,
+) {
+    // Home: the default Cinema feed; never waits for an extension
+    item(key = "hat-home") {
+        HatRow(Icons.Rounded.Home, "Home", "Default Cinema feed", onClick = { onPick(null) }, end = { HatCheck(selected == null) })
+    }
+    item(key = "hat-sources") {
+        val pc = LocalPickerColors.current
+        HatRow(
+            Icons.Rounded.Layers, "Sources", null, onClick = onToggleSources,
+            end = {
+                Icon(
+                    if (sourcesOpen) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = if (sourcesOpen) "Collapse sources" else "Expand sources",
+                    tint = pc.secondary,
+                )
+            },
+        )
+    }
+    if (sourcesOpen) {
+        if (noPlugins || (ayEntries.isEmpty() && csEntries.isEmpty())) {
+            item(key = "hat-sources-empty") {
+                Text(
+                    if (noPlugins) "No CloudStream or Aniyomi plugins yet." else "None of your sources are on Home yet, or they're still loading.",
+                    color = LocalPickerColors.current.secondary, fontSize = 12.sp,
+                    modifier = Modifier.padding(start = 24.dp, end = 10.dp, top = 2.dp, bottom = 6.dp),
+                )
+            }
+        }
+        hatSourceGroup("ay", "Aniyomi", ayEntries, selected, ayQuery, onAyQuery, onPick)
+        hatSourceGroup("cs", "CloudStream", csEntries, selected, csQuery, onCsQuery, onPick)
+    }
+    item(key = "hat-browse-from") {
+        val pc = LocalPickerColors.current
+        val cat by com.nuvio.app.mugi.MugiBrowseFrom.category.collectAsStateWithLifecycle()
+        HatRow(
+            Icons.Rounded.TravelExplore, "Browse from", com.nuvio.app.mugi.MugiBrowseFrom.summary(cat), onClick = onToggleBrowseFrom,
+            end = {
+                Icon(
+                    if (browseFromOpen) Icons.Rounded.KeyboardArrowUp else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null, tint = pc.secondary,
+                )
+            },
+        )
+    }
+    if (browseFromOpen) {
+        item(key = "hat-bf-list") {
+            // only the providers that support the category on screen; MAL / Simkl disabled ("Coming soon")
+            val cat by com.nuvio.app.mugi.MugiBrowseFrom.category.collectAsStateWithLifecycle()
+            val active = com.nuvio.app.mugi.MugiBrowseFrom.active(cat)
+            Column {
+                com.nuvio.app.mugi.MugiBrowseFrom.providersFor(cat).forEach { p ->
+                    Box(Modifier.graphicsLayer { alpha = if (p.available) 1f else 0.45f }) {
+                        HatRow(
+                            null, p.label,
+                            if (p.available) "Supplies ${cat.label} on Home and in Search" else "Coming soon",
+                            indent = true,
+                            onClick = {},
+                            end = { HatCheck(p == active) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+    item(key = "hat-trackers") {
+        val n = com.nuvio.app.mugi.MugiTrackersRow.connectedCount()
+        HatRow(
+            Icons.Rounded.Link, "Trackers", if (n == 0) "None connected" else "$n connected",
+            onClick = { onDismiss(); com.nuvio.app.mugi.MugiTrackersRow.open() }, end = { HatChevron() },
+        )
+    }
+    // Owner (Dec 14): Assistant is its own row near the bottom, outside the Sources group
+    if (com.nuvio.app.readmode.ReadModeBridge.isAvailable) item(key = "hat-assistant") {
+        HatRow(
+            com.nuvio.app.mugi.MugiAether.AssistantIcon, "Assistant", "Ask about what to watch",
+            onClick = { onDismiss(); com.nuvio.app.assistant.AssistantController.show() }, end = { HatChevron() },
+        )
+    }
+}
+
+/** One p.6 sub-group ("Aniyomi" / "CloudStream"): plain label, then its sources; the active one has a check. */
+private fun androidx.compose.foundation.lazy.LazyListScope.hatSourceGroup(
+    prefix: String,
+    title: String,
+    entries: List<PickerEntry>,
+    selected: String?,
+    query: String,
+    onQuery: (String) -> Unit,
+    onPick: (String?) -> Unit,
+) {
+    if (entries.isEmpty()) return
+    item(key = "hat-$prefix-label") {
+        Text(
+            title, color = LocalPickerColors.current.secondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(start = 24.dp, top = 8.dp, bottom = 2.dp),
+        )
+    }
+    // kept from the old menu: a local filter once a group has more than a handful of sources
+    if (entries.size > 6) item(key = "hat-$prefix-search") {
+        val pc = LocalPickerColors.current
+        Row(
+            Modifier.fillMaxWidth().padding(start = 22.dp, end = 8.dp, top = 4.dp, bottom = 4.dp).height(38.dp)
+                .clip(RoundedCornerShape(10.dp)).border(1.dp, pc.divider, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.Search, contentDescription = null, tint = pc.secondary, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Box(Modifier.weight(1f)) {
+                if (query.isEmpty()) Text("Find a plugin…", color = pc.secondary, fontSize = 13.sp)
+                androidx.compose.foundation.text.BasicTextField(
+                    value = query, onValueChange = onQuery, singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(color = pc.text, fontSize = 13.sp),
+                    cursorBrush = SolidColor(pc.accent),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+    val q = query.trim().lowercase()
+    val visible = if (q.isEmpty()) entries else entries.filter { it.source.name.lowercase().contains(q) }
+    items(visible, key = { "hat-$prefix-" + it.source.id }) { e ->
+        HatRow(
+            null, e.source.name, if (e.pinned) "Pinned · $title" else title, indent = true,
+            onClick = { onPick(e.source.id) },
+            end = { HatCheck(selected == e.source.id) },
+        )
+    }
 }
 
 /** One compact row of the FENRIR WATCH ▾ menu (50dp, small icon), as in the preview. */
