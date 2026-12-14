@@ -1,4 +1,6 @@
-49212814264
-test-atlas4-r706
-MugiVerse r706 test build (not on the update channel).
-- Same as r705, with the owner's Trakt Client ID built in: Trakt sign-in needs no key.
+49216501608
+test-atlas4-r707
+MugiVerse r707 test build (not on the update channel).
+- Owner profile: 'PIN to open' On/Off (PIN still guards adding/managing profiles).
+- Owner can remove the owner PIN when there's no Kids profile (with a warning).
+- Includes r706 (Trakt Client ID built in, Based on chip).
