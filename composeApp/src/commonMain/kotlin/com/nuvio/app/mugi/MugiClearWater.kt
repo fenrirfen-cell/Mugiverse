@@ -379,7 +379,18 @@ fun ClearWaterBar(
     }
     // the round Library button sits to the left of the island (one switch target per mode)
     val sideTarget = MugiMode.READ.takeIf { shown != MugiMode.READ && canEnter(it) }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.Bottom) {
+    // design handoff (Modern Cinema): the Fold dock — Library circle + the four tabs, clear glass, compacts on scroll
+    val foldDock = modern && MugiAether.on && shown != MugiMode.READ
+    if (foldDock) {
+        val readTarget = MugiMode.READ.takeIf { canEnter(it) }
+        MugiFoldCinemaDock(
+            items = rowFor(shown).items,
+            compact = !com.nuvio.app.readmode.FenrirBarScroll.visible,
+            switchEnabled = readTarget != null && !busy && !popoverOpen,
+            onSwitch = { if (readTarget != null && !busy && enter(readTarget)) commit(readTarget, 1) },
+        )
+    }
+    if (!foldDock) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.Bottom) {
         if (sideTarget != null) {
             MugiModeSideButton(
                 label = "Switch to Library",
@@ -582,7 +593,7 @@ fun ClearWaterBar(
     }
     // Modern: the glass mode capsule under the compass (left light = Cinema, right = Library); the
     // light follows a swipe toward Library and settles on the mode that's showing
-    if (MugiAether.on) {
+    if (MugiAether.on && !foldDock) { // the Fold dock has no mode capsule (prototype)
         val r = roll
         val toLibrary = r != null && !r.closed && r.to == MugiMode.READ
         val lit = if (shown == MugiMode.READ) 1f else if (toLibrary) progress.value.coerceIn(0f, 1f) else 0f
