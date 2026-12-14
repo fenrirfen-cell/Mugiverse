@@ -74,7 +74,6 @@ import nuvio.composeapp.generated.resources.mugi_logo
 import nuvio.composeapp.generated.resources.mugi_logo_modern
 import nuvio.composeapp.generated.resources.mugi_intro_hat_modern
 import nuvio.composeapp.generated.resources.mugi_intro_hat
-import nuvio.composeapp.generated.resources.mugi_compass
 import nuvio.composeapp.generated.resources.mugi_mode_anidrama
 import nuvio.composeapp.generated.resources.mugi_mode_read
 import nuvio.composeapp.generated.resources.mugi_mode_watch
