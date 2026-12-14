@@ -29,3 +29,9 @@ Done: A and B merged into `feature/atlas-4` (follow-ups: dead swipe settings rem
 Next: owner's Fold test (checklist above + locked Secret Library Watch button → Cinema, Library stays locked on return).
 Nothing published to the fenrir-* channel. Known risks: Keystore failure falls back to plain Trakt tokens; iOS keys
 unencrypted; other profiles' Simkl/MDBList caches not cleared on key change; lens sits off-centre beside the new button.
+
+## r704 (in progress)
+Only change: tracker sign-in redirects renamed to mugiverse://auth/trakt and mugiverse://auth/simkl (owner wants no
+nuvio:// in his setup; small group = his own Trakt Development app, up to 16 users). If the build passes, post it with
+.github/test-build-request.txt (run id, `test-atlas4-r704`, notes). Dropped: 3:4 covers (640:700 is the tome frame
+picture, the cover window inside is already portrait) and the leftReadAt cleanup (no visible gain).
