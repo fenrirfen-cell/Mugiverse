@@ -1,6 +1,9 @@
-49226892964
-test-atlas4-r709
-MugiVerse r709 test build (not on the update channel).
-- For You opens instantly on both sides (Cinema and Library): saved results show at once and refresh in the background.
-- Library For You never shows a row about a book you've moved to the Secret Library.
-- Includes r708 (Smart Shelves chips, thumbwheel) and r707 (owner PIN options).
+49325546734
+test-visual-r712
+MugiVerse r712 test build (not on the update channel). First part of the Handoff 2 visual update.
+- Cinema glitch at the top fixed: the header follows the list; the page never moves (Home, Anime/Drama).
+- New Cinema header: gold hat menu, Log · Surprise · Alerts, underline category tabs, Calendar · Catalogs row.
+- Island shrinks and hides labels while scrolling down, back on scroll up.
+- Failed source: Try again | Back to Home.
+- Library: one shelf row Rediscover · New · Offline · For You · More.
+- Includes r710 (one Movies/TV/Anime/Drama rule) and r709 (instant For You).
