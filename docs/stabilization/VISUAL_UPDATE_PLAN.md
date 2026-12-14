@@ -182,3 +182,9 @@ built. NOTHING device-tested on the Fold.
    title + progress bar under each (FenrirLibraryGridItem), accent #19f4ff in the Library (today mixes #7DD3FC).
 7. Anime / Asian Drama header rail (p.5) to match the Movies rail style.
 8. Combined build + tests → post ONE APK → tell the owner the link, build number and what was verified.
+
+### Update (Dec 14 ~14:20 ET)
+- Run 49361016652 (build 717) GREEN. Latest app commit 58ea047 adds: Spotlight height capped on short screens
+  (HomeScreen FenrirHeroCard: min(base, page − listRoom − dock − 56 dp), ≥ 240 dp) for the cover-screen rule.
+- Build 718 dispatched with 58ea047 (All genres rail part + Spotlight cap). Next step unchanged: gold-hat sheet per
+  p.6 (step 2 above), then Browse from plan, Read card/tabs/covers, Anime/Drama rail, combined build → one APK.
