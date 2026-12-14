@@ -188,3 +188,35 @@ built. NOTHING device-tested on the Fold.
   (HomeScreen FenrirHeroCard: min(base, page − listRoom − dock − 56 dp), ≥ 240 dp) for the cover-screen rule.
 - Build 718 dispatched with 58ea047 (All genres rail part + Spotlight cap). Next step unchanged: gold-hat sheet per
   p.6 (step 2 above), then Browse from plan, Read card/tabs/covers, Anime/Drama rail, combined build → one APK.
+
+### Update (Dec 14 ~19:20 UTC) — Round 3 (this session)
+Branches: app fenrirfen-cell/Mugiverse **feature/atlas-4**; reader fenrirfen-cell/tsundoku1.0.0 **feature/library-home** @ d11da80
+(app pins tsundoku @ d11da80). Build 718 = run 49365652818 (58ea047). Build 719 = run 49368065526 (all of the below).
+Owner decisions (Dec 14, via coordinator): Browse from = option A — AniList supplies Anime, TMDB supplies Movies, TV Shows,
+Asian Drama (Home + Search); categories separate; picker lists only the providers for the category on screen; MAL and
+Simkl disabled "Coming soon"; Simkl sign-in/tracking unchanged. NO new TMDB Home row: TMDB lists stay in the sliders
+Browse feed. TMDB Search rows ("Movies · TMDB" / "TV Shows · TMDB") approved.
+DONE in code (CI pending, not device-tested):
+- Gold-hat sheet per p.6 (FenrirSourceHomeUi.hatSheetItems): Home (Default Cinema feed, check when active) · Sources
+  (expandable, default open; sub-labels Aniyomi then CloudStream; check on active, blank right edge otherwise; local
+  "Find a plugin" filter kept when > 6) · Browse from (MugiBrowseFrom; category set from MainTabsDestination) · Trackers
+  (n connected) · Assistant. Footer links kept (not on p.6, owner to confirm): For You · Manage sources · + Add extensions.
+  Old menu kept for non-sheet (Voyage/Fenrir) paths. Note: in Modern PickerColors.mugi is false, so the old Trackers /
+  Assistant rows never showed in Modern — fixed by the new sheet.
+- TMDB search rows: SearchScreen tmdbResults + MugiDiscover.tmdbSearch (search/movie, search/tv; anime excluded from TV).
+- Anime / Asian Drama header rail (p.5): ToolsRow(parts=…) Calendar | Airing / Airing now | Both·Sub·Dub or
+  K/C/J-Drama | sliders (all discovery lists). State in MugiAether.AniRail, synced with AniDramaScreen; in-page
+  DiscoveryRow hidden in Aether.
+- Spotlight cap now really applies in Modern (MugiSpotlight ignored FenrirBleedHero's height): image height =
+  min(cardW/ratio, spotlightImageMax(window, listRoom, dock)).
+- Reader d11da80: FoldReadingCard (backdrop art = the book's cover cropped, left-to-right shade, "Continue Reading"
+  label, corner "Sources ⌄" tab → quick sources sheet, cover 62×78, title 2 lines, "Ch. X / Y · Source" (chapter →
+  chapter list, source → this book's sources), 4 dp cyan bar, ⓘ kept, "▷ Resume" pill). MugiContinueUtilityRow no
+  longer shown in the regular Modern Library (refresh = pull-to-refresh). MugiFoldCategoryTabs (text tabs, active
+  "Name n" + cyan underline/glow, sort icon → MugiSortSheet, long-press active tab → collections tree); origin/novel
+  chips kept (chipsOnly). MugiFoldGridItem: flat 3:4 covers, radius 10, title 2 lines, 4 dp progress bar. Accent
+  0xFF7DD3FC → 0xFF19F4FF across the reader (glass rim tints with alpha left as they were).
+- Emulator flow MUGI_ONLY=fold in .github/scripts/mugi_screens.py (Spotlight vs dock bounds on 4 tabs; return-to-top
+  duplicate header + page jump). Run: gh workflow run mugi-screens.yml --ref feature/atlas-4 -f run_id=<build run> -f only=fold
+NEXT: check run 49368065526; fix compile errors; dispatch final build; run mugi-screens only=fold on that run; post ONE
+APK (push .github/test-build-request.txt); report.
