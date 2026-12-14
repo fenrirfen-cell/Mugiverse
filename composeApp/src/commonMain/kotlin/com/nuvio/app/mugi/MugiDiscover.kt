@@ -343,30 +343,25 @@ object MugiDiscover {
                     .background(MugiGlass.Smoke).border(1.dp, MugiGlass.Edge, shape),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.weight(1f).fillMaxHeight().onSizeChanged { homeWidth = it.width }) {
-                    BarPart(
-                        if (browseIndex == 0) Icons.Outlined.Home else feedIcons.getOrElse(browseIndex) { Icons.Outlined.Home },
-                        browseLabel, active = browseIndex != 0 || menu, label = "Browse",
-                    ) { menu = true }
-                    MugiAether.CompactMenu(menu, { menu = false }, browseOptions, feedIcons, browseIndex, with(density) { homeWidth.toDp() }) { i ->
-                        menu = false; onBrowse(i)
-                    }
-                }
-                Divider()
+                // design handoff p.4: genres, then the sliders icon for the Browse feed (no "Home ▾" label, no
+                // extra arrow, no Streaming services picker on Cinema Home)
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     BarPart(Icons.Outlined.Category, genreLabel, active = genreActive, label = "Genres", onClick = onGenres)
                 }
                 Divider()
                 Box(
-                    Modifier.width(52.dp).fillMaxHeight()
-                        .background(if (servicesActive) MugiAether.Accent.copy(alpha = 0.12f) else Color.Transparent)
-                        .clickable(role = Role.Button, onClickLabel = "Streaming services", onClick = onServices),
+                    Modifier.width(56.dp).fillMaxHeight().onSizeChanged { homeWidth = it.width }
+                        .background(if (browseIndex != 0 || menu) MugiAether.Accent.copy(alpha = 0.12f) else Color.Transparent)
+                        .clickable(role = Role.Button, onClickLabel = "Browse feed: $browseLabel") { menu = true },
                     contentAlignment = Alignment.Center,
                 ) {
                     androidx.compose.material3.Icon(
-                        Icons.Outlined.Tune, contentDescription = "Streaming services",
-                        tint = if (servicesActive) MugiAether.Accent else MugiModern.Text, modifier = Modifier.size(20.dp),
+                        Icons.Outlined.Tune, contentDescription = "Browse feed: $browseLabel",
+                        tint = if (browseIndex != 0) MugiAether.Accent else MugiModern.Text, modifier = Modifier.size(20.dp),
                     )
+                    MugiAether.CompactMenu(menu, { menu = false }, browseOptions, feedIcons, browseIndex, 220.dp) { i ->
+                        menu = false; onBrowse(i)
+                    }
                 }
             }
         }
