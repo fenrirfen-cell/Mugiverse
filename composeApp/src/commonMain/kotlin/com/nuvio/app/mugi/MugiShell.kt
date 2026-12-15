@@ -67,7 +67,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.mugi_compass
-import nuvio.composeapp.generated.resources.mugi_gold_hat_button
+import nuvio.composeapp.generated.resources.mugi_launcher_icon
 import nuvio.composeapp.generated.resources.mugi_chest_icon
 import nuvio.composeapp.generated.resources.mugi_log_ship
 import nuvio.composeapp.generated.resources.mugi_walnut_panel
@@ -654,7 +654,8 @@ fun MugiGoldHat() {
             .semantics { contentDescription = "Menu: Home, Sources and Trackers" },
         contentAlignment = Alignment.Center,
     ) {
-        // the approved gold hat menu button (Handoff-2 p.17 art: straw hat over the gold compass), not the old compass
-        Image(painterResource(Res.drawable.mugi_gold_hat_button), null, Modifier.size(50.dp), contentScale = ContentScale.Fit)
+        // r734 handoff: the actual MugiVerse launcher icon artwork (androidApp ic_launcher_fenrir_round: straw hat over
+        // the gold compass on its navy disc), not a cut-out redraw
+        Image(painterResource(Res.drawable.mugi_launcher_icon), null, Modifier.size(48.dp).clip(CircleShape), contentScale = ContentScale.Fit)
     }
 }

@@ -61,13 +61,22 @@ object MugiFold {
         val w = size.width * scale
         val origin = Offset(size.width * originX * (1f - scale) + shiftPx, (size.height - h) / 2)
         val radius = CornerRadius(h / 2)
+        // r734 handoff glass (same as Read's ReadFoldDock): subtle frost, a lit top band, a bright clear rim
         drawRoundRect(
-            Brush.verticalGradient(listOf(Color(0x20B7FAFF), Color(0x130284AE), Color(0x1258DCFF)), origin.y, origin.y + h),
+            Brush.verticalGradient(listOf(Color(0x5C2A3340), Color(0x4A141A22), Color(0x52101418)), origin.y, origin.y + h),
             origin, Size(w, h), radius,
         )
         drawRoundRect(
-            Brush.verticalGradient(listOf(Color(0xBDE7FFFF), Color(0x60B6EDFF)), origin.y, origin.y + h),
-            origin, Size(w, h), radius, style = Stroke(1.dp.toPx()),
+            Brush.verticalGradient(listOf(Color(0x24B7FAFF), Color(0x0A0284AE), Color(0x1458DCFF)), origin.y, origin.y + h),
+            origin, Size(w, h), radius,
+        )
+        drawRoundRect(
+            Brush.verticalGradient(listOf(Color(0x33FFFFFF), Color.Transparent), origin.y, origin.y + h * 0.5f),
+            origin, Size(w, h * 0.5f), radius,
+        )
+        drawRoundRect(
+            Brush.verticalGradient(listOf(Color(0xF0F2FFFF), Color(0x9AC8F4FF), Color(0x70B6EDFF)), origin.y, origin.y + h),
+            origin, Size(w, h), radius, style = Stroke(1.3.dp.toPx()),
         )
     }
 
