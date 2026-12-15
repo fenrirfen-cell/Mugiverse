@@ -283,6 +283,32 @@ def back_to_home():
     ensure_app()
 
 
+def pick_storage_folder(f):
+    """System folder picker (DocumentsUI, API 34): Downloads can't be used as a tree, so open the device root →
+    Documents → MugiRead (made beforehand with adb) → Use this folder → Allow."""
+    adb("shell mkdir -p /sdcard/Documents/MugiRead")
+    for i in range(10):
+        time.sleep(2)
+        tx = [(t or d) for t, d, _, _ in nodes()]
+        shot(f, f"29p_picker_{i}")
+        if any(t.upper() == "ALLOW" for t in tx):
+            tap_text("ALLOW", exact=True) or tap_text("Allow", exact=True); time.sleep(2); return True
+        if "MugiRead" in tx and not any("Files in" in t for t in tx):
+            tap_text("MugiRead", exact=True); continue
+        if any(t.upper() == "USE THIS FOLDER" for t in tx) and any("MugiRead" in t for t in tx):
+            tap_text("USE THIS FOLDER", exact=True) or tap_text("Use this folder", exact=True); continue
+        if "Documents" in tx:
+            tap_text("Documents", exact=True); continue
+        # open the roots drawer and pick the device storage
+        if not (tap_text("Show roots") or any(d == "Show roots" and adb(f"shell input tap {x} {y}") is not None for t, d, x, y in nodes())):
+            pass
+        time.sleep(1.5)
+        for t, d, x, y in nodes():
+            if (t or d) and any(k in (t or d) for k in ("sdk_gphone", "Android SDK", "Internal storage", "SDK built")):
+                adb(f"shell input tap {x} {y}"); break
+    return False
+
+
 def past_read_setup(f):
     # the reader's first-run setup (theme, storage folder, permissions): tap through it once
     folder_done = False
@@ -302,6 +328,9 @@ def past_read_setup(f):
                 time.sleep(3)
                 continue
         # once the folder is granted, never pick it again (the storage step keeps its button)
+        if not folder_done and os.environ.get("MUGI_ONLY") == "fold" and tap_text("Select a folder", exact=True):
+            folder_done = pick_storage_folder(f) or True
+            continue
         labels = ["ALLOW", "Allow", "USE THIS FOLDER", "Use this folder"] + ([] if folder_done else ["Select a folder"]) + ["Get started", "Next"]
         for label in labels:
             if tap_text(label, exact=True):
@@ -1478,7 +1507,7 @@ def fold_read_checks(f):
         flog(False, "read: Library circle not found"); return
     time.sleep(6); past_read_setup(f); tap_text("GOT IT", exact=True)
     # the storage folder is the one picked during setup: push the books into its local/ (wherever it is)
-    roots = set()
+    roots = {"/sdcard/Documents/MugiRead"}
     for marker in ("autobackup", "downloads", "local", "localnovels"):
         for line in sh(f"adb shell find /sdcard -maxdepth 4 -type d -name {marker} 2>/dev/null", timeout=30).split():
             if line.startswith("/sdcard") and "/Android/" not in line:
