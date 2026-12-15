@@ -328,7 +328,7 @@ def past_read_setup(f):
                 time.sleep(3)
                 continue
         # once the folder is granted, never pick it again (the storage step keeps its button)
-        if not folder_done and os.environ.get("MUGI_ONLY") == "fold" and tap_text("Select a folder", exact=True):
+        if not folder_done and os.environ.get("MUGI_ONLY") in ("fold", "foldread") and tap_text("Select a folder", exact=True):
             folder_done = pick_storage_folder(f) or True
             continue
         labels = ["ALLOW", "Allow", "USE THIS FOLDER", "Use this folder"] + ([] if folder_done else ["Select a folder"]) + ["Get started", "Next"]
@@ -2267,6 +2267,13 @@ def run(tag):
         return
     if os.environ.get("MUGI_ONLY") == "fold":
         fold_all(f)
+        return
+    if os.environ.get("MUGI_ONLY") == "foldread":
+        try:
+            fold_read_checks(f)
+        except Exception as e:
+            flog(False, f"read stopped: {e}")
+        open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
         return
     if os.environ.get("MUGI_ONLY") == "visual":
         visual_states(f)
