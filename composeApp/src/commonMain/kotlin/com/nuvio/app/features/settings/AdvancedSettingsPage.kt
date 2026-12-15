@@ -142,6 +142,69 @@ internal fun LazyListScope.advancedSettingsContent(
     }
 }
 
+/**
+ * Handoff-2 p.19, Advanced group page (Modern): the same controls as the Advanced page, shown right on the group
+ * page: Remember Last Profile and Sentry Crash Reports as switches (Sentry still confirms in its dialog), and
+ * Clear Continue Watching Cache as an action with its existing behaviour.
+ */
+@Composable
+internal fun MugiAdvancedInline(isTablet: Boolean) {
+    val profileState by remember { ProfileRepository.state }.collectAsStateWithLifecycle()
+    SettingsGroup(isTablet = isTablet) {
+        SettingsSwitchRow(
+            title = stringResource(Res.string.settings_advanced_remember_last_profile),
+            description = stringResource(Res.string.settings_advanced_remember_last_profile_description),
+            checked = profileState.rememberLastProfileEnabled,
+            isTablet = isTablet,
+            onCheckedChange = ProfileRepository::setRememberLastProfileEnabled,
+        )
+        if (SentrySettingsRepository.isSupported) {
+            val sentryEnabledFlow = remember {
+                SentrySettingsRepository.ensureLoaded()
+                SentrySettingsRepository.enabled
+            }
+            val sentryEnabled by sentryEnabledFlow.collectAsStateWithLifecycle()
+            var showSentryDialog by rememberSaveable { mutableStateOf(false) }
+            SettingsGroupDivider(isTablet = isTablet)
+            SettingsSwitchRow(
+                title = stringResource(Res.string.settings_advanced_sentry_reports),
+                description = stringResource(Res.string.settings_advanced_sentry_reports_subtitle),
+                checked = sentryEnabled,
+                isTablet = isTablet,
+                onCheckedChange = { showSentryDialog = true },
+            )
+            if (showSentryDialog) {
+                SentrySettingsDialog(
+                    enabled = sentryEnabled,
+                    onConfirm = { SentrySettingsRepository.setEnabled(!sentryEnabled) },
+                    onDismiss = { showSentryDialog = false },
+                )
+            }
+        }
+        SettingsGroupDivider(isTablet = isTablet)
+        val scope = rememberCoroutineScope()
+        var cleared by rememberSaveable { mutableStateOf(false) }
+        SettingsNavigationRow(
+            title = stringResource(Res.string.settings_advanced_clear_cw_cache),
+            description = if (cleared) {
+                stringResource(Res.string.settings_advanced_clear_cw_cache_done)
+            } else {
+                stringResource(Res.string.settings_advanced_clear_cw_cache_subtitle)
+            },
+            isTablet = isTablet,
+            onClick = {
+                if (!cleared) {
+                    ContinueWatchingEnrichmentCache.clearAll(ProfileRepository.activeProfileId)
+                    cleared = true
+                    scope.launch {
+                        WatchProgressRepository.clearLocalAndForceSnapshotRefreshFromServer(ProfileRepository.activeProfileId)
+                    }
+                }
+            },
+        )
+    }
+}
+
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 private fun SentrySettingsDialog(

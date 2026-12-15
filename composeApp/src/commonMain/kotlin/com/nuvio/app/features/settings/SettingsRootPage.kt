@@ -42,6 +42,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -540,6 +542,8 @@ private fun LazyListScope.mugiSettingsRootContent(
         }
     }
     settingsFooterContent(isTablet = isTablet)
+    // MugiVerse: the footer and the last row scroll fully clear of the dock (Handoff-2 p.16 / p.19 / p.20)
+    if (com.nuvio.app.mugi.mugiOn()) item(key = "mugi-dock-clearance") { Spacer(Modifier.height(mugiDockClearance())) }
 }
 
 @Composable
@@ -700,9 +704,9 @@ private fun MugiProfileCard(onSwitchProfileClick: (() -> Unit)?) {
 }
 
 
-/** Which Modern group pages use the p.18–21 layout (Privacy & Safety keeps its own sections from mugi/voyage). */
+/** Which Modern group pages use the p.18–21 layout (all of them since ROUND 10b, Privacy & Safety included). */
 internal object MugiGroupPages {
-    fun modernPage(g: MugiSettingsGroup): Boolean = g != MugiSettingsGroup.PrivacySafety
+    fun modernPage(@Suppress("UNUSED_PARAMETER") g: MugiSettingsGroup): Boolean = true
 }
 
 /** p.19 list rows: outline icon, title, readable secondary line, chevron; full-width dividers; no card. */
@@ -773,7 +777,7 @@ private fun MugiModernGroupPage(
                 StreamingServicesRow()
             }
         }
-        MugiSettingsGroup.PrivacySafety -> Unit
+        MugiSettingsGroup.PrivacySafety -> MugiModernPrivacy()
         MugiSettingsGroup.SourcesExtensions -> if (!kids) {
             if (com.nuvio.app.readmode.FenrirSources.openReadExtensions != null) {
                 val total = rememberInstalledSourceCount()
@@ -818,16 +822,92 @@ private fun MugiModernGroupPage(
         MugiSettingsGroup.Advanced -> {
             // the switches (Remember Last Profile, Sentry Crash Reports) and Clear Continue Watching Cache live on the
             // existing Advanced page, which keeps their state and behaviour
-            MugiListRow(stringResource(SettingsPage.Advanced.titleRes), "Remember last profile, crash reports, clear Continue Watching cache", Icons.Outlined.Settings) { onPageClick(SettingsPage.Advanced) }
-            MugiListDivider()
+            // p.19: the switches and the cache action right here (same state and behaviour as the Advanced page)
+            MugiAdvancedInline(isTablet)
         }
         MugiSettingsGroup.About -> {
             MugiListRow(stringResource(SettingsPage.About.titleRes), stringResource(Res.string.compose_settings_root_about_description), Icons.Outlined.Info) { onPageClick(SettingsPage.About) }
             MugiListDivider()
         }
     }
-    // bottom clearance so the last row scrolls clear of the dock (p.16 / p.19)
-    Spacer(Modifier.height(24.dp))
+    Spacer(Modifier.height(16.dp))
+}
+
+/**
+ * Handoff-2 p.18, Privacy & Safety (Modern): Profiles & PINs (the existing section, owner PIN unchanged), then the
+ * existing reading-privacy settings as list cards (Keep my reading private, Ask to unlock) and Captain's Log. The
+ * switches go through ReadingPrivacy.update, so turning protection down still asks for fingerprint / PIN first.
+ */
+@Composable
+private fun MugiModernPrivacy() {
+    com.nuvio.app.mugi.MugiSafeBrowseSection(
+        cardColor = MugiSettingsColors.Card,
+        textColor = MugiSettingsColors.Text,
+        secondaryColor = MugiSettingsColors.Secondary,
+        accent = MugiSettingsColors.Accent,
+    )
+    androidx.compose.runtime.LaunchedEffect(Unit) { com.nuvio.app.voyage.ReadingPrivacy.ensureLoaded() }
+    val privacy by com.nuvio.app.voyage.ReadingPrivacy.state.collectAsState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var error by remember { mutableStateOf<String?>(null) }
+    fun change(next: com.nuvio.app.voyage.ReadingPrivacySettings) {
+        scope.launch { error = com.nuvio.app.voyage.ReadingPrivacy.update(next) }
+    }
+    MugiPrivacySwitch(
+        "Keep my reading private",
+        "Hide books from Continue, Surprise Me and Captain's Log outside Read mode.",
+        Icons.AutoMirrored.Outlined.MenuBook,
+        privacy.settings.keepReadingPrivate,
+    ) { change(privacy.settings.copy(keepReadingPrivate = it)) }
+    MugiPrivacySwitch(
+        "Ask to unlock",
+        "Require fingerprint, PIN or pattern before showing private reading again.",
+        Icons.Outlined.Key,
+        privacy.settings.requireAuthentication,
+    ) { change(privacy.settings.copy(requireAuthentication = it)) }
+    error?.let { Text(it, color = androidx.compose.ui.graphics.Color(0xFFF2B8A8), fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
+    Spacer(Modifier.height(8.dp))
+    MugiCard(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {
+        MugiSettingsRow(
+            "Captain's Log",
+            if (privacy.canShowReading(com.nuvio.app.voyage.PrivacySurface.WATCH)) "Watching and reading" else "Watching only",
+            Icons.AutoMirrored.Outlined.MenuBook,
+            onClick = { com.nuvio.app.voyage.VoyageNav.open(com.nuvio.app.voyage.VoyageScreen.LOG) },
+        )
+    }
+}
+
+@Composable
+private fun MugiPrivacySwitch(
+    title: String,
+    subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    MugiCard(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 64.dp)
+                .clickable(role = androidx.compose.ui.semantics.Role.Switch, onClickLabel = title) { onChange(!checked) }
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, contentDescription = null, tint = MugiSettingsColors.Text, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.width(16.dp))
+            androidx.compose.foundation.layout.Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(title, color = MugiSettingsColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(subtitle, color = MugiSettingsColors.Secondary, fontSize = 13.sp)
+            }
+            androidx.compose.material3.Switch(
+                checked = checked,
+                onCheckedChange = onChange,
+                colors = androidx.compose.material3.SwitchDefaults.colors(
+                    checkedThumbColor = androidx.compose.ui.graphics.Color(0xFF06222E),
+                    checkedTrackColor = com.nuvio.app.mugi.MugiAether.Accent,
+                ),
+            )
+        }
+    }
 }
 
 /** MugiVerse style: Modern (smooth gold hat, matte compass) or Voyage (woven hat, antique brass). */
@@ -1067,13 +1147,10 @@ private fun AppStyleInlineRow() {
 private fun StartupInlineRow() {
     val start = com.nuvio.app.mugi.MugiStartup.value
     androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Brush, contentDescription = null, tint = androidx.compose.ui.graphics.Color.Transparent, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.width(18.dp))
-            Text("Open on start", color = com.nuvio.app.mugi.MugiModern.Text, fontSize = 16.sp, maxLines = 1)
-        }
+        // p.20: one left inset for every label on this screen (no icon gutter), switches at one right inset
+        Text("Open on start", color = com.nuvio.app.mugi.MugiModern.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         Row(
-            Modifier.padding(start = 40.dp, top = 8.dp).clip(RoundedCornerShape(50))
+            Modifier.padding(top = 8.dp).clip(RoundedCornerShape(50))
                 .border(1.dp, com.nuvio.app.mugi.MugiModern.Border, RoundedCornerShape(50)),
         ) {
             com.nuvio.app.mugi.MugiStartup.Start.entries.forEach { s ->
@@ -1092,9 +1169,19 @@ private fun StartupInlineRow() {
         Text(
             "Library opens behind its lock. The Secret Library never opens on its own.",
             color = com.nuvio.app.mugi.MugiModern.Muted, fontSize = 12.sp,
-            modifier = Modifier.padding(start = 40.dp, top = 6.dp),
+            modifier = Modifier.padding(top = 6.dp),
         )
     }
+    MugiP20Divider()
+}
+
+/** p.20: a thin divider between the settings on this screen, on the same left and right insets. */
+@Composable
+private fun MugiP20Divider() {
+    androidx.compose.foundation.layout.Box(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).height(1.dp)
+            .background(com.nuvio.app.mugi.MugiModern.Text.copy(alpha = 0.10f)),
+    )
 }
 
 /** Settings: your country and streaming services (the same sheet as Cinema's filter bar). */
@@ -1108,10 +1195,8 @@ private fun StreamingServicesRow() {
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Outlined.Brush, contentDescription = null, tint = androidx.compose.ui.graphics.Color.Transparent, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(18.dp))
         androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
-            Text("Streaming services", color = com.nuvio.app.mugi.MugiModern.Text, fontSize = 16.sp, maxLines = 1)
+            Text("Streaming services", color = com.nuvio.app.mugi.MugiModern.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Text(
                 com.nuvio.app.mugi.MugiServices.region() + " · " +
                     (if (picked.isEmpty()) "All services" else picked.mapNotNull { known[it]?.name }.joinToString(", ").ifBlank { "${picked.size} picked" }),
@@ -1120,6 +1205,7 @@ private fun StreamingServicesRow() {
             )
         }
     }
+    MugiP20Divider()
     val alerts by com.nuvio.app.features.notifications.MugiServiceAlerts.enabled.collectAsState()
     val alertScope = androidx.compose.runtime.rememberCoroutineScope()
     Row(
@@ -1129,15 +1215,18 @@ private fun StreamingServicesRow() {
         }.padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Spacer(Modifier.width(40.dp))
-        androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
-            Text("Now streaming alerts", color = com.nuvio.app.mugi.MugiModern.Text, fontSize = 15.sp)
+        androidx.compose.foundation.layout.Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text("Now streaming alerts", color = com.nuvio.app.mugi.MugiModern.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Text(
-                "Tell me when a title in My List starts streaming on my services (all services if none picked). Its own setting.",
+                "Alert me when a title in My List starts streaming on my services.",
                 color = com.nuvio.app.mugi.MugiModern.Muted, fontSize = 12.sp,
             )
         }
         androidx.compose.material3.Switch(
+            colors = androidx.compose.material3.SwitchDefaults.colors(
+                checkedThumbColor = androidx.compose.ui.graphics.Color(0xFF06222E),
+                checkedTrackColor = com.nuvio.app.mugi.MugiAether.Accent,
+            ),
             checked = alerts,
             onCheckedChange = { on ->
                 if (!on) com.nuvio.app.features.notifications.MugiServiceAlerts.setEnabled(false)
@@ -1145,7 +1234,8 @@ private fun StreamingServicesRow() {
             },
         )
     }
-    // Atlas expansion: Rediscover shelf and Media DNA switches
+    MugiP20Divider()
+    // Atlas expansion: Rediscover shelf and Media DNA switches (their rows already use the 16 dp insets)
     com.nuvio.app.features.atlas.expansion.AtlasExpansionSettings()
     if (open) com.nuvio.app.mugi.MugiServices.Sheet(onDismiss = { open = false })
 }
@@ -1193,3 +1283,9 @@ private fun AppStyleTiles() {
         }
     }
 }
+
+
+/** Room under the last Settings row: the dock's measured height (100 dp until it has been laid out) + 16 dp. */
+@Composable
+internal fun mugiDockClearance(): androidx.compose.ui.unit.Dp =
+    (com.nuvio.app.mugi.MugiBarSpace.height.value.takeIf { it > 0.dp } ?: 100.dp) + 16.dp
