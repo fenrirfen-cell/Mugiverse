@@ -818,3 +818,12 @@ Log → change a category and a period → open one Picked for you row (title pa
 Still needs Jose's Fold: Captain's Log at both sizes vs mockup p.5; Media DNA rows; Recap / Map / Log Pose vs p.6;
 Wanted Poster amount + rank above the dock (cover + inner); K-Drama rows on a first and a second visit; "2000" shown once.
 NEXT for this Claude: Friends / Watch Together private beta on feature/private-social (after the combined APK).
+
+### ROUND 11 RESULT (Dec 15)
+r735 posted (Library side, run 49659875005). Merged feature/round-11-check (Captain's Log, linked screens, Asian Drama)
+→ r736 combined, run 49665214387, posted test-visual-r736 (2409 + 906 tests, 0 failures).
+Smoke (mugi-screens foldread on r736, all four sizes): manga unread + started and the test novel Ember Road: card →
+hold shows the saved text (novel) / full page (manga) → release opens ReaderActivity → Back to the Library: all PASS.
+Not emulator-checkable: cold-start lock (needs a PIN), a Captain's Log link (not in the foldread flow).
+After r736, unbuilt: reader 8041690a — history counts as started (You're on instead of Not started), 3 s highlight after Back.
+Next build will carry them (build_number 737).
