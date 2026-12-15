@@ -4,7 +4,7 @@
 > and emulator-verified (phone, Fold cover, Fold inner: labels, Next cue, edge taps; see `docs/CHAPTER_ENDING.md` and
 > the checklist). Left: (1) **real character animation** — paused by the owner and needs real frame-sequence art;
 > static art stays until those assets exist, don't fake it; (2) vertical pager + very large font in landscape can
-> still clip (known limit, low priority); (3) tablet reader modes not emulator-verified (test harness couldn't reach
+> still clip — owner: do it in the next big update (listed in `docs/plans/SOURCE_SECTIONS.md`); (3) tablet reader modes not emulator-verified (test harness couldn't reach
 > the Library there) and the device checklist in `docs/CHAPTER_ENDING.md` → owner's Fold. Rule from the owner: work
 > only inside the chapter-ending code; don't change other parts of the app.
 

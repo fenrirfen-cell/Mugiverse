@@ -27,6 +27,11 @@ After picking a CloudStream/Aniyomi source as Home, the owner can't get back to 
 leads in `docs/HANDOFF_CURRENT.md` (Dec 13 bug note). The reworked pickers must always show a clear way back to
 "Nuvio Home" (Stremio add-ons) in both Cinema and Ani-Drama.
 
+## Also in this update: chapter-ending landscape fix (owner, Dec 15)
+Vertical pager + very large font in landscape can clip the chapter-ending panel (`docs/CHAPTER_ENDING.md`, known
+limits). Fix inside the chapter-ending code only (no other app changes), keep page swipes working, and verify on the
+emulator in landscape at font 1.3–2.0× together with this update's checks.
+
 ## Limits
 - A CloudStream plugin without `tvTypes` is sorted by name, else defaults to Cinema → the override fixes it.
 
