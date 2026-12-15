@@ -591,3 +591,27 @@ Commits: reader da8474f (feature/library-home), app 3538441 (feature/atlas-4, pi
   opens the reader's own tracking screen.
 - Tests: SharedTrackersTest (order, AniList/MAL once, connected More stays visible, Two-way, labels).
   Build 7290 = run 49519026384 (compile + tests, publish off).
+  Build 7290 result: success (compile + tests).
+### Item 4 — Settings group pages (p.18–21)
+Commit: app 1158f17 (feature/atlas-4), SettingsRootPage.kt only. No reader change.
+Verified by: run 49520494574 on 1158f17 (publish off) — composeApp 2409 tests, tsundoku 897 tests, 0 failures.
+NOT rendered on any emulator or device yet.
+- Done (Modern only; Voyage unchanged): `MugiModernGroupPage` replaces the cards on these group pages, with the same
+  routes and values. Account & Profiles = PROFILE label + Account / Switch Profile (p.18). Appearance & Layout =
+  APP STYLE tiles, ACCENT COLOUR swatch row, Appearance / Layout / Appearance & Motion, then Open on start and
+  Streaming services (kept per p.20). Sources & Extensions, Playback (Player interface, Audio, Subtitles, Video,
+  Buffer and cache, P2P streaming + "More playback settings"), Library & Tracking (Trackers → shared page,
+  Integrations), Notifications, Advanced, About = flat rows with dividers (p.19). 24 dp bottom spacer.
+- NOT done (item 4 is partial):
+  1. Privacy & Safety group (p.18) still uses its old sections (`MugiGroupPages.modernPage` excludes it).
+  2. p.20 detail screens: one left inset for labels and one right inset for switches, and the Startup screen
+     (Last used / Cinema / Library, Library lock respected, Secret Library never auto-opens) were not reworked.
+  3. Advanced (p.19): the switches are still only on the existing Advanced page; the group page shows one row to it.
+  4. p.16 duplicate header (parent Settings title + search above the subpage header on Account & Profiles and
+     Sources & Extensions) was not checked or fixed; "one Back/title header" relies on the existing screen header.
+  5. Bottom clearance is a fixed 24 dp spacer, not measured against the dock.
+- Fold checks still needed: every Settings group page and the shared Trackers page at cover and unfolded sizes —
+  one header, last row clears the dock, real tracker statuses, sign-in for each provider works.
+- Next step for items 3/4: (a) host wiring from item 3 "NEEDS THE OTHER CLAUDE" 1–2 (outside the Settings files);
+  (b) Privacy & Safety in `MugiModernGroupPage`; (c) p.16 header check, then p.20 alignment on the detail screens;
+  (d) render each Settings page in the emulator next to PDF p.15–21.
