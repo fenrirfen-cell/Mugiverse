@@ -453,3 +453,28 @@ meta id; works for titles without watch history), (b) a "Calendar | Following" s
 - p.5 More lists + Back (Anime) PASS; p.7 Calendar | Following PASS with per-category empty state; p.9 Follow chip
   beside Characters PASS; p.16 subpages one header each PASS, but they repeated "Search settings…" → fixed (home only).
 - Build 726 = run 49435576186 (header swap, Settings search, harness fixes).
+
+### ROUND 6 RESULT — test APK r726 POSTED (Dec 14, 9:10 PM ET)
+APK: https://github.com/fenrirfen-cell/Mugiverse/releases/download/test-visual-r726/MugiVerse-test-visual-r726.apk
+(build 726 = run 49435576186, 2406 Watch / 891 Library tests, 0 failures; emulator run 49438199018, branch
+mugi-screens-atlas-4-fold). Page by page (emulator = Fold cover 904x2316 and inner 1812x2176):
+- p.2–3 / p.12 islands: compact draws smaller, tap cells unchanged — PASS both sides, both sizes (Watch 5 cells,
+  Read 4). Watch circle anchored — PASS (same bounds). Wheel drag / three covers / jump + highlight — NOT VERIFIED:
+  the harness still can't add books (Browse → Local source path; the Library opens "Find your next story" with
+  Manga / Novels, the Local source tap isn't found). Needs the owner's Fold, or fix `open_local_book` for that page.
+- p.4 Spotlight / dock clearance: PASS all four categories, both sizes (38713 @0:15, 0:43, 0:53 issues gone;
+  1:06 layout matches). Final rows clear of the dock (page-end frames) — PASS.
+- p.3/p.4 return to top: cover — fast and slow returns end exactly at the start on Movies, TV, Anime, Drama (Drama
+  fast: 37 px short once, second fling OK); frames show slim bar OR full header, never both (the remaining
+  "duplicate" counts are the clipped, fully-away header's nodes — harness detector still too strict). Inner — Movies
+  slow return ended off the start once; TV/Anime/Drama tabs not found by the harness on inner after Movies (harness).
+- p.5 More lists + Back: PASS Anime both sizes, Drama cover (inner: harness opened a title instead).
+- p.6 behaviours (label above CW, Try again / Back to Home): code from round 4, not exercised by the emulator.
+- p.7–8 Calendar | Following: PASS (switch, four categories, own empty states). p.9 Follow beside Characters,
+  Follow → Following: PASS. Release alerts row in Settings → Notifications: code only.
+- p.10 Read the story, p.11 Surprise Me / My List, p.13–14 Library flows, p.17 shared Trackers, p.18–21 Settings
+  groups: NOT changed this round (existing code); Settings subpages show one header each (PASS) and no longer repeat
+  the search field.
+Next (for the next Claude): (1) fix the harness's book seeding (Library → Browse → "Local source" on the new
+"Find your next story" page) and rerun only=fold to see the wheel (three covers, title · i / n, release highlight);
+(2) relax the duplicate-header detector to visible nodes only; (3) p.10/p.11/p.17 screens vs PDF.
