@@ -439,3 +439,17 @@ meta id; works for titles without watch history), (b) a "Calendar | Following" s
 - **Build 725 = run 49422640036** (app 5a…/HEAD of feature/atlas-4 at the time, reader 184cd69c): first attempt failed
   in Robolectric MavenArtifactFetcher (download flake); rerun-failed → **success: 2405 Watch / 891 Library tests, 0
   failures**. Emulator `only=fold` on 725 = run 49429122273.
+
+### Round 6 — emulator on build 725 (run 49429122273) and 38713.mp4 (owner attached it mid-session)
+- 38713 vs 725 renders: 0:15 Movies dots → now above the dock at cover + inner (Spotlight footer 1436 px vs dock
+  1955 px cover); 0:43 TV heading / 0:53 Anime metadata + dots → dock fade + clearance, Spotlight footer above dock
+  on all four categories; 1:06 La Bola Negra full-bleed → matches (#N TRENDING, title, metadata, ★, Play pill, +, ⓘ,
+  dots). 0:02–0:07 Read island over titles → not yet seen with books on the emulator (harness could not seed books).
+- Fold inner: return-to-top double header gone on Movies/TV (0/6 frames). Fold cover: slim bar over a half-open
+  header after a fast return (all four categories) → fixed by `collapseUnderSlim` (slim bar and header swap at one
+  point; unit-tested) in the commit after 725; the harness's "duplicate" count also counted the clipped, fully-away
+  header nodes (now ignored).
+- Dock: compact cells report full-size bounds (cover: Library 74–221 px = the 56 dp circle) → tap targets steady.
+- p.5 More lists + Back (Anime) PASS; p.7 Calendar | Following PASS with per-category empty state; p.9 Follow chip
+  beside Characters PASS; p.16 subpages one header each PASS, but they repeated "Search settings…" → fixed (home only).
+- Build 726 = run 49435576186 (header swap, Settings search, harness fixes).
