@@ -1,6 +1,10 @@
-49381554768
-test-visual-r720
-MugiVerse r720 test build (not on the update channel). Replaces r719.
-- Watch: gold-hat menu in p.6 order (Home, Sources with check, Browse from, Trackers, Assistant); Anime and Asian Drama header rails; TMDB results in Movies and TV Search; Spotlight kept above the dock on short screens; return-to-top fix.
-- Read: Continue Reading card with backdrop, corner Sources tab and Resume pill; category tabs with count and sort; 3:4 covers with progress bars; cyan accent.
+49435576186
+test-visual-r726
+MugiVerse r726 test build (not on the update channel). Replaces r720.
+- Dock: only the drawn glass/icons/labels compact; every tap target keeps its full-size position (Watch and Read).
+- Return to top: the slim bar and the full header swap at one point; fast and slow returns end at the top (emulator).
+- Anime / Asian Drama: shelf headings open full lists + one More lists row; p.5 top bars unchanged.
+- Cinema Home: For You shelf back (Movies / TV).
+- Calendar | Following (no Atlas): Follow on title pages; Movies, TV Shows, Anime, Asian Drama separate with own empty states; Release alerts in Settings > Notifications.
+- Library: Browse · Updates · History also when empty. Settings: search only on the Settings home.
 - Not checked on the Fold yet.
