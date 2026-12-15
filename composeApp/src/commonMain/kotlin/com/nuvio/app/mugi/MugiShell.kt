@@ -1,5 +1,6 @@
 package com.nuvio.app.mugi
 
+import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.material.icons.outlined.Settings
@@ -548,7 +549,8 @@ fun MugiModernHeader(mode: MugiMode, modifier: Modifier = Modifier, onSourcePick
         }
         // Final Modern order: Log · Assistant · Surprise · Alerts (same 24dp boxes, white)
         MugiHeaderTile("Log", narrow, compact = compact, width = tileW, onClick = { com.nuvio.app.voyage.VoyageNav.open(com.nuvio.app.voyage.VoyageScreen.LOG) }) {
-            Icon(Icons.Outlined.MenuBook, null, tint = MugiModern.Text, modifier = Modifier.size(24.dp))
+            // Captain's Log (stats): its own icon, so it never looks like another Library switch
+            Icon(androidx.compose.material.icons.Icons.Outlined.Insights, null, tint = MugiModern.Text, modifier = Modifier.size(24.dp))
         }
         // design handoff p.4: Log · Surprise · Alerts (the Assistant stays in the compass menu)
         if (!MugiAether.on && com.nuvio.app.readmode.ReadModeBridge.isAvailable) {
@@ -651,7 +653,7 @@ fun MugiGoldHat() {
             .semantics { contentDescription = "Menu: Home, Sources and Trackers" },
         contentAlignment = Alignment.Center,
     ) {
-        Image(painterResource(Res.drawable.mugi_compass), null, Modifier.size(46.dp).clip(CircleShape), contentScale = ContentScale.Crop)
-        Image(painterResource(Res.drawable.mugi_intro_hat), null, Modifier.size(width = 50.dp, height = 30.dp).align(Alignment.TopCenter), contentScale = ContentScale.Fit)
+        // the approved gold hat menu button (Handoff-2 p.17 art: straw hat over the gold compass), not the old compass
+        Image(painterResource(Res.drawable.mugi_gold_hat_button), null, Modifier.size(50.dp), contentScale = ContentScale.Fit)
     }
 }
