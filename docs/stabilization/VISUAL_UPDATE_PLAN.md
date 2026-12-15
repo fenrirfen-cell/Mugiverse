@@ -664,3 +664,8 @@ Baseline r730. Reader 9d473631, app pins it; build 731 = run 49559943721.
 - Wheel focused check on r730 = run 49559198588 (no UI dump during the hold; logs the focused window after release).
 NOT done: header polish vs mockup (progress row, Next update / Tracking / WebView row), Chapters tab resume marker
 styling, emulator lock check (needs an app PIN set on the emulator).
+- Wheel check on r730 (run 49559198588): after the scripted hold + release the focused window was
+  com.nuvio.app.launcher.FenrirLauncher (= the profile picker) and the hold frame was black → the app process died
+  during the HOLD (before release). Fix (reader ee53a79e): the preview reads local / downloaded chapters with
+  java.util.zip / folder listing (`MugiWheelTarget.offlinePage`), never the native archive loader; online chapters
+  keep HttpPageLoader. Build 731 = run 49563656598 (supersedes 49559943721). Next: `only=foldread` on 731.
