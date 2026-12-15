@@ -669,3 +669,16 @@ styling, emulator lock check (needs an app PIN set on the emulator).
   during the HOLD (before release). Fix (reader ee53a79e): the preview reads local / downloaded chapters with
   java.util.zip / folder listing (`MugiWheelTarget.offlinePage`), never the native archive loader; online chapters
   keep HttpPageLoader. Build 731 = run 49563656598 (supersedes 49559943721). Next: `only=foldread` on 731.
+
+### ROUND 9 RESULT — test APK r731 POSTED
+APK: https://github.com/fenrirfen-cell/Mugiverse/releases/download/test-visual-r731/MugiVerse-test-visual-r731.apk
+Build 731 = run 49563656598 (app pins reader ee53a79e): 2409 / 900 tests, 0 failures.
+Emulator `only=foldread` run 49569521604, Fold cover + inner: wheel browse card; hold → whole page ("Move to browse ·
+Release to read", wheel visible); release → ReaderActivity for the unread (system "Viewing full screen" notice on
+top) and the started book; Back → Library both times; grip tap stays; dock tap targets steady; diagonal scrolls keep
+the category (cover; the inner check misread a hidden label). The r730 crash (process death during the hold) is gone.
+Owner's Fold checks: lock / unlock with the app PIN and fingerprint (island size before, while and after lock on both
+screens — code: same dock, compact disabled while locked), Watch from the locked screen, Story tab recap cutoff and
+anime link (needs a Reading Atlas–identified book), source fallback (Auto), hold timing feel.
+Still open: book header polish vs mockup (progress row, Next update / Tracking / WebView), Chapters resume marker
+styling; ROUND 8b item 4 leftovers (Privacy & Safety, p.20 alignment + Startup, Advanced switches, measured clearance).
