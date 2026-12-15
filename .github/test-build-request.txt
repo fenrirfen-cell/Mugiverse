@@ -1,9 +1,7 @@
-49527849822
-test-visual-r730
-MugiVerse r730 test build (not on the update channel). Replaces r727.
-- Read dock: flat cyan star, chevrons step one book at a time, wheel grip across the top edge; tap targets steady.
-- Read wheel: drag moves focus through the Library grid one book per tick (lift and cyan edge), one cover with book info above the island, hold about half a second for the whole page, release after a deliberate drag opens the reader at the saved page or the first page; a tap or cancel stays in the Library.
-- Library: a scroll that starts vertical stays in its category; deliberate sideways swipes still switch.
-- Find book (p.10): Read the story covers check pinned sources then the rest within about 5 s, Open book or No match.
-- Shared Trackers (p.17) from Cinema and Library, Settings group pages (p.18 to 21).
-- Not checked on the Fold yet: hold preview, release to reader, Back.
+49563656598
+test-visual-r731
+MugiVerse r731 test build (not on the update channel). Replaces r730.
+- Read wheel: fixed the app closing to the profile picker during a hold; hold shows the whole page, release opens the reader, Back returns to the Library (emulator, Fold cover and inner, unread and started books).
+- Library lock: approved comic splash; the Read island keeps its normal size with Unlock Library inside and the Watch circle anchored.
+- Book page: Story tab (Story, Chapters, Preview, Reviews) with Story Memory up to the last finished chapter and the confirmed anime adaptation with Open in Cinema.
+- Not checked on the Fold yet: lock and unlock, Story tab.
