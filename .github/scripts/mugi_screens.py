@@ -1593,7 +1593,12 @@ def fold_read_checks(f):
     flog(node_with("Switch to Watch") is not None, "read: grip tap stays in the Library")
     # 2) drag two books, frames while moving (one cover + info card, focused cover lifted), hold 1.2 s (page), release
     #    → reader opens at the book's position; Back → same Library
-    for tag, books_to_move in (("unread", 2), ("started", 0)):
+    # a short recording of the first wheel drag + hold + release (owner: show the real cover highlight in motion)
+    sh("adb shell rm -f /sdcard/wheel.mp4", timeout=10)
+    sh("adb shell screenrecord --time-limit 14 --bit-rate 4000000 /sdcard/wheel.mp4 >/dev/null 2>&1 &", timeout=5)
+    time.sleep(1.5)
+    recording = True
+    for tag, books_to_move in (("unread", 4), ("started", 0)):
         wb = dock_boxes().get("Thumbwheel") or wheel
         x1, y1, x2, y2 = wb; cy = (y1 + y2) // 2
         sx = x1 + 10
@@ -1615,6 +1620,8 @@ def fold_read_checks(f):
         card = held = True  # judged from the r10 / r11 frames
         opened = "ReaderActivity" in focus or "reader" in focus.lower()
         flog(opened, f"read ({tag}): release opens the reader ({focus.strip()[-80:]})")
+        if recording:
+            time.sleep(4); sh(f"adb pull /sdcard/wheel.mp4 {f}/r14_wheel_recording.mp4", timeout=40); recording = False
         ok = back_to_library(); time.sleep(2)
         shot(f, f"r13_{tag}_back")
         flog(ok, f"read ({tag}): Back returns to the Library")
