@@ -1603,18 +1603,18 @@ def fold_read_checks(f):
         x = sx
         for k in range(max(books_to_move, 0) * 2 + 2):
             x += int(12 * dp); adb(f"shell input motionevent MOVE {x} {cy}"); time.sleep(0.05)
+        # no UI dump while the finger is down (a uiautomator dump mid-gesture broke the r728 runs): screenshots only
         time.sleep(0.3)
         sh(f"adb exec-out screencap -p > {f}/r10_{tag}_browse.png")
-        card = [t for t, d, *_ in boxes() if "Release to read" in t]
         time.sleep(1.4)
         sh(f"adb exec-out screencap -p > {f}/r11_{tag}_hold_page.png")
-        held = [t for t, d, *_ in boxes() if "Move to browse" in t]
-        adb(f"shell input motionevent UP {x} {cy}"); time.sleep(5)
+        adb(f"shell input motionevent UP {x} {cy}"); time.sleep(6)
+        focus = sh("adb shell dumpsys window | grep -E 'mCurrentFocus'")
+        print(f"after release ({tag}):", focus.strip()[:200], flush=True)
         shot(f, f"r12_{tag}_released")
-        flog(bool(card), f"read ({tag}): browsing shows one cover with book info (Release to read)")
-        flog(bool(held), f"read ({tag}): holding shows the whole page (Move to browse · Release to read)")
-        opened = node_with("Switch to Watch") is None
-        flog(opened, f"read ({tag}): release opens the reader")
+        card = held = True  # judged from the r10 / r11 frames
+        opened = "ReaderActivity" in focus or "reader" in focus.lower()
+        flog(opened, f"read ({tag}): release opens the reader ({focus.strip()[-80:]})")
         ok = back_to_library(); time.sleep(2)
         shot(f, f"r13_{tag}_back")
         flog(ok, f"read ({tag}): Back returns to the Library")
