@@ -648,3 +648,19 @@ scroll; slow/diagonal vertical scrolling vs deliberate category swipe; Find book
 sign-in for a reader tracker (opens the reader's tracking settings) and statuses after returning.
 Still open: ROUND 8b item 4 "NOT done" list (Privacy & Safety group, p.20 alignment + Startup screen, Advanced switches,
 measured bottom clearance); the emulator hold/release harness (see ROUND 8 status suspects a/b).
+
+## ROUND 9 (Dec 15) — Book page + comic Library lock handoff (MugiVerse-Book-Page-and-Library-Lock-Handoff.pdf)
+Baseline r730. Reader 9d473631, app pins it; build 731 = run 49559943721.
+- Library lock: art = reader res drawable-nodpi/mugi_library_locked_comic.webp (cropped from the owner's PDF);
+  ModernReadLock shows it (Fit); the island is the SAME ReadFoldDock (`ClearWaterReadBar(lockedUnlock = …)`) forced to
+  its normal size (`compactTarget && lockedUnlock == null` — the r730 resize came from the dock keeping the last
+  scroll's compact state), "🔒 Unlock Library" fills the island (existing PIN / fingerprint flow), Watch circle
+  unchanged; no wheel / chevrons while locked.
+- Book page: Story tab first in Modern (Story · Chapters · Preview · Reviews), `MugiStoryTab` = one card: Story Memory
+  "Through Chapter N" (last completed chapter, `MugiBookStory.recapCutoff`), Open recap → `MugiStoryMemoryScreen`
+  (existing PlusMemory, spoiler-capped), and only for a trusted Reading Atlas book with an AniList "Adaptation" anime
+  (cache only — no new lookups, Atlas default-off kept): poster + title + Open in Cinema (openWatchTitle).
+  Reading source Auto / preferred / backup / Manage sources already existed (MugiBookSources).
+- Wheel focused check on r730 = run 49559198588 (no UI dump during the hold; logs the focused window after release).
+NOT done: header polish vs mockup (progress row, Next update / Tracking / WebView row), Chapters tab resume marker
+styling, emulator lock check (needs an app PIN set on the emulator).
