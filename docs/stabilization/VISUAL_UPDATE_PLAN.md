@@ -496,3 +496,9 @@ Commit f8016b1e (app; reader unchanged at 184cd69c). Build 727 = run 49444865431
 Next: run `mugi-screens.yml only=fold` on build 727; look at r00b/r01/g01–g04 read frames (dock fade vs titles,
 38713 @0:02–0:07), r02/r03a (three covers + "title · i / n", highlight, no book opened); then p.13–14 (Private Undo,
 compass hold, For You "Because you read"), p.17 shared Trackers, p.18–21 Settings groups; then ONE APK.
+- **Build 727 (run 49444865431): 2406 / 891 tests, 0 failures.** Emulator 49448660798: Watch fast AND slow return to
+  top end exactly at the start in all four categories at Fold cover + inner (the two stopped-short cases are fixed);
+  remaining "duplicate header" counts on Movies/TV are clipped header nodes (frames show slim bar only). Dock tap
+  targets steady both sides. p.5/p.7/p.9/p.16 still PASS. Read wheel still unverified: the Library setup never got a
+  storage folder ("No storage location set") → harness now picks Documents/MugiRead in the system picker (commit
+  after f8016b1e); rerun on 727 = run 49454248029.
