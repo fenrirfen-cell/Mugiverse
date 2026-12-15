@@ -638,3 +638,13 @@ Next: post 729 if green (notes without double quotes); owner checks hold/release
   wheel + category lock + Find book + ROUND 8b Trackers/Settings + Trackers host wiring (items 1–2 of "NEEDS THE OTHER
   CLAUDE": refreshReader / readerSignIn → reader TRACKERS intent → SettingsScreen(Tracking); openShared → Cinema
   Trackers; Library "Tracking" → MugiSharedTrackers.openTrackers). If green: post test-visual-r730.
+
+### ROUND 8 RESULT — test APK r730 POSTED
+APK: https://github.com/fenrirfen-cell/Mugiverse/releases/download/test-visual-r730/MugiVerse-test-visual-r730.apk
+Build 730 = run 49527849822 (app 033a26f4, reader 9e636b7c): 2409 / 898 tests, 0 failures. Contains the Read wheel,
+category lock, Find book, shared Trackers (incl. host wiring) and Settings group pages.
+Owner's Fold checks: hold → whole page; release → reader at saved/first page; Back → same book, category, sort and
+scroll; slow/diagonal vertical scrolling vs deliberate category swipe; Find book on a real anime title; Trackers
+sign-in for a reader tracker (opens the reader's tracking settings) and statuses after returning.
+Still open: ROUND 8b item 4 "NOT done" list (Privacy & Safety group, p.20 alignment + Startup screen, Advanced switches,
+measured bottom clearance); the emulator hold/release harness (see ROUND 8 status suspects a/b).
