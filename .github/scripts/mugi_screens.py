@@ -1637,6 +1637,66 @@ def fold_read_checks(f):
     shot(f, "r21_after_sideways_swipe")
     switched = [t for t, d, *_ in boxes() if t.endswith(tuple("0123456789")) and "·" in t]
     print("category labels", before, after, switched, flush=True)
+    try:
+        novel_wheel(f)
+    except Exception as e:
+        flog(False, f"read (novel): stopped: {e}")
+
+
+def novel_wheel(f):
+    """r734 handoff: the novel wheel — add the test novel, open its shelf, drag + hold (the saved text shows), release
+    opens the reader, Back returns to the Library."""
+    w, h = size()
+    seed_novel()
+    ensure_app()
+    if not node_with("Switch to Watch"):
+        back_to_home(); tap_text("Library", exact=True); time.sleep(4)
+    if not (tap_text("Browse", exact=True) or tap_text("Add a book", exact=True)):
+        flog(False, "read (novel): Browse not found"); return
+    time.sleep(3); tap_text("Novels", exact=True); time.sleep(3)
+    if not (tap_text("Local novels", exact=True) or tap_scrolling("Local novels")):
+        flog(False, "read (novel): Local novels source found"); shot(f, "n00_no_local_novels"); return
+    time.sleep(5)
+    if not tap_text(NOVEL):
+        flog(False, "read (novel): test novel listed"); shot(f, "n00_no_novel"); return
+    time.sleep(5)
+    added = tap_text("Add to library", exact=True) or tap_text("Add to Library", exact=True)
+    if not added:
+        for t, d, x, y in nodes():
+            if d == "Collections":
+                adb(f"shell input tap {x} {y}"); added = True; break
+    time.sleep(3); tap_text("My Library", exact=True); time.sleep(2); tap_text("Close cover", exact=True); time.sleep(1.5)
+    for _ in range(5):
+        if node_with("Switch to Watch") and "Updates" in [t for t, d, *_ in boxes()]:
+            break
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(2); ensure_app()
+    # the novel's shelf: a Novels tab / chip if the Library splits by type, else it is in the current shelf
+    tap_text("Novels", exact=True) or tap_text("Novel", exact=True); time.sleep(2)
+    shot(f, "n01_novel_shelf")
+    wb = dock_boxes().get("Thumbwheel")
+    if not wb:
+        flog(False, "read (novel): wheel found"); return
+    x1, y1, x2, y2 = wb; cy = (y1 + y2) // 2
+    sx = (x1 + x2) // 2
+    dp = h / 2316 * 2.625 if h else 2.6
+    adb(f"shell input motionevent DOWN {sx} {cy}")
+    x = sx
+    for k in range(4):
+        x += int(10 * dp); adb(f"shell input motionevent MOVE {x} {cy}"); time.sleep(0.05)
+    time.sleep(0.3); sh(f"adb exec-out screencap -p > {f}/n02_novel_card.png")
+    time.sleep(2.5); sh(f"adb exec-out screencap -p > {f}/n03_novel_hold_text.png")
+    adb(f"shell input motionevent UP {x} {cy}"); time.sleep(1.0)
+    sh(f"adb exec-out screencap -p > {f}/n04_novel_release_preview.png")
+    time.sleep(6)
+    focus = sh("adb shell dumpsys window | grep -E 'mCurrentFocus'")
+    shot(f, "n05_novel_reader")
+    flog("ReaderActivity" in focus or "reader" in focus.lower(), f"read (novel): release opens the reader ({focus.strip()[-80:]})")
+    for _ in range(4):
+        if node_with("Switch to Watch"):
+            break
+        tap_text("GOT IT", exact=True); adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
+    time.sleep(0.8); shot(f, "n06_novel_back_highlight")
+    flog(node_with("Switch to Watch") is not None, "read (novel): Back returns to the Library")
 
 
 def fold_all(f):
