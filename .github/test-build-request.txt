@@ -1,10 +1,3 @@
-49597877333
-test-visual-r734
-MugiVerse r734 test build (not on the update channel). Replaces r731.
-- Read wheel: the real cover lifts with a cyan edge on every shelf including Novels, nearby covers soften, the grid keeps it above the info card; hold, release to the reader and Back work.
-- Cinema header: approved gold hat menu button; Log has its own icon.
-- Library lock: wider comic art with the caption; the locked island uses the normal island size and bottom inset with Unlock Library inside.
-- Auto source: the preferred source and the backup start together and the first readable one opens; a manual choice is kept.
-- Book page: header, progress row, Next update / Tracking / WebView, author line, Resume row, Story card with the anime link even with Reading Atlas off.
-- Cinema featured title and Rediscover clearance; Settings Privacy and Safety, Advanced switches, page 20 alignment.
-- Not checked on the Fold yet.
+49659875005
+test-visual-r735
+Library side of the r734 handoff: Read island is now ‹ wheel ›, holding near an end keeps moving, release shows the page then opens the reader, Back returns to the same highlighted book. Novel preview uses the reader's own chapter loader. Info card: genre and status, You're on or Not started, Latest update, Last read and source. Lock island aligned on cold start. Brighter glass rim with subtle frost. Cinema menu button uses the launcher icon. Friends not included. Captain's Log and K-Drama fixes from the other Claude were not pushed yet. Tests 2409 and 906, 0 failures.
