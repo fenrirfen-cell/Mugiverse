@@ -829,7 +829,7 @@ After r736, unbuilt: reader 8041690a — history counts as started (You're on in
 Next build will carry them (build_number 737).
 
 ## FRIENDS (Dec 15) — separate branch, NOT in the combined APK
-Branch feature/friends-beta (atlas-4 + :community from feature/private-social), head 8c1f3f1-era; see
+Branch feature/friends-beta (atlas-4 + :community from feature/private-social), head 7963ef4; see
 docs/FRIENDS_BETA.md on that branch: status, how Watch Together joins the real player, limits, the Cloudflare setup
 Jose has to do, and the two-phone check. Build run 49671913996: 2409 / 906 tests, 0 failures; Friends stays hidden
 unless MUGI_FRIENDS_SERVER_URL is set. Don't merge into atlas-4 until the two-phone check passes.
