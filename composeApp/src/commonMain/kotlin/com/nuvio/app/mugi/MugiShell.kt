@@ -67,6 +67,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.mugi_compass
+import nuvio.composeapp.generated.resources.mugi_gold_hat_button
 import nuvio.composeapp.generated.resources.mugi_chest_icon
 import nuvio.composeapp.generated.resources.mugi_log_ship
 import nuvio.composeapp.generated.resources.mugi_walnut_panel
