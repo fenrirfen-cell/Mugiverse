@@ -827,3 +827,9 @@ hold shows the saved text (novel) / full page (manga) → release opens ReaderAc
 Not emulator-checkable: cold-start lock (needs a PIN), a Captain's Log link (not in the foldread flow).
 After r736, unbuilt: reader 8041690a — history counts as started (You're on instead of Not started), 3 s highlight after Back.
 Next build will carry them (build_number 737).
+
+## FRIENDS (Dec 15) — separate branch, NOT in the combined APK
+Branch feature/friends-beta (atlas-4 + :community from feature/private-social), head 8c1f3f1-era; see
+docs/FRIENDS_BETA.md on that branch: status, how Watch Together joins the real player, limits, the Cloudflare setup
+Jose has to do, and the two-phone check. Build run 49671913996: 2409 / 906 tests, 0 failures; Friends stays hidden
+unless MUGI_FRIENDS_SERVER_URL is set. Don't merge into atlas-4 until the two-phone check passes.
