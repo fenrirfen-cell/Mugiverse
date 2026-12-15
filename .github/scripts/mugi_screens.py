@@ -1558,12 +1558,15 @@ def fold_read_checks(f):
                 shot(f, "r00b_more_books_added")
     except Exception as e:
         print("more books", e, flush=True)
-    for _ in range(4):
-        if node_with("Switch to Watch") and any(t in ("Browse", "Updates") for t, d, *_ in boxes()):
+    def on_library():
+        tx = [t for t, d, *_ in boxes()]
+        return node_with("Switch to Watch") is not None and "Updates" in tx and "Installed sources" not in tx
+    for _ in range(5):
+        if on_library():
             break
-        adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
-    ensure_app()
-    tap_text("Library", exact=True); time.sleep(3)
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
+        ensure_app()
+    print("on library", on_library(), [t for t, d, *_ in boxes() if t][:20], flush=True)
     shot(f, "r01_library_top")
     steady_targets(f, "read", "read")
     scroll(-3000); scroll(-3000); time.sleep(1.5)
