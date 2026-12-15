@@ -63,6 +63,27 @@ internal object AtlasExpansionWiring {
                     .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
             )
         }
+        // Shared Trackers (PDF p.17, ROUND 8b host wiring): the reader's trackers with their real status in the one
+        // Cinema Trackers screen; sign-in opens the reader's own tracking settings (its login dialogs / OAuth); the
+        // Library's Trackers entries open the shared screen on the Cinema side.
+        com.nuvio.app.mugi.MugiTrackersRow.refreshReader = {
+            com.nuvio.app.mugi.MugiTrackersRow.readerTrackers.value = runCatching {
+                eu.kanade.presentation.more.settings.screen.MugiSharedTrackers.snapshot().associate {
+                    it.id to com.nuvio.app.mugi.MugiTrackersRow.ReaderTracker(it.id, it.name, it.loggedIn, it.account)
+                }
+            }.getOrNull()
+        }
+        com.nuvio.app.mugi.MugiTrackersRow.readerSignIn = { _ ->
+            modes.startFromCurrent(
+                modes.readActivityIntent(app)
+                    .setAction("eu.kanade.tachiyomi.TRACKERS")
+                    .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+            )
+        }
+        eu.kanade.presentation.more.settings.screen.MugiSharedTrackers.openShared = {
+            modes.openWatchFromCurrent()
+            com.nuvio.app.mugi.MugiTrackersRow.open()
+        }
         // Cinema assistant → Library's Reading Assistant (only the typed/spoken request is passed; switch on tap)
         com.nuvio.app.assistant.AssistantLibraryBridge.askLibrary = { query ->
             modes.startFromCurrent(

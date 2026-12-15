@@ -59,6 +59,12 @@ internal class ReadModeController(
         activity.startActivity(intent, fade(activity))
     }
 
+    /** Shared Trackers from the Library: back to Cinema (the caller then opens its Trackers page). */
+    fun openWatchFromCurrent() {
+        val activity = currentActivity?.get() ?: return
+        openWatch(activity)
+    }
+
     /** From the Read side (called by Tsundoku's switch). */
     fun openWatch(activity: Activity) {
         // tell the Watch side to show Watch (not whatever mode it was last on)
