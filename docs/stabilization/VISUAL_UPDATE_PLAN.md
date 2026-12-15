@@ -559,3 +559,35 @@ Baseline r727. Commits: reader 1c64109e + ac504987 (feature/library-home), app p
 4. p.18–21 Settings group pages (Account & Profiles rows, Appearance & Layout, Privacy & Safety, Sources & Extensions,
    Playback & Reading, Library & Tracking, Advanced) — one header each is done; the grouped row styling per PDF is not.
 5. One combined APK (test-build-request.txt: run id, tag, notes WITHOUT double quotes).
+
+## ROUND 8b (Dec 15) — Settings + shared Trackers only (other Claude owns islands, wheel, Find book, APK)
+Scope: PDF p.15–21 items 3 (shared Trackers, p.17) and 4 (Settings group pages, p.18–21). Files touched only in
+composeApp features/settings/, mugi/MugiTrackersRow.kt, reader SettingsTrackingScreen.kt.
+### Item 3 — shared Trackers (p.17)
+Commits: reader da8474f (feature/library-home), app 3538441 (feature/atlas-4, pins da8474f).
+- App: `MugiSharedTrackersPage.kt` (SharedTrackers specs/split/label + `mugiSharedTrackersContent`). Modern
+  (`mugiOnNow() && MugiAppStyle.modern`): `trackingSettingsContent` (SettingsPage.TraktAuthentication) shows the
+  shared list instead of the three provider cards; Library Source / Watch Progress / viewing / anime ids / MDBList
+  lists sections unchanged below. Rows: Watching (Trakt, AniList "Anime & manga", MyAnimeList "Anime & manga", Simkl,
+  MDBList) · Manga & comics (Kitsu, MangaUpdates) · Novels (NovelUpdates) · "More trackers" collapsed (MangaBaka;
+  NovelList, RanobeDB; Shikimori, Hikka, Bangumi; Komga, Kavita, Suwayomi "Two-way"); connected More trackers stay in
+  the visible part. Status: "Connected · account" / "Sign in" / "Unavailable" (Trakt/Simkl without client keys →
+  Unavailable; key editor still inside their card). Trakt/Simkl/MDBList rows open their existing card inline
+  (`TrackingProviderCards(only = …)`), so sign-in, keys, sync, disconnect are unchanged.
+- `MugiTrackersRow.open()` now opens "TraktAuthentication" (the tracking page) — before it opened "Integrations"
+  (TMDB/MDBList/Debrid), which was the wrong page. connectedCount also counts logged-in reader trackers.
+- Bridge (MugiTrackersRow): `readerTrackers` (null = reader not reporting → rows say Unavailable), `readerSignIn`,
+  `refreshReader`. Reader: `MugiSharedTrackers` (snapshot of TrackerManager.trackers: id, name, isLoggedIn,
+  username; `openShared` hook; `openTrackers(openReaderScreen)` for Library entries).
+- NEEDS THE OTHER CLAUDE (outside my allowed files):
+  1. androidApp ReadModeController (host wiring), e.g.
+     `MugiTrackersRow.refreshReader = { MugiTrackersRow.readerTrackers.value = MugiSharedTrackers.snapshot().associate { it.id to MugiTrackersRow.ReaderTracker(it.id, it.name, it.loggedIn, it.account) } }`
+     and call it once at start + when Read returns; `MugiTrackersRow.readerSignIn = { _ -> open the reader and push
+     SettingsTrackingScreen (its own login dialogs / OAuth), refresh on return }`;
+     `MugiSharedTrackers.openShared = { switch to Cinema; MugiTrackersRow.open() }`.
+  2. Reader Library entries that open trackers today (FenrirReadWordmarkMenu "Trackers"/More menu, Library ⋮) →
+     `MugiSharedTrackers.openTrackers { navigator.push(SettingsTrackingScreen) }`.
+  Until 1–2 are done: Cinema's Trackers works (Trakt/Simkl/MDBList real; reader rows "Unavailable"); Library still
+  opens the reader's own tracking screen.
+- Tests: SharedTrackersTest (order, AniList/MAL once, connected More stays visible, Two-way, labels).
+  Build 7290 = run 49519026384 (compile + tests, publish off).
