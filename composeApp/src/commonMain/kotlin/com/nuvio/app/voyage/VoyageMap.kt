@@ -110,7 +110,17 @@ internal fun VoyageMapScreen(onBack: () -> Unit, bottom: Dp) {
                     VoyageMapIsland("Novels Island", Res.drawable.island_novels, novels, "chapters"),
                 )
             }
-            VoyageMode.ANI_DRAMA -> {
+            VoyageMode.ANI_DRAMA -> if (com.nuvio.app.mugi.MugiAppStyle.modern) {
+                // r734 p.3: separate Anime and Asian Drama episode counts (same rules as Captain's Log), all time
+                fun ep(w: com.nuvio.app.features.watched.WatchedItem) = !w.type.equals("movie", true) && (w.season != null && w.episode != null || !w.videoId.isNullOrBlank())
+                val eps = inputs.watched.filter { ep(it) }
+                val anime = eps.count { logCategoryOf(it.id, it.type, true, dramaIds) == LogCategory.ANIME }.toLong()
+                val drama = eps.count { logCategoryOf(it.id, it.type, true, dramaIds) == LogCategory.DRAMA }.toLong()
+                listOf(
+                    VoyageMapIsland("Anime Island", Res.drawable.island_anime, anime, if (anime == 1L) "episode" else "episodes"),
+                    VoyageMapIsland("Asian Drama Island", Res.drawable.island_kdrama, drama, if (drama == 1L) "episode" else "episodes"),
+                )
+            } else {
                 val anime = inputs.watched.count { voyageModeForWatch(it.id, it.type) == VoyageMode.ANI_DRAMA }.toLong()
                 val drama = inputs.watched.count { it.id in dramaIds }.toLong()
                 listOf(
@@ -510,6 +520,13 @@ private fun ModernVoyageMap(mode: VoyageMode, islands: List<VoyageMapIsland>, su
                 return@Column
             }
             val total = islands.sumOf { it.count }
+            val sameUnit = islands.map { it.unit.removeSuffix("s") }.distinct().size == 1
+            // r734 p.3: the percentages are a share of viewing in this view, all time; say so and show the denominator
+            Text(
+                if (sameUnit) "Share of viewing · all time" else "Share of items watched · all time",
+                color = com.nuvio.app.mugi.MugiModern.Text, fontWeight = FontWeight.SemiBold, fontSize = 17.sp,
+                modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+            )
             islands.forEach { isl ->
                 val share = if (total > 0) isl.count.toFloat() / total else 0f
                 val label = isl.name.removeSuffix(" Island")
@@ -518,24 +535,28 @@ private fun ModernVoyageMap(mode: VoyageMode, islands: List<VoyageMapIsland>, su
                     Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(shape)
                         .background(com.nuvio.app.mugi.MugiGlass.Smoke).border(1.dp, com.nuvio.app.mugi.MugiGlass.Edge, shape)
                         .padding(16.dp)
-                        .semantics { contentDescription = "$label: ${isl.count} ${isl.unit}, ${(share * 100).toInt()} percent of your voyage" },
+                        .semantics { contentDescription = "$label: ${isl.count} ${isl.unit}, ${(share * 100).toInt()} percent of viewing in this view" },
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(accent))
                         Spacer(Modifier.width(10.dp))
                         Text(label, color = com.nuvio.app.mugi.MugiModern.Text, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.weight(1f))
-                        Text("${isl.count} ${isl.unit}", color = com.nuvio.app.mugi.MugiModern.Text, fontSize = 15.sp)
+                        Text("${isl.count} ${isl.unit} · ${(share * 100).toInt()}%", color = com.nuvio.app.mugi.MugiModern.Text, fontSize = 15.sp)
                     }
                     Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f).height(8.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp)).background(com.nuvio.app.mugi.MugiModern.Border)) {
                             Box(Modifier.fillMaxWidth(share.coerceIn(0f, 1f)).height(8.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp)).background(accent))
                         }
-                        Spacer(Modifier.width(10.dp))
-                        Text("${(share * 100).toInt()}%", color = com.nuvio.app.mugi.MugiModern.Muted, fontSize = 13.sp)
                     }
                 }
             }
+            if (total > 0L) Text(
+                if (sameUnit) "$total ${islands.first().unit.removeSuffix("s")}${if (total == 1L) "" else "s"} across these categories (all of your watch history)"
+                else "$total items across these categories: ${islands.joinToString(" + ") { "${it.count} ${it.unit}" }} (all of your watch history)",
+                color = com.nuvio.app.mugi.MugiModern.Muted, fontSize = 13.sp, textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 10.dp, start = 24.dp, end = 24.dp),
+            )
             if (total == 0L) {
                 Text(
                     "Your voyage is just beginning.",

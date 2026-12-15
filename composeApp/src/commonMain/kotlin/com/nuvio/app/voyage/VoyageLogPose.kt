@@ -39,6 +39,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -112,6 +113,9 @@ internal fun VoyageLogPoseScreen(onBack: () -> Unit, bottom: Dp) {
     val inputs = rememberInputs()
     val showReading = LocalShowReading.current
     var dramaIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // r734 p.3: counts wait for the drama lookup, so the rows never flash "0 / 50" before the real numbers
+    var counted by remember { mutableStateOf(mode == VoyageMode.READ) }
+    val knownDramas = rememberDramaIds(inputs)
     LaunchedEffect(inputs.watched.size) {
         if (mode == VoyageMode.READ) return@LaunchedEffect
         val found = HashSet<String>()
@@ -123,8 +127,9 @@ internal fun VoyageLogPoseScreen(onBack: () -> Unit, bottom: Dp) {
                 if (region != null && region.isDrama) found += w.id
             }
         dramaIds = found
+        counted = true
     }
-    val headings = remember(inputs, mode, dramaIds) {
+    val headings = remember(inputs, mode, dramaIds, knownDramas) {
         fun isEpisode(w: com.nuvio.app.features.watched.WatchedItem) = !w.type.equals("movie", true)
         when (mode) {
             VoyageMode.READ -> {
@@ -136,7 +141,15 @@ internal fun VoyageLogPoseScreen(onBack: () -> Unit, bottom: Dp) {
                     LogPoseHeading("Novels", Res.drawable.recap_icon_red_book, novels, "ch."),
                 )
             }
-            VoyageMode.ANI_DRAMA -> listOf(
+            VoyageMode.ANI_DRAMA -> if (com.nuvio.app.mugi.MugiAppStyle.modern) {
+                // same Anime / Asian Drama rules as Captain's Log and Voyage Map; episodes only
+                val all = dramaIds + knownDramas
+                val eps = inputs.watched.filter { w -> !w.type.equals("movie", true) && (w.season != null && w.episode != null || !w.videoId.isNullOrBlank()) }
+                listOf(
+                    LogPoseHeading("Anime", Res.drawable.recap_icon_tv, eps.count { logCategoryOf(it.id, it.type, true, all) == LogCategory.ANIME }.toLong(), "episodes"),
+                    LogPoseHeading("Asian Drama", Res.drawable.recap_icon_masks, eps.count { logCategoryOf(it.id, it.type, true, all) == LogCategory.DRAMA }.toLong(), "episodes"),
+                )
+            } else listOf(
                 LogPoseHeading("Anime", Res.drawable.recap_icon_tv, inputs.watched.count { isEpisode(it) && voyageModeForWatch(it.id, it.type) == VoyageMode.ANI_DRAMA }.toLong(), "eps"),
                 LogPoseHeading("Dramas", Res.drawable.recap_icon_masks, inputs.watched.count { isEpisode(it) && it.id in dramaIds }.toLong(), "eps"),
             )
@@ -169,14 +182,25 @@ internal fun VoyageLogPoseScreen(onBack: () -> Unit, bottom: Dp) {
             if (mode == VoyageMode.READ && !showReading) {
                 item(key = "private") { VoyageEmpty("Reading is private", "Unlock Read to see your reading Log Pose.") }
             } else {
-                headings.forEach { h ->
+                if (com.nuvio.app.mugi.MugiAppStyle.modern && !counted) {
+                    item(key = "counting") {
+                        Text("Counting your episodes…", color = com.nuvio.app.mugi.MugiModern.Muted, fontSize = 14.sp, modifier = Modifier.padding(24.dp))
+                    }
+                } else headings.forEach { h ->
                     item(key = h.label) { LogPoseRow(h, accent) }
                 }
                 item(key = "note") {
                     Text(
-                        "Waypoints are fixed milestones; your counts come from what you've finished on this phone.",
-                        color = PoseCream.copy(alpha = 0.6f), fontSize = 11.sp,
-                        modifier = Modifier.padding(horizontal = 24.dp),
+                        if (com.nuvio.app.mugi.MugiAppStyle.modern) {
+                            "Progress toward each milestone, from everything you've finished on this phone (all time). " +
+                                "This is not the share of viewing shown on Voyage Map."
+                        } else "Waypoints are fixed milestones; your counts come from what you've finished on this phone.",
+                        color = if (com.nuvio.app.mugi.MugiAppStyle.modern) com.nuvio.app.mugi.MugiModern.Muted else PoseCream.copy(alpha = 0.6f),
+                        fontSize = if (com.nuvio.app.mugi.MugiAppStyle.modern) 13.sp else 11.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        // clear of the system navigation bar
+                        modifier = Modifier.padding(horizontal = 24.dp)
+                            .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBars),
                     )
                 }
             }
@@ -377,7 +401,7 @@ private fun ModernLogPoseRow(h: LogPoseHeading, accent: Color) {
                 "Manga" -> androidx.compose.material.icons.Icons.AutoMirrored.Rounded.MenuBook
                 "Novels" -> androidx.compose.material.icons.Icons.Rounded.Bookmark
                 "Movies" -> androidx.compose.material.icons.Icons.Rounded.Movie
-                "Dramas" -> androidx.compose.material.icons.Icons.Rounded.TheaterComedy
+                "Dramas", "Asian Drama" -> androidx.compose.material.icons.Icons.Rounded.TheaterComedy
                 else -> androidx.compose.material.icons.Icons.Rounded.Tv
             }
             androidx.compose.material3.Icon(icon, null, tint = accent, modifier = Modifier.size(30.dp))

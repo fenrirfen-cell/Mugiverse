@@ -262,7 +262,12 @@ internal fun VoyageRecapScreen(onBack: () -> Unit, bottom: androidx.compose.ui.u
             item(key = "metrics") { RecapStatsPanel(data.metrics, accent) }
             if (!data.hasAnyData) {
                 item(key = "empty") {
-                    RecapEmpty(when (mode) {
+                    RecapEmpty(
+                        // r734 p.3: the empty state names the selected period
+                        title = if (com.nuvio.app.mugi.MugiAppStyle.modern) {
+                            "No ${if (mode == VoyageMode.READ) "reading" else "viewing"} activity ${if (range == VoyageRange.YEAR) "this year" else "this month"}"
+                        } else null,
+                        message = when (mode) {
                         VoyageMode.READ -> "Start reading a manga or novel and your ${period.lowercase()}'s recap fills in here."
                         VoyageMode.ANI_DRAMA -> "Start watching an anime or a drama and your ${period.lowercase()}'s recap fills in here."
                         else -> "Start watching a film or a show and your ${period.lowercase()}'s recap fills in here."
@@ -392,12 +397,12 @@ private fun RecapStatsPanel(metrics: List<RecapMetric>, accent: Color) {
 
 /** Nothing yet in this period: a small ship and a nudge to start. */
 @Composable
-private fun RecapEmpty(message: String) {
+private fun RecapEmpty(title: String? = null, message: String) {
     Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(top = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (com.nuvio.app.mugi.MugiAppStyle.modern) androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.AutoAwesome, null, tint = Color(0xFFFFBE32), modifier = Modifier.size(48.dp))
         else Image(painterResource(Res.drawable.sailing_ship_small), null, modifier = Modifier.size(width = 84.dp, height = 80.dp))
         Spacer(Modifier.height(6.dp))
-        Text(if (com.nuvio.app.mugi.MugiAppStyle.modern) "Your voyage is just beginning." else "Your voyage awaits", color = if (com.nuvio.app.mugi.MugiAppStyle.modern) com.nuvio.app.mugi.MugiModern.Text else RecapGold, fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+        Text(title ?: if (com.nuvio.app.mugi.MugiAppStyle.modern) "Your voyage is just beginning." else "Your voyage awaits", color = if (com.nuvio.app.mugi.MugiAppStyle.modern) com.nuvio.app.mugi.MugiModern.Text else RecapGold, fontFamily = VoyageSerif, fontWeight = FontWeight.Bold, fontSize = 20.sp)
         Spacer(Modifier.height(4.dp))
         Text(message, color = RecapCream.copy(alpha = 0.85f), fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 12.dp))
     }
