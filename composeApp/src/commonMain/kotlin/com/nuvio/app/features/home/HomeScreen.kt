@@ -1558,8 +1558,8 @@ fun HomeScreen(
                 }
             }
             // MugiVerse (handoff Dec 15): the last shelf (e.g. Rediscover) can always scroll fully above the dock
-            if (com.nuvio.app.mugi.mugiOn()) {
-                item(key = "mugi_dock_clearance", contentType = "mugi_dock_clearance") {
+            item(key = "mugi_dock_clearance", contentType = "mugi_dock_clearance") {
+                if (com.nuvio.app.mugi.mugiOn()) {
                     val dock = com.nuvio.app.mugi.MugiBarSpace.height.value.takeIf { it > 0.dp } ?: 100.dp
                     androidx.compose.foundation.layout.Spacer(Modifier.fillMaxWidth().height(dock + 16.dp))
                 }
