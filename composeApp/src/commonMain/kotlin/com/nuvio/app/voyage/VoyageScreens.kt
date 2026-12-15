@@ -469,6 +469,8 @@ private fun ContinueCard(item: VoyageContinueItem, onResume: () -> Unit) {
 
 @Composable
 private fun CaptainsLogScreen(onBack: () -> Unit, bottom: androidx.compose.ui.unit.Dp) {
+    // Modern (r734 handoff p.3 / p.5): its own layout in ModernCaptainsLog.kt; Voyage keeps the code below
+    if (com.nuvio.app.mugi.MugiAppStyle.modern) { ModernCaptainsLog(onBack, bottom); return }
     val inputs = rememberInputs()
     var mode by remember { mutableStateOf(VoyageMode.ALL) }
     var range by remember { mutableStateOf(VoyageRange.WEEK) }
@@ -2148,7 +2150,7 @@ private fun ModernStreakCard(current: Int, best: Int, accent: Color) {
 
 /** Modern Log: Bounties with how many are earned out of all of them. */
 @Composable
-private fun ModernBountiesCard(earned: Int, total: Int) {
+internal fun ModernBountiesCard(earned: Int, total: Int) {
     val amber = Color(0xFFFFBE32)
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(16.dp))

@@ -91,9 +91,12 @@ fun mediaDna(
     now: Long,
     localDay: (Long) -> Long,
     hourOf: (Long) -> Int,
+    /** Captain's Log (Modern): its own period start (Week / Month / Year); null = use [range]. */
+    fromDayOverride: Long? = null,
+    useOverride: Boolean = false,
 ): MediaDnaResult {
     val today = localDay(now)
-    val from = range.days?.let { today - it + 1 }
+    val from = if (useOverride) fromDayOverride else range.days?.let { today - it + 1 }
     fun inRange(ms: Long) = ms > 0 && (from == null || localDay(ms) >= from)
     val w = watched.filter { inRange(it.markedAtEpochMs) }
     val books = read?.books.orEmpty().filter { !isPrivateBook(it.mangaId) }
@@ -175,10 +178,17 @@ fun mediaDna(
  * reading, and only the regular Library. Can be hidden.
  */
 @Composable
-fun MediaDnaSection(inputs: VoyageInputs, showReading: Boolean) {
+fun MediaDnaSection(
+    inputs: VoyageInputs,
+    showReading: Boolean,
+    /** Modern Captain's Log (r734 handoff p.5): formats, watch time, completion and time of day live in the Log's own
+     *  cards, so Media DNA shows only the genre breakdown, Picked for you and Forgotten favourites (no repeated counts). */
+    statsInLog: Boolean = false,
+) {
     val x by AtlasXStore.data.collectAsState()
     var range by remember { mutableStateOf(DnaRange.ALL) }
     var how by remember { mutableStateOf(false) }
+    var genresOpen by remember { mutableStateOf(false) }
     if (x.dnaHidden) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Media DNA is hidden", color = X.Muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
@@ -216,7 +226,13 @@ fun MediaDnaSection(inputs: VoyageInputs, showReading: Boolean) {
                 }.padding(12.dp),
             )
         }
-        Note(if (showReading) "Your taste profile from what you watch and read, on this device." else "Your taste profile from what you watch. Reading is private, so it isn't included.")
+        Note(
+            when {
+                statsInLog -> "Your taste profile from what you watch." // the Log has the one privacy note at the top
+                showReading -> "Your taste profile from what you watch and read, on this device."
+                else -> "Your taste profile from what you watch. Reading is private, so it isn't included."
+            },
+        )
         ChipRow { DnaRange.entries.forEach { r -> XChip(r.label, r == range) { range = r } } }
         if (dna == null) {
             Note("Working it out…", Modifier.padding(vertical = 8.dp))
@@ -224,6 +240,28 @@ fun MediaDnaSection(inputs: VoyageInputs, showReading: Boolean) {
         }
         if (dna.events == 0 && dna.watchMinutes == 0L && dna.readMinutes == 0L) {
             Note("Not enough activity in this range yet. Watch or read a little and your profile fills in.", Modifier.padding(vertical = 8.dp))
+            return@Column
+        }
+        if (statsInLog) {
+            // p.5: one row "Genre breakdown · Genre data for X of Y saved titles ›" that opens the bars in place
+            if (dna.genres.isNotEmpty() || dna.genreCoverage.second > 0) Glass(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                        .clickable(role = Role.Button, onClickLabel = if (genresOpen) "Hide genre breakdown" else "Show genre breakdown") { genresOpen = !genresOpen },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Genre breakdown", color = X.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Genre data for ${dna.genreCoverage.first} of ${dna.genreCoverage.second} ${if (showReading) "titles and books" else "titles"}", color = X.Muted, fontSize = 12.sp)
+                    }
+                    Text(if (genresOpen) "⌃" else "›", color = X.Text, fontSize = 20.sp)
+                }
+                if (genresOpen) {
+                    dna.genres.forEach { ShareBar(it) }
+                    Text("Only titles that carry genre data (My List entries) are counted.", color = X.Muted, fontSize = 11.sp)
+                }
+            }
+            DnaPicksAndFavourites(inputs, showReading, dna, compact = true)
             return@Column
         }
         if (dna.genres.isNotEmpty()) Glass(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
@@ -289,7 +327,8 @@ fun MediaDnaSection(inputs: VoyageInputs, showReading: Boolean) {
  * days). Local only: no request is made. Private books never appear.
  */
 @Composable
-private fun DnaPicksAndFavourites(inputs: VoyageInputs, showReading: Boolean, dna: MediaDnaResult) {
+private fun DnaPicksAndFavourites(inputs: VoyageInputs, showReading: Boolean, dna: MediaDnaResult, compact: Boolean = false) {
+    var seeAll by remember { mutableStateOf(false) }
     val now = remember { nowMs() }
     val isPrivate: (Long) -> Boolean = { runCatching { VoyageBridge.isPrivateBook(it) }.getOrDefault(true) }
     val picks = remember(inputs, showReading, dna.genres) {
@@ -297,7 +336,7 @@ private fun DnaPicksAndFavourites(inputs: VoyageInputs, showReading: Boolean, dn
         dnaPicks(
             genres = dna.genres, saved = inputs.library.distinctBy { it.id }, touched = touched,
             books = if (showReading) inputs.read?.books.orEmpty() else emptyList(), isPrivateBook = isPrivate,
-            excluded = { false }, now = now, savedAt = { it.savedAtEpochMs }, limit = 6,
+            excluded = { false }, now = now, savedAt = { it.savedAtEpochMs }, limit = if (compact) 40 else 6,
         )
     }
     val favourites = remember(inputs, showReading) {
@@ -315,6 +354,7 @@ private fun DnaPicksAndFavourites(inputs: VoyageInputs, showReading: Boolean, dn
     }
     @Composable
     fun row(p: DnaPick) {
+        if (compact) { CompactPickRow(p); return }
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClickLabel = "Open ${p.title}") {
                 if (p.openId != null) AtlasXNav.pendingOpen.value = com.nuvio.app.features.home.MetaPreview(id = p.openId, type = p.openType ?: "movie", name = p.title, poster = p.poster)
@@ -329,14 +369,55 @@ private fun DnaPicksAndFavourites(inputs: VoyageInputs, showReading: Boolean, dn
         }
     }
     if (picks.isNotEmpty()) Glass(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-        Text("Picked for you", color = X.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        Text("From your My List${if (showReading) " and Library" else ""}, not started yet, ranked by your genre shares.", color = X.Muted, fontSize = 11.sp)
-        picks.forEach { row(it) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Picked for you", color = X.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            if (compact && picks.size > 3) Text(
+                if (seeAll) "Show less" else "See all (${picks.size})", color = X.Accent, fontSize = 13.sp,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { seeAll = !seeAll }.padding(8.dp),
+            )
+        }
+        Text(
+            if (compact) "Unstarted titles from My List${if (showReading) " and Library" else ""}."
+            else "From your My List${if (showReading) " and Library" else ""}, not started yet, ranked by your genre shares.",
+            color = X.Muted, fontSize = 11.sp,
+        )
+        (if (compact && !seeAll) picks.take(3) else picks).forEach { row(it) }
     }
     if (favourites.isNotEmpty()) Glass(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
         Text("Forgotten favourites", color = X.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         Text("Loved, then left for six months or more: your scores, rewatches and long runs. Finishing alone doesn't count.", color = X.Muted, fontSize = 11.sp)
         favourites.forEach { row(it) }
+    }
+}
+
+/** p.5: poster, title, matched genres and saved age (or viewing history); the whole row opens the title page. */
+@Composable
+private fun CompactPickRow(p: DnaPick) {
+    val genres = p.why.removePrefix("Matches your top genres: ").takeIf { p.why.startsWith("Matches your top genres: ") }
+        ?.substringBefore(" · ")?.split(",")?.map { it.trim().replaceFirstChar { c -> c.uppercase() } }?.filter { it.isNotEmpty() }
+    val line1 = genres?.joinToString(" · ") ?: p.why.substringBefore(" · ")
+    val line2 = (if (genres != null) p.why.substringAfter(" · ", "") else p.why.substringAfter(" · ", ""))
+        .takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() }
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClickLabel = "Open ${p.title}") {
+            if (p.openId != null) AtlasXNav.pendingOpen.value = com.nuvio.app.features.home.MetaPreview(id = p.openId, type = p.openType ?: "movie", name = p.title, poster = p.poster)
+            else AtlasXHooks.findInLibrary?.invoke(p.title)
+        }.padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(44.dp).height(62.dp).clip(RoundedCornerShape(6.dp)).background(X.Border)) {
+            if (!p.poster.isNullOrBlank()) coil3.compose.AsyncImage(
+                model = p.poster, contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.matchParentSize(),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(p.title, color = X.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(line1, color = X.Muted, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            line2?.let { Text(it, color = X.Muted, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+        }
+        Text("›", color = X.Text, fontSize = 20.sp, modifier = Modifier.padding(start = 6.dp))
     }
 }
 
