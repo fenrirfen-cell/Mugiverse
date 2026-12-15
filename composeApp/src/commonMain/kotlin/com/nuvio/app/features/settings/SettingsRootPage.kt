@@ -449,7 +449,10 @@ private fun LazyListScope.mugiSettingsRootContent(
     } else {
         item(key = "mugi-group-${group.name}") {
             androidx.compose.foundation.layout.Column {
-                when (group) {
+                // Modern: the group pages of design handoff p.18–21 (one header from the screen, compact rows)
+                if (com.nuvio.app.mugi.MugiAppStyle.modern && MugiGroupPages.modernPage(group)) {
+                    MugiModernGroupPage(group, isTablet, onPageClick, onSwitchProfileClick)
+                } else when (group) {
                     MugiSettingsGroup.AccountProfiles -> {
                         SettingsGroup(isTablet = isTablet) {
                             val kids = com.nuvio.app.core.storage.MugiLocalProfileGate.isKids
@@ -697,6 +700,136 @@ private fun MugiProfileCard(onSwitchProfileClick: (() -> Unit)?) {
 }
 
 
+/** Which Modern group pages use the p.18–21 layout (Privacy & Safety keeps its own sections from mugi/voyage). */
+internal object MugiGroupPages {
+    fun modernPage(g: MugiSettingsGroup): Boolean = g != MugiSettingsGroup.PrivacySafety
+}
+
+/** p.19 list rows: outline icon, title, readable secondary line, chevron; full-width dividers; no card. */
+@Composable
+private fun MugiListRow(title: String, subtitle: String?, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).mugiPress(title, onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = MugiSettingsColors.Text, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.width(16.dp))
+        androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+            Text(title, color = MugiSettingsColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            if (!subtitle.isNullOrBlank()) Text(subtitle, color = MugiSettingsColors.Secondary, fontSize = 13.sp, maxLines = 2)
+        }
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MugiSettingsColors.Text, modifier = Modifier.size(22.dp))
+    }
+}
+
+@Composable
+private fun MugiListDivider() {
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(MugiSettingsColors.Text.copy(alpha = 0.10f)))
+}
+
+/**
+ * Design handoff p.18–21, Modern group pages. Same routes and values as before; only the layout changes:
+ * Account & Profiles = PROFILE label + Account / Switch Profile cards (p.18); Appearance & Layout = APP STYLE tiles,
+ * ACCENT COLOUR swatches, then Appearance / Layout / Appearance & Motion cards (p.18), then Open on start and Streaming
+ * services (p.20 keeps them); Sources & Extensions, Playback, Library & Tracking, Notifications, Advanced, About = flat
+ * rows with dividers (p.19). The screen draws the one Back/title header; the list keeps its bottom inset.
+ */
+@Composable
+private fun MugiModernGroupPage(
+    group: MugiSettingsGroup,
+    isTablet: Boolean,
+    onPageClick: (SettingsPage) -> Unit,
+    onSwitchProfileClick: (() -> Unit)?,
+) {
+    val kids = com.nuvio.app.core.storage.MugiLocalProfileGate.isKids
+    when (group) {
+        MugiSettingsGroup.AccountProfiles -> {
+            MugiSectionLabel("PROFILE")
+            if (!kids) MugiCard(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {
+                MugiSettingsRow("Account", "Account and sync status", Icons.Outlined.ManageAccounts, onClick = { onPageClick(SettingsPage.Account) })
+            }
+            val onSwitch: (() -> Unit)? = com.nuvio.app.mugi.MugiLocalProfiles.showChooser ?: onSwitchProfileClick
+            if (onSwitch != null) MugiCard(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {
+                MugiSettingsRow("Switch Profile", "Change to a different profile", Icons.Default.People, onClick = onSwitch)
+            }
+        }
+        MugiSettingsGroup.AppearanceLayout -> {
+            if (com.nuvio.app.mugi.MugiStyle.isAvailable) {
+                MugiSectionLabel("APP STYLE")
+                Text("Choose the look and feel of MugiVerse.", color = MugiSettingsColors.Text, fontSize = 14.sp, modifier = Modifier.padding(start = 24.dp, bottom = 4.dp))
+                AppStyleRow()
+                MugiAccentPicker()
+            }
+            MugiCard(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {
+                MugiSettingsRow("Appearance", "Themes, app icon, and language", Icons.Outlined.Brush, onClick = { onPageClick(SettingsPage.Appearance) })
+            }
+            MugiCard(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {
+                MugiSettingsRow("Layout", "Home, cards, details, streams, and navigation", Icons.Outlined.VideoLibrary, onClick = { onPageClick(SettingsPage.Layout) })
+            }
+            // Appearance & Motion (animations, haptics, sound and decoration): its own existing entry
+            com.nuvio.app.voyage.AppearanceSettingsEntry()
+            if (com.nuvio.app.mugi.MugiStyle.isAvailable) {
+                StartupInlineRow()
+                StreamingServicesRow()
+            }
+        }
+        MugiSettingsGroup.PrivacySafety -> Unit
+        MugiSettingsGroup.SourcesExtensions -> if (!kids) {
+            if (com.nuvio.app.readmode.FenrirSources.openReadExtensions != null) {
+                val total = rememberInstalledSourceCount()
+                MugiListRow(
+                    "Sources",
+                    "Stremio · Aniyomi · CloudStream · Manga · Novel" + if (total > 0) " · $total installed" else "",
+                    Icons.Outlined.Layers,
+                ) { com.nuvio.app.readmode.FenrirSourcesHub.open() }
+                MugiListDivider()
+            }
+            MugiListRow("Content & Discovery", "Manage addons and discovery sources", Icons.Outlined.Explore) { onPageClick(SettingsPage.ContentDiscovery) }
+            MugiListDivider()
+        }
+        MugiSettingsGroup.PlaybackReading -> {
+            val rows = listOf(
+                Triple("Player interface", "Player and reader preferences", SettingsPage.PlaybackInterface),
+                Triple("Audio", "Audio tracks, language, and output", SettingsPage.PlaybackAudio),
+                Triple("Subtitles", "Subtitle tracks, style, and sync", SettingsPage.PlaybackSubtitles),
+                Triple("Video", "Video quality, codecs, and playback", SettingsPage.PlaybackVideo),
+                Triple("Buffer and cache", "Buffer size, cache storage, and cleanup", SettingsPage.PlaybackBuffer),
+                Triple("P2P streaming", "Peer-to-peer streaming options", SettingsPage.PlaybackP2p),
+            )
+            val icons = listOf(Icons.Outlined.PlayCircle, Icons.Outlined.Tune, Icons.Outlined.Info, Icons.Outlined.VideoLibrary, Icons.Outlined.Layers, Icons.Outlined.Explore)
+            rows.forEachIndexed { i, (t, d, page) ->
+                MugiListRow(t, d, icons[i]) { onPageClick(page) }
+                MugiListDivider()
+            }
+            // the rest of the existing Playback page (player choice, stream selection, up next, skip segments)
+            MugiListRow("More playback settings", "Player, stream selection, up next and skipping", Icons.Outlined.Settings) { onPageClick(SettingsPage.Playback) }
+            MugiListDivider()
+        }
+        MugiSettingsGroup.LibraryTracking -> if (!kids) {
+            MugiListRow("Trackers", "Watching, reading and self-hosted trackers · Library Source · Watch Progress", Icons.Outlined.Layers) { onPageClick(SettingsPage.TraktAuthentication) }
+            MugiListDivider()
+            MugiListRow(stringResource(SettingsPage.Integrations.titleRes), stringResource(Res.string.compose_settings_root_integrations_description), Icons.Outlined.Tune) { onPageClick(SettingsPage.Integrations) }
+            MugiListDivider()
+        }
+        MugiSettingsGroup.Notifications -> {
+            MugiListRow(stringResource(SettingsPage.Notifications.titleRes), stringResource(Res.string.compose_settings_root_notifications_description), Icons.Outlined.Notifications) { onPageClick(SettingsPage.Notifications) }
+            MugiListDivider()
+        }
+        MugiSettingsGroup.Advanced -> {
+            // the switches (Remember Last Profile, Sentry Crash Reports) and Clear Continue Watching Cache live on the
+            // existing Advanced page, which keeps their state and behaviour
+            MugiListRow(stringResource(SettingsPage.Advanced.titleRes), "Remember last profile, crash reports, clear Continue Watching cache", Icons.Outlined.Settings) { onPageClick(SettingsPage.Advanced) }
+            MugiListDivider()
+        }
+        MugiSettingsGroup.About -> {
+            MugiListRow(stringResource(SettingsPage.About.titleRes), stringResource(Res.string.compose_settings_root_about_description), Icons.Outlined.Info) { onPageClick(SettingsPage.About) }
+            MugiListDivider()
+        }
+    }
+    // bottom clearance so the last row scrolls clear of the dock (p.16 / p.19)
+    Spacer(Modifier.height(24.dp))
+}
+
 /** MugiVerse style: Modern (smooth gold hat, matte compass) or Voyage (woven hat, antique brass). */
 
 
@@ -719,6 +852,35 @@ private fun MugiSectionLabel(label: String) {
 private fun MugiAccentPicker() {
     val settings by com.nuvio.app.mugi.MugiMotion.settings.collectAsStateWithLifecycle()
     val current = com.nuvio.app.mugi.MugiAccent.of(settings)
+    if (com.nuvio.app.mugi.MugiAppStyle.modern) {
+        // p.18: "ACCENT COLOUR" label, a row of round swatches with their names; the chosen one ringed
+        MugiSectionLabel("ACCENT COLOUR")
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
+        ) {
+            com.nuvio.app.mugi.MugiAccent.choices.forEach { (name, hex) ->
+                val chosen = settings.accentHex == hex
+                val swatch = com.nuvio.app.mugi.MugiAccent.of(settings.copy(accentHex = hex))
+                androidx.compose.foundation.layout.Column(
+                    Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
+                        .clickable(onClickLabel = "Use $name accent") { com.nuvio.app.mugi.MugiAccent.set(hex) }
+                        .semantics { selected = chosen }
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    androidx.compose.foundation.layout.Box(
+                        Modifier.size(30.dp).clip(CircleShape)
+                            .then(if (chosen) Modifier.border(2.dp, MugiSettingsColors.Text, CircleShape) else Modifier)
+                            .padding(if (chosen) 3.dp else 0.dp).clip(CircleShape).background(swatch),
+                    )
+                    Spacer(Modifier.size(4.dp))
+                    Text(name, color = MugiSettingsColors.Text, fontSize = 12.sp, maxLines = 1)
+                }
+            }
+        }
+        return
+    }
     MugiCard(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
         androidx.compose.foundation.layout.Column(Modifier.padding(16.dp)) {
             Text("Accent colour", color = MugiSettingsColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
