@@ -751,3 +751,15 @@ Rediscover scrolled to the bottom, the hero on Anime / Asian Drama.
 Next: main Claude merges (already on both branches), builds the combined APK.
 Owner decision (Dec 15, 12:03): keep the author as a small secondary line under Type · Status on the book page when
 available (as in 279ba0dd). Integrate ROUND 10b (reader 279ba0dd, app through c4a9429) into the combined build.
+
+### ROUND 10 RESULT — combined test APK r734 POSTED
+APK: https://github.com/fenrirfen-cell/Mugiverse/releases/download/test-visual-r734/MugiVerse-test-visual-r734.apk
+Build 734 = run 49597877333 (app pins reader 77811b7a = ROUND 10 + 10b): 2409 / 903 tests, 0 failures.
+Verified on the emulator (r733 foldread run 49590885734, Fold cover + inner): wheel focus on the real grid (cyan edge,
+lift, others softened, grid follows; recording r14_wheel_recording.mp4 on mugi-screens-atlas-4-foldread), hold page,
+release → ReaderActivity for unread and started books, Back → Library, diagonal scrolls keep the category.
+Owner's Fold: Novels shelf focus (same shared grid item), lock / unlock island side by side (locked dock aligns to the
+open dock's measured bottom gap — needs the Library to have been open once since app start; emulator has no app PIN),
+Auto with a real faster backup (MugiAutoRaceTest only), novel release + Back, book page (header, progress, action row,
+Resume, author), Privacy & Safety + Advanced switches, Settings / Rediscover bottom clearance, Anime / Asian Drama
+featured titles, gold hat button look.
