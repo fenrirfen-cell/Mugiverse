@@ -138,10 +138,10 @@ private fun AniDramaScreenBody(
     val region = AniDramaRegion.entries[regionIndex]
     // Owner (Dec 14 17:56 ET): Modern opens full lists from the overview's shelf headings and "More lists";
     // Back returns to the overview (the p.5 top bar stays as it is)
-    val openList: ((Int) -> Unit)? = if (aetherRail) { index ->
+    val openList: ((Int) -> Unit)? = if (!aetherRail) null else ({ index: Int ->
         airingExpanded = false
         if (region == AniDramaRegion.Anime) animeChipIndex = index else dramaChipIndex = index
-    } else null
+    })
     val inList = aetherRail && (if (region == AniDramaRegion.Anime) animeChipIndex !in setOf(AnimeChip.Airing.ordinal, AnimeChip.Calendar.ordinal) else dramaChipIndex !in setOf(DramaChip.AiringNow.ordinal, DramaChip.Calendar.ordinal))
     com.nuvio.app.core.ui.PlatformBackHandler(enabled = inList) {
         if (region == AniDramaRegion.Anime) animeChipIndex = AnimeChip.Airing.ordinal else dramaChipIndex = DramaChip.AiringNow.ordinal
