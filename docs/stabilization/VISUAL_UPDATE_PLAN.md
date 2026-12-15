@@ -682,3 +682,18 @@ screens — code: same dock, compact disabled while locked), Watch from the lock
 anime link (needs a Reading Atlas–identified book), source fallback (Auto), hold timing feel.
 Still open: book header polish vs mockup (progress row, Next update / Tracking / WebView), Chapters resume marker
 styling; ROUND 8b item 4 leftovers (Privacy & Safety, p.20 alignment + Startup, Advanced switches, measured clearance).
+
+## ROUND 10 (Dec 15) — owner's 38765 + six items (r731 baseline). Split: items 1–4 this Claude, 5–6 the other ("ROUND 10b")
+Commits: reader 9a4cda51, app 9aa28400 + pin 0dc73293. Build 732 = run 49582282771 (compile/test check before merging 10b).
+1. Wheel focus: lift (6 %, 8 dp) + 2.5 dp cyan edge + others at 55 % now in `MugiWheelFocus` wrapping
+   `FenrirLibraryGridItem` (every grid: manga, novels, section grids — 38765 @0:07 was the Novels section grid, which
+   had no highlight); `MugiWheel.follow` keeps the focused cover in the upper 55 % (above the info card), also on
+   drag start. Novel release @0:09 was the novel reader loading (not a wheel fault) — check on the Fold.
+2. Cinema header: approved gold hat button = drawable mugi_gold_hat_button.webp (cut from Handoff-2 p.17), Log icon
+   = Icons.Outlined.Insights. Island / round button glass: unchanged (same foldGlass both sides).
+3. Lock island: done in r731 (same dock, compact disabled while locked) — Fold check pending (emulator has no PIN).
+4. Auto = fastest working source: ChapterLoader.raceAuto (preferred vs backup in parallel when both have the chapter,
+   first readable wins, preferred within TIE_MS=60 ms, MugiAutoRace remembers the winner 5 min so preview and reader
+   agree); manual choice and downloads untouched; copy "Auto opens the first working source. Progress and downloads
+   stay saved." Unit test MugiAutoRaceTest.
+Next: merge ROUND 10b, one build, short emulator pass (foldread recording of the highlight), post one APK.
