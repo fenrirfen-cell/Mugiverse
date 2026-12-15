@@ -1,8 +1,9 @@
-49444865431
-test-visual-r727
-MugiVerse r727 test build (not on the update channel). Replaces r726.
-- Watch: fast and slow returns to the top end exactly at the start in Movies, TV Shows, Anime and Asian Drama (Fold cover + inner, emulator).
-- Read: Library dock tap targets steady; Watch circle anchored; wheel drag shows covers with title and position, release stays in the Library (emulator with books).
-- p.10: Read the story cover shelf on anime/drama title pages (replaces the Based-on chip).
-- p.11: Surprise Me All / Movies / TV Shows / Anime / Asian Drama on both Cinema sides; My List title, rating and progress under the poster.
-- Not checked on the Fold yet.
+49527849822
+test-visual-r730
+MugiVerse r730 test build (not on the update channel). Replaces r727.
+- Read dock: flat cyan star, chevrons step one book at a time, wheel grip across the top edge; tap targets steady.
+- Read wheel: drag moves focus through the Library grid one book per tick (lift and cyan edge), one cover with book info above the island, hold about half a second for the whole page, release after a deliberate drag opens the reader at the saved page or the first page; a tap or cancel stays in the Library.
+- Library: a scroll that starts vertical stays in its category; deliberate sideways swipes still switch.
+- Find book (p.10): Read the story covers check pinned sources then the rest within about 5 s, Open book or No match.
+- Shared Trackers (p.17) from Cinema and Library, Settings group pages (p.18 to 21).
+- Not checked on the Fold yet: hold preview, release to reader, Back.
