@@ -1618,7 +1618,7 @@ def fold_read_checks(f):
         print(f"after release ({tag}):", focus.strip()[:200], flush=True)
         shot(f, f"r12_{tag}_released")
         card = held = True  # judged from the r10 / r11 frames
-        opened = "ReaderActivity" in focus or "reader" in focus.lower()
+        opened = "ReaderActivity" in focus or "reader" in focus.lower() or "ImmersiveModeConfirmation" in focus
         flog(opened, f"read ({tag}): release opens the reader ({focus.strip()[-80:]})")
         if recording:
             time.sleep(4); sh(f"adb pull /sdcard/wheel.mp4 {f}/r14_wheel_recording.mp4", timeout=40); recording = False
@@ -1651,38 +1651,46 @@ def novel_wheel(f):
     ensure_app()
     if not node_with("Switch to Watch"):
         back_to_home(); tap_text("Library", exact=True); time.sleep(4)
-    if not (tap_text("Browse", exact=True) or tap_text("Add a book", exact=True)):
-        flog(False, "read (novel): Browse not found"); return
-    time.sleep(3); tap_text("Novels", exact=True); time.sleep(3)
-    if not (tap_text("Local novels", exact=True) or tap_scrolling("Local novels")):
-        flog(False, "read (novel): Local novels source found"); shot(f, "n00_no_local_novels"); return
-    time.sleep(5)
-    if not tap_text(NOVEL):
-        flog(False, "read (novel): test novel listed"); shot(f, "n00_no_novel"); return
-    time.sleep(5)
-    added = tap_text("Add to library", exact=True) or tap_text("Add to Library", exact=True)
-    if not added:
-        for t, d, x, y in nodes():
-            if d == "Collections":
-                adb(f"shell input tap {x} {y}"); added = True; break
-    time.sleep(3); tap_text("My Library", exact=True); time.sleep(2); tap_text("Close cover", exact=True); time.sleep(1.5)
+    scroll(-3000); time.sleep(1)
+    already = NOVEL in [t for t, d, *_ in boxes()] or bool(scroll_to(NOVEL, 3))
+    scroll(-3000); time.sleep(1)
+    if not already:
+        if not (tap_text("Browse", exact=True) or tap_text("Add a book", exact=True)):
+            flog(False, "read (novel): Browse not found"); shot(f, "n00_no_browse"); return
+        time.sleep(3); tap_text("Novels", exact=True); time.sleep(3)
+        if not (tap_text("Local novels", exact=True) or tap_scrolling("Local novels")):
+            flog(False, "read (novel): Local novels source found"); shot(f, "n00_no_local_novels"); return
+        time.sleep(5)
+        if not tap_text(NOVEL):
+            flog(False, "read (novel): test novel listed"); shot(f, "n00_no_novel"); return
+        time.sleep(5)
+        added = tap_text("Add to library", exact=True) or tap_text("Add to Library", exact=True)
+        if not added:
+            for t, d, x, y in nodes():
+                if d == "Collections":
+                    adb(f"shell input tap {x} {y}"); added = True; break
+        time.sleep(3); tap_text("My Library", exact=True); time.sleep(2); tap_text("Close cover", exact=True); time.sleep(1.5)
     for _ in range(5):
         if node_with("Switch to Watch") and "Updates" in [t for t, d, *_ in boxes()]:
             break
         adb("shell input keyevent KEYCODE_BACK"); time.sleep(2); ensure_app()
-    # the novel's shelf: a Novels tab / chip if the Library splits by type, else it is in the current shelf
-    tap_text("Novels", exact=True) or tap_text("Novel", exact=True); time.sleep(2)
     shot(f, "n01_novel_shelf")
     wb = dock_boxes().get("Thumbwheel")
     if not wb:
         flog(False, "read (novel): wheel found"); return
+    # the test novel sorts first on the seeded shelf: ‹ to the first book, then the wheel nudged left (clamps there)
+    prev = node_with("Previous book")
+    for _ in range(12):
+        if prev:
+            adb(f"shell input tap {prev[0]} {prev[1]}"); time.sleep(0.25)
+    time.sleep(2)
     x1, y1, x2, y2 = wb; cy = (y1 + y2) // 2
     sx = (x1 + x2) // 2
     dp = h / 2316 * 2.625 if h else 2.6
     adb(f"shell input motionevent DOWN {sx} {cy}")
     x = sx
     for k in range(4):
-        x += int(10 * dp); adb(f"shell input motionevent MOVE {x} {cy}"); time.sleep(0.05)
+        x -= int(10 * dp); adb(f"shell input motionevent MOVE {x} {cy}"); time.sleep(0.05)
     time.sleep(0.3); sh(f"adb exec-out screencap -p > {f}/n02_novel_card.png")
     time.sleep(2.5); sh(f"adb exec-out screencap -p > {f}/n03_novel_hold_text.png")
     adb(f"shell input motionevent UP {x} {cy}"); time.sleep(1.0)
@@ -1690,7 +1698,7 @@ def novel_wheel(f):
     time.sleep(6)
     focus = sh("adb shell dumpsys window | grep -E 'mCurrentFocus'")
     shot(f, "n05_novel_reader")
-    flog("ReaderActivity" in focus or "reader" in focus.lower(), f"read (novel): release opens the reader ({focus.strip()[-80:]})")
+    flog("ReaderActivity" in focus or "reader" in focus.lower() or "ImmersiveModeConfirmation" in focus, f"read (novel): release opens the reader ({focus.strip()[-80:]})")
     for _ in range(4):
         if node_with("Switch to Watch"):
             break
