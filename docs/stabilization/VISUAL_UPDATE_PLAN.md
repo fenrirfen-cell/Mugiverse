@@ -705,3 +705,47 @@ Next: merge ROUND 10b, one build, short emulator pass (foldread recording of the
 - Can't be verified on the emulator: Auto race with a real faster backup (needs two online sources with the chapter;
   logic unit-tested in MugiAutoRaceTest), lock island (no PIN on the emulator), Novels shelf focus (harness seeds
   manga; the fix is in the shared grid item used by both shelves).
+
+## ROUND 10b RESULT (Dec 15) — book page polish, Cinema layout, Settings (this Claude; no APK posted)
+Commits — reader `feature/library-home`: 279ba0dd (on top of 2ce90fd). App `feature/atlas-4`: 332f678 (Cinema),
+01cba3f (Settings), 3474d1b (compile fix), f38cf0c (pins reader 279ba0dd).
+Build: run 49585561456 on the same code (test branch round-10b, publish off) — composeApp 2409 tests, tsundoku 903 tests,
+0 failures. That test branch also carried the gold-hat import, which e442cec has since added on feature/atlas-4.
+1. Book info page (book page handoff p.1; reader presentation/manga only, MugiBookStory.kt and sources untouched):
+   - Header (MangaInfoHeader.kt `MugiModernTitle`): serif display title (MugiPlayfair), "Type · Status" (type from
+     mugiTypeBadge), author as a quiet line (kept so author info isn't lost — mockup shows only Type · Status: owner
+     to confirm); cover backdrop darker/clearer (alpha 0.38, fades into MugiBook.Bg).
+   - Progress (FenrirBookPage.kt `MugiBookProgress`, replaces the info card in Modern): "English · 87 chapters"
+     (+ source name for books not in the library), slim cyan bar, "Ch. N" / "Not started". Reading-time estimate dropped
+     in Modern (not in the mockup).
+   - Next update / Tracking / WebView (MugiModernBook.kt): hairline above, calendar icon, 11/13 sp two-line cells.
+   - Chapters: one row "87 chapters · N missing ⚲" (tap = filters) | "Newest first ▾" (tap = flip) replaces
+     ChapterHeader + the Order pill in Modern; Resume chapter = cyan-rimmed glass row with "Resume" (Continue target,
+     once the book is started; `mugiResumeId`); completed chapters get a cyan check beside the download button;
+     download buttons unchanged; bottom spacer unchanged (96 dp + dock).
+2. Cinema Home (owner's 38768):
+   - FenrirBleedHero (readmode/FenrirHomeParts.kt, Aether Modern branch only): title is always text, left-aligned
+     (TMDB logo art can centre its own lines — "YOU CAN SEE / EVERYTHING"); soft left shade + text shadow on title and
+     year · kind · genre (13.5 sp, brighter). Same on all four Cinema tabs that use this hero.
+   - HomeScreen.kt: hero artwork starts 14 dp higher (Aether Modern) to tighten the band under the toolbar; the rest of
+     that band is the header's own bottom room (MugiShell/modeBarHeight — main Claude's area); `mugi_dock_clearance`
+     item at the end of the list (dock height + 16 dp) so Rediscover / the last shelf scrolls fully above the dock.
+3. Settings (features/settings):
+   - Privacy & Safety (Handoff-2 p.18) now has its Modern page: Profiles & PINs (existing section), Keep my reading
+     private + Ask to unlock switches (ReadingPrivacy.update — lowering still asks for auth), Captain's Log row
+     (Watching only / Watching and reading → VoyageScreen.LOG). The old gold "Privacy" card is gone in Modern; the
+     Privacy detail screen's controls are all on this page.
+   - p.20: Open on start, Streaming services, Now streaming alerts on one 16 dp left inset (icon gutter removed), one
+     right switch inset, dividers; alerts helper text shortened to the mockup's. Atlas rows below already use 16 dp.
+   - Advanced (p.19): `MugiAdvancedInline` shows Remember Last Profile + Sentry Crash Reports switches (Sentry still
+     confirms in its dialog) and Clear Continue Watching cache directly on the group page.
+   - Bottom clearance: `mugiDockClearance()` (measured dock height + 16 dp) after the Settings footer.
+Verified (emulator `only=visual`, run 49590909598, screenshots branch mugi-screens-round-10b-check-visual):
+   - Fold cover + inner: featured title on one left edge, metadata readable, tighter gap under the toolbar (05_hero_*,
+     v01). Rediscover end-of-list clearance not exercised (emulator feed had no Rediscover row).
+   - NOT captured: Settings (the harness lost the app to a WebView test app before v33 on every size), book page
+     (the flow doesn't open a book page). Both are compile + unit-test checked only.
+Still needs the owner's Fold: book page header / progress / action row / Resume row vs the mockup (incl. author line),
+Privacy & Safety switches (auth prompt when turning off), Advanced switches, Settings last row above the dock,
+Rediscover scrolled to the bottom, the hero on Anime / Asian Drama.
+Next: main Claude merges (already on both branches), builds the combined APK.
