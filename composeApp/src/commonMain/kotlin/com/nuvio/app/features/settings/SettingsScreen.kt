@@ -667,7 +667,8 @@ private fun MobileSettingsScreen(
                                 )
                             },
                             isTablet = false,
-                            showSearchField = rootSearchVisible,
+                            // PDF p.15: Settings search stays on the Settings home, not on its group pages
+                            showSearchField = rootSearchVisible && !(mugiSettings && mugiGroup != null),
                             animateSearchField = rootSearchRevealAnimating,
                             onQueryChange = { settingsSearchQuery = it },
                             onTargetClick = { openSearchTarget(it) },
