@@ -773,3 +773,15 @@ This Claude (Cinema stats): Captain's Log and every linked screen + the Asian Dr
   ReadingPrivacy.kt behaviour, feature/atlas-expansion, feature/private-social.
 Library Claude: Library, lock screen, wheel, reader preview, glass, Cinema menu button icon, Auto source, the combined APK.
 If you need a change in a file above, write it here instead of editing; I'll do the same for yours.
+
+## ROUND 11 — Library side (this Claude) — status
+Reader 6b4b00a5 (feature/library-home), app a7cc1ebcd; build r735 run 49659875005.
+Done: Read island = ‹ wheel track ›, compass gone (still hold on the track = Secret Library); hold near a track end keeps
+travelling (MugiWheelTravel.EDGE 0.14, 1 book / 120 ms); release → page preview shown (≤7 s wait, 450 ms visible) →
+reader; Back → ON_RESUME restoreReturn() scrolls the same shelf to that book + highlight. Novel preview goes through
+ChapterLoader + NovelPageLoader.awaitPageText (novel sources and Auto's backup), HTML → paragraphs. Info card: genre ·
+status / You're on · Ch · Page or Not started / Latest update · Ch N · age / Last read · age · source. Locked dock gap
+persisted (prefs mugi_read_dock, per window WxH, fallback gap_last) so a cold start into the lock aligns. Glass: frost
+veil + lit top band + 1.3 dp bright rim on Read and Cinema docks. Cinema menu button = ic_launcher_fenrir_round art.
+Next: if the build fails, fix compile errors; then merge the Cinema-stats Claude's Captain's Log / Asian Drama commits
+(if pushed), post test-visual-r735 (or next), smoke check: foldread (novel wheel → preview → reader → Back), cold-start lock.
