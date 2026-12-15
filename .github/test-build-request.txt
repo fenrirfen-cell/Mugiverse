@@ -1,10 +1,8 @@
-49435576186
-test-visual-r726
-MugiVerse r726 test build (not on the update channel). Replaces r720.
-- Dock: only the drawn glass/icons/labels compact; every tap target keeps its full-size position (Watch and Read).
-- Return to top: the slim bar and the full header swap at one point; fast and slow returns end at the top (emulator).
-- Anime / Asian Drama: shelf headings open full lists + one More lists row; p.5 top bars unchanged.
-- Cinema Home: For You shelf back (Movies / TV).
-- Calendar | Following (no Atlas): Follow on title pages; Movies, TV Shows, Anime, Asian Drama separate with own empty states; Release alerts in Settings > Notifications.
-- Library: Browse · Updates · History also when empty. Settings: search only on the Settings home.
+49444865431
+test-visual-r727
+MugiVerse r727 test build (not on the update channel). Replaces r726.
+- Watch: fast and slow returns to the top end exactly at the start in Movies, TV Shows, Anime and Asian Drama (Fold cover + inner, emulator).
+- Read: Library dock tap targets steady; Watch circle anchored; wheel drag shows covers + "title · i / n", release stays in the Library (emulator with books).
+- p.10: Read the story cover shelf on anime/drama title pages (replaces the Based-on chip).
+- p.11: Surprise Me All / Movies / TV Shows / Anime / Asian Drama on both Cinema sides; My List title, rating and progress under the poster.
 - Not checked on the Fold yet.
