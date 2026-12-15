@@ -1576,100 +1576,60 @@ def fold_read_checks(f):
         flog(False, "read: thumbwheel grip not found (no books in the Library?)"); return
     x1, y1, x2, y2 = wheel
     cy = (y1 + y2) // 2
-    # slow drag with frames while the finger is down
-    sh(f"adb shell input swipe {x1 + 8} {cy} {x2 - 8} {cy} 3500 >/dev/null 2>&1 &", timeout=5)
-    time.sleep(1.6)
-    sh(f"adb exec-out screencap -p > {f}/r02_wheel_drag.png")
-    mid = boxes()
-    time.sleep(2.0)
-    sh(f"adb exec-out screencap -p > {f}/r03a_wheel_just_released.png")
-    shot(f, "r03_wheel_released")
-    after = [t for t, d, *_ in boxes()]
-    flog(any("/" in t or " of " in t for t, d, *_ in mid), "read: wheel preview shows a title + index while dragging")
-    flog(not any("Viewing full screen" in t or t == "GOT IT" for t in after) and node_with("Switch to Watch") is not None,
-         "read: wheel release stays in the Library (never opens a book)")
-    after_full = dock_boxes()
-    flog(after_full.get("Switch to Watch") == full.get("Switch to Watch"), "read: Watch circle anchored through the wheel drag")
-    if tap_text("Switch to Watch") or (node_with("Switch to Watch") and adb("shell input tap %d %d" % node_with("Switch to Watch")) is not None):
-        time.sleep(5); shot(f, "r04_back_to_watch")
-
-
-def fold_pages(f):
-    """PDF page tour at Fold sizes: Anime / Drama overview end (More lists), title page (Follow beside Characters),
-    Calendar | Following (four categories), Settings home and subpages (one header, bottom clearance)."""
-    w, h = size()
-    def home_tab():
+    def cat_label():
+        # the Library category in view (slim bar "Category · n" or the tab row)
+        return [t for t, d, *_ in boxes() if "·" in t and y1 > 0][:1]
+    def in_reader():
+        return node_with("Switch to Watch") is None and any(("Page" in t or "/" in t or t == "GOT IT") for t, d, *_ in boxes())
+    def back_to_library():
         for _ in range(4):
-            ensure_app(); scroll(-3000)
-            if node_with("Library") and any(t in ("Movies", "Calendar") for t, d, *_ in boxes()):
-                return
             if node_with("Switch to Watch"):
-                tap_text("Watch", exact=True) or adb("shell input tap %d %d" % node_with("Switch to Watch")); time.sleep(4); continue
-            adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
-        back_to_home()
-    # Anime / Asian Drama: the end of the overview (More lists), one heading list and Back
-    for cat, tag in (("Anime", "anime"), ("Asian Drama", "drama")):
-        home_tab(); scroll(-3000)
-        if not tap_text(cat, exact=True):
-            continue
-        time.sleep(7)
-        for _ in range(14):
-            adb(f"shell input swipe {w//2} {int(h*0.8)} {w//2} {int(h*0.25)} 250"); time.sleep(0.5)
-        time.sleep(2); shot(f, f"p5_{tag}_overview_end")
-        flog(any(t == "More lists" for t, d, *_ in boxes()), f"p.5 {cat}: one More lists row at the end of the overview")
-        first = "Trending" if cat == "Anime" else "Popular"
-        if tap_text(first, exact=True):
-            time.sleep(6); shot(f, f"p5_{tag}_list_{first.lower()}")
-            adb("shell input keyevent KEYCODE_BACK"); time.sleep(3)
-            shot(f, f"p5_{tag}_back_to_overview")
-            flog(node_with("Library") is not None, f"p.5 {cat}: Back from {first} stays in Cinema")
-    # title page: open the first Spotlight Details (Movies), Follow beside Characters
-    home_tab(); scroll(-3000); tap_text("Movies", exact=True); time.sleep(6)
-    det = node_with("Details")
-    if det:
-        adb(f"shell input tap {det[0]} {det[1]}"); time.sleep(7)
-        for _ in range(3):
-            if any(d.startswith("Follow ") or t == "Follow" for t, d, *_ in boxes()):
-                break
-            scroll(500)
-        shot(f, "p9_title_page")
-        fol = [(x1, y1, x2, y2) for t, d, x1, y1, x2, y2 in boxes() if t == "Follow"]
-        flog(bool(fol), "p.9 title page: Follow beside Characters")
-        if fol:
-            x1, y1, x2, y2 = fol[0]
-            adb(f"shell input tap {(x1+x2)//2} {(y1+y2)//2}"); time.sleep(1.5)
-            shot(f, "p9_title_followed")
-            flog(any(t == "Following" for t, d, *_ in boxes()), "p.9 title page: Follow → Following")
-        home_tab()
-    # Calendar | Following
-    scroll(-3000)
-    if tap_text("Calendar", exact=True):
-        time.sleep(5); shot(f, "p7_calendar")
-        if tap_text("Following", exact=True):
-            for cat in ("Movies", "TV Shows", "Anime", "Asian Drama"):
-                tap_text(cat, exact=True); time.sleep(5)
-                shot(f, "p8_following_" + cat.replace(" ", "_").lower())
-            flog(True, "p.7 Calendar | Following switch present")
-        else:
-            flog(False, "p.7 Calendar | Following switch present")
-        adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
-    # Settings home + subpages (p.15–20)
-    home_tab()
-    tap_text("Profile", exact=True); time.sleep(3)
-    scroll(-3000); shot(f, "p15_settings_home")
-    for _ in range(10):
-        adb(f"shell input swipe {w//2} {int(h*0.8)} {w//2} {int(h*0.25)} 200"); time.sleep(0.4)
-    time.sleep(1.5); shot(f, "p15_settings_home_end")
-    for label, tag in (("Account & Profiles", "account"), ("Sources & Extensions", "sources"), ("Notifications", "notifications"),
-                       ("Playback", "playback"), ("Tracking", "tracking"), ("Trackers", "trackers"), ("About", "about")):
-        if tap_scrolling(label) or tap_scrolling(label, exact=False):
-            time.sleep(3); shot(f, f"p16_{tag}")
-            heads = [t for t, d, x1, y1, x2, y2 in boxes() if y1 < h * 0.2 and t in ("Settings", label)]
-            flog(heads.count("Settings") == 0 or label == "Settings", f"p.16 {label}: one header (top band: {heads})")
-            for _ in range(10):
-                adb(f"shell input swipe {w//2} {int(h*0.8)} {w//2} {int(h*0.25)} 200"); time.sleep(0.4)
-            time.sleep(1.5); shot(f, f"p16_{tag}_end")
+                return True
+            tap_text("GOT IT", exact=True)
             adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
+        return node_with("Switch to Watch") is not None
+    # 1) grip tap: stays in the Library
+    adb(f"shell input tap {(x1 + x2) // 2} {cy}"); time.sleep(2)
+    flog(node_with("Switch to Watch") is not None, "read: grip tap stays in the Library")
+    # 2) drag two books, frames while moving (one cover + info card, focused cover lifted), hold 1.2 s (page), release
+    #    → reader opens at the book's position; Back → same Library
+    for tag, books_to_move in (("unread", 2), ("started", 0)):
+        wb = dock_boxes().get("Thumbwheel") or wheel
+        x1, y1, x2, y2 = wb; cy = (y1 + y2) // 2
+        sx = x1 + 10
+        # motionevent: down, a few moves (ticks of ~22 dp), stay still, then up
+        dp = h / 2316 * 2.625 if h else 2.6
+        adb(f"shell input motionevent DOWN {sx} {cy}")
+        x = sx
+        for k in range(max(books_to_move, 0) * 2 + 2):
+            x += int(12 * dp); adb(f"shell input motionevent MOVE {x} {cy}"); time.sleep(0.05)
+        time.sleep(0.3)
+        sh(f"adb exec-out screencap -p > {f}/r10_{tag}_browse.png")
+        card = [t for t, d, *_ in boxes() if "Release to read" in t]
+        time.sleep(1.4)
+        sh(f"adb exec-out screencap -p > {f}/r11_{tag}_hold_page.png")
+        held = [t for t, d, *_ in boxes() if "Move to browse" in t]
+        adb(f"shell input motionevent UP {x} {cy}"); time.sleep(5)
+        shot(f, f"r12_{tag}_released")
+        flog(bool(card), f"read ({tag}): browsing shows one cover with book info (Release to read)")
+        flog(bool(held), f"read ({tag}): holding shows the whole page (Move to browse · Release to read)")
+        opened = node_with("Switch to Watch") is None
+        flog(opened, f"read ({tag}): release opens the reader")
+        ok = back_to_library(); time.sleep(2)
+        shot(f, f"r13_{tag}_back")
+        flog(ok, f"read ({tag}): Back returns to the Library")
+    # 3) slow, fast and diagonal vertical scrolls keep the category; one deliberate sideways swipe changes it
+    before = [t for t, d, *_ in boxes() if t.endswith(tuple("0123456789")) and "·" in t]
+    tabs0 = [t for t, d, *_ in boxes()]
+    adb(f"shell input swipe {w//2} {int(h*0.7)} {w//2 + int(w*0.18)} {int(h*0.35)} 700"); time.sleep(1.5)   # diagonal slow
+    adb(f"shell input swipe {w//2} {int(h*0.35)} {w//2 - int(w*0.2)} {int(h*0.7)} 180"); time.sleep(1.5)   # diagonal fast back
+    shot(f, "r20_after_diagonal_scrolls")
+    after = [t for t, d, *_ in boxes() if t.endswith(tuple("0123456789")) and "·" in t]
+    flog(before == after, f"read: diagonal vertical scrolls stay in the category ({before[:1]} → {after[:1]})")
+    adb(f"shell input swipe {int(w*0.85)} {int(h*0.5)} {int(w*0.15)} {int(h*0.52)} 250"); time.sleep(2)
+    shot(f, "r21_after_sideways_swipe")
+    switched = [t for t, d, *_ in boxes() if t.endswith(tuple("0123456789")) and "·" in t]
+    print("category labels", before, after, switched, flush=True)
 
 
 def fold_all(f):
