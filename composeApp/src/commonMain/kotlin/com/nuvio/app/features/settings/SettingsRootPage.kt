@@ -543,7 +543,7 @@ private fun LazyListScope.mugiSettingsRootContent(
     }
     settingsFooterContent(isTablet = isTablet)
     // MugiVerse: the footer and the last row scroll fully clear of the dock (Handoff-2 p.16 / p.19 / p.20)
-    if (com.nuvio.app.mugi.mugiOn()) item(key = "mugi-dock-clearance") { Spacer(Modifier.height(mugiDockClearance())) }
+    item(key = "mugi-dock-clearance") { if (com.nuvio.app.mugi.mugiOn()) Spacer(Modifier.height(mugiDockClearance())) }
 }
 
 @Composable
