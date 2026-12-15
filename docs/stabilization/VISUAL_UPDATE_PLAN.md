@@ -502,3 +502,6 @@ compass hold, For You "Because you read"), p.17 shared Trackers, p.18–21 Setti
   targets steady both sides. p.5/p.7/p.9/p.16 still PASS. Read wheel still unverified: the Library setup never got a
   storage folder ("No storage location set") → harness now picks Documents/MugiRead in the system picker (commit
   after f8016b1e); rerun on 727 = run 49454248029.
+- Harness progress (Read): storage picker now grants /sdcard/MugiRead; Local source lists the test books; Alpha/Beta
+  (and some Delta) are added to My Library. Runs 49454248029 / 49461768817 still measured the dock on Browse, not
+  the grid → fixed; new `only=foldread` flow (Library only, ~25 min) = run 49465368314 on build 727.
