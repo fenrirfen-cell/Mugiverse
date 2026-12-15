@@ -1,0 +1,228 @@
+package com.nuvio.app.friends
+
+import android.app.Activity
+import android.content.Context
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.mugiverse.community.ui.CommunityEntry
+import com.mugiverse.community.ui.CommunityRoot
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import com.mugiverse.community.CommunityHost
+import com.mugiverse.community.ConfirmedProgress
+import com.mugiverse.community.LocalStore
+import com.mugiverse.community.PublicTitle
+import com.mugiverse.community.keys.AndroidCommunityKeysFactory
+import com.mugiverse.community.model.PartyEpisode
+import com.mugiverse.community.party.CheckedSource
+import com.mugiverse.community.party.PlayerCommand
+import com.mugiverse.community.party.PlayerSnapshot
+import com.mugiverse.community.party.SourceEligibility
+import com.mugiverse.community.party.SourceFacts
+import com.mugiverse.community.party.SourceKind
+import com.mugiverse.community.ui.WatchPartyOverlay
+import com.mugiverse.community.party.WatchPartyPlayer
+import com.mugiverse.community.state.CommunityController
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.okhttp.OkHttp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.lang.ref.WeakReference
+
+/**
+ * MugiVerse Friends on Android (private beta). Installed only when this build was made with a Friends server
+ * (MUGI_FRIENDS_SERVER_URL); otherwise nothing here runs and no network call is made.
+ */
+object MugiFriendsAndroid {
+    private var activityRef: WeakReference<Activity>? = null
+    lateinit var controller: CommunityController
+        private set
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /** The title (public id) and episode the current party plays: set when a party asks the app to play. */
+    internal val partyMedia = MutableStateFlow<Pair<String, PartyEpisode?>?>(null)
+
+    fun install(activity: Activity) {
+        activityRef = WeakReference(activity)
+        if (FriendsConfig.SERVER_URL.isBlank() || FriendsBridge.hook != null) return
+        val host = MugiCommunityHost(activity.applicationContext) { activityRef?.get() }
+        controller = CommunityController(host, AndroidCommunityKeysFactory { activityRef?.get() }, HttpClient(OkHttp), scope)
+        controller.start()
+        FriendsBridge.hook = MugiWatchHook(controller, scope)
+    }
+
+    fun activity(): Activity? = activityRef?.get()
+}
+
+private class MugiCommunityHost(private val context: Context, private val activity: () -> Activity?) : CommunityHost {
+    private val prefs = context.getSharedPreferences("mugi_friends", Context.MODE_PRIVATE)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    // the build carries the server only in the private beta; Friends is on there
+    override val enabled: StateFlow<Boolean> = MutableStateFlow(true)
+    override val serverUrl: String? = FriendsConfig.SERVER_URL.ifBlank { null }
+    override val localProfileKey: StateFlow<String> = com.nuvio.app.features.profiles.ProfileRepository.state
+        .map { "p${com.nuvio.app.features.profiles.ProfileRepository.activeProfileId}" }
+        .stateIn(scope, SharingStarted.Eagerly, "p${com.nuvio.app.features.profiles.ProfileRepository.activeProfileId}")
+    // Friends opens from Cinema only; it's never reachable from inside the Secret Library
+    override val privateContextActive: StateFlow<Boolean> = MutableStateFlow(false)
+
+    override suspend fun confirmedProgress(mediaKey: String): ConfirmedProgress? = null
+    override suspend fun publicTitle(mediaKey: String): PublicTitle? = null
+
+    override fun localStore(profileKey: String): LocalStore = object : LocalStore {
+        override fun get(key: String): String? = prefs.getString("$profileKey:$key", null)
+        override fun put(key: String, value: String?) {
+            prefs.edit().apply { if (value == null) remove("$profileKey:$key") else putString("$profileKey:$key", value) }.apply()
+        }
+    }
+
+    override fun openTitle(mediaKey: String) {
+        scope.launch { FriendsNav.openTitle(mediaKey) }
+    }
+
+    /** "Play for the party": the person's own title page and source picker; the player then attaches. */
+    override fun watchTogether(mediaKey: String, mediaType: String, title: String, episode: PartyEpisode?) {
+        MugiFriendsAndroid.partyMedia.value = mediaKey to episode
+        FriendsBridge.pendingWatch.value = FriendsWatchRequest(mediaKey, mediaType, title, episode?.season, episode?.episode)
+        scope.launch { FriendsNav.openTitle(mediaKey, mediaType) }
+    }
+
+    override suspend fun turnstileToken(siteKey: String): String? {
+        val a = activity() ?: return null
+        return com.mugiverse.community.turnstile.AndroidTurnstile.token(a, siteKey, serverUrl ?: return null)
+    }
+
+    /** Local file only (app storage), never the share sheet. */
+    override fun saveExport(fileName: String, json: String) {
+        runCatching {
+            val dir = context.getExternalFilesDir(null) ?: context.filesDir
+            java.io.File(dir, fileName).writeText(json)
+            com.nuvio.app.core.ui.NuvioToastController.show("Saved to the app's files: $fileName")
+        }
+    }
+}
+
+/** Joins the app's player to the active party (see FriendsBridge / PlayerScreenRuntimeFriends). */
+private class MugiWatchHook(private val controller: CommunityController, scope: CoroutineScope) : FriendsWatchHook {
+    override val inParty: StateFlow<Boolean> = controller.activeParty.map { it != null }.stateIn(scope, SharingStarted.Eagerly, false)
+    private var adapter: Adapter? = null
+
+    override fun matches(catalogId: String?, season: Int?, episode: Int?): Boolean {
+        val (key, ep) = MugiFriendsAndroid.partyMedia.value ?: return false
+        if (catalogId == null || catalogId != key) return false
+        // the party's current episode (it can move on), else the one it was started for
+        val partyEp = controller.activeParty.value?.view?.value?.state?.episode ?: ep
+        return partyEp == null || (partyEp.season == season && partyEp.episode == episode)
+    }
+
+    override fun attach(player: FriendsPlayer?, source: FriendsSourceFacts?) {
+        val session = controller.activeParty.value ?: return
+        val a = player?.let { Adapter(it) }
+        adapter = a
+        session.attachPlayer(a, if (a != null && source != null) check(a, source) else null)
+    }
+
+    override fun sourceChanged(source: FriendsSourceFacts) {
+        val a = adapter ?: return
+        controller.activeParty.value?.updateSource(check(a, source))
+    }
+
+    override fun onLocalPlay(positionMs: Long) { controller.activeParty.value?.onLocalPlay(positionMs) }
+    override fun onLocalPause(positionMs: Long) { controller.activeParty.value?.onLocalPause(positionMs) }
+    override fun onLocalSeek(positionMs: Long) { controller.activeParty.value?.onLocalSeek(positionMs) }
+
+    @Composable
+    override fun Overlay(modifier: Modifier) {
+        val session = controller.activeParty.value ?: return
+        Box(modifier) {
+            WatchPartyOverlay(session, onOpenChat = { FriendsBridge.open?.invoke(FriendsEntry.Home) })
+        }
+    }
+
+    private fun check(a: Adapter, f: FriendsSourceFacts): CheckedSource =
+        SourceEligibility.checkSource(
+            a.player.sourceKey() ?: "",
+            SourceFacts(
+                kind = when (f.kind) {
+                    "plugin" -> SourceKind.PluginStream
+                    "torrent" -> SourceKind.PluginTorrent
+                    "local" -> SourceKind.LocalFile
+                    "download" -> SourceKind.Download
+                    "custom" -> SourceKind.CustomUrl
+                    "playlist" -> SourceKind.Playlist
+                    "cloud" -> SourceKind.PersonalCloud
+                    "server" -> SourceKind.MediaServer
+                    else -> SourceKind.Unknown
+                },
+                providerAdult = f.providerAdult,
+                catalogId = f.catalogId,
+                catalogAdult = f.catalogAdult,
+                requestedHost = f.requestedHost,
+                resolvedHost = f.resolvedHost,
+                resolvedPath = f.resolvedPath,
+                debridResolved = f.debridResolved,
+                personalLibrary = f.personalLibrary,
+                externalPlayer = f.externalPlayer,
+            ),
+        )
+
+    private class Adapter(val player: FriendsPlayer) : WatchPartyPlayer {
+        override fun snapshot() = PlayerSnapshot(
+            positionMs = player.positionMs(), isPlaying = player.isPlaying(), isLoading = player.isLoading(),
+            durationMs = player.durationMs(), speed = player.speed(), sourceKey = player.sourceKey(),
+        )
+        override fun apply(command: PlayerCommand) = when (command) {
+            PlayerCommand.Play -> player.play()
+            PlayerCommand.Pause -> player.pause()
+            is PlayerCommand.SeekTo -> player.seekTo(command.positionMs)
+            is PlayerCommand.SetSpeed -> player.setSpeed(command.rate)
+        }
+    }
+}
+
+/** Friends as a full-screen layer over the app (opened from Settings or the player's Chat pill). */
+@Composable
+fun FriendsScreenHost() {
+    if (FriendsBridge.hook == null) return
+    var entry by remember { mutableStateOf<FriendsEntry?>(null) }
+    DisposableEffect(Unit) {
+        FriendsBridge.open = { entry = it }
+        onDispose { FriendsBridge.open = null }
+    }
+    // a Watch Together request opens the person's own title page: close Friends so they can pick a source there
+    val pending by FriendsBridge.pendingWatch.collectAsState()
+    LaunchedEffect(pending) {
+        if (pending != null) {
+            entry = null
+            FriendsBridge.pendingWatch.value = null
+        }
+    }
+    val e = entry ?: return
+    BackHandler { entry = null }
+    Box(Modifier.fillMaxSize()) {
+        CommunityRoot(
+            MugiFriendsAndroid.controller,
+            when (e) {
+                FriendsEntry.Home -> CommunityEntry.Home
+                is FriendsEntry.WatchTogether -> CommunityEntry.StartWatchParty(e.mediaKey, e.mediaType, e.title, e.season, e.episode)
+            },
+            onExit = { entry = null },
+        )
+    }
+}

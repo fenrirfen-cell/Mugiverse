@@ -330,6 +330,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             modal = !dockPartyPanel,
             panelVisible = showPartyPanel && !isInPip,
         )
+        if (!isInPip) RenderFriends() // MugiVerse Friends: status, ±60 s timing and Resync while in a party
         RenderPlayerModals(displayedPositionMs = displayedPositionMs)
         RenderBackChoices()
     }

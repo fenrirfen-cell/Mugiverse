@@ -46,6 +46,10 @@ abstract class GenerateRuntimeConfigsTask : DefaultTask() {
     @get:Input
     abstract val tmdbApiKey: Property<String>
 
+    /** MugiVerse Friends server (private beta). Empty = Friends stays hidden and makes no network calls. */
+    @get:Input
+    abstract val friendsServerUrl: Property<String>
+
     @TaskAction
     fun generate() {
         val props = Properties()
@@ -62,6 +66,19 @@ abstract class GenerateRuntimeConfigsTask : DefaultTask() {
                 |    const val URL = "${supabaseUrl.get()}"
                 |    const val ANON_KEY = "${supabaseAnonKey.get()}"
                 |    const val FALLBACK_URL = "${supabaseFallbackUrl.get()}"
+                |}
+                """.trimMargin()
+            )
+        }
+
+        outDir.resolve("com/nuvio/app/friends").apply {
+            mkdirs()
+            resolve("FriendsConfig.kt").writeText(
+                """
+                |package com.nuvio.app.friends
+                |
+                |object FriendsConfig {
+                |    const val SERVER_URL = "${friendsServerUrl.get()}"
                 |}
                 """.trimMargin()
             )
@@ -327,6 +344,7 @@ val generateRuntimeConfigs = tasks.register<GenerateRuntimeConfigsTask>("generat
     appVersionName.set(releaseAppVersionName)
     appVersionCode.set(releaseAppVersionCode)
     supabaseUrl.set(runtimeConfigValue("NUVIO_SUPABASE_URL"))
+    friendsServerUrl.set(runtimeConfigValue("MUGI_FRIENDS_SERVER_URL"))
     supabaseAnonKey.set(runtimeConfigValue("NUVIO_SUPABASE_ANON_KEY"))
     supabaseFallbackUrl.set(runtimeConfigValue("NUVIO_SUPABASE_FALLBACK_URL"))
     sentryDsn.set(runtimeConfigValue("SENTRY_DSN"))
@@ -458,6 +476,8 @@ kotlin {
                 implementation(files("libs/nuvio-libass-release.aar"))
                 implementation(libs.ktor.client.okhttp)
                 implementation(libs.sentry.android)
+                // MugiVerse Friends (private beta): the isolated :community module, reached only through CommunityHost
+                implementation(project(":community"))
                 implementation(libs.androidx.media3.exoplayer.hls)
                 implementation(libs.androidx.media3.exoplayer.dash)
                 implementation(libs.androidx.media3.exoplayer.smoothstreaming)

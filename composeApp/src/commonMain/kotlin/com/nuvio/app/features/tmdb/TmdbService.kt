@@ -110,6 +110,29 @@ object TmdbService {
         }.getOrNull()
     }
 
+    @kotlinx.serialization.Serializable
+    private data class MugiAdultOnly(val adult: Boolean? = null)
+
+    private val catalogCheckCache = HashMap<String, Pair<String, Boolean?>?>()
+
+    /**
+     * MugiVerse Friends: the public catalog id ("tmdb:movie:603" / "tmdb:tv:1399") and TMDB's adult flag for a title,
+     * or null when it has no TMDB match. The adult flag is null when TMDB couldn't be reached (Watch Together then
+     * treats the title as unchecked and doesn't sync it).
+     */
+    suspend fun publicCatalogCheck(videoId: String, mediaType: String): Pair<String, Boolean?>? {
+        // anime and Asian dramas are TV on TMDB unless they're films
+        val type = if (normalizeMediaType(mediaType) == "movie") "movie" else "tv"
+        val key = "$type:$videoId"
+        if (catalogCheckCache.containsKey(key)) return catalogCheckCache[key]
+        val tmdbId = ensureTmdbId(videoId, type) ?: return null.also { catalogCheckCache[key] = null }
+        val apiKey = TmdbSettingsRepository.effectiveApiKey()
+        val adult = if (apiKey.isBlank()) null else fetch<MugiAdultOnly>(endpoint = "$type/$tmdbId", apiKey = apiKey)?.let { it.adult ?: false }
+        val result = "tmdb:$type:$tmdbId" to adult
+        if (adult != null) catalogCheckCache[key] = result
+        return result
+    }
+
     private val backdropCache = HashMap<String, String?>()
 
     /**

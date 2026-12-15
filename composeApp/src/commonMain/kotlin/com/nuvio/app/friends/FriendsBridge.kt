@@ -1,0 +1,89 @@
+package com.nuvio.app.friends
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * MugiVerse Friends (private beta) as seen from the shared app code. The Android app plugs the `:community` module in
+ * through [FriendsBridge.hook]; when it's null (other platforms, or no server configured) nothing here does anything.
+ *
+ * Only public facts cross this line: a public catalog id, season / episode, and playback position. Each person plays
+ * with their own source, audio and subtitles; source details are checked on the device and never leave it.
+ */
+object FriendsBridge {
+    /** Set by the Android app at start when a Friends server is configured for this build. */
+    var hook: FriendsWatchHook? = null
+
+    /** Friends is available in this build (a server address was set when it was built). */
+    val available: Boolean get() = FriendsConfig.SERVER_URL.isNotBlank() && hook != null
+
+    /** Opens Friends at a starting point (set by the Android app; the shared UI only calls it). */
+    var open: ((FriendsEntry) -> Unit)? = null
+
+    /** The Friends screen asked the app to play a title for a Watch Together party. */
+    val pendingWatch = MutableStateFlow<FriendsWatchRequest?>(null)
+}
+
+sealed interface FriendsEntry {
+    data object Home : FriendsEntry
+    data class WatchTogether(val mediaKey: String, val mediaType: String, val title: String, val season: Int?, val episode: Int?) : FriendsEntry
+}
+
+/** "Play this for the party": opens the person's own source picker for the title / episode. */
+data class FriendsWatchRequest(val mediaKey: String, val mediaType: String, val title: String, val season: Int?, val episode: Int?)
+
+/** What the player screen gives Watch Together: its state and controls. */
+interface FriendsPlayer {
+    fun positionMs(): Long
+    fun isPlaying(): Boolean
+    fun isLoading(): Boolean
+    fun durationMs(): Long
+    fun speed(): Float
+    /** Opaque local key of the exact stream playing now (never sent). */
+    fun sourceKey(): String?
+    fun play()
+    fun pause()
+    fun seekTo(positionMs: Long)
+    fun setSpeed(rate: Float)
+}
+
+/** Facts about the stream playing now, checked on the device by Friends' source rules (never sent). */
+data class FriendsSourceFacts(
+    /** plugin, torrent, local, download, custom, playlist, cloud, server, unknown */
+    val kind: String,
+    val providerAdult: Boolean?,
+    /** "tmdb:movie:603", "tmdb:tv:1399", "imdb:tt…", "anilist:21"… ; null = no public id */
+    val catalogId: String?,
+    val catalogAdult: Boolean?,
+    val requestedHost: String?,
+    val resolvedHost: String?,
+    val resolvedPath: String?,
+    val debridResolved: Boolean,
+    val personalLibrary: Boolean,
+    val externalPlayer: Boolean = false,
+)
+
+interface FriendsWatchHook {
+    /** True while this person is in a Watch Together party. */
+    val inParty: StateFlow<Boolean>
+
+    /** The party's title / episode is the one this player is playing (public id + episode). */
+    fun matches(catalogId: String?, season: Int?, episode: Int?): Boolean
+
+    /** The player opened (or closed: null) for the party, with the checked source. */
+    fun attach(player: FriendsPlayer?, source: FriendsSourceFacts?)
+
+    /** Another stream, quality, mirror or episode: re-check before syncing again. */
+    fun sourceChanged(source: FriendsSourceFacts)
+
+    /** The person used the player's own controls. */
+    fun onLocalPlay(positionMs: Long)
+    fun onLocalPause(positionMs: Long)
+    fun onLocalSeek(positionMs: Long)
+
+    /** Status, timing (±60 s) and Resync over the video. */
+    @Composable
+    fun Overlay(modifier: Modifier)
+}

@@ -213,9 +213,12 @@ open class MainActivity : AppCompatActivity() {
         EpisodeReleaseNotificationPlatform.bindActivity(this)
         handleIncomingAppIntent(intent)
 
+        // MugiVerse Friends (private beta): only when this build has a Friends server; otherwise a no-op
+        com.nuvio.app.friends.MugiFriendsAndroid.install(this)
         setContent {
             App()
             com.nuvio.app.voyage.VoyagePhotoHost()
+            com.nuvio.app.friends.FriendsScreenHost()
         }
     }
 

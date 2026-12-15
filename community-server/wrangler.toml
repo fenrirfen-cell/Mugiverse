@@ -1,0 +1,82 @@
+# MugiVerse Community: Cloudflare Workers Free only. NOT DEPLOYED.
+# Deploying needs Jose's approval, a free Cloudflare account (no card) and these secrets:
+#   wrangler secret put RECOVERY_PEPPER   (long random string)
+#   wrangler secret put AUDIT_KEYS        (JSON {"k1":"<64+ random chars>"}; add "k2" to rotate)
+#   wrangler secret put AUDIT_KEY_ID      ("k1"; switch to "k2" after adding it; keep k1 for old records)
+#   wrangler secret put OWNER_CLAIM_HASH  (SHA-256 hex of the one-time owner claim code)
+#   wrangler secret put TURNSTILE_SECRET  (free Turnstile widget secret)
+# Never set DEV_SKIP_TURNSTILE on a deployed Worker.
+# Plain settings (not secrets), set when Jose provides them:
+#   CONTACT_EMAIL = dedicated appeals/legal address (not a personal email)
+#   RULES_URL     = https address of the published rules/privacy pages
+#   WEBAUTHN_RP_ID   = the free Pages domain staff passkeys belong to (it must serve
+#                      /.well-known/assetlinks.json for the app's signing certificate)
+#   WEBAUTHN_ORIGINS = https://<that domain>,android:apk-key-hash:<base64url SHA-256 of the signing cert>
+#   TURNSTILE_SITE_KEY = public Turnstile site key (the secret is TURNSTILE_SECRET)
+#   ALLOW_PUBLIC_SIGNUP: leave unset. Invite-only stays on until public access is approved.
+name = "mugiverse-community"
+main = "src/worker.ts"
+compatibility_date = "2026-11-01"
+# No paid features: Workers Free plan, SQLite-backed Durable Objects only.
+workers_dev = true
+
+[observability]
+# Keep request logs off: they would include network connection details.
+enabled = false
+
+[[durable_objects.bindings]]
+name = "DIRECTORY"
+class_name = "CommunityDirectory"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "CommunityRoom"
+
+[[durable_objects.bindings]]
+name = "PARTIES"
+class_name = "CommunityParty"
+
+[[durable_objects.bindings]]
+name = "AUDIT_CHECKPOINTS"
+class_name = "CommunityAuditCheckpoints"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["CommunityDirectory", "CommunityRoom", "CommunityParty", "CommunityAuditCheckpoints"]
+
+# ---------------------------------------------------------------------------------------------
+# Private test environment (NOT DEPLOYED; needs Jose's approval):
+#   npx wrangler deploy --env test
+# Runs on the free workers.dev subdomain. Uses Cloudflare's public Turnstile TEST keys, which
+# always pass (fine for fictional test users, never for real users). Secrets: see
+# scripts/setup-test-secrets.sh. Public sign-up stays off (ALLOW_PUBLIC_SIGNUP unset).
+[env.test]
+name = "mugiverse-community-test"
+workers_dev = true
+
+[env.test.observability]
+enabled = false
+
+[env.test.vars]
+TURNSTILE_SITE_KEY = "1x00000000000000000000AA"
+# Fill in after the Pages site exists (community-site/build.ts prints WEBAUTHN_ORIGINS):
+# RULES_URL = "https://<project>.pages.dev"
+# WEBAUTHN_RP_ID = "<project>.pages.dev"
+# WEBAUTHN_ORIGINS = "https://<project>.pages.dev,android:apk-key-hash:<hash>"
+# CONTACT_EMAIL: left unset until the dedicated address exists.
+
+[[env.test.durable_objects.bindings]]
+name = "DIRECTORY"
+class_name = "CommunityDirectory"
+
+[[env.test.durable_objects.bindings]]
+name = "ROOMS"
+class_name = "CommunityRoom"
+
+[[env.test.durable_objects.bindings]]
+name = "PARTIES"
+class_name = "CommunityParty"
+
+[[env.test.durable_objects.bindings]]
+name = "AUDIT_CHECKPOINTS"
+class_name = "CommunityAuditCheckpoints"

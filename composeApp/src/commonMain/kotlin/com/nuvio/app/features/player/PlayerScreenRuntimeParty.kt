@@ -204,6 +204,7 @@ internal fun PlayerScreenRuntime.publishPartyPlayback(
     positionMs: Long = currentPlaybackPositionMs(),
     rate: Float = partyBaseRate(),
 ) {
+    publishFriendsPlayback(positionMs) // MugiVerse Friends Watch Together (no-op outside a party)
     if (!isPartySynced) return
     PartyRepository.publishPlayback(paused = !shouldPlay, positionMs = positionMs, rate = rate)
 }

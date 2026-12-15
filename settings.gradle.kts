@@ -40,6 +40,8 @@ includeBuild("tsundoku") {
 }
 
 include(":composeApp")
+// MugiVerse Friends (private beta, feature/friends-beta): hidden unless MUGI_FRIENDS_SERVER_URL is set at build time
+include(":community")
 include(":androidApp")
 include(":cloudstreamLibrary")
 include(":baselineprofile")

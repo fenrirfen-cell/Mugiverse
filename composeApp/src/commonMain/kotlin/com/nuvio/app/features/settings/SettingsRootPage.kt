@@ -434,6 +434,19 @@ private fun LazyListScope.mugiSettingsRootContent(
                     }
                 }
             }
+            // MugiVerse Friends (private beta builds only): friends, chats and Watch Together
+            if (section == MugiSettingsSection.Media && com.nuvio.app.friends.FriendsBridge.available) {
+                item(key = "mugi-friends") {
+                    MugiCard(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        MugiSettingsRow(
+                            title = "Friends",
+                            subtitle = "Private beta · chats and Watch Together",
+                            icon = Icons.Rounded.Groups,
+                            onClick = { com.nuvio.app.friends.FriendsBridge.open?.invoke(com.nuvio.app.friends.FriendsEntry.Home) },
+                        )
+                    }
+                }
+            }
             // Watch Party stands on its own after Media
             if (section == MugiSettingsSection.Media && onWatchPartyClick != null) {
                 item(key = "mugi-watch-party") {

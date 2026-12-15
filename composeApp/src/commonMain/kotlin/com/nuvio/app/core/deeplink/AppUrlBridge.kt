@@ -40,6 +40,11 @@ internal object AppDeepLinkRepository {
         }
     }
 
+    /** MugiVerse Friends: open a title page (the person then picks their own source to join Watch Together). */
+    fun openMeta(type: String, id: String) {
+        _pendingDeepLink.value = AppDeepLink.Meta(type = type, id = id)
+    }
+
     /** Fenrir: install an add-on link after you confirmed it. */
     fun confirmAddonInstall(manifestUrl: String) {
         _pendingDeepLink.value = AppDeepLink.AddonInstall(manifestUrl, confirmed = true)
