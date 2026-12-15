@@ -176,6 +176,8 @@ internal fun TrackingProviderCards(
     isTablet: Boolean,
     traktUiState: TraktAuthUiState,
     simklUiState: SimklAuthUiState,
+    /** Shared Trackers (p.17): only this provider's card, opened inline from its row; null = all three. */
+    only: TrackingBrand? = null,
 ) {
     val syncState by remember {
         SimklSyncRepository.ensureLoaded()
@@ -200,12 +202,12 @@ internal fun TrackingProviderCards(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(if (isTablet) 16.dp else 12.dp),
     ) {
-        TraktProviderCard(
+        if (only == null || only == TrackingBrand.TRAKT) TraktProviderCard(
             uiState = traktUiState,
             userKeys = userKeys,
             modifier = Modifier.fillMaxWidth(),
         )
-        SimklProviderCard(
+        if (only == null || only == TrackingBrand.SIMKL) SimklProviderCard(
             uiState = simklUiState,
             userKeys = userKeys,
             isSyncing = syncState.isLoading,
@@ -214,7 +216,7 @@ internal fun TrackingProviderCards(
             onInfoRequested = { showSyncInfo = true },
             modifier = Modifier.fillMaxWidth(),
         )
-        MdbListProviderCard(userKeys = userKeys, modifier = Modifier.fillMaxWidth())
+        if (only == null || only == TrackingBrand.MDBLIST) MdbListProviderCard(userKeys = userKeys, modifier = Modifier.fillMaxWidth())
     }
 
     if (showSyncInfo) {

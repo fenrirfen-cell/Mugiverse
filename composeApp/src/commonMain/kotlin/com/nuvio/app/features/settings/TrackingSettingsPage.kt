@@ -129,7 +129,11 @@ internal fun LazyListScope.trackingSettingsContent(
     onCommentsEnabledChange: (Boolean) -> Unit,
     mdbListConnected: Boolean,
 ) {
-    item {
+    // Modern (design handoff p.17): the shared Trackers list replaces the three provider cards; everything below
+    // (Library Source, Watch Progress, viewing, anime ids, MDBList lists) is unchanged
+    val shared = com.nuvio.app.mugi.mugiOnNow() && com.nuvio.app.mugi.MugiAppStyle.modern
+    if (shared) mugiSharedTrackersContent(isTablet, traktUiState, simklUiState, mdbListConnected)
+    if (!shared) item {
         SettingsSection(
             title = stringResource(Res.string.settings_tracking_services),
             isTablet = isTablet,
