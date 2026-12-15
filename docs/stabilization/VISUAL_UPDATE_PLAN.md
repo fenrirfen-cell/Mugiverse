@@ -634,3 +634,7 @@ Includes ROUND 8b (other Claude): shared Trackers 3538441b, Settings p.18–21 1
   confident = same normalized name → "✓ Source" + Open book; else "Possible matches — check before reading"; else
   "No match" + "some sources didn't finish in time"). Unit test MugiFindBookTest. Not emulator-checked.
 Next: post 729 if green (notes without double quotes); owner checks hold/release/Back on the Fold.
+- Build 729 cancelled (superseded). **Final combined build 730 = run 49527849822** (app 033a26f4, reader 9e636b7c):
+  wheel + category lock + Find book + ROUND 8b Trackers/Settings + Trackers host wiring (items 1–2 of "NEEDS THE OTHER
+  CLAUDE": refreshReader / readerSignIn → reader TRACKERS intent → SettingsScreen(Tracking); openShared → Cinema
+  Trackers; Library "Tracking" → MugiSharedTrackers.openTrackers). If green: post test-visual-r730.
