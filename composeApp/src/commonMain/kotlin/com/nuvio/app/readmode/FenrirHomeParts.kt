@@ -264,6 +264,17 @@ fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, mod
                         },
                     ),
                 )
+                if (aetherBleed) {
+                    // Modern (owner's 38768): a soft shade low on the left keeps the title, year · kind · genre and
+                    // rating readable over bright artwork; the right side of the picture stays clear
+                    Box(
+                        Modifier.fillMaxSize().background(
+                            androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                0f to bg.copy(alpha = 0.62f), 0.5f to bg.copy(alpha = 0.22f), 0.8f to Color.Transparent,
+                            ),
+                        ),
+                    )
+                }
                 if (mugiWatch) {
                     // soft shade behind the words on the left, melting into the picture
                     Box(
@@ -282,7 +293,17 @@ fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, mod
                         )
                         Spacer(Modifier.height(8.dp))
                     }
-                    if (!p.logo.isNullOrBlank()) {
+                    // Modern: the title is always text with one left edge for every line (a logo image can have its
+                    // lines centred inside it: "YOU CAN SEE / EVERYTHING" in 38768)
+                    val heroShadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.75f), androidx.compose.ui.geometry.Offset(0f, 2f), 8f)
+                    if (aetherBleed) {
+                        Text(
+                            p.title, color = Color.White, fontSize = 30.sp, lineHeight = 33.sp, fontWeight = FontWeight.ExtraBold,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Start,
+                            style = androidx.compose.ui.text.TextStyle(shadow = heroShadow),
+                            modifier = Modifier.fillMaxWidth(0.86f),
+                        )
+                    } else if (!p.logo.isNullOrBlank()) {
                         AsyncImage(
                             model = p.logo, contentDescription = p.title, contentScale = ContentScale.Fit, alignment = Alignment.CenterStart,
                             modifier = Modifier.fillMaxWidth(0.7f).height(70.dp),
@@ -298,6 +319,11 @@ fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, mod
                         Spacer(Modifier.height(6.dp))
                         if (mugiWatch) {
                             Text(p.meta, color = Color(0xFFF1E4C8), fontSize = 14.sp, fontFamily = com.nuvio.app.mugi.MugiPlayfair, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        } else if (aetherBleed) {
+                            Text(
+                                p.meta, color = Color(0xFFF4F4F7), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                style = androidx.compose.ui.text.TextStyle(shadow = heroShadow),
+                            )
                         } else {
                             Text(p.meta, color = Color(0xFFCDCDD7), fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }

@@ -6,6 +6,8 @@ import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.gestures.stopScroll
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -1245,7 +1247,10 @@ fun HomeScreen(
                                 },
                                 onOpen = { onPosterClick?.invoke(it) },
                                 // Fenrir: the banner starts at the top of the screen, behind the bar
-                                topBarRoom = if (com.nuvio.app.readmode.ReadModeBridge.isAvailable) com.nuvio.app.readmode.modeBarContentRoom() else 0.dp,
+                                topBarRoom = (if (com.nuvio.app.readmode.ReadModeBridge.isAvailable) com.nuvio.app.readmode.modeBarContentRoom() else 0.dp) +
+                                    // Modern Cinema (owner's 38768): tighten the empty band under Calendar / Catalogs /
+                                    // All genres / sliders by starting the artwork 14 dp higher (its top is already dark)
+                                    (if (com.nuvio.app.mugi.MugiAether.on && com.nuvio.app.mugi.MugiAppStyle.modern) 14.dp else 0.dp),
                             )
 
                             heroShown.isNotEmpty() -> HomeHeroSection(
@@ -1550,6 +1555,13 @@ fun HomeScreen(
                             }
                         }
                     }
+                }
+            }
+            // MugiVerse (handoff Dec 15): the last shelf (e.g. Rediscover) can always scroll fully above the dock
+            if (com.nuvio.app.mugi.mugiOn()) {
+                item(key = "mugi_dock_clearance", contentType = "mugi_dock_clearance") {
+                    val dock = com.nuvio.app.mugi.MugiBarSpace.height.value.takeIf { it > 0.dp } ?: 100.dp
+                    androidx.compose.foundation.layout.Spacer(Modifier.fillMaxWidth().height(dock + 16.dp))
                 }
             }
         }
