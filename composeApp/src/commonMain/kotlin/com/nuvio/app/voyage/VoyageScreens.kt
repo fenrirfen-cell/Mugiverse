@@ -469,6 +469,8 @@ private fun ContinueCard(item: VoyageContinueItem, onResume: () -> Unit) {
 
 @Composable
 private fun CaptainsLogScreen(onBack: () -> Unit, bottom: androidx.compose.ui.unit.Dp) {
+    // Modern (r734 handoff p.3 / p.5): its own layout in ModernCaptainsLog.kt; Voyage keeps the code below
+    if (com.nuvio.app.mugi.MugiAppStyle.modern) { ModernCaptainsLog(onBack, bottom); return }
     val inputs = rememberInputs()
     var mode by remember { mutableStateOf(VoyageMode.ALL) }
     var range by remember { mutableStateOf(VoyageRange.WEEK) }
@@ -1893,7 +1895,9 @@ private fun MyBountyScreen(onBack: () -> Unit, bottom: androidx.compose.ui.unit.
     val poster = androidx.compose.ui.graphics.rememberGraphicsLayer()
     val scope = rememberCoroutineScope()
     val ink = Color(0xFF2E1A0B)
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom + 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    // r734 p.3: the poster's amount and rank always scroll fully clear of the dock and the system bar (both Fold sizes)
+    val navBar = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom + navBar + 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         item(key = "head") { VoyageFramedHeader("My Bounty", onBack, decoration = { VoyageShip(Modifier.size(width = 110.dp, height = 96.dp)) }) }
         item(key = "poster") {
             BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), contentAlignment = Alignment.Center) {
@@ -2148,7 +2152,7 @@ private fun ModernStreakCard(current: Int, best: Int, accent: Color) {
 
 /** Modern Log: Bounties with how many are earned out of all of them. */
 @Composable
-private fun ModernBountiesCard(earned: Int, total: Int) {
+internal fun ModernBountiesCard(earned: Int, total: Int) {
     val amber = Color(0xFFFFBE32)
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(16.dp))

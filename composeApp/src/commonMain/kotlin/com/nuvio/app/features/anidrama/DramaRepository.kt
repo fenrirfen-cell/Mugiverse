@@ -251,19 +251,47 @@ internal object DramaRepository {
     suspend fun weekSchedule(region: AniDramaRegion): List<AniDramaScheduleEntry> =
         schedule(region, AniDramaTime.mondayOfThisWeek(), 7)
 
+    // r734 handoff p.2: no single lock around whole schedule loads any more. Before, "Released today" (week) waited
+    // behind the month load (up to 70 shows + their seasons) and the Calendar. Now each range loads on its own;
+    // the same range asked twice shares one load, and a finished range is kept (with its time) for later visits.
     private val scheduleMutex = Mutex()
     private val scheduleCache = HashMap<String, List<AniDramaScheduleEntry>>()
+    private val scheduleCachedAt = HashMap<String, Long>()
+    private val scheduleInFlight = HashMap<String, kotlinx.coroutines.Deferred<List<AniDramaScheduleEntry>>>()
+    private const val SCHEDULE_FRESH_MS = 30 * 60 * 1000L
+
+    private fun scheduleKey(region: AniDramaRegion, startIso: String, days: Int) = "$region|$startIso|$days|${language()}"
+
+    /** The last loaded entries for this range (possibly older than [SCHEDULE_FRESH_MS]), shown while refreshing. */
+    fun cachedSchedule(region: AniDramaRegion, startIso: String, days: Int): List<AniDramaScheduleEntry>? =
+        scheduleCache[scheduleKey(region, startIso, days)]
+
+    suspend fun schedule(region: AniDramaRegion, startIso: String, days: Int): List<AniDramaScheduleEntry> {
+        val cacheKey = scheduleKey(region, startIso, days)
+        val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
+        val job = scheduleMutex.withLock {
+            val cached = scheduleCache[cacheKey]
+            if (cached != null && now - (scheduleCachedAt[cacheKey] ?: 0L) < SCHEDULE_FRESH_MS) return cached
+            scheduleInFlight[cacheKey] ?: kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
+                .async { loadSchedule(region, startIso, days) }
+                .also { scheduleInFlight[cacheKey] = it }
+        }
+        val entries = try { job.await() } finally { scheduleMutex.withLock { if (scheduleInFlight[cacheKey] === job) scheduleInFlight.remove(cacheKey) } }
+        if (entries.isNotEmpty()) scheduleMutex.withLock {
+            scheduleCache[cacheKey] = entries
+            scheduleCachedAt[cacheKey] = kotlin.time.Clock.System.now().toEpochMilliseconds()
+        }
+        return entries.ifEmpty { scheduleCache[cacheKey] ?: entries }
+    }
     private val seasonCache = HashMap<String, List<Episode>>()
 
     /**
      * Episodes over [days] days from [startIso]: every show with an episode in that range (most
      * popular first) plus shows premiering in it, with dates from each show's season list.
      */
-    suspend fun schedule(region: AniDramaRegion, startIso: String, days: Int): List<AniDramaScheduleEntry> =
-        scheduleMutex.withLock {
-            val cacheKey = "$region|$startIso|$days|${language()}"
-            scheduleCache[cacheKey]?.let { return@withLock it }
-            val startDay = AniDramaTime.epochDay(startIso) ?: return@withLock emptyList()
+    private suspend fun loadSchedule(region: AniDramaRegion, startIso: String, days: Int): List<AniDramaScheduleEntry> =
+        run {
+            val startDay = AniDramaTime.epochDay(startIso) ?: return@run emptyList()
             val endIso = AniDramaTime.addDays(startIso, days - 1)
             val base = linkedMapOf(
                 "language" to language(),
@@ -303,7 +331,6 @@ internal object DramaRepository {
                     }
                 }.awaitAll().flatten()
             }
-            if (entries.isNotEmpty()) scheduleCache[cacheKey] = entries
             entries
         }
 
