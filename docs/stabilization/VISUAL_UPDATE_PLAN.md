@@ -435,3 +435,7 @@ meta id; works for titles without watch history), (b) a "Calendar | Following" s
   722 — this is what e03cd3fc fixes); Read 2 targets steady; Spotlight footer above the dock on all four categories at
   cover + inner; return-to-top FAILED on Movies/TV (cover + inner) → fixed in 0916f074; Library had no books (harness
   fixed).
+- Build 724 (run 49419969736) failed to compile (icon imports in MugiFollowing) → fixed.
+- **Build 725 = run 49422640036** (app 5a…/HEAD of feature/atlas-4 at the time, reader 184cd69c): first attempt failed
+  in Robolectric MavenArtifactFetcher (download flake); rerun-failed → **success: 2405 Watch / 891 Library tests, 0
+  failures**. Emulator `only=fold` on 725 = run 49429122273.
