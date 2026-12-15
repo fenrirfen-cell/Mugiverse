@@ -124,9 +124,12 @@ object MugiHeaderScroll {
     var listRoomPx by mutableStateOf(0f)
 
     /** The list's first visible item and its offset: the header's position, straight from the list. */
+    /** Height of the Aether slim bar (px), set by the layout; 0 = no slim bar. */
+    var slimPx = 0f
+
     fun follow(index: Int, offset: Int) {
         if (!listDriven) return
-        offsetPx = headerOffsetFor(index, offset, maxPx)
+        offsetPx = collapseUnderSlim(headerOffsetFor(index, offset, maxPx), maxPx, slimPx)
         pageScrolled = index > 0 || offset > 0
         listAtTop = index == 0 && offset == 0
     }
@@ -146,6 +149,14 @@ object MugiHeaderScroll {
             null -> if (offset < room / 2f) 0 else room.toInt()
         }
     }
+
+    /**
+     * Pure: once no more than the slim bar's height of the header is left, the header is fully away — the slim bar
+     * and the full header swap at one point and are never on screen together (emulator r725 Fold cover: slim bar over
+     * a half-open header after a fast return, = owner's 38704 @8.3 s).
+     */
+    fun collapseUnderSlim(offset: Float, max: Float, slim: Float): Float =
+        if (slim > 0f && max > 0f && max + offset <= slim) -max else offset
 
     /** Pure: 0 at the top, minus the scrolled distance, fully away (-max) once past the first item. */
     fun headerOffsetFor(index: Int, offset: Int, max: Float): Float =

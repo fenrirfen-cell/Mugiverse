@@ -1400,15 +1400,33 @@ def fold_checks(f):
         for k in range(6):
             time.sleep(0.15)
             sh(f"adb exec-out screencap -p > {f}/f03_{tag}_return_{k}.png")
-            top = [t for t, d, x1, y1, x2, y2 in boxes() if y1 < h * 0.28 and t in ("Catalogs", cat)]
+            # (a fully-away header keeps its nodes under the status bar, clipped: those aren't on screen)
+            top = [t for t, d, x1, y1, x2, y2 in boxes() if h * 0.03 <= y1 < h * 0.28 and t in ("Catalogs", cat)]
             if top.count("Catalogs") > 1 or top.count(cat) > 1:
                 dupes += 1
         time.sleep(2.5)
         shot(f, f"f04_{tag}_back_top")
+        # a fling that ended short of the top: one more fast fling (a real thumb keeps going), then compare
+        if anchors(boxes()) != before:
+            adb(f"shell input swipe {w//2} {int(h*0.3)} {w//2} {int(h*0.85)} 120"); time.sleep(2.5)
+            shot(f, f"f04b_{tag}_back_top_second_fling")
         after = anchors(boxes())
         flog(dupes == 0, f"fold {cat}: return to top, duplicate header seen in {dupes}/6 frames")
         same = bool(before) and before == after
         flog(same, f"fold {cat}: page at rest after return-to-top {'matches' if same else 'differs from'} the start" + ("" if same else f" ({before[:3]} vs {after[:3]})"))
+        # slow return: down two screens, then up in small slow drags, a frame per step
+        adb(f"shell input swipe {w//2} {int(h*0.75)} {w//2} {int(h*0.25)} 400"); time.sleep(0.8)
+        adb(f"shell input swipe {w//2} {int(h*0.75)} {w//2} {int(h*0.25)} 400"); time.sleep(1.5)
+        slow_dupes = 0
+        for k in range(14):
+            adb(f"shell input swipe {w//2} {int(h*0.45)} {w//2} {int(h*0.6)} 900"); time.sleep(0.6)
+            top = [t for t, d, x1, y1, x2, y2 in boxes() if h * 0.03 <= y1 < h * 0.28 and t in ("Catalogs", cat)]
+            if top.count("Catalogs") > 1 or top.count(cat) > 1:
+                slow_dupes += 1
+            if k in (3, 7, 13):
+                shot(f, f"f05_{tag}_slow_return_{k:02d}")
+        flog(slow_dupes == 0, f"fold {cat}: slow return to top, duplicate header in {slow_dupes}/14 steps")
+        flog(anchors(boxes()) == before, f"fold {cat}: slow return ends exactly at the start")
     open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
 
 
@@ -1420,9 +1438,9 @@ def dock_boxes():
     w, h = size()
     out = {}
     for t, d, x1, y1, x2, y2 in boxes():
-        k = d or t
-        if k in DOCK_LABELS and y1 > h * 0.75:
-            out[k] = (x1, y1, x2, y2)
+        # the tap cell carries the label as its description; a visible label text inside it is not the target
+        if d in DOCK_LABELS and y1 > h * 0.75:
+            out[d] = (x1, y1, x2, y2)
         if d.startswith("Thumbwheel"):
             out["Thumbwheel"] = (x1, y1, x2, y2)
     return out
@@ -1458,6 +1476,10 @@ def fold_read_checks(f):
     shot(f, "r00_library_first")
     for i, (title, _, _) in enumerate(BOOKS):
         try:
+            ensure_app()
+            if not node_with("Switch to Watch"):
+                back_to_home(); tap_text("Library", exact=True); time.sleep(4)
+            print("library texts", [t for t, d, *_ in boxes()][:30], flush=True)
             open_local_book(f, title, "My Library", 1, "abc"[i])
         except Exception as e:
             print("book", title, e, flush=True)

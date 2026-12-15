@@ -53,4 +53,12 @@ class MugiHeaderFollowTest {
         assertEquals(0, MugiHeaderScroll.snapTarget(0, 260, room, towardTop = true))
         assertEquals(400, MugiHeaderScroll.snapTarget(0, 60, room, towardTop = false))
     }
+
+    @Test
+    fun slimBarAndHeaderNeverTogether() {
+        val f = MugiHeaderScroll::collapseUnderSlim
+        assertEquals(-100f, f(-100f, 300f, 56f))   // plenty of header left: follows the list
+        assertEquals(-300f, f(-250f, 300f, 56f))   // 50 px left ≤ slim bar: fully away
+        assertEquals(-250f, f(-250f, 300f, 0f))    // no slim bar: unchanged
+    }
 }

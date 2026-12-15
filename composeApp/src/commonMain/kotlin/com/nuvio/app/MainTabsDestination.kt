@@ -606,6 +606,7 @@ internal fun MainTabsDestination(
                                 // show through it (same correction as the Library's compact header)
                                 // (as soon as what's left of the header is no taller than the bar: no empty gap)
                                 val slimPx = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.toPx() }
+                                com.nuvio.app.readmode.MugiHeaderScroll.slimPx = slimPx
                                 val collapsed = maxPx > 0f && maxPx + com.nuvio.app.readmode.MugiHeaderScroll.offsetPx <= slimPx
                                 androidx.compose.animation.AnimatedVisibility(
                                     visible = collapsed,
