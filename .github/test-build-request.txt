@@ -1,3 +1,3 @@
-49659875005
-test-visual-r735
-Library side of the r734 handoff: Read island is now ‹ wheel ›, holding near an end keeps moving, release shows the page then opens the reader, Back returns to the same highlighted book. Novel preview uses the reader's own chapter loader. Info card: genre and status, You're on or Not started, Latest update, Last read and source. Lock island aligned on cold start. Brighter glass rim with subtle frost. Cinema menu button uses the launcher icon. Friends not included. Captain's Log and K-Drama fixes from the other Claude were not pushed yet. Tests 2409 and 906, 0 failures.
+49665214387
+test-visual-r736
+Combined r734 handoff build (replaces r735). Library side: Read island is ‹ wheel ›, holding near an end keeps moving, release shows the page then opens the reader, Back returns to the same highlighted book, novel preview through the reader's loader, expanded info card, lock island aligned on cold start, brighter glass, Cinema menu button is the launcher icon. Cinema side: Captain's Log own screen and linked screens (Recap, Voyage Map, Log Pose, Wanted Poster), Media DNA in the Log, Asian Drama release rows load per range, hero year once. Friends not included.
