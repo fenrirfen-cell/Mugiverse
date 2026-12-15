@@ -1469,7 +1469,7 @@ def fold_read_checks(f):
     title/index, release jumps + highlights and never opens a book."""
     w, h = size()
     seed_books()
-    scroll(-3000)
+    ensure_app(); scroll(-3000)
     if not tap_text("Library", exact=True):
         flog(False, "read: Library circle not found"); return
     time.sleep(6); past_read_setup(f); tap_text("GOT IT", exact=True)
@@ -1520,8 +1520,11 @@ def fold_pages(f):
     w, h = size()
     def home_tab():
         for _ in range(4):
+            ensure_app(); scroll(-3000)
             if node_with("Library") and any(t in ("Movies", "Calendar") for t, d, *_ in boxes()):
                 return
+            if node_with("Switch to Watch"):
+                tap_text("Watch", exact=True) or adb("shell input tap %d %d" % node_with("Switch to Watch")); time.sleep(4); continue
             adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
         back_to_home()
     # Anime / Asian Drama: the end of the overview (More lists), one heading list and Back
@@ -1595,11 +1598,10 @@ def fold_all(f):
     except Exception as e:
         flog(False, f"fold checks stopped: {e}")
     def watch_dock(f):
-        for _ in range(3):
-            if node_with("Library") and any(t == "Movies" for t, d, *_ in boxes()):
-                break
-            adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
-        back_to_home(); tap_text("Movies", exact=True); time.sleep(6)
+        ensure_app(); scroll(-3000); scroll(-3000)
+        if not any(t == "Movies" for t, d, *_ in boxes()):
+            back_to_home(); scroll(-3000)
+        tap_text("Movies", exact=True); time.sleep(6)
         steady_targets(f, "watch", "watch")
     for name, fn in [("watch dock", watch_dock),
                      ("read", fold_read_checks), ("pages", fold_pages)]:
