@@ -540,7 +540,7 @@ internal fun MugiSectionHeading(title: String, modifier: Modifier = Modifier, ic
     }
 }
 
-/** Modern: poster with the title, rating and progress laid over its foot (reference 02). */
+/** Modern (PDF p.11): poster artwork, then title (up to two lines), rating and progress underneath. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ModernPosterCard(
@@ -553,42 +553,34 @@ private fun ModernPosterCard(
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(10.dp)
-    Box(
-        modifier
-            .aspectRatio(2f / 3f)
-            .clip(shape)
-            .background(MugiList.Surface)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-    ) {
-        val url = preview.poster ?: preview.rawPosterUrl
-        // Modern: the shared clear glass cover on the artwork (the title and progress stay on top)
-        if (url != null) AsyncImage(model = url, contentDescription = entry.item.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().mugiGlassCover(com.nuvio.app.mugi.MugiAppStyle.modern, 10.dp))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color(0xE6000000))))
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp)) {
-            Text(entry.item.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            entry.item.mugiRating()?.let { r ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Star, contentDescription = null, tint = Color(0xFFFFC23D), modifier = Modifier.size(12.dp))
-                    Spacer(Modifier.width(2.dp))
-                    Text(((r * 10).toInt() / 10.0).toString(), color = Color.White, fontSize = 11.sp)
-                }
-            }
-            if (progress != null) {
-                Spacer(Modifier.height(3.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x55FFFFFF))) {
-                        Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight().background(MugiList.Gold))
-                    }
-                    Spacer(Modifier.width(4.dp))
-                    Text("${(progress * 100).toInt().coerceIn(0, 100)}%", color = Color.White, fontSize = 9.sp)
-                }
+    Column(modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(shape).background(MugiList.Surface)) {
+            val url = preview.poster ?: preview.rawPosterUrl
+            if (url != null) AsyncImage(model = url, contentDescription = entry.item.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().mugiGlassCover(com.nuvio.app.mugi.MugiAppStyle.modern, 10.dp))
+            if (watched) {
+                Box(
+                    Modifier.align(Alignment.TopEnd).padding(5.dp).size(20.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xCC000000)),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Rounded.Check, contentDescription = "Watched", tint = Color.White, modifier = Modifier.size(14.dp)) }
             }
         }
-        if (watched) {
-            Box(
-                Modifier.align(Alignment.TopEnd).padding(5.dp).size(20.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xCC000000)),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Rounded.Check, contentDescription = "Watched", tint = Color.White, modifier = Modifier.size(14.dp)) }
+        Spacer(Modifier.height(6.dp))
+        Text(entry.item.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        entry.item.mugiRating()?.let { r ->
+            Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Star, contentDescription = null, tint = Color(0xFFFFC23D), modifier = Modifier.size(13.dp))
+                Spacer(Modifier.width(3.dp))
+                Text(((r * 10).toInt() / 10.0).toString(), color = Color.White, fontSize = 12.sp)
+            }
+        }
+        if (progress != null) {
+            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x33FFFFFF))) {
+                    Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight().background(Color(0xFF19F4FF)))
+                }
+                Spacer(Modifier.width(6.dp))
+                Text("${(progress * 100).toInt().coerceIn(0, 100)}%", color = Color.White, fontSize = 11.sp)
+            }
         }
     }
 }

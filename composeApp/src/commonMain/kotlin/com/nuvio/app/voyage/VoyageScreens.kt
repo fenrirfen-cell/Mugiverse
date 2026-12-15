@@ -1298,7 +1298,7 @@ private fun SurpriseScreen(actions: VoyageActions, onBack: () -> Unit, leave: ()
     }
     val openChest: () -> Unit = openChest@{
         if (chest == ChestAnimationState.OPENING || readingHidden) return@openChest // no double taps while it opens
-        val c = chooseSurprise(candidates, mode, kind, maxMinutes, length, seen)
+        val c = chooseSurprise(candidates, mode, kind, maxMinutes, length, seen, cinemaSpan = com.nuvio.app.mugi.MugiAppStyle.modern)
         if (c == null) {
             noMatch = true
         } else {

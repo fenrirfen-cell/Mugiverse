@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -439,6 +440,14 @@ fun MugiHeaderSnap(state: androidx.compose.foundation.lazy.LazyListState) {
             println("MugiSnap index=$index offset=$offset room=$room up=$towardTop -> $target")
             runCatching {
                 state.animateScrollBy((target - offset).toFloat(), androidx.compose.animation.core.tween(180))
+            }
+            // r726 emulator (Fold cover, Asian Drama): the animation was cut off and the list stayed 37 px short —
+            // finish it directly when nothing else is scrolling the list
+            if (!state.isScrollInProgress && state.firstVisibleItemIndex == 0) {
+                val now = state.firstVisibleItemScrollOffset
+                if (now != target && now > 0 && now < room) runCatching {
+                    if (target == 0) state.scrollToItem(0, 0) else state.scrollBy((target - now).toFloat())
+                }
             }
             towardTop = null
         }

@@ -344,8 +344,9 @@ enum class SurpriseKind(val label: String) {
 
     companion object {
         fun forMode(mode: VoyageMode): List<SurpriseKind> = when (mode) {
-            VoyageMode.WATCH -> listOf(MOVIES, TV)
-            VoyageMode.ANI_DRAMA -> if (com.nuvio.app.mugi.MugiAppStyle.modern) listOf(ANIME, ASIAN_DRAMA) else listOf(ANIME, KDRAMA, CDRAMA, JDRAMA)
+            // Modern (PDF p.11): All · Movies · TV Shows · Anime · Asian Drama on every Cinema side, All spanning all four
+            VoyageMode.WATCH -> if (com.nuvio.app.mugi.MugiAppStyle.modern) listOf(MOVIES, TV, ANIME, ASIAN_DRAMA) else listOf(MOVIES, TV)
+            VoyageMode.ANI_DRAMA -> if (com.nuvio.app.mugi.MugiAppStyle.modern) listOf(MOVIES, TV, ANIME, ASIAN_DRAMA) else listOf(ANIME, KDRAMA, CDRAMA, JDRAMA)
             VoyageMode.READ -> listOf(MANGA, NOVELS)
             VoyageMode.ALL -> emptyList()
         }
@@ -369,8 +370,10 @@ fun chooseSurprise(
     maxMinutes: Int?,
     length: ReadingLength,
     excludedIds: Set<String>,
+    /** Modern (PDF p.11): Cinema's Surprise spans Watch and Ani-Drama titles (All = all four kinds). */
+    cinemaSpan: Boolean = false,
 ): SurpriseCandidate? = candidates.filter { item ->
-    item.mode == mode &&
+    (item.mode == mode || (cinemaSpan && mode != VoyageMode.READ && item.mode != VoyageMode.READ && item.mode != VoyageMode.ALL)) &&
         (kind == null || item.kind == kind || (kind == SurpriseKind.ASIAN_DRAMA && item.kind in setOf(SurpriseKind.KDRAMA, SurpriseKind.CDRAMA, SurpriseKind.JDRAMA))) &&
         (mode == VoyageMode.READ || maxMinutes == null || (item.durationMinutes != null && item.durationMinutes <= maxMinutes)) &&
         (mode != VoyageMode.READ || length.range == null || (item.chaptersLeft != null && item.chaptersLeft in length.range)) &&

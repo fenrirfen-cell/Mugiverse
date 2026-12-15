@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -145,29 +147,64 @@ fun DetailsCharactersButton(metaId: String, type: String, name: String, poster: 
     val seed = AtlasSeed(metaId, type, name, poster)
     // "Based on a manga/novel/…": from the Knowledge Base shipped in the app, offline; hidden when unknown
     var basedOn by androidx.compose.runtime.remember(metaId) { androidx.compose.runtime.mutableStateOf<BasedOnInfo?>(null) }
-    var open by androidx.compose.runtime.remember(metaId) { androidx.compose.runtime.mutableStateOf(false) }
     LaunchedEffect(metaId, type) { basedOn = BasedOn.lookup(metaId, type) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             // PDF p.9: Follow beside the normal title actions
             leading()
             ActionChip("Characters") { AtlasXNav.open(AtlasXScreen.Characters(seed)) }
-            basedOn?.let { b -> ActionChip(b.label) { open = !open } }
         }
-        val b = basedOn
-        if (open && b != null) {
-            Row(
-                Modifier.fillMaxWidth().padding(top = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    b.workTitle ?: "Source title unknown", color = X.Text, fontSize = 13.sp, maxLines = 2,
-                    modifier = Modifier.weight(1f).padding(start = 8.dp),
-                )
-                val find = AtlasXHooks.findInLibraryIds
-                if (find != null && b.workTitle != null) {
-                    ActionChip("Find in Library") { find(b.workTitle, mapOf("al" to b.workAniList.toString())) }
+        // PDF p.10 "Read the story": small portrait covers (title, role · format) replace the old Based-on chip.
+        // Shown only when the Knowledge Base knows the source work; covers and relations come from the cached
+        // universe after the page has loaded (never on the title page's load path).
+        basedOn?.let { b -> ReadTheStoryShelf(seed, b) }
+    }
+}
+
+internal data class StoryBook(val title: String, val cover: String?, val role: String, val format: String, val aniListId: Int?)
+
+/** Pure (unit-tested): the books to show — the known source work first ("Original"), then other reading works. */
+internal fun storyBooks(b: BasedOnInfo, nodes: List<UNode>, links: List<ULink>, formatOf: (UNode) -> String): List<StoryBook> {
+    val reading = nodes.filter { it.kind.reading }
+    val original = reading.firstOrNull { it.aniListId == b.workAniList }
+    val first = StoryBook(
+        original?.title ?: b.workTitle ?: "Source work", original?.cover, "Original",
+        original?.let(formatOf) ?: b.label.removePrefix("Based on a ").replaceFirstChar { it.uppercase() }, b.workAniList,
+    )
+    val rest = reading.filter { it.aniListId != b.workAniList }.take(5).map { n ->
+        val role = links.firstOrNull { (it.from == n.key || it.to == n.key) }?.type?.label ?: "Related"
+        StoryBook(n.title, n.cover, role, formatOf(n), n.aniListId)
+    }
+    return listOf(first) + rest
+}
+
+@Composable
+private fun ReadTheStoryShelf(seed: AtlasSeed, b: BasedOnInfo) {
+    var books by androidx.compose.runtime.remember(seed.id) { androidx.compose.runtime.mutableStateOf(storyBooks(b, emptyList(), emptyList()) { it.kind.label }) }
+    LaunchedEffect(seed.id) {
+        val u = runCatching { AtlasUniverseRepository.universe(seed) }.getOrNull() ?: return@LaunchedEffect
+        books = storyBooks(b, u.nodes.values.toList(), u.links) { n ->
+            when (n.format?.uppercase()) { "NOVEL" -> if (n.kind == MediaKind.NOVEL) "Light novel" else "Novel"; else -> n.kind.label }
+        }
+    }
+    val find = AtlasXHooks.findInLibraryIds
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        Text("Read the story", color = X.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            books.forEach { book ->
+                Column(
+                    Modifier.width(96.dp).clip(RoundedCornerShape(10.dp))
+                        .clickable(enabled = find != null, role = Role.Button, onClickLabel = "Find ${book.title} in Library") {
+                            find?.invoke(book.title, book.aniListId?.let { mapOf("al" to it.toString()) } ?: emptyMap())
+                        },
+                ) {
+                    androidx.compose.foundation.layout.Box(
+                        Modifier.width(96.dp).height(136.dp).clip(RoundedCornerShape(8.dp)).background(X.Glass).border(1.dp, X.Edge, RoundedCornerShape(8.dp)),
+                    ) {
+                        if (book.cover != null) coil3.compose.AsyncImage(book.cover, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.matchParentSize())
+                    }
+                    Text(book.title, color = X.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, lineHeight = 15.sp, modifier = Modifier.padding(top = 5.dp))
+                    Text("${book.role} · ${book.format}", color = X.Muted, fontSize = 11.sp, maxLines = 1)
                 }
             }
         }

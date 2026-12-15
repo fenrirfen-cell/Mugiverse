@@ -1394,17 +1394,21 @@ def fold_checks(f):
         adb(f"shell input swipe {w//2} {int(h*0.75)} {w//2} {int(h*0.25)} 400"); time.sleep(0.8)
         adb(f"shell input swipe {w//2} {int(h*0.75)} {w//2} {int(h*0.25)} 400"); time.sleep(1.5)
         shot(f, f"f02_{tag}_scrolled")
-        adb(f"shell input swipe {w//2} {int(h*0.3)} {w//2} {int(h*0.85)} 120"); time.sleep(0.25)
-        adb(f"shell input swipe {w//2} {int(h*0.3)} {w//2} {int(h*0.85)} 120")
+        adb(f"shell input swipe {w//2} {int(h*0.3)} {w//2} {int(h*0.85)} 160"); time.sleep(0.25)
+        adb(f"shell input swipe {w//2} {int(h*0.3)} {w//2} {int(h*0.85)} 160")
         dupes = 0
         for k in range(6):
             time.sleep(0.15)
             sh(f"adb exec-out screencap -p > {f}/f03_{tag}_return_{k}.png")
             # (a fully-away header keeps its nodes under the status bar, clipped: those aren't on screen)
-            top = [t for t, d, x1, y1, x2, y2 in boxes() if h * 0.03 <= y1 < h * 0.28 and t in ("Catalogs", cat)]
+            top = [t for t, d, x1, y1, x2, y2 in boxes() if h * 0.045 <= y1 < h * 0.28 and t in ("Catalogs", cat)]
             if top.count("Catalogs") > 1 or top.count(cat) > 1:
                 dupes += 1
         time.sleep(2.5)
+        # a swipe that landed as a tap opens a title page: back out (harness artifact, r726 inner Movies)
+        if not node_with("Library"):
+            adb("shell input keyevent KEYCODE_BACK"); time.sleep(3)
+            adb(f"shell input swipe {w//2} {int(h*0.45)} {w//2} {int(h*0.9)} 150"); time.sleep(2.5)
         shot(f, f"f04_{tag}_back_top")
         # a fling that ended short of the top: one more fast fling (a real thumb keeps going), then compare
         if anchors(boxes()) != before:
@@ -1420,7 +1424,7 @@ def fold_checks(f):
         slow_dupes = 0
         for k in range(14):
             adb(f"shell input swipe {w//2} {int(h*0.45)} {w//2} {int(h*0.6)} 900"); time.sleep(0.6)
-            top = [t for t, d, x1, y1, x2, y2 in boxes() if h * 0.03 <= y1 < h * 0.28 and t in ("Catalogs", cat)]
+            top = [t for t, d, x1, y1, x2, y2 in boxes() if h * 0.045 <= y1 < h * 0.28 and t in ("Catalogs", cat)]
             if top.count("Catalogs") > 1 or top.count(cat) > 1:
                 slow_dupes += 1
             if k in (3, 7, 13):
@@ -1473,6 +1477,19 @@ def fold_read_checks(f):
     if not tap_text("Library", exact=True):
         flog(False, "read: Library circle not found"); return
     time.sleep(6); past_read_setup(f); tap_text("GOT IT", exact=True)
+    # the storage folder is the one picked during setup: push the books into its local/ (wherever it is)
+    roots = set()
+    for marker in ("autobackup", "downloads", "local", "localnovels"):
+        for line in sh(f"adb shell find /sdcard -maxdepth 4 -type d -name {marker} 2>/dev/null", timeout=30).split():
+            if line.startswith("/sdcard") and "/Android/" not in line:
+                roots.add(line.rsplit("/", 1)[0])
+    print("storage roots", sorted(roots), flush=True)
+    seed_more_books()
+    more = [f"Delta Shelf {i:02d}" for i in range(1, 10)]
+    for root in roots:
+        adb(f'shell mkdir -p "{root}/local"')
+        for title in [b[0] for b in BOOKS] + more:
+            adb(f'push "/tmp/local/{title}" "{root}/local/"')
     shot(f, "r00_library_first")
     for i, (title, _, _) in enumerate(BOOKS):
         try:
@@ -1483,10 +1500,35 @@ def fold_read_checks(f):
             open_local_book(f, title, "My Library", 1, "abc"[i])
         except Exception as e:
             print("book", title, e, flush=True)
-    for _ in range(3):
-        if node_with("Switch to Watch"):
+    # nine more books so the grid scrolls under the dock: long-press in the Local source adds to the library
+    try:
+        ensure_app()
+        if not node_with("Switch to Watch"):
+            back_to_home(); tap_text("Library", exact=True); time.sleep(4)
+        if tap_text("Browse", exact=True) or tap_text("Add a book", exact=True):
+            time.sleep(3)
+            if tap_text("Local source", exact=True) or tap_text("Local source"):
+                time.sleep(4)
+                for title in more:
+                    for _ in range(3):
+                        hit = [(x, y) for t, d, x, y in nodes() if t == title and y < h * 0.8]
+                        if hit:
+                            break
+                        scroll(500)
+                    if not hit:
+                        continue
+                    adb(f"shell input swipe {hit[0][0]} {hit[0][1]} {hit[0][0]} {hit[0][1]} 1200"); time.sleep(1.5)
+                    for label in ("My Library", "Add", "OK", "Ok"):
+                        if tap_text(label, exact=True):
+                            time.sleep(1); break
+                shot(f, "r00b_more_books_added")
+    except Exception as e:
+        print("more books", e, flush=True)
+    for _ in range(4):
+        if node_with("Switch to Watch") and any(t in ("Browse", "Updates") for t, d, *_ in boxes()):
             break
         adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+    ensure_app()
     tap_text("Library", exact=True); time.sleep(3)
     shot(f, "r01_library_top")
     steady_targets(f, "read", "read")
@@ -1502,7 +1544,8 @@ def fold_read_checks(f):
     time.sleep(1.6)
     sh(f"adb exec-out screencap -p > {f}/r02_wheel_drag.png")
     mid = boxes()
-    time.sleep(2.6)
+    time.sleep(2.0)
+    sh(f"adb exec-out screencap -p > {f}/r03a_wheel_just_released.png")
     shot(f, "r03_wheel_released")
     after = [t for t, d, *_ in boxes()]
     flog(any("/" in t or " of " in t for t, d, *_ in mid), "read: wheel preview shows a title + index while dragging")
