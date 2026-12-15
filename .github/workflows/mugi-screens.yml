@@ -81,6 +81,7 @@ jobs:
             echo "== device crash / kill lines"; grep -aE "FATAL EXCEPTION|AndroidRuntime|lowmemorykiller|Low on memory|ANR in|SIGSEGV|SIGABRT|OutOfMemory|has died|com.fenrirread" /tmp/diag/logcat.txt | tail -60 || true
             echo "== Atlas expansion navigation"; grep -a "MugiAtlasX" /tmp/diag/logcat.txt | tail -60 || true
             echo "== header snap"; grep -a "MugiSnap" /tmp/diag/logcat.txt | tail -60 || true
+            echo "== app crashes (full)"; grep -a -A30 "FATAL EXCEPTION" /tmp/diag/logcat.txt | head -120 || true
             echo "== logcat tail"; tail -80 /tmp/diag/logcat.txt || true
             echo "== kernel (host)"; sudo dmesg 2>/dev/null | grep -iE "oom|killed process|qemu" | tail -10 || true
       - uses: actions/upload-artifact@v4
