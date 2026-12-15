@@ -615,3 +615,22 @@ NOT rendered on any emulator or device yet.
 - Next step for items 3/4: (a) host wiring from item 3 "NEEDS THE OTHER CLAUDE" 1–2 (outside the Settings files);
   (b) Privacy & Safety in `MugiModernGroupPage`; (c) p.16 header check, then p.20 alignment on the detail screens;
   (d) render each Settings page in the emulator next to PDF p.15–21.
+
+### ROUND 8 status (this session) — combined build 729 = run 49526151607
+Commits: app 568418c6 (pins reader 615a6333 = wheel 1c64109e/ac504987 + other Claude's Trackers da8474f + Find book).
+Includes ROUND 8b (other Claude): shared Trackers 3538441b, Settings p.18–21 1158f171.
+- Build 728 (run 49513107236): 2406 / 897 tests, 0 failures. Emulator `only=foldread` (runs 49516846736,
+  49522134101): dock + browse card match the mockup (flat star, ‹ ›, grip with knob, ONE cover + "4 / 6",
+  "First page · Chapter 1", "Release to read"); grip tap stays; diagonal vertical scrolls keep the category;
+  dock tap targets steady. NOT verified: hold → whole page, release → reader, Back. During the scripted hold
+  (`input motionevent` with a uiautomator dump in between) the app window went black and then showed the profile
+  picker ("Who's exploring?"); no Java FATAL EXCEPTION was logged (logcat may not have captured). Suspects to check
+  on the Fold / next session: (a) the scripted touch stream ending early (uiautomator dump mid-gesture) so release
+  fired → ReaderActivity started from the Library composable's context shows the Cinema profile gate; (b) a native
+  crash while `MugiWheelTarget.loadPage` reads a local CBZ through the reader's archive loader (libarchive) — if so,
+  load the page off the archive loader (e.g. only from downloads/HTTP) or keep the ReaderChapter referenced until the
+  bitmap is decoded.
+- Find book (p.10): MugiFindWorkScreen now runs MugiFindBook (pinned ≤ 3 in parallel, then batches of 4, 5 s budget;
+  confident = same normalized name → "✓ Source" + Open book; else "Possible matches — check before reading"; else
+  "No match" + "some sources didn't finish in time"). Unit test MugiFindBookTest. Not emulator-checked.
+Next: post 729 if green (notes without double quotes); owner checks hold/release/Back on the Fold.
