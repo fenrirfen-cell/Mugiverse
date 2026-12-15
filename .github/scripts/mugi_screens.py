@@ -696,6 +696,8 @@ def open_local_book(f, title, where, chapter, tag):
         shot(f, f"60x_no_local_{tag}")
         return False
     time.sleep(4)
+    # Popular lists the Local source alphabetically (Latest put the nine "Delta Shelf" books first)
+    tap_text("Popular", exact=True); time.sleep(3)
     if tag == "a":
         shot(f, "60_local_source")
     if not tap_text(title):
@@ -1506,6 +1508,9 @@ def fold_read_checks(f):
     if not tap_text("Library", exact=True):
         flog(False, "read: Library circle not found"); return
     time.sleep(6); past_read_setup(f); tap_text("GOT IT", exact=True)
+    ensure_app()
+    if not node_with("Switch to Watch"):
+        back_to_home(); tap_text("Library", exact=True); time.sleep(4)
     # the storage folder is the one picked during setup: push the books into its local/ (wherever it is)
     roots = {"/sdcard/Documents/MugiRead"}
     for marker in ("autobackup", "downloads", "local", "localnovels"):
