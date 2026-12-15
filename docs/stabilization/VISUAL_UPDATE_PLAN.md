@@ -749,3 +749,5 @@ Still needs the owner's Fold: book page header / progress / action row / Resume 
 Privacy & Safety switches (auth prompt when turning off), Advanced switches, Settings last row above the dock,
 Rediscover scrolled to the bottom, the hero on Anime / Asian Drama.
 Next: main Claude merges (already on both branches), builds the combined APK.
+Owner decision (Dec 15, 12:03): keep the author as a small secondary line under Type · Status on the book page when
+available (as in 279ba0dd). Integrate ROUND 10b (reader 279ba0dd, app through c4a9429) into the combined build.
