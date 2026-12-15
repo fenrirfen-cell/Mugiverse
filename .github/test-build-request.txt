@@ -2,7 +2,7 @@
 test-visual-r727
 MugiVerse r727 test build (not on the update channel). Replaces r726.
 - Watch: fast and slow returns to the top end exactly at the start in Movies, TV Shows, Anime and Asian Drama (Fold cover + inner, emulator).
-- Read: Library dock tap targets steady; Watch circle anchored; wheel drag shows covers + "title · i / n", release stays in the Library (emulator with books).
+- Read: Library dock tap targets steady; Watch circle anchored; wheel drag shows covers with title and position, release stays in the Library (emulator with books).
 - p.10: Read the story cover shelf on anime/drama title pages (replaces the Based-on chip).
 - p.11: Surprise Me All / Movies / TV Shows / Anime / Asian Drama on both Cinema sides; My List title, rating and progress under the poster.
 - Not checked on the Fold yet.
