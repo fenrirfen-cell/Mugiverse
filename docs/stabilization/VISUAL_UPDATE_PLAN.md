@@ -697,3 +697,11 @@ Commits: reader 9a4cda51, app 9aa28400 + pin 0dc73293. Build 732 = run 495822827
    agree); manual choice and downloads untouched; copy "Auto opens the first working source. Progress and downloads
    stay saved." Unit test MugiAutoRaceTest.
 Next: merge ROUND 10b, one build, short emulator pass (foldread recording of the highlight), post one APK.
+- Build 732 failed to compile (zIndex import, gold-hat resource import) → fixed. **Build 733 = run 49584939348:
+  2409 / 903 tests, 0 failures** (reader 2ce90fd0: + Story card adaptation with Reading Atlas OFF via a trusted
+  MugiBookIdentity match (LINKED / VERIFIED / STRONG) + MugiCatalogs.anilistAdaptation, AniList relations cached 14 d).
+- Emulator `only=foldread` on 733 = run 49590885734 (records r14_wheel_recording.mp4 of the first wheel drag).
+- Waiting for ROUND 10b (other Claude: book-page polish, Cinema layout, Settings) → then ONE final build + APK.
+- Can't be verified on the emulator: Auto race with a real faster backup (needs two online sources with the chapter;
+  logic unit-tested in MugiAutoRaceTest), lock island (no PIN on the emulator), Novels shelf focus (harness seeds
+  manga; the fix is in the shared grid item used by both shelves).
