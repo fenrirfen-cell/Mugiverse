@@ -763,3 +763,13 @@ open dock's measured bottom gap — needs the Library to have been open once sin
 Auto with a real faster backup (MugiAutoRaceTest only), novel release + Back, book page (header, progress, action row,
 Resume, author), Privacy & Safety + Advanced switches, Settings / Rediscover bottom clearance, Anime / Asian Drama
 featured titles, gold hat button look.
+
+## ROUND 11 — FILE OWNERSHIP (Dec 15, r734 handoff PDF) — read before editing
+This Claude (Cinema stats): Captain's Log and every linked screen + the Asian Drama items from handoff p.2–3, p.5–7.
+  OWNS: composeApp/.../voyage/ (VoyageScreens.kt, VoyageStats.kt, VoyageUi.kt, VoyageRecap.kt, VoyageMap.kt,
+  VoyageLogPose.kt, VoyageDramas.kt), features/atlas/expansion/MediaDna.kt (+ LocalTaste.kt only if Media DNA needs it),
+  features/anidrama/ (K-Drama release rows, Asian Drama hero year).
+  NOT touching: reader repo, Library / lock / wheel / dock / glass / Read island, MugiShell, Cinema menu button,
+  ReadingPrivacy.kt behaviour, feature/atlas-expansion, feature/private-social.
+Library Claude: Library, lock screen, wheel, reader preview, glass, Cinema menu button icon, Auto source, the combined APK.
+If you need a change in a file above, write it here instead of editing; I'll do the same for yours.
