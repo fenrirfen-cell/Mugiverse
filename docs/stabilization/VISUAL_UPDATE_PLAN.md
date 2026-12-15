@@ -785,3 +785,36 @@ persisted (prefs mugi_read_dock, per window WxH, fallback gap_last) so a cold st
 veil + lit top band + 1.3 dp bright rim on Read and Cinema docks. Cinema menu button = ic_launcher_fenrir_round art.
 Next: if the build fails, fix compile errors; then merge the Cinema-stats Claude's Captain's Log / Asian Drama commits
 (if pushed), post test-visual-r735 (or next), smoke check: foldread (novel wheel → preview → reader → Back), cold-start lock.
+
+## ROUND 11 — Cinema-stats side (this Claude) — RESULT, ready for the combined APK
+All on feature/atlas-4 (already merged by the Library Claude in 4d8ff27c): dedd3bc (Asian Drama), b7c6bc4 (Captain's
+Log + Media DNA), 1cbbd57 (Recap / Map / Log Pose / poster), 79cffeb (compile fix). No reader change. No APK from me.
+Build: run 49664443719 on 79cffeb (test branch feature/round-11-check, publish off) — composeApp 2409, tsundoku 903,
+0 failures. (Run 49660124500 failed only because Robolectric couldn't download its runtime in CI — not code.)
+1. Asian Drama (p.2): DramaRepository.schedule no longer holds one lock for the whole load — week and month ranges load
+   in parallel (one shared load per range, 30-min freshness), so "Released today / Earlier this week" no longer wait
+   behind the month's 70-show load or the Calendar; later visits in the same session show the region's last rows at once
+   while refreshing (in-memory; across app restarts would need the models serializable — follow-up). Hero year once.
+2. Captain's Log, Modern (p.3/p.5) — new voyage/ModernCaptainsLog.kt (Voyage keeps the old screen): one privacy note;
+   All · Movies · TV Shows · Anime · Asian Drama (logCategoryOf = same rules as watchSplit / Media DNA); Week · Month ·
+   Year · All time; three shortcuts; Watch activity (history counts, labelled) + recorded time (labelled; the player
+   log has only two daily totals, so Movies/TV share one, Anime/Asian Drama share the other — said in How it's
+   calculated) + best/current streak (watch only, never reading); last-7-days chart in recorded minutes, scaled to the
+   busiest day; When you watch (+ weekends); Top genre + Completion; How it's calculated; Bounties; Media DNA.
+   Media DNA in the Log (statsInLog): Hide, All time / 1Y / 6M / 3M, expandable "Genre breakdown · Genre data for X of
+   Y titles", Picked for you (3 rows + See all = full list up to 40), Forgotten favourites; compact poster rows (genres +
+   saved age, or viewing history); whole row opens the title page. Formats / Watch time / Completion / When you watch no
+   longer repeat inside Media DNA.
+3. Linked screens: Recap empty state names the period ("No viewing activity this month / this year"), View Captain's
+   Log kept. Voyage Map (Modern): "Share of viewing · all time", per row "N episodes · X%", denominator line; Anime and
+   Asian Drama are separate episode counts (before: Anime counted all rows incl. movies; Drama counted all rows).
+   Log Pose: rows wait for the drama lookup ("Counting your episodes…", no 0/50 flash), "Asian Drama" row, note says
+   milestones ≠ the Map's share, note padded above the navigation bar. Wanted Poster: bottom padding = dock + system bar
+   + 48 dp. Bounties screen unchanged (already matched p.7).
+Data check (p.3): Week = since Monday (Log says "This week (since Monday)"); the chart is always the last 7 days; Map /
+Log Pose = all time; recorded time comes from the player log, counts from watch history — each labelled where shown.
+NOT checked on any screen yet: everything above (compile + unit tests only). Smoke check in the combined APK: Captain's
+Log → change a category and a period → open one Picked for you row (title page opens).
+Still needs Jose's Fold: Captain's Log at both sizes vs mockup p.5; Media DNA rows; Recap / Map / Log Pose vs p.6;
+Wanted Poster amount + rank above the dock (cover + inner); K-Drama rows on a first and a second visit; "2000" shown once.
+NEXT for this Claude: Friends / Watch Together private beta on feature/private-social (after the combined APK).
