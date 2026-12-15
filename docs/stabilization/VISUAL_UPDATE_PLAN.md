@@ -520,3 +520,42 @@ Note: test-build-request notes must not contain double quotes (the post step fai
 Next: p.10 "Find book" page (pinned sources ×3 in parallel, ~5 s budget, Open book / No match), p.17 shared Trackers
 (one list: Watching first, AniList/MAL once "Anime & manga", reading groups, More trackers, real status), p.18–21
 Settings group layouts; then one build + `only=fold` + `only=foldread`, one APK.
+
+## ROUND 8 (Dec 15) — owner's Read-wheel handoff (MugiVerse-Read-Wheel-Handoff_1.pdf + motion demo) — START HERE NEXT
+Baseline r727. Commits: reader 1c64109e + ac504987 (feature/library-home), app pins reader ac504987
+(feature/atlas-4). Build 728 = run 49513107236 (first attempt 49511224668 failed to compile: Injekt imports, fixed).
+### Done (code, reader)
+- Dock (ReadFoldDock): flat cyan four-point star (`ReadEternalLens(star = true)`, `drawWheelStar`) replaces the
+  compass face; the Secret Library HOLD is unchanged on the same hit area; − / + → ‹ › (`MugiWheel.step(±1)`, one book
+  per tap within the current category, `cursor`, never opens). Grip across the top edge: fine ticks + a knob at the
+  current book. Hit areas unchanged (r725 approach).
+- Wheel (MugiWheelGrip.kt): drag = one book per tick through the real grid (`MugiWheel.follow` scrolls the focused
+  cover into view); focused cover lifts 5 % / 6 dp with a cyan edge, others alpha 0.7 (LibraryComfortableGrid).
+  Above the island: ONE cover + title, i / n, format · genre, short premise, "Saved page · Chapter N · Page P" or
+  "First page · Chapter 1", "Release to read" (`WheelInfoCard`). Still thumb ≥ 500 ms on the same book → the whole
+  page, uncropped (Fit), filling the area above the dock, card hidden, wheel visible; sideways movement (≥ 6 dp)
+  brings the card back. Page loaded by `MugiWheelTarget.loadPage` through the reader's own ChapterLoader (same book +
+  source; local archives, downloads, online), 8 s / 6 s budget; text pages (novels) show text. Late results for an
+  unfocused book are dropped (state keyed by manga id). Release after a deliberate drag (≥ 1 tick, or held) →
+  `MugiWheelTarget.resolve` + ReaderActivity at the saved chapter (reader restores last_page_read) or the first
+  chapter's first page. Tap / cancel / no movement → stays. Previewing never marks read.
+- Library pager (LibraryPager.kt): direction decided at half the touch slop in the Initial pass; vertical or unclear
+  start (`MugiPagerIntent.isHorizontal`: |dx| > 1.5·|dy|) disables the pager for that gesture → no category change
+  from a drifting vertical scroll; deliberate swipes and taps unchanged.
+- Tests: MugiReadWheelTest (resume target, intent, premise).
+- Harness `only=foldread`: grip tap stays; two drags with hold (r10 browse card, r11 page, r12 released → reader,
+  r13 Back); diagonal slow/fast scrolls keep the category (r20), deliberate swipe (r21).
+### NOT done (next session, in this order)
+1. Verify 728 with `mugi-screens.yml only=foldread` (run_id 49513107236); fix what fails; Fold-only checks: hold
+   timing feel, page load time on real sources, Back restores scroll + focus.
+2. p.10 Find book page (tap a Read-the-story cover → page with the cover, "Checking pinned sources…", ≤ 3 pinned
+   compatible sources in parallel + others within ~5 s, Open book / "No match · sources didn't finish"). Today the
+   cover goes to the Library search (AtlasXHooks.findInLibraryIds).
+3. p.17 shared Trackers: ONE screen for Cinema (MugiTrackersRow → Settings "Integrations") and Library (reader
+   tracker settings). Needs a bridge: reader trackers (Kitsu, MangaUpdates, NovelUpdates, MangaBaka, NovelList,
+   RanobeDB, Shikimori, Hikka, Bangumi, Komga/Kavita/Suwayomi "Two-way") listed via EmbeddedHost with status +
+   sign-in intents; Watching first (Trakt, AniList, MAL "Anime & manga" once each, Simkl, MDBList); connected ones
+   stay near the top; "More trackers" collapsible.
+4. p.18–21 Settings group pages (Account & Profiles rows, Appearance & Layout, Privacy & Safety, Sources & Extensions,
+   Playback & Reading, Library & Tracking, Advanced) — one header each is done; the grouped row styling per PDF is not.
+5. One combined APK (test-build-request.txt: run id, tag, notes WITHOUT double quotes).
