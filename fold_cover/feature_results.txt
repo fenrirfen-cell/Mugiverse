@@ -1,0 +1,36 @@
+PASS fold Movies: Spotlight footer bottom 1436px vs dock top 1955px (screen 904x2316); rating shown
+FAIL fold Movies: return to top, duplicate header seen in 6/6 frames
+FAIL fold Movies: page at rest after return-to-top differs from the start ([('Calendar', 471), ('Movies', 343)] vs [('Calendar', 217), ('Movies', 39), ('Movies', 159)])
+FAIL fold Movies: slow return to top, duplicate header in 5/14 steps
+PASS fold Movies: slow return ends exactly at the start
+PASS fold TV Shows: Spotlight footer bottom 1436px vs dock top 1955px (screen 904x2316); rating shown
+FAIL fold TV Shows: return to top, duplicate header seen in 6/6 frames
+PASS fold TV Shows: page at rest after return-to-top matches the start
+FAIL fold TV Shows: slow return to top, duplicate header in 5/14 steps
+PASS fold TV Shows: slow return ends exactly at the start
+PASS fold Anime: Spotlight footer bottom 1430px vs dock top 1955px (screen 904x2316); rating shown
+PASS fold Anime: return to top, duplicate header seen in 0/6 frames
+PASS fold Anime: page at rest after return-to-top matches the start
+PASS fold Anime: slow return to top, duplicate header in 0/14 steps
+PASS fold Anime: slow return ends exactly at the start
+PASS fold Asian Drama: Spotlight footer bottom 1430px vs dock top 1955px (screen 904x2316); rating shown
+PASS fold Asian Drama: return to top, duplicate header seen in 0/6 frames
+PASS fold Asian Drama: page at rest after return-to-top matches the start
+PASS fold Asian Drama: slow return to top, duplicate header in 0/14 steps
+PASS fold Asian Drama: slow return ends exactly at the start
+PASS watch: dock tap targets steady expanded→compact (5 found)
+PASS read: dock tap targets steady expanded→compact (4 found)
+FAIL read: thumbwheel grip not found (no books in the Library?)
+PASS p.5 Anime: one More lists row at the end of the overview
+PASS p.5 Anime: Back from Trending stays in Cinema
+PASS p.5 Asian Drama: one More lists row at the end of the overview
+PASS p.5 Asian Drama: Back from Popular stays in Cinema
+PASS p.9 title page: Follow beside Characters
+PASS p.9 title page: Follow → Following
+PASS p.7 Calendar | Following switch present
+PASS p.16 Account & Profiles: one header (top band: ['Account & Profiles'])
+PASS p.16 Sources & Extensions: one header (top band: ['Sources & Extensions'])
+PASS p.16 Notifications: one header (top band: ['Notifications'])
+PASS p.16 Playback: one header (top band: [])
+PASS p.16 Tracking: one header (top band: [])
+PASS p.16 About: one header (top band: [])
