@@ -689,13 +689,19 @@ private fun DramaOverview(
 
     // App-made release shelves (not provider catalogs): each show once, in the first shelf that fits
     // (today → earlier this week → earlier this month → recently premiered). Latest episode per show.
-    val shelves = remember(schedule.value, month.value) {
-        val latestWeek = released(schedule.value)
+    // r734 handoff p.2: on a later visit the rows show the last results for this region at once and refresh behind
+    // them; the week rows and the month rows each appear as soon as their own data is in
+    val weekData = schedule.value ?: remember(region) { DramaRepository.cachedSchedule(region, AniDramaTime.mondayOfThisWeek(), 7) }
+    val monthData = month.value ?: remember(region, monthStart) { DramaRepository.cachedSchedule(region, monthStart, monthDays) }
+    val weekLoading = schedule.loading && weekData == null
+    val monthLoading = month.loading && monthData == null
+    val shelves = remember(weekData, monthData) {
+        val latestWeek = released(weekData)
         val today = latestWeek.filter { it.groupDate == todayIso }
         val shown = today.mapTo(HashSet()) { it.key }
         val week = latestWeek.filter { it.key !in shown }.also { l -> l.forEach { shown += it.key } }
-        val monthItems = released(month.value).filter { it.key !in shown }.also { l -> l.forEach { shown += it.key } }
-        val premiered = month.value.orEmpty()
+        val monthItems = released(monthData).filter { it.key !in shown }.also { l -> l.forEach { shown += it.key } }
+        val premiered = monthData.orEmpty()
             .filter { it.isPremiere && it.dateIso <= todayIso }
             .sortedByDescending { it.dateIso }
             .distinctBy { it.item.key }
@@ -716,17 +722,17 @@ private fun DramaOverview(
         spotlight = { AniSpotlight(popular.value?.items.orEmpty(), "Popular", onItemClick) },
     ) {
         // empty shelves are hidden (a loading shelf still shows its placeholder)
-        if (schedule.loading || releasedToday.isNotEmpty()) item(key = "released-today") {
-            AniDramaShelf(title = "Released today", items = releasedToday, onSeeAll = newest, loading = schedule.loading, onItemClick = onItemClick, onItemLongClick = onItemLongClick)
+        if (weekLoading || releasedToday.isNotEmpty()) item(key = "released-today") {
+            AniDramaShelf(title = "Released today", items = releasedToday, onSeeAll = newest, loading = weekLoading, onItemClick = onItemClick, onItemLongClick = onItemLongClick)
         }
-        if (schedule.loading || releasedThisWeek.isNotEmpty()) item(key = "released-week") {
-            AniDramaShelf(title = "Earlier this week", items = releasedThisWeek, onSeeAll = newest, loading = schedule.loading, onItemClick = onItemClick, onItemLongClick = onItemLongClick)
+        if (weekLoading || releasedThisWeek.isNotEmpty()) item(key = "released-week") {
+            AniDramaShelf(title = "Earlier this week", items = releasedThisWeek, onSeeAll = newest, loading = weekLoading, onItemClick = onItemClick, onItemLongClick = onItemLongClick)
         }
-        if (month.loading || releasedThisMonth.isNotEmpty()) item(key = "released-month") {
-            AniDramaShelf(title = "Earlier this month", items = releasedThisMonth, onSeeAll = newest, loading = month.loading, onItemClick = onItemClick, onItemLongClick = onItemLongClick)
+        if (monthLoading || releasedThisMonth.isNotEmpty()) item(key = "released-month") {
+            AniDramaShelf(title = "Earlier this month", items = releasedThisMonth, onSeeAll = newest, loading = monthLoading, onItemClick = onItemClick, onItemLongClick = onItemLongClick)
         }
-        if (month.loading || premieredThisMonth.isNotEmpty()) item(key = "premiered-month") {
-            AniDramaShelf(title = "Recently premiered", items = premieredThisMonth, onSeeAll = newest, loading = month.loading, onItemClick = onItemClick, onItemLongClick = onItemLongClick)
+        if (monthLoading || premieredThisMonth.isNotEmpty()) item(key = "premiered-month") {
+            AniDramaShelf(title = "Recently premiered", items = premieredThisMonth, onSeeAll = newest, loading = monthLoading, onItemClick = onItemClick, onItemLongClick = onItemLongClick)
         }
         item(key = "coming-soon") {
             AniDramaShelf(
@@ -1340,10 +1346,11 @@ private fun AniSpotlight(items: List<AniDramaItem>, tag: String, onItemClick: (A
                 logo = null,
                 title = item.title,
                 tag = "$tag #${i + 1}",
+                // r734 handoff p.2: the caption often starts with the year too ("2000 · 2000") — show each value once
                 meta = listOfNotNull(
-                    item.caption?.substringBefore(" ·")?.takeIf { it.isNotBlank() },
-                    item.year?.takeIf { it.isNotBlank() },
-                ).joinToString(" • "),
+                    item.caption?.substringBefore(" ·")?.trim()?.takeIf { it.isNotBlank() },
+                    item.year?.trim()?.takeIf { it.isNotBlank() },
+                ).distinctBy { it.lowercase() }.joinToString(" • "),
                 rating = item.badge?.takeIf { it.firstOrNull()?.isDigit() == true },
                 audio = null,
                 onPlay = { onItemClick(item) },
