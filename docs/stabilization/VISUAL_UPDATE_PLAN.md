@@ -505,3 +505,18 @@ compass hold, For You "Because you read"), p.17 shared Trackers, p.18–21 Setti
 - Harness progress (Read): storage picker now grants /sdcard/MugiRead; Local source lists the test books; Alpha/Beta
   (and some Delta) are added to My Library. Runs 49454248029 / 49461768817 still measured the dock on Browse, not
   the grid → fixed; new `only=foldread` flow (Library only, ~25 min) = run 49465368314 on build 727.
+
+### ROUND 7 RESULT — test APK r727 POSTED
+APK: https://github.com/fenrirfen-cell/Mugiverse/releases/download/test-visual-r727/MugiVerse-test-visual-r727.apk
+(build 727 = run 49444865431, app f8016b1e, reader 184cd69c; 2406 / 891 tests, 0 failures).
+Emulator verified (Fold cover + inner): Watch fast + slow return end exactly at the start in all four categories
+(run 49448660798); Read with a populated Library (run 49465368314, `only=foldread`): dock tap targets steady, Watch
+circle anchored through the drag, wheel preview "title · i / n" (cover "Delta Shelf 03 · 3 / 6", inner "· 3 / 10"),
+release stays in the Library (no book opened); last grid row clears the dock.
+Not verified / for the owner's Fold: the side covers of the three-cover preview are faint on the emulator's blank test
+covers; the post-release highlight wasn't caught in a frame (it lasts ~1.6 s); p.6 source recovery; Release alerts
+delivery; p.10 tap → Library search flow.
+Note: test-build-request notes must not contain double quotes (the post step failed on them once).
+Next: p.10 "Find book" page (pinned sources ×3 in parallel, ~5 s budget, Open book / No match), p.17 shared Trackers
+(one list: Watching first, AniList/MAL once "Anime & manga", reading groups, More trackers, real status), p.18–21
+Settings group layouts; then one build + `only=fold` + `only=foldread`, one APK.
