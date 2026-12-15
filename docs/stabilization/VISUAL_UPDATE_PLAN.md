@@ -478,3 +478,21 @@ mugi-screens-atlas-4-fold). Page by page (emulator = Fold cover 904x2316 and inn
 Next (for the next Claude): (1) fix the harness's book seeding (Library → Browse → "Local source" on the new
 "Find your next story" page) and rerun only=fold to see the wheel (three covers, title · i / n, release highlight);
 (2) relax the duplicate-header detector to visible nodes only; (3) p.10/p.11/p.17 screens vs PDF.
+
+## ROUND 7 (Dec 14 night) — baseline r726 — START HERE NEXT
+Commit f8016b1e (app; reader unchanged at 184cd69c). Build 727 = run 49444865431 (result: see below / check).
+- Watch scroll cases from r726: cover Asian Drama fast return stopped 37 px short = the snap animation was cut off
+  (logcat "MugiSnap offset=37 → 0" but rest at 37) → MugiHeaderSnap now finishes directly (scrollToItem / scrollBy)
+  when nothing else scrolls. Inner Movies "stopped short" = harness (its return swipe opened The Odyssey's title page).
+- p.10 Read the story: cover shelf (title, role · format; "Original" = KB source work first, other reading works from
+  the cached AniList universe, loaded after the page) replaces the Based-on chip; tap → Find in Library flow
+  (AtlasXHooks.findInLibraryIds). NOT done: "Find book" page with pinned-source checking (p.10 steps 2–3) — uses the
+  existing Library search flow.
+- p.11 Surprise Me (Modern): All · Movies · TV Shows · Anime · Asian Drama on both Cinema sides, All spans all four
+  (`chooseSurprise(cinemaSpan)`). My List poster card: title (2 lines), ★ rating and progress BELOW the artwork.
+- Harness: books are pushed into the storage folder the app actually created (found via autobackup/downloads dirs)
+  after setup, plus nine "Delta Shelf" books added by long-press in Local source → Read wheel/dock-overlap checks
+  should finally run (r02 drag frame, r03a just-released highlight, r03 after).
+Next: run `mugi-screens.yml only=fold` on build 727; look at r00b/r01/g01–g04 read frames (dock fade vs titles,
+38713 @0:02–0:07), r02/r03a (three covers + "title · i / n", highlight, no book opened); then p.13–14 (Private Undo,
+compass hold, For You "Because you read"), p.17 shared Trackers, p.18–21 Settings groups; then ONE APK.
