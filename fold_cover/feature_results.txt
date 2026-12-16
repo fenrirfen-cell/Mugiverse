@@ -1,0 +1,11 @@
+PASS read: dock tap targets steady expanded→compact (4 found)
+PASS read: grip tap stays in the Library
+PASS read (unread): release opens the reader (ndow{fa8a6ca u0 com.fenrirread.app/eu.kanade.tachiyomi.ui.reader.ReaderActivity})
+PASS read (unread): Back returns to the Library
+PASS read (started): release opens the reader (ndow{f4b4753 u0 com.fenrirread.app/eu.kanade.tachiyomi.ui.reader.ReaderActivity})
+PASS read (started): Back returns to the Library
+PASS read: diagonal vertical scrolls stay in the category ([] → [])
+PASS read (novel): release opens the reader (ndow{5d1c3b5 u0 com.fenrirread.app/eu.kanade.tachiyomi.ui.reader.ReaderActivity})
+PASS read (novel): Back returns to the Library
+PASS read (early release): preview stays with Open chapter, reader not opened (com.fenrirread.app/eu.kanade.tachiyomi.ui.main.MainActivity})
+PASS read (early release): Open chapter opens the reader
