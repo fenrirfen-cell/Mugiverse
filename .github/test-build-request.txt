@@ -1,3 +1,3 @@
-49872479302
-test-visual-r744
-Combined build, replaces r739. Library: one frosted glass tray with round Watch, round minus and plus, the star above the track, pearl focus on the same book as the info card, lock screen tray at the same size and position. Book page: Continue tray in the same glass, and the chapter list ends above it so the last row and its download button stay clear. Friends not included.
+49896389467
+test-visual-r745
+Combined build, replaces r744. Library: smaller wheel info card so the selected cover has more room, larger preview where tall webtoon strips use the full width and scroll after an early release, bigger novel preview, lock comic in a softly lit frame with the dock unchanged and an opaque gate until the Library swaps in, Secret Library reveal without the cyan beam and with tinted glass during the prompt and shelf swap. Book page Continue glass from r744 kept. Friends not included.
