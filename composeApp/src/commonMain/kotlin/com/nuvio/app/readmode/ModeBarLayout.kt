@@ -159,6 +159,20 @@ object MugiHeaderScroll {
     fun collapseUnderSlim(offset: Float, max: Float, slim: Float): Float =
         if (slim > 0f && max > 0f && max + offset <= slim) -max else offset
 
+    /** Pure: a comparable list position (index 0 = its pixel offset; later items lie far below). */
+    fun listPosition(index: Int, offset: Int): Long = if (index <= 0) offset.toLong() else 1_000_000L * index + offset
+
+    /**
+     * Pure: which way a whole gesture went (true = toward the top), from where it started to where it rests; null for
+     * a net move under [deadPx] (then the nearer side wins). Finger-lift jitter can't flip it.
+     */
+    fun netDirection(start: Long?, now: Long, deadPx: Long = 12L): Boolean? = when {
+        start == null -> null
+        now < start - deadPx -> true
+        now > start + deadPx -> false
+        else -> null
+    }
+
     /** Pure: 0 at the top, minus the scrolled distance, fully away (-max) once past the first item. */
     fun headerOffsetFor(index: Int, offset: Int, max: Float): Float =
         if (max <= 0f || (index <= 0 && offset <= 0)) 0f else if (index > 0) -max else -offset.toFloat().coerceIn(0f, max)
@@ -424,15 +438,19 @@ fun modeBarContentRoom(): Dp = if (com.nuvio.app.mugi.mugiOn()) 0.dp else modeBa
 @androidx.compose.runtime.Composable
 fun MugiHeaderSnap(state: androidx.compose.foundation.lazy.LazyListState) {
     androidx.compose.runtime.LaunchedEffect(state) {
-        var lastIndex = state.firstVisibleItemIndex
-        var lastOffset = state.firstVisibleItemScrollOffset
+        // r736 (owner 38790 @0:13–0:16): a slow return stopped inside the header room and was pushed DOWN to "fully
+        // away" — the finger-lift jitter (1–2 px the other way) had flipped the last-delta direction. The direction is
+        // now the net movement of the whole gesture (start → rest), with a dead zone, never the last frame's delta.
+        var gestureStart: Long? = null
+        var wasScrolling = false
         var towardTop: Boolean? = null
         androidx.compose.runtime.snapshotFlow {
             Triple(state.isScrollInProgress, state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset)
         }.collect { (scrolling, index, offset) ->
-            if (index < lastIndex || (index == lastIndex && offset < lastOffset)) towardTop = true
-            else if (index > lastIndex || offset > lastOffset) towardTop = false
-            lastIndex = index; lastOffset = offset
+            val pos = MugiHeaderScroll.listPosition(index, offset)
+            if (scrolling && !wasScrolling) gestureStart = pos
+            wasScrolling = scrolling
+            if (!scrolling) towardTop = MugiHeaderScroll.netDirection(gestureStart, pos)
             if (scrolling || !MugiHeaderScroll.listDriven) return@collect
             // the header hides over maxPx (headerOffsetFor): settling at the smaller list room left it half-open
             val room = maxOf(MugiHeaderScroll.listRoomPx, MugiHeaderScroll.maxPx)
@@ -450,6 +468,7 @@ fun MugiHeaderSnap(state: androidx.compose.foundation.lazy.LazyListState) {
                 }
             }
             towardTop = null
+            gestureStart = null
         }
     }
 }

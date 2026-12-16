@@ -833,3 +833,32 @@ Branch feature/friends-beta (atlas-4 + :community from feature/private-social), 
 docs/FRIENDS_BETA.md on that branch: status, how Watch Together joins the real player, limits, the Cloudflare setup
 Jose has to do, and the two-phone check. Build run 49671913996: 2409 / 906 tests, 0 failures; Friends stays hidden
 unless MUGI_FRIENDS_SERVER_URL is set. Don't merge into atlas-4 until the two-phone check passes.
+
+## ROUND 12 — Cinema side (r736 handoff, fork on feature/round-12-cinema)
+1. Gold-hat (launcher icon) menu: Assistant row still at the end of the hat sheet (FenrirSourceHomeUi hatRows); Sources
+   are a group inside that sheet. The standalone `aetherSources` sheet in MainTabsDestination is never opened (dead) —
+   the Library Claude owns MugiShell and decides whether Sources needs its own header control.
+2. More lists: a "More lists" rail part right after Airing / Airing now (MugiAether.MoreListsPart, dropdown of the
+   category's other lists, Back returns to the overview); the old row at the end of both overviews is gone. Rail parts
+   drop their icon under 100 dp so four labels fit on the Fold cover. Calendar / Following already open on the
+   current category (CinemaCalendar startKind / startWithDrama, MugiFollowingView(category)).
+3. Asian Drama: schedule discover pages load in parallel (5 requests together, details at 8 at a time) — faster first
+   visit; week and month rows were already independent. "Rerun · EP n" when an older episode is dated in the range
+   after a newer one aired (DramaRepository.isRerun, unit-tested). Hero: year once + first genre on one line with the
+   rating chip (FenrirHeroPage.compactMeta), tighter gap to Play.
+4. Header snap: direction = net movement of the whole gesture with a 12 px dead zone (MugiHeaderScroll.netDirection),
+   not the last frame — the 38790 @0:13–0:16 slow return no longer snaps DOWN to "header away". Cinema dock motion
+   (MugiFoldDock) left to the Library Claude.
+5. Captain's Log: category chips wrap (FlowRow) so all five show on the cover screen; the Activity chart follows the
+   period (week by day Mon–Sun, month by week, year by month, all time by year) with a total; Log filters, scroll and
+   Media DNA range / genre breakdown / See all are kept while a recommended title is open (ModernLogMemory,
+   DnaMemory; reset on the Log's Back). Title page: "Playback unavailable" no longer flashes while the full details
+   load (DetailActions playPending); the preview's backdrop stays until the new one has loaded and the title text
+   stays until the logo has loaded; the hero gives up height so Play and My list / Mark watched sit above the
+   navigation bar.
+6. Recap: Back is pinned above the list (no longer scrolls away). Map / Log Pose unchanged from ROUND 11.
+7. Settings: end-of-list gap above the island 6 → 28 dp (SettingsEndGap). Privacy & Safety / Advanced switch code read
+   through — no fault found statically (ReadingPrivacy behaviour not touched). Rediscover with unread counts lives in
+   the reader (MugiRediscoverRead.kt) → Library Claude.
+Needs Jose's Fold: header return-to-top (fast + slow), More lists on the cover rail, K-Drama first visit, Log chips
+on the cover, Media DNA → title → Back, title page Play row on the inner screen.

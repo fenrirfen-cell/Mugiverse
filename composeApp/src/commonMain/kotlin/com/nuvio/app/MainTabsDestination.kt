@@ -586,6 +586,8 @@ internal fun MainTabsDestination(
                                         val drama = category == com.nuvio.app.mugi.MugiAether.Category.DRAMA
                                         listOf<@Composable (Modifier) -> Unit>(
                                             { m -> com.nuvio.app.mugi.MugiAether.AiringPart(drama, m) },
+                                            // r736: More lists beside Airing / Airing now
+                                            { m -> com.nuvio.app.mugi.MugiAether.MoreListsPart(drama, m) },
                                             { m -> com.nuvio.app.mugi.MugiAether.RegionPart(drama, m) },
                                         )
                                     } else emptyList(),
