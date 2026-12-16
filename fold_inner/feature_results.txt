@@ -1,0 +1,2 @@
+PASS glass: early release keeps the preview with Open chapter
+FAIL glass: Privacy & Security found
