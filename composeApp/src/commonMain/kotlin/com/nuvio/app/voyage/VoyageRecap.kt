@@ -11,6 +11,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -226,9 +227,8 @@ internal fun VoyageRecapScreen(onBack: () -> Unit, bottom: androidx.compose.ui.u
             verticalArrangement = Arrangement.spacedBy(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            item(key = "back") {
-                Row(Modifier.fillMaxWidth()) { VoyageHeader("", onBack) }
-            }
+            // r736: Back is pinned above the list (it used to scroll away with it)
+            item(key = "back-room") { Spacer(Modifier.height(56.dp)) }
             item(key = "banner") {
                 // the ribbon banner with the title as real text
                 if (com.nuvio.app.mugi.MugiAppStyle.modern) Text(
@@ -345,6 +345,19 @@ internal fun VoyageRecapScreen(onBack: () -> Unit, bottom: androidx.compose.ui.u
                     Text("View Captain's Log", color = RecapCream, fontWeight = FontWeight.Bold, fontStyle = FontStyle.Normal)
                 }
             }
+        }
+        // pinned Back (stays reachable however far the recap is scrolled), on a soft shade so it reads over the art
+        Box(
+            Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 8.dp).size(44.dp)
+                .clip(androidx.compose.foundation.shape.CircleShape)
+                .background(Color.Black.copy(alpha = 0.38f))
+                .clickable(onClickLabel = "Back", onClick = onBack),
+            contentAlignment = Alignment.Center,
+        ) {
+            androidx.compose.material3.Icon(
+                androidx.compose.material.icons.Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back",
+                tint = if (com.nuvio.app.mugi.MugiAppStyle.modern) com.nuvio.app.mugi.MugiModern.Text else VoyageColors.Gold,
+            )
         }
     }
 }

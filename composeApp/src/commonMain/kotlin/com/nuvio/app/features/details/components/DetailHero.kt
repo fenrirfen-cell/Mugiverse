@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -86,7 +87,13 @@ fun DetailHero(
     BoxWithConstraints(
         modifier = modifier.fillMaxWidth(),
     ) {
-        val heroHeight = detailHeroHeight(maxWidth - verticalBarWidth(), isTablet)
+        // r736 (owner 38791 @0:25): on the first view the Play button and the My list / Mark watched row must sit above
+        // the Android navigation bar — the hero gives up height on short / narrow screens for them (≈ 170 dp)
+        val windowHeight = with(LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() }
+        val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val heroHeight = detailHeroHeight(maxWidth - verticalBarWidth(), isTablet).let { h ->
+            if (isTablet || windowHeight <= 0.dp) h else minOf(h, (windowHeight - navBottom - 176.dp).coerceAtLeast(300.dp))
+        }
         val trailerAlpha by animateFloatAsState(
             targetValue = if (heroTrailerReady) 1f else 0f,
             animationSpec = tween(durationMillis = 300),
@@ -124,6 +131,27 @@ fun DetailHero(
                         .then(if (cinematicBackground) Modifier.featherArtwork() else Modifier),
                 ) {
                     val imageUrl = meta.background ?: meta.poster
+                    // r736 (owner 38791 @0:24–0:25): the preview's artwork stays until the full page's own backdrop has
+                    // loaded — no blank hero while the details swap in
+                    var shownUrl by remember(meta.id) { mutableStateOf<String?>(null) }
+                    val previousUrl = shownUrl
+                    if (previousUrl != null && previousUrl != imageUrl) {
+                        AsyncImage(
+                            model = previousUrl,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .fillMaxWidth()
+                                .height(heroHeight)
+                                .heroStretchZoom(stretchPx)
+                                .graphicsLayer {
+                                    translationY = scrollOffset() * 0.5f
+                                    scaleX = 1.08f
+                                    scaleY = 1.08f
+                                },
+                            contentScale = ContentScale.Crop,
+                        )
+                    }
                     if (imageUrl != null) {
                         val backdropFocus = rememberBackdropFocusState(imageUrl)
                         AsyncImage(
@@ -145,6 +173,7 @@ fun DetailHero(
                             ),
                             contentScale = ContentScale.Crop,
                             onSuccess = { state ->
+                                shownUrl = imageUrl
                                 backdropFocus.onImageLoaded(state.result.image)
                                 onBackdropLoaded(
                                     state.painter,
@@ -255,18 +284,33 @@ fun DetailHero(
                         .padding(bottom = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
+                    // the title text stays until the logo has actually loaded (no blank title while it downloads)
+                    var logoShown by remember(meta.id, logoUrl) { mutableStateOf(false) }
                     if (logoUrl != null && !logoLoadError) {
-                        AsyncImage(
-                            model = logoUrl,
-                            contentDescription = stringResource(Res.string.detail_logo_content_description, meta.name),
-                            modifier = Modifier
-                                .fillMaxWidth(if (isTablet) 0.56f else 0.6f)
-                                .widthIn(max = contentMaxWidth)
-                                .height(if (isTablet) 72.dp else 80.dp),
-                            alignment = Alignment.Center,
-                            contentScale = ContentScale.Fit,
-                            onError = { logoLoadError = true },
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            if (!logoShown) {
+                                Text(
+                                    text = meta.name,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    style = if (isTablet) MaterialTheme.typography.displaySmall else MaterialTheme.typography.displayLarge,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                            AsyncImage(
+                                model = logoUrl,
+                                contentDescription = stringResource(Res.string.detail_logo_content_description, meta.name),
+                                modifier = Modifier
+                                    .fillMaxWidth(if (isTablet) 0.56f else 0.6f)
+                                    .widthIn(max = contentMaxWidth)
+                                    .height(if (isTablet) 72.dp else 80.dp)
+                                    .graphicsLayer { alpha = if (logoShown) 1f else 0f },
+                                alignment = Alignment.Center,
+                                contentScale = ContentScale.Fit,
+                                onSuccess = { logoShown = true },
+                                onError = { logoLoadError = true },
+                            )
+                        }
                     } else {
                         Text(
                             text = meta.name,

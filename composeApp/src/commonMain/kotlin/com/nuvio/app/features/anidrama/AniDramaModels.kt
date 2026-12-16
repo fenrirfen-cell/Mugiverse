@@ -107,6 +107,8 @@ data class AniDramaScheduleEntry(
     val episode: Int = 0,
     /** First episode of a show (or season). */
     val isPremiere: Boolean = false,
+    /** An older episode re-airing (DramaRepository.isRerun). */
+    val rerun: Boolean = false,
     /** When it airs (epoch ms); for dramas TMDB only gives a date, so this is local noon. */
     val airEpochMs: Long? = null,
     val network: String? = null,

@@ -301,20 +301,28 @@ internal object DramaRepository {
                 "without_genres" to EXCLUDED_GENRES,
                 "sort_by" to "popularity.desc",
             )
-            val airingIds = (1..3).flatMap { page ->
-                fetch<DiscoverResponse>(
-                    "discover/tv",
-                    base + mapOf("page" to "$page", "air_date.gte" to startIso, "air_date.lte" to endIso),
-                )?.results.orEmpty()
-            }.map { it.id }
-            val premiereIds = (1..2).flatMap { page ->
-                fetch<DiscoverResponse>(
-                    "discover/tv",
-                    base + mapOf("page" to "$page", "first_air_date.gte" to startIso, "first_air_date.lte" to endIso),
-                )?.results.orEmpty()
-            }.map { it.id }
+            // r736 (first visit to K-Drama was slow): the five discover pages load together, not one after another
+            val (airingIds, premiereIds) = coroutineScope {
+                val airing = (1..3).map { page ->
+                    async {
+                        fetch<DiscoverResponse>(
+                            "discover/tv",
+                            base + mapOf("page" to "$page", "air_date.gte" to startIso, "air_date.lte" to endIso),
+                        )?.results.orEmpty()
+                    }
+                }
+                val premieres = (1..2).map { page ->
+                    async {
+                        fetch<DiscoverResponse>(
+                            "discover/tv",
+                            base + mapOf("page" to "$page", "first_air_date.gte" to startIso, "first_air_date.lte" to endIso),
+                        )?.results.orEmpty()
+                    }
+                }
+                airing.awaitAll().flatten().map { it.id } to premieres.awaitAll().flatten().map { it.id }
+            }
             val ids = (airingIds + premiereIds).distinct().take(70)
-            val permits = Semaphore(6)
+            val permits = Semaphore(8)
             val shows = coroutineScope {
                 ids.map { id -> async { permits.withPermit { details(id) } } }.awaitAll()
             }.filterNotNull()
@@ -379,21 +387,24 @@ internal object DramaRepository {
         if (offset !in 0 until days) return null
         val network = networks.firstOrNull()?.name
         val premiere = episode.episodeNumber == 1
+        // r736: an older episode dated in this range while a newer one already aired before it = a rerun / re-air listing
+        val rerun = isRerun(episode.seasonNumber, episode.episodeNumber, date, lastEpisode?.seasonNumber, lastEpisode?.episodeNumber, lastEpisode?.airDate)
         val item = toItem(
             badge = network,
-            caption = "EP ${episode.episodeNumber} · ${AniDramaTime.weekdayShort[AniDramaTime.weekdayOfEpochDay(day)]}",
+            caption = (if (rerun) "Rerun · " else "") + "EP ${episode.episodeNumber} · ${AniDramaTime.weekdayShort[AniDramaTime.weekdayOfEpochDay(day)]}",
         )
         return AniDramaScheduleEntry(
             item = item,
             weekday = AniDramaTime.weekdayOfEpochDay(day),
             dateIso = date,
             episode = episode.episodeNumber,
-            isPremiere = premiere,
+            isPremiere = premiere && !rerun,
+            rerun = rerun,
             airEpochMs = AniDramaTime.localStartOfDayMs(date) + NOON_MS,
             network = network,
             timeLabel = null,
             episodeLabel = listOfNotNull(
-                if (premiere) "Premiere" else null,
+                if (rerun) "Rerun" else if (premiere) "Premiere" else null,
                 "EP ${episode.episodeNumber}",
                 network,
                 genres.firstOrNull()?.name,
@@ -401,6 +412,16 @@ internal object DramaRepository {
             sortKey = day * 1000 + (1000 - (popularity ?: 0.0).coerceAtMost(999.0).roundToInt()),
             genres = genres.map { it.name },
         )
+    }
+
+    /**
+     * Pure (unit-tested): this episode is a rerun when the show's newest aired episode is a later one (later season, or
+     * a later number in the same season) that aired BEFORE this episode's date.
+     */
+    internal fun isRerun(season: Int, episode: Int, dateIso: String, lastSeason: Int?, lastEpisode: Int?, lastDateIso: String?): Boolean {
+        if (lastSeason == null || lastEpisode == null || lastDateIso.isNullOrBlank()) return false
+        val later = lastSeason > season || (lastSeason == season && lastEpisode > episode)
+        return later && lastDateIso < dateIso
     }
 
     private suspend fun seasonEpisodes(showId: Int, season: Int): List<Episode> {

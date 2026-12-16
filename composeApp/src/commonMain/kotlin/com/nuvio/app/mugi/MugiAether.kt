@@ -202,6 +202,45 @@ object MugiAether {
         RailPart(if (drama) "Airing now" else "Airing", Icons.Outlined.Explore, { flow.value = 0 }, modifier, active = on)
     }
 
+    /**
+     * r736 handoff: "More lists" sits right after Airing / Airing now (it used to be a row at the end of the overview):
+     * every other list of this category — Anime: Trending, Popular, Top 100, Upcoming, Seasons, Genres; Asian Drama: New,
+     * Upcoming, Popular, Top rated, Genres, Networks. Each opens its full list; Back returns to the overview.
+     */
+    @Composable
+    fun MoreListsPart(drama: Boolean, modifier: Modifier) {
+        val flow = if (drama) AniRail.dramaChip else AniRail.animeChip
+        val chip by flow.collectAsState()
+        val lists: List<Pair<String, Int>> = if (drama) {
+            com.nuvio.app.features.anidrama.DramaChip.entries
+                .filter { it != com.nuvio.app.features.anidrama.DramaChip.AiringNow && it != com.nuvio.app.features.anidrama.DramaChip.Calendar }
+                .map { it.label to it.ordinal }
+        } else {
+            listOf(
+                com.nuvio.app.features.anidrama.AnimeChip.Trending, com.nuvio.app.features.anidrama.AnimeChip.Popular,
+                com.nuvio.app.features.anidrama.AnimeChip.Top100, com.nuvio.app.features.anidrama.AnimeChip.Upcoming,
+                com.nuvio.app.features.anidrama.AnimeChip.Seasons, com.nuvio.app.features.anidrama.AnimeChip.Genres,
+            ).map { it.label to it.ordinal }
+        }
+        val on = lists.any { it.second == chip }
+        var menu by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        Box(modifier.fillMaxHeight()) {
+            RailPart("More lists", Icons.Outlined.Layers, { menu = true }, Modifier.fillMaxSize(), active = on)
+            androidx.compose.material3.DropdownMenu(
+                expanded = menu, onDismissRequest = { menu = false },
+                shape = RoundedCornerShape(14.dp), containerColor = MugiGlass.Panel,
+                border = androidx.compose.foundation.BorderStroke(1.dp, MugiGlass.Edge),
+            ) {
+                lists.forEach { (label, index) ->
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(label, color = if (index == chip) MugiFold.Cyan else MugiModern.Text) },
+                        onClick = { menu = false; flow.value = index },
+                    )
+                }
+            }
+        }
+    }
+
     /** Anime: Both / Sub / Dub. Asian Drama: K-Drama / C-Drama / J-Drama. */
     @Composable
     fun RegionPart(drama: Boolean, modifier: Modifier) {
@@ -276,16 +315,24 @@ object MugiAether {
         label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit, modifier: Modifier,
         active: Boolean = false, arrow: Boolean = false,
     ) {
-        Row(
+        androidx.compose.foundation.layout.BoxWithConstraints(
             modifier.fillMaxHeight().clickable(role = Role.Button, onClickLabel = "Open $label", onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+          // four parts on the Fold cover: the icon gives way so the label stays whole
+          val roomy = maxWidth >= 100.dp
+          Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
-        ) {
+          ) {
             val tint = if (active) MugiFold.Cyan else MugiModern.Text
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
+            if (roomy) {
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+            }
             Text(label, color = tint, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (arrow) Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = MugiModern.Muted, modifier = Modifier.size(16.dp))
+          }
         }
     }
 

@@ -488,14 +488,7 @@ private fun AnimeOverview(
                 onItemLongClick = onItemLongClick,
             )
         }
-        // lists without a shelf of their own (owner-approved, Dec 14 17:56 ET): one compact row
-        if (openList != null) item(key = "more-lists") {
-            MoreListsRow(
-                listOf(AnimeChip.Trending, AnimeChip.Popular, AnimeChip.Top100, AnimeChip.Upcoming, AnimeChip.Seasons, AnimeChip.Genres)
-                    .map { it.label to it.ordinal },
-                openList,
-            )
-        }
+        // r736: More lists moved up beside Airing / Airing now in the rail (MugiAether.MoreListsPart)
     }
 }
 
@@ -684,7 +677,7 @@ private fun DramaOverview(
             .sortedWith(compareByDescending<AniDramaScheduleEntry> { it.dateIso }.thenBy { it.sortKey })
             .distinctBy { it.item.key }
             .map { entry ->
-                entry.item.copy(caption = "EP ${entry.episode} · ${AniDramaTime.shortDayLabel(entry.dateIso)}", groupDate = entry.dateIso)
+                entry.item.copy(caption = (if (entry.rerun) "Rerun · " else "") + "EP ${entry.episode} · ${AniDramaTime.shortDayLabel(entry.dateIso)}", groupDate = entry.dateIso)
             }
 
     // App-made release shelves (not provider catalogs): each show once, in the first shelf that fits
@@ -754,12 +747,7 @@ private fun DramaOverview(
                 onItemLongClick = onItemLongClick,
             )
         }
-        if (openList != null) item(key = "more-lists") {
-            MoreListsRow(
-                listOf(DramaChip.Popular, DramaChip.TopRated, DramaChip.Genres, DramaChip.Networks).map { it.label to it.ordinal },
-                openList,
-            )
-        }
+        // r736: More lists moved up beside Airing / Airing now in the rail (MugiAether.MoreListsPart)
     }
 }
 
@@ -1350,6 +1338,8 @@ private fun AniSpotlight(items: List<AniDramaItem>, tag: String, onItemClick: (A
                 meta = listOfNotNull(
                     item.caption?.substringBefore(" ·")?.trim()?.takeIf { it.isNotBlank() },
                     item.year?.trim()?.takeIf { it.isNotBlank() },
+                    // r736: the first genre makes the line say what the show is (still one line)
+                    item.genres.firstOrNull()?.trim()?.takeIf { it.isNotBlank() },
                 ).distinctBy { it.lowercase() }.joinToString(" • "),
                 rating = item.badge?.takeIf { it.firstOrNull()?.isDigit() == true },
                 audio = null,
@@ -1367,6 +1357,7 @@ private fun AniSpotlight(items: List<AniDramaItem>, tag: String, onItemClick: (A
                 },
                 textlessLookup = lookupId != null,
                 fill = item.source is AniDramaSource.AniList && item.backdrop != null,
+                compactMeta = true,
             )
         }
     }
