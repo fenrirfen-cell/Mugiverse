@@ -1,3 +1,3 @@
-49798665456
-test-visual-r738
-Replaces r737. Fixes the locked Library: Watch and Unlock Library are laid out under the comic with the same bar and bottom inset as the open Library, so they can never leave the screen. Tapping the comic also unlocks. The book-opening animation is cleared while locked. Watch press stays a circle. Everything else as in r737. Friends not included.
+49808868485
+test-visual-r739
+Replaces r738. Library: wheel footer reserves real space so the cover stays between header and info card, arrows only browse, centred star, layered glass dock, preview opens the reader on the exact source and page, early release keeps the preview, novel excerpt at the saved position. Book page: glass Continue dock. Cinema: hero skeleton instead of the old compass, dock stays while Read opens. Anime and Asian Drama: one Airing menu each. Locked Library fix from r738 kept. Friends not included.
