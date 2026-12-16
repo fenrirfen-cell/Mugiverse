@@ -244,6 +244,8 @@ class NuvioReadApplication : App() {
         }
         // The opening animation also plays when the app opens straight on Read (once per start).
         EmbeddedHost.splash = {
+            // starting straight into the locked Library: the lock is the gate; keep the active profile (r736)
+            if (eu.kanade.tachiyomi.vault.Vault.readLockedFlow.value) com.nuvio.app.readmode.MugiQuietStart.requested = true
             com.nuvio.app.readmode.FenrirSplash()
             com.nuvio.app.readmode.FenrirWhatsNewCard()
         }

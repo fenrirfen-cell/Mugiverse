@@ -61,13 +61,17 @@ object MugiFold {
         val w = size.width * scale
         val origin = Offset(size.width * originX * (1f - scale) + shiftPx, (size.height - h) / 2)
         val radius = CornerRadius(h / 2)
-        // r734 handoff glass (same as Read's ReadFoldDock): subtle frost, a lit top band, a bright clear rim
+        // r736 handoff glass (same as Read's ReadFoldDock): layered clear blue-violet glass with a visible rim glow
+        val glow = Color(0xFF7C6CFF)
+        val edge = Color(0xFF5FE8FF)
+        drawRoundRect(glow.copy(alpha = 0.10f), origin, Size(w, h), radius, style = Stroke(7.dp.toPx()))
+        drawRoundRect(glow.copy(alpha = 0.20f), origin, Size(w, h), radius, style = Stroke(3.5.dp.toPx()))
         drawRoundRect(
-            Brush.verticalGradient(listOf(Color(0x5C2A3340), Color(0x4A141A22), Color(0x52101418)), origin.y, origin.y + h),
+            Brush.verticalGradient(listOf(Color(0x5C262A48), Color(0x4A121628), Color(0x52101420)), origin.y, origin.y + h),
             origin, Size(w, h), radius,
         )
         drawRoundRect(
-            Brush.verticalGradient(listOf(Color(0x24B7FAFF), Color(0x0A0284AE), Color(0x1458DCFF)), origin.y, origin.y + h),
+            Brush.verticalGradient(listOf(glow.copy(alpha = 0.16f), Color.Transparent, edge.copy(alpha = 0.10f)), origin.y, origin.y + h),
             origin, Size(w, h), radius,
         )
         drawRoundRect(
@@ -75,7 +79,7 @@ object MugiFold {
             origin, Size(w, h * 0.5f), radius,
         )
         drawRoundRect(
-            Brush.verticalGradient(listOf(Color(0xF0F2FFFF), Color(0x9AC8F4FF), Color(0x70B6EDFF)), origin.y, origin.y + h),
+            Brush.verticalGradient(listOf(Color(0xF0F2FFFF), edge.copy(alpha = 0.65f), glow.copy(alpha = 0.75f)), origin.y, origin.y + h),
             origin, Size(w, h), radius, style = Stroke(1.3.dp.toPx()),
         )
     }

@@ -44,6 +44,18 @@ import org.jetbrains.compose.resources.decodeToImageBitmap
 /** Shown once per app start (not again when switching between Watch and Read). */
 private var splashShown = false
 
+/**
+ * r736 handoff (38790 0:00–0:05, 0:50–0:56): a start straight into the locked Library, and Watch from the Library, keep
+ * the active profile — no intro, no "Who's exploring?" (the Library lock / app PIN is the gate there). A profile that
+ * asks for its PIN to open still gets the chooser, so no PIN-protected profile opens without it.
+ */
+object MugiQuietStart {
+    var requested: Boolean = false
+
+    /** Pure (unit-tested): skip the intro + chooser? */
+    fun skip(requested: Boolean, activeAsksPin: Boolean, needsWelcome: Boolean): Boolean = requested && !activeAsksPin && !needsWelcome
+}
+
 /** Set on Android: plays the opening film and calls back when it ends (or can't play). */
 object FenrirSplashVideo {
     const val MAX_MS = 7000L
@@ -113,6 +125,20 @@ fun FenrirSplash() {
     }
     var done by remember { mutableStateOf(false) }
     if (done) return
+    if (com.nuvio.app.mugi.MugiStyle.enabled.value && com.nuvio.app.mugi.MugiLocalProfiles.available) {
+        val p = com.nuvio.app.mugi.MugiLocalProfiles.active()
+        val quiet = MugiQuietStart.skip(
+            requested = MugiQuietStart.requested,
+            activeAsksPin = p != null && com.nuvio.app.mugi.MugiLocalProfiles.asksPinToOpen(p),
+            needsWelcome = com.nuvio.app.mugi.MugiLocalProfiles.needsWelcome?.invoke() == true,
+        )
+        if (quiet) {
+            splashShown = true
+            com.nuvio.app.mugi.MugiLocalProfiles.unlocked = true
+            FenrirWhatsNew.splashDone.value = true
+            return
+        }
+    }
     // MugiVerse: Three Tides (red, purple and gold sweeps meet in a compass star, then the logo),
     // 3.33 s, once per start; tap to skip.
     if (com.nuvio.app.mugi.MugiStyle.enabled.value) {
