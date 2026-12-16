@@ -1,3 +1,3 @@
-49808868485
-test-visual-r739
-Replaces r738. Library: wheel footer reserves real space so the cover stays between header and info card, arrows only browse, centred star, layered glass dock, preview opens the reader on the exact source and page, early release keeps the preview, novel excerpt at the saved position. Book page: glass Continue dock. Cinema: hero skeleton instead of the old compass, dock stays while Read opens. Anime and Asian Drama: one Airing menu each. Locked Library fix from r738 kept. Friends not included.
+49872479302
+test-visual-r744
+Combined build, replaces r739. Library: one frosted glass tray with round Watch, round minus and plus, the star above the track, pearl focus on the same book as the info card, lock screen tray at the same size and position. Book page: Continue tray in the same glass, and the chapter list ends above it so the last row and its download button stay clear. Friends not included.
