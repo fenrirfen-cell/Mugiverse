@@ -1009,14 +1009,20 @@ private fun AniDramaGrid(
     }
 
     val topHeader = LocalAniTopHeader.current
+    // owner (39061): a list picked from Airing ▾ (Upcoming, New, …) ran under the Cinema header — it now leaves the
+    // header's room at its top and drives the header like the overview does
+    MugiAniListHeader(gridState.let { g -> { g.firstVisibleItemIndex to g.firstVisibleItemScrollOffset } })
     LazyVerticalGrid(
         state = gridState,
         columns = GridCells.Adaptive(minSize = 104.dp),
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().then(
+            if (com.nuvio.app.mugi.mugiOn()) Modifier.nestedScroll(com.nuvio.app.readmode.MugiHeaderScroll.innerConnection) else Modifier,
+        ),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = nuvioSafeBottomPadding(24.dp)),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        item(key = "mugi-header-room", span = { GridItemSpan(maxLineSpan) }) { com.nuvio.app.readmode.MugiListHeaderRoom() }
         topHeader?.let { h -> item(key = "ani-filters", span = { GridItemSpan(maxLineSpan) }) {
             // undo the grid's 16dp side padding so the filters line up with the other lists
             Box(Modifier.layout { m, c ->
@@ -1110,11 +1116,18 @@ private fun AniDramaScheduleView(
         .distinctBy { it.item.key + it.episodeLabel }
 
     val topHeader = LocalAniTopHeader.current
+    val scheduleState = androidx.compose.foundation.lazy.rememberLazyListState()
+    MugiAniListHeader({ scheduleState.firstVisibleItemIndex to scheduleState.firstVisibleItemScrollOffset })
+    if (com.nuvio.app.mugi.mugiOn()) com.nuvio.app.readmode.MugiHeaderSnap(scheduleState)
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        state = scheduleState,
+        modifier = Modifier.fillMaxSize().then(
+            if (com.nuvio.app.mugi.mugiOn()) Modifier.nestedScroll(com.nuvio.app.readmode.MugiHeaderScroll.innerConnection) else Modifier,
+        ),
         contentPadding = PaddingValues(top = 12.dp, bottom = nuvioSafeBottomPadding(24.dp)),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        item(key = "mugi-header-room") { com.nuvio.app.readmode.MugiListHeaderRoom() }
         topHeader?.let { h -> item(key = "ani-filters") { h() } }
         item(key = "days") {
             Row(
@@ -1360,4 +1373,19 @@ private fun AniSpotlight(items: List<AniDramaItem>, tag: String, onItemClick: (A
         }
     }
     com.nuvio.app.readmode.MugiSpotlightCarousel(pages, purple = true)
+}
+
+/** A list shown in place of the overview claims the Cinema header the same way (room at its top, header follows it). */
+@Composable
+private fun MugiAniListHeader(position: () -> Pair<Int, Int>) {
+    if (!com.nuvio.app.mugi.mugiOn()) return
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        val owner = Any()
+        com.nuvio.app.readmode.MugiHeaderScroll.claimListDriven(owner)
+        onDispose { com.nuvio.app.readmode.MugiHeaderScroll.releaseListDriven(owner) }
+    }
+    val pos by androidx.compose.runtime.rememberUpdatedState(position)
+    LaunchedEffect(Unit) {
+        androidx.compose.runtime.snapshotFlow { pos() }.collect { (i, o) -> com.nuvio.app.readmode.MugiHeaderScroll.follow(i, o) }
+    }
 }

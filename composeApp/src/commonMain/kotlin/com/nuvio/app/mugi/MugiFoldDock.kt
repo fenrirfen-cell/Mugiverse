@@ -64,54 +64,45 @@ object MugiFold {
         val origin = Offset(size.width * originX * (1f - scale) + shiftPx, (size.height - h) / 2)
         val radius = CornerRadius(h / 2)
         if (w <= 0f || h <= 0f) return@drawBehind
-        val endX = origin.x + w
-        val endY = origin.y + h
         val glassSize = Size(w, h)
+        // owner (39050): the Cinema island takes the reading island's look — dense navy glass, a quiet light outline with
+        // small violet / cyan reflections, soft light pooled under it (same values as Read's dock)
         val violet = Color(0xFFA293FF)
-        val cyan = Color(0xFF79EAFF)
-
-        // Broad, low-alpha strokes give the rim a soft glow without dimming the content.
-        drawRoundRect(violet.copy(alpha = 0.08f), origin, glassSize, radius, style = Stroke(8.dp.toPx()))
-        drawRoundRect(cyan.copy(alpha = 0.13f), origin, glassSize, radius, style = Stroke(4.dp.toPx()))
+        val cyan = Color(0xFF6FEBFF)
+        drawRoundRect(violet.copy(alpha = 0.07f), origin, glassSize, radius, style = Stroke(10.dp.toPx()))
+        fun bloom(p: Offset, r: Float, c: Color) = drawCircle(Brush.radialGradient(listOf(c, Color.Transparent), p, r), r, p)
+        val br = h * 0.52f
+        bloom(Offset(origin.x + w * 0.48f, origin.y), br, cyan.copy(alpha = 0.20f))
+        bloom(Offset(origin.x + w * 0.30f, origin.y + h), br, violet.copy(alpha = 0.22f))
+        bloom(Offset(origin.x + w * 0.76f, origin.y + h), br, cyan.copy(alpha = 0.16f))
+        drawRoundRect(Color(0xF5101828), origin, glassSize, radius)
         drawRoundRect(
             Brush.verticalGradient(
-                0f to Color(0x582D4164),
-                0.28f to Color(0x26111C30),
-                0.73f to Color(0x26111C30),
-                1f to Color(0x4B243355),
-                startY = origin.y,
-                endY = endY,
+                0f to cyan.copy(alpha = 0.09f), 0.36f to Color.Transparent, 0.72f to Color.Transparent, 1f to violet.copy(alpha = 0.10f),
+                startY = origin.y, endY = origin.y + h,
             ),
             origin, glassSize, radius,
         )
-        // A separate inner reflection keeps the full-height glass body clear.
-        val inset = 1.6.dp.toPx()
-        val innerSize = Size((w - inset * 2).coerceAtLeast(0f), (h - inset * 2).coerceAtLeast(0f))
-        val innerOrigin = origin + Offset(inset, inset)
-        val innerRadius = CornerRadius((h / 2f - inset).coerceAtLeast(0f))
+        val stroke = 1.dp.toPx()
+        val rimOrigin = origin + Offset(stroke / 2, stroke / 2)
+        val rimSize = Size(w - stroke, h - stroke)
+        val rimRadius = CornerRadius((h - stroke) / 2)
         drawRoundRect(
             Brush.verticalGradient(
-                0f to Color.White.copy(alpha = 0.23f),
-                0.23f to Color.Transparent,
-                0.79f to Color.Transparent,
-                1f to violet.copy(alpha = 0.22f),
-                startY = origin.y,
-                endY = endY,
+                0f to Color(0xFFCCD8F4).copy(alpha = 0.48f), 0.5f to violet.copy(alpha = 0.30f), 1f to Color(0xFFCCD8F4).copy(alpha = 0.28f),
+                startY = origin.y, endY = origin.y + h,
             ),
-            innerOrigin, innerSize, innerRadius, style = Stroke(0.75.dp.toPx()),
+            rimOrigin, rimSize, rimRadius, style = Stroke(stroke),
         )
-        drawRoundRect(
-            Brush.linearGradient(
-                0f to Color.White.copy(alpha = 0.92f),
-                0.25f to violet.copy(alpha = 0.82f),
-                0.52f to cyan.copy(alpha = 0.94f),
-                0.76f to violet.copy(alpha = 0.74f),
-                1f to cyan.copy(alpha = 0.62f),
-                start = origin,
-                end = Offset(endX, endY),
-            ),
-            origin, glassSize, radius, style = Stroke(1.15.dp.toPx()),
-        )
+        val rr = rimSize.height * 0.58f
+        listOf(
+            Offset(rimOrigin.x + rimSize.width * 0.34f, rimOrigin.y) to violet.copy(alpha = 0.62f),
+            Offset(rimOrigin.x + rimSize.width * 0.49f, rimOrigin.y) to cyan.copy(alpha = 0.88f),
+            Offset(rimOrigin.x + rimSize.width * 0.30f, rimOrigin.y + rimSize.height) to violet.copy(alpha = 0.75f),
+            Offset(rimOrigin.x + rimSize.width * 0.75f, rimOrigin.y + rimSize.height) to cyan.copy(alpha = 0.72f),
+        ).forEach { (pt, tint) ->
+            drawRoundRect(Brush.radialGradient(listOf(tint, Color.Transparent), pt, rr), rimOrigin, rimSize, rimRadius, style = Stroke(stroke))
+        }
     }
 
     /**
