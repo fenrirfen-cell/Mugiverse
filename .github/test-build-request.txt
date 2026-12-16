@@ -1,3 +1,3 @@
-49915171625
-test-visual-r746
-Combined build, replaces r745. Open Latest refreshes stale backup lists, tries the newest chapter first and offers the previous one if none opens. Backups are checked every 3 hours, all of them. A backup chapter in progress stays on the backup when the main source catches up, and history moves with a finished one. The newest chapter's source shows in the info card and notification. Preview loads once the wheel settles, stays open until Open chapter, takes the whole screen with a dark loading state and the novel reader's typography. Continue instead of Start for a chapter with a saved page. Back from the reader goes straight to the Library. Friends not included.
+49924066704
+test-visual-r747
+Combined build, replaces r746. Asian Drama and Anime lists picked from the Airing menu leave room for the Cinema header. The Cinema island uses the reading island's dark navy glass. The selection bar uses the same glass, and the top selection bar uses the island's navy with a thin light edge. Adding a book while in the Secret Library lists the Secret Library first. Everything from r746 kept. Friends not included.
