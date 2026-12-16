@@ -1,3 +1,3 @@
-49786390343
-test-visual-r737
-Combined r736 handoff build (replaces r736). Library: wheel preview with Loading preview, Release to read after the page was visible, early release keeps the preview with Open chapter, reader opens on the previewed page, Back restores scroll and highlights the book, compact info card, pearl selection, blue-violet and red Secret glass with rim glow, dock keeps one size, lock art and caption fit above the island, active profile kept on lock and Watch paths, glass selection bar with Moved to Secret Library and Undo, webtoons default to Long strip. Book page: author, preferred and backup source, Resume marker, Story Memory cutoff. Cinema: More lists by Airing, K-Drama loading and reruns, header scroll fix, Captain's Log filters and period chart, Back from Media DNA. Friends not included.
+49798665456
+test-visual-r738
+Replaces r737. Fixes the locked Library: Watch and Unlock Library are laid out under the comic with the same bar and bottom inset as the open Library, so they can never leave the screen. Tapping the comic also unlocks. The book-opening animation is cleared while locked. Watch press stays a circle. Everything else as in r737. Friends not included.
