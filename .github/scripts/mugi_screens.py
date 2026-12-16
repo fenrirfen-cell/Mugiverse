@@ -328,7 +328,7 @@ def past_read_setup(f):
                 time.sleep(3)
                 continue
         # once the folder is granted, never pick it again (the storage step keeps its button)
-        if not folder_done and os.environ.get("MUGI_ONLY") in ("fold", "foldread") and tap_text("Select a folder", exact=True):
+        if not folder_done and os.environ.get("MUGI_ONLY") in ("fold", "foldread", "libglass") and tap_text("Select a folder", exact=True):
             folder_done = pick_storage_folder(f) or True
             continue
         labels = ["ALLOW", "Allow", "USE THIS FOLDER", "Use this folder"] + ([] if folder_done else ["Select a folder"]) + ["Get started", "Next"]
@@ -1568,6 +1568,9 @@ def fold_read_checks(f):
         ensure_app()
     print("on library", on_library(), [t for t, d, *_ in boxes() if t][:20], flush=True)
     shot(f, "r01_library_top")
+    if os.environ.get("MUGI_ONLY") == "libglass":
+        glass_shots(f)
+        return
     steady_targets(f, "read", "read")
     scroll(-3000); scroll(-3000); time.sleep(1.5)
     full = dock_boxes()
@@ -1696,6 +1699,48 @@ def wheel_release_and_travel(f):
     shot(f, "e05_travel_released")
     adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
     ensure_app()
+
+
+def glass_shots(f):
+    """Library look review (owner, r739): screenshots only — top, scrolled, wheel browsing, arrows, held preview,
+    early release, back. No assertions beyond finding the wheel."""
+    w, h = size()
+    dp = h / 2316 * 2.625 if h else 2.6
+    scroll(-3000); time.sleep(1.5); shot(f, "g01_library_top")
+    scroll(700); time.sleep(1.5); shot(f, "g02_library_scrolled")
+    wb = dock_boxes().get("Thumbwheel")
+    if not wb:
+        flog(False, "glass: wheel found"); return
+    x1, y1, x2, y2 = wb; cy = (y1 + y2) // 2; sx = (x1 + x2) // 2
+    # browsing: drag a few books and keep moving (card + pearl cover), screenshots mid-gesture
+    adb(f"shell input motionevent DOWN {sx} {cy}")
+    x = sx
+    for k in range(6):
+        x += int(11 * dp); adb(f"shell input motionevent MOVE {x} {cy}"); time.sleep(0.05)
+    time.sleep(0.25); sh(f"adb exec-out screencap -p > {f}/g03_wheel_browsing.png")
+    for k in range(5):
+        x += int(11 * dp); adb(f"shell input motionevent MOVE {x} {cy}"); time.sleep(0.05)
+    time.sleep(0.25); sh(f"adb exec-out screencap -p > {f}/g04_wheel_browsing_lower_row.png")
+    # still: the page preview, then release before it is ready? (held long enough -> Release to read)
+    time.sleep(2.2); sh(f"adb exec-out screencap -p > {f}/g05_held_preview.png")
+    # move again and let go immediately: early release keeps the preview with Open chapter
+    x += int(14 * dp); adb(f"shell input motionevent MOVE {x} {cy}"); time.sleep(0.05)
+    adb(f"shell input motionevent UP {x} {cy}"); time.sleep(2.5)
+    shot(f, "g06_early_release_preview")
+    tx = [t for t, d, *_ in boxes()]
+    flog(any("Open chapter" in t for t in tx), "glass: early release keeps the preview with Open chapter")
+    adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+    # arrows: three steps, the card shows and the cover stays between header and card
+    nb = node_with("Next book")
+    for _ in range(3):
+        if nb:
+            adb(f"shell input tap {nb[0]} {nb[1]}"); time.sleep(0.6)
+    time.sleep(0.4); sh(f"adb exec-out screencap -p > {f}/g07_arrows.png")
+    for _ in range(3):
+        if nb:
+            adb(f"shell input tap {nb[0]} {nb[1]}"); time.sleep(0.6)
+    time.sleep(0.4); sh(f"adb exec-out screencap -p > {f}/g08_arrows_more.png")
+    time.sleep(3.5); shot(f, "g09_after_arrows")
 
 
 def novel_wheel(f):
@@ -2361,7 +2406,7 @@ def run(tag):
     if os.environ.get("MUGI_ONLY") == "fold":
         fold_all(f)
         return
-    if os.environ.get("MUGI_ONLY") == "foldread":
+    if os.environ.get("MUGI_ONLY") in ("foldread", "libglass"):
         try:
             fold_read_checks(f)
         except Exception as e:
