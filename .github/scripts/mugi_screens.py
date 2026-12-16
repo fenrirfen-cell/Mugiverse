@@ -328,7 +328,7 @@ def past_read_setup(f):
                 time.sleep(3)
                 continue
         # once the folder is granted, never pick it again (the storage step keeps its button)
-        if not folder_done and os.environ.get("MUGI_ONLY") in ("fold", "foldread", "libglass") and tap_text("Select a folder", exact=True):
+        if not folder_done and os.environ.get("MUGI_ONLY") in ("fold", "foldread", "libglass", "bookglass") and tap_text("Select a folder", exact=True):
             folder_done = pick_storage_folder(f) or True
             continue
         labels = ["ALLOW", "Allow", "USE THIS FOLDER", "Use this folder"] + ([] if folder_done else ["Select a folder"]) + ["Get started", "Next"]
@@ -369,7 +369,9 @@ def seed_books():
     for title, rgb, band in BOOKS:
         d = f"/tmp/local/{title}"
         os.makedirs(d, exist_ok=True)
-        for ch in (1, 2, 3):
+        # the book-page review needs a long chapter list (Alpha Voyage: 40 chapters there)
+        chapters = range(1, 41) if (os.environ.get("MUGI_ONLY") == "bookglass" and title == "Alpha Voyage") else (1, 2, 3)
+        for ch in chapters:
             with zipfile.ZipFile(f"{d}/Chapter {ch}.cbz", "w") as z:
                 for pg in range(1, 4):
                     z.writestr(f"{pg:03d}.png", _png(360, 540, rgb, band))
@@ -1605,6 +1607,9 @@ def fold_read_checks(f):
     if os.environ.get("MUGI_ONLY") == "libglass":
         glass_shots(f)
         return
+    if os.environ.get("MUGI_ONLY") == "bookglass":
+        book_shots(f)
+        return
     steady_targets(f, "read", "read")
     scroll(-3000); scroll(-3000); time.sleep(1.5)
     full = dock_boxes()
@@ -1733,6 +1738,36 @@ def wheel_release_and_travel(f):
     shot(f, "e05_travel_released")
     adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
     ensure_app()
+
+
+def book_shots(f):
+    """Book page review (owner, r743): Continue glass over the page while scrolling Chapters, and the end of the list
+    with the last chapter row and its download button fully above Continue; Bookmark and More open."""
+    w, h = size()
+    scroll(-3000); time.sleep(1.5)
+    if not tap_text("Alpha Voyage", exact=True):
+        for _ in range(3):
+            scroll(600); time.sleep(1)
+            if tap_text("Alpha Voyage", exact=True):
+                break
+    time.sleep(5); shot(f, "b01_book_page")
+    tap_text("Chapters", exact=True); time.sleep(2)
+    scroll(900); time.sleep(0.6); sh(f"adb exec-out screencap -p > {f}/b02_chapters_scrolling.png")
+    for _ in range(10):
+        scroll(1500); time.sleep(0.4)
+    time.sleep(2); shot(f, "b03_chapters_end")
+    tx = [t for t, d, *_ in boxes()]
+    print("end of chapters", [t for t in tx if t.startswith("Chapter")][-4:], flush=True)
+    # Bookmark and More on the Continue tray
+    low = [(t, d, x, y) for t, d, x, y in nodes() if y > h * 0.85]
+    print("tray nodes", [(t or d) for t, d, _, _ in low], flush=True)
+    for want, tag in (("ookmark", "b04_bookmark_opened"), ("ore", "b05_more_opened")):
+        hit = [(x, y) for t, d, x, y in low if want in (d or "") or want in (t or "")]
+        if hit:
+            adb(f"shell input tap {hit[0][0]} {hit[0][1]}"); time.sleep(2); shot(f, tag)
+            adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+        else:
+            flog(False, f"book: tray control *{want}* found")
 
 
 def glass_shots(f):
@@ -2478,7 +2513,7 @@ def run(tag):
     if os.environ.get("MUGI_ONLY") == "fold":
         fold_all(f)
         return
-    if os.environ.get("MUGI_ONLY") in ("foldread", "libglass"):
+    if os.environ.get("MUGI_ONLY") in ("foldread", "libglass", "bookglass"):
         try:
             fold_read_checks(f)
         except Exception as e:
