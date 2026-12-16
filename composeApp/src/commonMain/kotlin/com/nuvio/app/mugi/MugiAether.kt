@@ -47,6 +47,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nuvio.app.features.anidrama.AnimeChip
+import com.nuvio.app.features.anidrama.DramaChip
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
@@ -193,48 +195,57 @@ object MugiAether {
         val audio = MutableStateFlow(com.nuvio.app.features.anidrama.AnimeAudioFilter.Both.ordinal)
     }
 
-    /** "Airing" (Anime) / "Airing now" (Asian Drama): opens that discovery list. */
+    /** Airing and the other discovery lists share one menu for each category. */
     @Composable
-    fun AiringPart(drama: Boolean, modifier: Modifier) {
+    fun AiringListsPart(drama: Boolean, modifier: Modifier) {
         val flow = if (drama) AniRail.dramaChip else AniRail.animeChip
         val chip by flow.collectAsState()
-        val on = chip == 0 // AnimeChip.Airing / DramaChip.AiringNow are first
-        RailPart(if (drama) "Airing now" else "Airing", Icons.Outlined.Explore, { flow.value = 0 }, modifier, active = on)
-    }
-
-    /**
-     * r736 handoff: "More lists" sits right after Airing / Airing now (it used to be a row at the end of the overview):
-     * every other list of this category — Anime: Trending, Popular, Top 100, Upcoming, Seasons, Genres; Asian Drama: New,
-     * Upcoming, Popular, Top rated, Genres, Networks. Each opens its full list; Back returns to the overview.
-     */
-    @Composable
-    fun MoreListsPart(drama: Boolean, modifier: Modifier) {
-        val flow = if (drama) AniRail.dramaChip else AniRail.animeChip
-        val chip by flow.collectAsState()
-        val lists: List<Pair<String, Int>> = if (drama) {
-            com.nuvio.app.features.anidrama.DramaChip.entries
-                .filter { it != com.nuvio.app.features.anidrama.DramaChip.AiringNow && it != com.nuvio.app.features.anidrama.DramaChip.Calendar }
-                .map { it.label to it.ordinal }
+        val lists = if (drama) {
+            DramaChip.entries.filterNot { it == DramaChip.Calendar }.map { it.label to it.ordinal }
         } else {
             listOf(
-                com.nuvio.app.features.anidrama.AnimeChip.Trending, com.nuvio.app.features.anidrama.AnimeChip.Popular,
-                com.nuvio.app.features.anidrama.AnimeChip.Top100, com.nuvio.app.features.anidrama.AnimeChip.Upcoming,
-                com.nuvio.app.features.anidrama.AnimeChip.Seasons, com.nuvio.app.features.anidrama.AnimeChip.Genres,
+                AnimeChip.Airing,
+                AnimeChip.Trending,
+                AnimeChip.Popular,
+                AnimeChip.Top100,
+                AnimeChip.Upcoming,
+                AnimeChip.Seasons,
+                AnimeChip.Genres,
             ).map { it.label to it.ordinal }
         }
-        val on = lists.any { it.second == chip }
-        var menu by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        val currentList = lists.firstOrNull { it.second == chip }
+        var menu by androidx.compose.runtime.remember(drama) { androidx.compose.runtime.mutableStateOf(false) }
         Box(modifier.fillMaxHeight()) {
-            RailPart("More lists", Icons.Outlined.Layers, { menu = true }, Modifier.fillMaxSize(), active = on)
+            RailPart(
+                label = (currentList ?: lists.first()).first,
+                icon = Icons.Outlined.Explore,
+                onClick = { menu = true },
+                modifier = Modifier.fillMaxSize(),
+                active = currentList != null,
+                arrow = true,
+            )
             androidx.compose.material3.DropdownMenu(
-                expanded = menu, onDismissRequest = { menu = false },
-                shape = RoundedCornerShape(14.dp), containerColor = MugiGlass.Panel,
+                expanded = menu,
+                onDismissRequest = { menu = false },
+                modifier = Modifier.widthIn(min = 152.dp),
+                shape = RoundedCornerShape(14.dp),
+                containerColor = MugiGlass.Panel,
                 border = androidx.compose.foundation.BorderStroke(1.dp, MugiGlass.Edge),
             ) {
                 lists.forEach { (label, index) ->
+                    val isSelected = chip == index
                     androidx.compose.material3.DropdownMenuItem(
-                        text = { Text(label, color = if (index == chip) MugiFold.Cyan else MugiModern.Text) },
-                        onClick = { menu = false; flow.value = index },
+                        text = { Text(label, color = if (isSelected) MugiFold.Cyan else MugiModern.Text) },
+                        modifier = Modifier.semantics { selected = isSelected },
+                        trailingIcon = {
+                            if (isSelected) {
+                                Icon(Icons.Rounded.Check, contentDescription = null, tint = MugiFold.Cyan)
+                            }
+                        },
+                        onClick = {
+                            menu = false
+                            flow.value = index
+                        },
                     )
                 }
             }

@@ -488,7 +488,6 @@ private fun AnimeOverview(
                 onItemLongClick = onItemLongClick,
             )
         }
-        // r736: More lists moved up beside Airing / Airing now in the rail (MugiAether.MoreListsPart)
     }
 }
 
@@ -747,7 +746,6 @@ private fun DramaOverview(
                 onItemLongClick = onItemLongClick,
             )
         }
-        // r736: More lists moved up beside Airing / Airing now in the rail (MugiAether.MoreListsPart)
     }
 }
 

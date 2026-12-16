@@ -578,8 +578,7 @@ internal fun MainTabsDestination(
                                     // Movies / TV Shows: the catalog organizer (Nuvio Home's add-on catalogs)
                                     onCatalogs = if (showKind) ({ com.nuvio.app.mugi.MugiCatalogs.sheetOpen.value = true }) else null,
                                     // Movies / TV Shows: the sliders button holds the Browse feed and Genres
-                                    // Anime / Asian Drama (handoff p.5): Calendar | Airing | Both·Sub·Dub or K/C/J-Drama | sliders
-                                    // PDF p.5: Anime / Asian Drama have no sliders part (Calendar · Airing · language / region only)
+                                    // Anime / Asian Drama: Calendar, the list menu, and the audio or region filter.
                                     sliders = if (showKind) ({ m ->
                                         com.nuvio.app.mugi.MugiDiscover.SlidersButton(
                                             kindNow, m, onSources = { aetherSources = true },
@@ -589,9 +588,7 @@ internal fun MainTabsDestination(
                                     parts = if (!showKind && showAniPicker) {
                                         val drama = category == com.nuvio.app.mugi.MugiAether.Category.DRAMA
                                         listOf<@Composable (Modifier) -> Unit>(
-                                            { m -> com.nuvio.app.mugi.MugiAether.AiringPart(drama, m) },
-                                            // r736: More lists beside Airing / Airing now
-                                            { m -> com.nuvio.app.mugi.MugiAether.MoreListsPart(drama, m) },
+                                            { m -> com.nuvio.app.mugi.MugiAether.AiringListsPart(drama, m) },
                                             { m -> com.nuvio.app.mugi.MugiAether.RegionPart(drama, m) },
                                         )
                                     } else emptyList(),
