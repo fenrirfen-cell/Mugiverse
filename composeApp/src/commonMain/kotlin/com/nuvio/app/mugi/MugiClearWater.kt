@@ -290,7 +290,9 @@ fun ClearWaterBar(
                 needle.animateTo(nearestAngle(needle.value, MugiModeCycle.indexOf(from)) + 120f * dir, if (reduce) tween(0) else tween(400, easing = FastOutSlowInEasing))
             }
             progress.animateTo(1f, if (reduce) tween(0) else tween(250, easing = FastOutSlowInEasing))
-            shown = to
+            // Read has its own Android activity and dock. Keep the outgoing Modern Cinema
+            // controls until it opens, so the legacy mode compass never replaces them mid-switch.
+            if (to != MugiMode.READ || !MugiAppStyle.modern || !MugiAether.on) shown = to
             roll = null
             progress.snapTo(0f)
             MugiMotion.tap(haptic)

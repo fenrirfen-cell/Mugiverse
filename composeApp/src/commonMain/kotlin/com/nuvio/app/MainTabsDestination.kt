@@ -580,7 +580,11 @@ internal fun MainTabsDestination(
                                     // Movies / TV Shows: the sliders button holds the Browse feed and Genres
                                     // Anime / Asian Drama (handoff p.5): Calendar | Airing | Both·Sub·Dub or K/C/J-Drama | sliders
                                     // PDF p.5: Anime / Asian Drama have no sliders part (Calendar · Airing · language / region only)
-                                    sliders = if (showKind) ({ m -> com.nuvio.app.mugi.MugiDiscover.SlidersButton(kindNow, m) }) else null,
+                                    sliders = if (showKind) ({ m ->
+                                        com.nuvio.app.mugi.MugiDiscover.SlidersButton(
+                                            kindNow, m, onSources = { aetherSources = true },
+                                        )
+                                    }) else null,
                                     genres = if (showKind) ({ m -> com.nuvio.app.mugi.MugiDiscover.GenresPart(kindNow, m) }) else null,
                                     parts = if (!showKind && showAniPicker) {
                                         val drama = category == com.nuvio.app.mugi.MugiAether.Category.DRAMA

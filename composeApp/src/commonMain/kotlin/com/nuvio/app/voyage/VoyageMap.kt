@@ -18,6 +18,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -73,6 +75,7 @@ import nuvio.composeapp.generated.resources.voyage_map_read
 import nuvio.composeapp.generated.resources.voyage_map_watch
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
+import kotlin.math.roundToInt
 
 private val MapGold = Color(0xFFE1B65E)
 private val MapInk = Color(0xFF35200D)
@@ -495,7 +498,7 @@ private fun ModernVoyageMap(mode: VoyageMode, islands: List<VoyageMapIsland>, su
             drawCircle(accent.copy(alpha = 0.7f), radius = 5f, center = Offset(w * 0.9f, h * 0.30f))
         }
         Column(
-            Modifier.fillMaxSize().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars).padding(bottom = bottom),
+            Modifier.fillMaxSize().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars).padding(bottom = bottom).verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
@@ -523,25 +526,30 @@ private fun ModernVoyageMap(mode: VoyageMode, islands: List<VoyageMapIsland>, su
             val sameUnit = islands.map { it.unit.removeSuffix("s") }.distinct().size == 1
             // r734 p.3: the percentages are a share of viewing in this view, all time; say so and show the denominator
             Text(
-                if (sameUnit) "Share of viewing · all time" else "Share of items watched · all time",
+                when {
+                    mode == VoyageMode.READ -> "Share of chapters read · all time"
+                    sameUnit -> "Share of viewing · all time"
+                    else -> "Share of items watched · all time"
+                },
                 color = com.nuvio.app.mugi.MugiModern.Text, fontWeight = FontWeight.SemiBold, fontSize = 17.sp,
                 modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
             )
             islands.forEach { isl ->
                 val share = if (total > 0) isl.count.toFloat() / total else 0f
+                val percent = (share * 100).roundToInt()
                 val label = isl.name.removeSuffix(" Island")
                 val shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
                 Column(
                     Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(shape)
                         .background(com.nuvio.app.mugi.MugiGlass.Smoke).border(1.dp, com.nuvio.app.mugi.MugiGlass.Edge, shape)
                         .padding(16.dp)
-                        .semantics { contentDescription = "$label: ${isl.count} ${isl.unit}, ${(share * 100).toInt()} percent of viewing in this view" },
+                        .semantics { contentDescription = "$label: ${isl.count} ${isl.unit}, $percent percent of the total shown" },
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(accent))
                         Spacer(Modifier.width(10.dp))
                         Text(label, color = com.nuvio.app.mugi.MugiModern.Text, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.weight(1f))
-                        Text("${isl.count} ${isl.unit} · ${(share * 100).toInt()}%", color = com.nuvio.app.mugi.MugiModern.Text, fontSize = 15.sp)
+                        Text("${isl.count} ${isl.unit} · $percent%", color = com.nuvio.app.mugi.MugiModern.Text, fontSize = 15.sp)
                     }
                     Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -552,7 +560,7 @@ private fun ModernVoyageMap(mode: VoyageMode, islands: List<VoyageMapIsland>, su
                 }
             }
             if (total > 0L) Text(
-                if (sameUnit) "$total ${islands.first().unit.removeSuffix("s")}${if (total == 1L) "" else "s"} across these categories (all of your watch history)"
+                if (sameUnit) "$total ${islands.first().unit.removeSuffix("s")}${if (total == 1L) "" else "s"} across these categories"
                 else "$total items across these categories: ${islands.joinToString(" + ") { "${it.count} ${it.unit}" }} (all of your watch history)",
                 color = com.nuvio.app.mugi.MugiModern.Muted, fontSize = 13.sp, textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 10.dp, start = 24.dp, end = 24.dp),

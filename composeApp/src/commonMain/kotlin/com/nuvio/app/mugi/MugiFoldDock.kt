@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,6 +25,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -61,26 +63,54 @@ object MugiFold {
         val w = size.width * scale
         val origin = Offset(size.width * originX * (1f - scale) + shiftPx, (size.height - h) / 2)
         val radius = CornerRadius(h / 2)
-        // r736 handoff glass (same as Read's ReadFoldDock): layered clear blue-violet glass with a visible rim glow
-        val glow = Color(0xFF7C6CFF)
-        val edge = Color(0xFF5FE8FF)
-        drawRoundRect(glow.copy(alpha = 0.10f), origin, Size(w, h), radius, style = Stroke(7.dp.toPx()))
-        drawRoundRect(glow.copy(alpha = 0.20f), origin, Size(w, h), radius, style = Stroke(3.5.dp.toPx()))
+        if (w <= 0f || h <= 0f) return@drawBehind
+        val endX = origin.x + w
+        val endY = origin.y + h
+        val glassSize = Size(w, h)
+        val violet = Color(0xFFA293FF)
+        val cyan = Color(0xFF79EAFF)
+
+        // Broad, low-alpha strokes give the rim a soft glow without dimming the content.
+        drawRoundRect(violet.copy(alpha = 0.08f), origin, glassSize, radius, style = Stroke(8.dp.toPx()))
+        drawRoundRect(cyan.copy(alpha = 0.13f), origin, glassSize, radius, style = Stroke(4.dp.toPx()))
         drawRoundRect(
-            Brush.verticalGradient(listOf(Color(0x5C262A48), Color(0x4A121628), Color(0x52101420)), origin.y, origin.y + h),
-            origin, Size(w, h), radius,
+            Brush.verticalGradient(
+                0f to Color(0x582D4164),
+                0.28f to Color(0x26111C30),
+                0.73f to Color(0x26111C30),
+                1f to Color(0x4B243355),
+                startY = origin.y,
+                endY = endY,
+            ),
+            origin, glassSize, radius,
+        )
+        // A separate inner reflection keeps the full-height glass body clear.
+        val inset = 1.6.dp.toPx()
+        val innerSize = Size((w - inset * 2).coerceAtLeast(0f), (h - inset * 2).coerceAtLeast(0f))
+        val innerOrigin = origin + Offset(inset, inset)
+        val innerRadius = CornerRadius((h / 2f - inset).coerceAtLeast(0f))
+        drawRoundRect(
+            Brush.verticalGradient(
+                0f to Color.White.copy(alpha = 0.23f),
+                0.23f to Color.Transparent,
+                0.79f to Color.Transparent,
+                1f to violet.copy(alpha = 0.22f),
+                startY = origin.y,
+                endY = endY,
+            ),
+            innerOrigin, innerSize, innerRadius, style = Stroke(0.75.dp.toPx()),
         )
         drawRoundRect(
-            Brush.verticalGradient(listOf(glow.copy(alpha = 0.16f), Color.Transparent, edge.copy(alpha = 0.10f)), origin.y, origin.y + h),
-            origin, Size(w, h), radius,
-        )
-        drawRoundRect(
-            Brush.verticalGradient(listOf(Color(0x33FFFFFF), Color.Transparent), origin.y, origin.y + h * 0.5f),
-            origin, Size(w, h * 0.5f), radius,
-        )
-        drawRoundRect(
-            Brush.verticalGradient(listOf(Color(0xF0F2FFFF), edge.copy(alpha = 0.65f), glow.copy(alpha = 0.75f)), origin.y, origin.y + h),
-            origin, Size(w, h), radius, style = Stroke(1.3.dp.toPx()),
+            Brush.linearGradient(
+                0f to Color.White.copy(alpha = 0.92f),
+                0.25f to violet.copy(alpha = 0.82f),
+                0.52f to cyan.copy(alpha = 0.94f),
+                0.76f to violet.copy(alpha = 0.74f),
+                1f to cyan.copy(alpha = 0.62f),
+                start = origin,
+                end = Offset(endX, endY),
+            ),
+            origin, glassSize, radius, style = Stroke(1.15.dp.toPx()),
         )
     }
 
@@ -174,7 +204,8 @@ fun MugiFoldCinemaDock(
                 "Library", androidx.compose.material.icons.Icons.Rounded.AutoStories, null, Color.White, progress,
                 Modifier.size(DockHeight)
                     .graphicsLayer { if (!switchEnabled) alpha = 0.5f }
-                    .foldGlass(circleS),
+                    .foldGlass(circleS)
+                    .clip(CircleShape),
                 visual = { scaleX = circleS; scaleY = circleS },
             ) { if (switchEnabled) onSwitch() }
             val islandS = islandScale(progress)
