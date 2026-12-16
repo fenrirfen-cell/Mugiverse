@@ -1787,12 +1787,14 @@ def locked_shot(f):
     def seen(tag):
         print(tag, [t or d for t, d, *_ in nodes()][:40], flush=True)
     ensure_app()
-    opened = tap_text("Profile", exact=True) or tap_text("More", exact=True)
-    if not opened:
-        for t, d, x, y in nodes():
-            if d and ("More options" in d or d.strip() in ("More", "Menu", "Options")):
-                adb(f"shell input tap {x} {y}"); time.sleep(1.5); break
-        opened = tap_text("Settings", exact=True) or tap_text("Profile", exact=True)
+    adb("shell input keyevent KEYCODE_BACK"); time.sleep(1); ensure_app()
+    scroll(-3000); scroll(-3000); time.sleep(1.5)
+    # Library header: ⋮ (Library menu) → More & settings → Privacy & Security → Read privacy → Lock Read
+    m = node_with("Library menu")
+    if m:
+        adb(f"shell input tap {m[0]} {m[1]}"); time.sleep(1.5)
+    if not (tap_text("More & settings", exact=True) or tap_text("More & settings")):
+        tap_text("More options", exact=True); time.sleep(1); tap_text("More & settings")
     time.sleep(2.5); seen("locked: menu")
     if not (tap_text("Privacy & Security", exact=True) or tap_scrolling("Privacy & Security")):
         flog(False, "glass: Privacy & Security found"); shot(f, "g10x_no_privacy"); return
