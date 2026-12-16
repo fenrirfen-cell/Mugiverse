@@ -844,7 +844,7 @@ unless MUGI_FRIENDS_SERVER_URL is set. Don't merge into atlas-4 until the two-ph
    current category (CinemaCalendar startKind / startWithDrama, MugiFollowingView(category)).
 3. Asian Drama: schedule discover pages load in parallel (5 requests together, details at 8 at a time) — faster first
    visit; week and month rows were already independent. "Rerun · EP n" when an older episode is dated in the range
-   after a newer one aired (DramaRepository.isRerun, unit-tested). Hero: year once + first genre on one line with the
+   after a newer one aired (DramaRepository.isRerun). Hero: year once + first genre on one line with the
    rating chip (FenrirHeroPage.compactMeta), tighter gap to Play.
 4. Header snap: direction = net movement of the whole gesture with a 12 px dead zone (MugiHeaderScroll.netDirection),
    not the last frame — the 38790 @0:13–0:16 slow return no longer snaps DOWN to "header away". Cinema dock motion
@@ -862,3 +862,4 @@ unless MUGI_FRIENDS_SERVER_URL is set. Don't merge into atlas-4 until the two-ph
    the reader (MugiRediscoverRead.kt) → Library Claude.
 Needs Jose's Fold: header return-to-top (fast + slow), More lists on the cover rail, K-Drama first visit, Log chips
 on the cover, Media DNA → title → Back, title page Play row on the inner screen.
+Build: run 49775222547 green (2414 / 906 tests, 0 failures) at d147650fb.
