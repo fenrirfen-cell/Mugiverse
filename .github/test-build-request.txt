@@ -1,3 +1,3 @@
-49896389467
-test-visual-r745
-Combined build, replaces r744. Library: smaller wheel info card so the selected cover has more room, larger preview where tall webtoon strips use the full width and scroll after an early release, bigger novel preview, lock comic in a softly lit frame with the dock unchanged and an opaque gate until the Library swaps in, Secret Library reveal without the cyan beam and with tinted glass during the prompt and shelf swap. Book page Continue glass from r744 kept. Friends not included.
+49915171625
+test-visual-r746
+Combined build, replaces r745. Open Latest refreshes stale backup lists, tries the newest chapter first and offers the previous one if none opens. Backups are checked every 3 hours, all of them. A backup chapter in progress stays on the backup when the main source catches up, and history moves with a finished one. The newest chapter's source shows in the info card and notification. Preview loads once the wheel settles, stays open until Open chapter, takes the whole screen with a dark loading state and the novel reader's typography. Continue instead of Start for a chapter with a saved page. Back from the reader goes straight to the Library. Friends not included.
