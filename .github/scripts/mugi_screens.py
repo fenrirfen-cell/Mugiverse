@@ -1775,6 +1775,42 @@ def glass_shots(f):
             adb(f"shell input tap {nb[0]} {nb[1]}"); time.sleep(0.6)
     time.sleep(0.4); sh(f"adb exec-out screencap -p > {f}/g08_arrows_more.png")
     time.sleep(3.5); shot(f, "g09_after_arrows")
+    try:
+        locked_shot(f)
+    except Exception as e:
+        flog(False, f"glass: locked shot stopped: {e}")
+
+
+def locked_shot(f):
+    """Turns on Lock Read (turning it on needs no verification), restarts the app into the Library and saves the locked
+    screen. Best effort: logs what it sees when a step isn't found."""
+    def seen(tag):
+        print(tag, [t or d for t, d, *_ in nodes()][:40], flush=True)
+    ensure_app()
+    opened = tap_text("Profile", exact=True) or tap_text("More", exact=True)
+    if not opened:
+        for t, d, x, y in nodes():
+            if d and ("More options" in d or d.strip() in ("More", "Menu", "Options")):
+                adb(f"shell input tap {x} {y}"); time.sleep(1.5); break
+        opened = tap_text("Settings", exact=True) or tap_text("Profile", exact=True)
+    time.sleep(2.5); seen("locked: menu")
+    if not (tap_text("Privacy & Security", exact=True) or tap_scrolling("Privacy & Security")):
+        flog(False, "glass: Privacy & Security found"); shot(f, "g10x_no_privacy"); return
+    time.sleep(2)
+    if not tap_text("Read privacy", exact=True):
+        flog(False, "glass: Read privacy found"); shot(f, "g10x_no_read_privacy"); return
+    time.sleep(2.5)
+    if not (tap_text("Lock Read", exact=True) or tap_scrolling("Lock Read")):
+        seen("locked: privacy"); flog(False, "glass: Lock Read switch found"); shot(f, "g10x_no_lock_switch"); return
+    time.sleep(1.5); shot(f, "g10_lock_switch_on")
+    pkg = sh("adb shell dumpsys window | grep -E 'mCurrentFocus'")
+    print("focus before restart", pkg.strip()[-120:], flush=True)
+    adb(f"shell am force-stop {PKG}"); time.sleep(2)
+    adb(f"shell monkey -p {PKG} -c android.intent.category.LAUNCHER 1"); time.sleep(9)
+    tap_text("Library", exact=True); time.sleep(4)
+    shot(f, "g11_locked_library")
+    tx = [t for t, d, *_ in boxes()]
+    flog(any("Unlock Library" in t for t in tx), "glass: locked Library shows Unlock Library")
 
 
 def novel_wheel(f):
