@@ -1641,6 +1641,61 @@ def fold_read_checks(f):
         novel_wheel(f)
     except Exception as e:
         flog(False, f"read (novel): stopped: {e}")
+    try:
+        wheel_release_and_travel(f)
+    except Exception as e:
+        flog(False, f"read (release/travel): stopped: {e}")
+
+
+def wheel_release_and_travel(f):
+    """r736 handoff: an early release keeps the preview (Open chapter) and never opens the reader; Open chapter opens it;
+    holding near the end of the track travels to the real last book."""
+    w, h = size()
+    for _ in range(4):
+        if node_with("Switch to Watch"):
+            break
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(2); ensure_app()
+    wb = dock_boxes().get("Thumbwheel")
+    if not wb:
+        flog(False, "read (release): wheel found"); return
+    x1, y1, x2, y2 = wb; cy = (y1 + y2) // 2
+    dp = h / 2316 * 2.625 if h else 2.6
+    sx = (x1 + x2) // 2
+    # early release: a quick drag (two books) and let go at once
+    adb(f"shell input motionevent DOWN {sx} {cy}")
+    x = sx
+    for k in range(4):
+        x += int(12 * dp); adb(f"shell input motionevent MOVE {x} {cy}"); time.sleep(0.04)
+    adb(f"shell input motionevent UP {x} {cy}"); time.sleep(3)
+    focus = sh("adb shell dumpsys window | grep -E 'mCurrentFocus'")
+    shot(f, "e01_early_release_preview")
+    tx = [t for t, d, *_ in boxes()]
+    stayed = "ReaderActivity" not in focus
+    flog(stayed and any("Open chapter" in t for t in tx), f"read (early release): preview stays with Open chapter, reader not opened ({focus.strip()[-60:]})")
+    if tap_text("Open chapter", exact=True):
+        time.sleep(6)
+        focus = sh("adb shell dumpsys window | grep -E 'mCurrentFocus'")
+        shot(f, "e02_open_chapter_reader")
+        flog("ReaderActivity" in focus or "ImmersiveModeConfirmation" in focus, "read (early release): Open chapter opens the reader")
+        for _ in range(4):
+            if node_with("Switch to Watch"):
+                break
+            tap_text("GOT IT", exact=True); adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
+        time.sleep(0.8); shot(f, "e03_back_same_book")
+    # travel: hold near the right end of the track for a while, the marker reaches the last book
+    wb = dock_boxes().get("Thumbwheel") or wb
+    x1, y1, x2, y2 = wb; cy = (y1 + y2) // 2
+    adb(f"shell input motionevent DOWN {x1 + int((x2 - x1) * 0.5)} {cy}")
+    x = x1 + int((x2 - x1) * 0.5)
+    for k in range(6):
+        x += int((x2 - x1) * 0.07); adb(f"shell input motionevent MOVE {min(x, x2 - 4)} {cy}"); time.sleep(0.04)
+    time.sleep(5)
+    sh(f"adb exec-out screencap -p > {f}/e04_travel_end.png")
+    adb(f"shell input motionevent MOVE {min(x, x2 - 4) - int(30 * dp)} {cy}"); time.sleep(0.2)
+    adb(f"shell input motionevent UP {min(x, x2 - 4) - int(30 * dp)} {cy}"); time.sleep(2)
+    shot(f, "e05_travel_released")
+    adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+    ensure_app()
 
 
 def novel_wheel(f):
