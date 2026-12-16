@@ -616,18 +616,52 @@ def seeded_library(f):
         flog(not any("Mira Coll" in t for t in tx), "populated: Companion shows nothing from unread chapters (Mira Coll appears in chapter 4)")
 
 
+def _cover_png(w, h, i):
+    """A colourful test cover (vivid two-hue sky, a glowing moon, a dark hill), no imaging library needed."""
+    import zlib, struct, colorsys, math
+    h1 = (i * 0.137) % 1.0
+    h2 = (h1 + 0.33 + (i % 3) * 0.12) % 1.0
+    top = [int(c * 255) for c in colorsys.hsv_to_rgb(h1, 0.85, 0.95)]
+    bot = [int(c * 255) for c in colorsys.hsv_to_rgb(h2, 0.90, 0.75)]
+    mx, my, mr = w * (0.3 + 0.4 * ((i * 7) % 5) / 4), h * 0.30, w * 0.17
+    rows = []
+    for y in range(h):
+        t = y / (h - 1)
+        base = [int(top[k] * (1 - t) + bot[k] * t) for k in range(3)]
+        hill = h * (0.72 + 0.06 * math.sin(i))
+        row = bytearray()
+        for x in range(w):
+            d = math.hypot(x - mx, y - my)
+            if y > hill + 18 * math.sin(x / 37.0 + i):
+                c = (18, 16, 34)
+            elif d < mr:
+                c = (250, 244, 225)
+            else:
+                g = max(0.0, 1.0 - (d - mr) / (mr * 1.6))
+                c = tuple(min(255, int(base[k] + (255 - base[k]) * 0.55 * g)) for k in range(3))
+            row += bytes(c)
+        rows.append(b"\x00" + bytes(row))
+    raw = zlib.compress(b"".join(rows), 6)
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", raw) + chunk(b"IEND", b"")
+
+
 def seed_more_books():
-    """Nine one-chapter books (visual capture only), so the Library page can scroll."""
+    """One-chapter books with colourful covers (visual capture only), so the Library page scrolls under the dock."""
     import zipfile
     if os.path.exists(SEEDED + "_more"):
         return
-    for i in range(1, 10):
+    count = 18 if os.environ.get("MUGI_ONLY") == "libglass" else 9
+    for i in range(1, count + 1):
         title = f"Delta Shelf {i:02d}"
         d = f"/tmp/local/{title}"
         os.makedirs(d, exist_ok=True)
         rgb = ((i * 37) % 200 + 30, (i * 71) % 200 + 30, (i * 113) % 200 + 30)
+        cover = _cover_png(240, 360, i)
         with zipfile.ZipFile(f"{d}/Chapter 1.cbz", "w") as z:
-            z.writestr("001.png", _png(360, 540, rgb, (235, 235, 235)))
+            z.writestr("001.png", cover)
+        open(f"{d}/cover.png", "wb").write(cover)
         if i % 2:
             open(f"{d}/ComicInfo.xml", "w").write('<?xml version="1.0"?><ComicInfo><Series>%s</Series><Genre>Manhwa</Genre></ComicInfo>' % title)
         for root in ("/sdcard/MugiRead/local", "/sdcard/Tsundoku/local"):
@@ -1519,7 +1553,7 @@ def fold_read_checks(f):
                 roots.add(line.rsplit("/", 1)[0])
     print("storage roots", sorted(roots), flush=True)
     seed_more_books()
-    more = [f"Delta Shelf {i:02d}" for i in range(1, 10)]
+    more = [f"Delta Shelf {i:02d}" for i in range(1, (19 if os.environ.get("MUGI_ONLY") == "libglass" else 10))]
     for root in roots:
         adb(f'shell mkdir -p "{root}/local"')
         for title in [b[0] for b in BOOKS] + more:
