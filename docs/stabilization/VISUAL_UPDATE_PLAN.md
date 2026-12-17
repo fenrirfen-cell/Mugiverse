@@ -877,4 +877,4 @@ private mode go (history/stats). Agreed plan + 4 extras, all in reader commit 13
 - DONE Make private: History long-press dialog button; Continue Reading manage list "Private".
 - DONE Source lists: mugiShownFavorite hides In-library badge/dim for private books outside private mode; red badge inside.
 - Verified (code read): private mode does not switch off in Browse/source (only lock clears _secretView).
-- POSTED r751 (run 49955748349, green). Waiting on owner check.
+- POSTED r751 (run 49955748349, green). Owner: still one card -> cause was Modern rendering entries.first() only (r720 single-card). Fixed: Modern uses the pager again (r752).
