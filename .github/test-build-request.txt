@@ -1,3 +1,3 @@
-50100453682
-test-visual-r755
-Continue Reading card keeps the full title and chapter (thin peek). Source pages red in Private Library mode. Selected shelf glow no longer clipped. Hidden category tabs cannot be tapped by accident.
+50112079562
+test-visual-r756
+Long-press the star at the end of the category row to sort the current shelf straight away. Tap still opens every shelf. Includes r755.
