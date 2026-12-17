@@ -887,4 +887,4 @@ private mode go (history/stats). Agreed plan + 4 extras, all in reader commit 13
     red colorScheme in private mode); DONE 4 (pill glow room, hidden tabs not tappable).
   - 2 Captain's Log: no change needed. Modern Captain's Log is Cinema-only, and VoyageBridge.readSnapshot is never wired, so no
     reading (private or not) reaches Voyage stats. If reading is ever wired in, filter Vault private ids on the reader side.
-  - Build r755 started; if it fails, fix and post via .github/test-build-request.txt.
+  - r755 posted (run 50100453682, green). Round 14 complete.

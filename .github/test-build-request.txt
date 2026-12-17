@@ -1,3 +1,3 @@
-50073161360
-test-visual-r754
-Category row: a tab that only partly fits stays hidden and fades in as you slide to it (no half-cut Comics). Includes r753.
+50100453682
+test-visual-r755
+Continue Reading card keeps the full title and chapter (thin peek). Source pages red in Private Library mode. Selected shelf glow no longer clipped. Hidden category tabs cannot be tapped by accident.
