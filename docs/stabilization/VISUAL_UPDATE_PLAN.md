@@ -889,3 +889,9 @@ private mode go (history/stats). Agreed plan + 4 extras, all in reader commit 13
     reading (private or not) reaches Voyage stats. If reading is ever wired in, filter Vault private ids on the reader side.
   - r755 posted (run 50100453682, green). Round 14 complete.
 - r756: long-press on the star opens Sort (owner choice 1).
+- ROUND 15 (Dec 17): owner 39268/39271. Done in reader: AppBar scrolledContainerColor = backgroundColor (chip row "black band");
+  HistoryFilter/UpdatesFilter MANHWA + MANHUA (MugiMetadata kind; unknown kind stays under Manga); red accent in private mode via
+  HomeScreen colorScheme + MugiScreenColors.Accent/OnAccent + MugiBrowse Gold*. Build r757.
+  OPEN (owner not yet answered): recordings go black between tabs in private mode = FLAG_SECURE toggled only by the Library
+  (MugiLibraryModeEffects); private History was visible in the recording. Proposed: keep FLAG_SECURE on for all of Read while
+  Vault.unlocked, plus a Privacy setting to allow recordings.
