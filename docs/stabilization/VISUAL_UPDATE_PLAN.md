@@ -882,3 +882,9 @@ private mode go (history/stats). Agreed plan + 4 extras, all in reader commit 13
   opening an all-shelves panel; first four tabs must fit on the outer screen). Built in MugiHorizon.kt MugiFoldCategoryTabs /
   MugiShelvesStar / MugiShelvesPanel -> r753 posted (run 50041755746, green after one runner rerun).
 - r754: partly visible category tabs hidden until slid into view (run 50073161360, green).
+- ROUND 14 started (Dec 17): 1 Continue peek thinner, 2 Captain's Log private check, 3 red marks on source pages in private mode, 4 pill glow clip + hidden tab taps. Whatever is unchecked below is left for the next Claude.
+  - DONE 1 peek (MugiReadingCard contentPadding start 12 / end 24 in Modern); DONE 3 (MugiDiscoverTab accents + BrowseSourceScreen
+    red colorScheme in private mode); DONE 4 (pill glow room, hidden tabs not tappable).
+  - 2 Captain's Log: no change needed. Modern Captain's Log is Cinema-only, and VoyageBridge.readSnapshot is never wired, so no
+    reading (private or not) reaches Voyage stats. If reading is ever wired in, filter Vault private ids on the reader side.
+  - Build r755 started; if it fails, fix and post via .github/test-build-request.txt.
