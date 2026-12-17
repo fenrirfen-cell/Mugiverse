@@ -337,6 +337,8 @@ fun modeBarHeight(): Dp = WindowInsets.statusBars.asPaddingValues().calculateTop
     (if (com.nuvio.app.mugi.mugiOn()) (if (com.nuvio.app.mugi.MugiWatch.selectorShown.value && com.nuvio.app.mugi.MugiAether.on) com.nuvio.app.mugi.MugiAether.logoExtra else 20.dp) + com.nuvio.app.mugi.MugiHeaderSpace.extra.value else 0.dp) +
     // MugiVerse: the Movies / TV Shows switch under the header on Watch's Home
     (if (com.nuvio.app.mugi.MugiWatch.selectorShown.value) 50.dp else 0.dp) +
+    // MugiVerse Modern: the picked source's big title under the header (owner Dec 17)
+    (if (MugiSourceTitleSpace.shown.value) MugiSourceTitleHeight else 0.dp) +
     // Aether (Modern): Cinema | Library and Calendar | Sources above the categories
     (if (com.nuvio.app.mugi.MugiWatch.selectorShown.value && com.nuvio.app.mugi.mugiOn() && com.nuvio.app.mugi.MugiAether.on) com.nuvio.app.mugi.MugiAether.extraHeight + 0.dp else 0.dp)
 

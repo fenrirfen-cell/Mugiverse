@@ -664,7 +664,20 @@ internal fun MainTabsDestination(
                                 }
                             }
                         }
-                        if (selectedTab == AppScreenTab.Home) {
+                        // Modern: the picked source as a big page title under the header (owner Dec 17);
+                        // Voyage keeps the small line beside the logo
+                        val sourceTitle = selectedTab == AppScreenTab.Home && mugiSource != null && com.nuvio.app.mugi.MugiAppStyle.modern
+                        androidx.compose.runtime.SideEffect { com.nuvio.app.readmode.MugiSourceTitleSpace.shown.value = sourceTitle }
+                        if (sourceTitle) {
+                            com.nuvio.app.readmode.MugiSourceTitle(
+                                onPicked = { if (selectedTab != AppScreenTab.Home) onTabSelected(AppScreenTab.Home) },
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .mugiHeaderShift(mugi).modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
+                                    .fillMaxWidth()
+                                    .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 2.dp + 76.dp + com.nuvio.app.mugi.MugiHeaderSpace.extra.value),
+                            )
+                        } else if (selectedTab == AppScreenTab.Home) {
                             com.nuvio.app.readmode.FenrirSourcePillOverlay(
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
