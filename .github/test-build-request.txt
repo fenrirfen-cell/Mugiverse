@@ -1,3 +1,3 @@
-50020348551
-test-visual-r752
-Continue Reading shows several books again: swipe the card, the next one peeks in, dots underneath. Includes everything from r751.
+50041755746
+test-visual-r753
+New category row: glass pill for the selected shelf, counts, new-chapter dots, end fade, first four tabs fit on the outer screen, star button opens every shelf at once (search, pinned, counts, Sort and Edit). Red in Private Library mode. Includes r751 and r752.
