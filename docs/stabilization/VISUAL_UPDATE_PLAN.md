@@ -888,3 +888,4 @@ private mode go (history/stats). Agreed plan + 4 extras, all in reader commit 13
   - 2 Captain's Log: no change needed. Modern Captain's Log is Cinema-only, and VoyageBridge.readSnapshot is never wired, so no
     reading (private or not) reaches Voyage stats. If reading is ever wired in, filter Vault private ids on the reader side.
   - r755 posted (run 50100453682, green). Round 14 complete.
+- r756: long-press on the star opens Sort (owner choice 1).
