@@ -922,3 +922,8 @@ private mode go (history/stats). Agreed plan + 4 extras, all in reader commit 13
   and per season (in-flight sharing, caches under one lock — they were plain HashMaps written from several threads), the month waits for
   the week (Released today / this week appear first; month reuses them), seasons skipped when last/next episode dates prove nothing airs in
   the range (mayAirInRange, tested), Coming soon / Networks / Genres pages and keyword lookups load in parallel. Not measured on the Fold.
+- BETA r790 POSTED (Dec 17, run 50181894802, green: 2427 app + 921 reader tests, 0 failures) as a real MugiVerse beta
+  (tag fenrir-1.1.0-beta.3-r790, offered by the in-app updater to phones with "Get beta builds"), not a test-visual pre-release —
+  owner asked for a beta. Plugin updates + drama loading need checking on the Fold.
+  Note: fenrir-build keeps the 5 newest fenrir- releases; test-build-post.yml compares against fenrir-1.1.0-beta.3-r649, which will be
+  deleted after a few more fenrir betas (then change that tag in test-build-post.yml).
