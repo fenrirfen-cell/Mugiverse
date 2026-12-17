@@ -1,3 +1,3 @@
-50136514051
-test-visual-r757
-History and Updates: no dark band behind the All/Manga/Novels row while scrolling. Manhwa and Manhua filters added. Private Library mode: Browse, Updates, History and the other Read pages use the private red.
+50144782002
+test-visual-r758
+Private Library mode: the privacy shield stays on for every Read page (no black flashes between pages, nothing private slips into a recording). New switch Allow screen recording in Read privacy to record a problem. Includes r757.
