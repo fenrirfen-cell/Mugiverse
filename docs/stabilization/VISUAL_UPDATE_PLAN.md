@@ -902,5 +902,5 @@ private mode go (history/stats). Agreed plan + 4 extras, all in reader commit 13
   FenrirSourceHome.selected + FenrirSourceHomeUi picker); 2 Home button instead of Watch on Browse/Updates/History/Settings in Read
   (reader MugiReadClearWater ClearWaterReadBar; Library keeps Watch; goes back to Library home); 3 History chips All, Manga, Novel,
   Manhwa, Manhua compact on one row, no scroll (reader HistoryScreen). Don't change anything else on these screens.
-  r758+: items 1-3 built in one APK (r759). LATER round: plugin updates — Update all, daily background check + notification, optional auto-update for trusted repos
+  r759 posted (run 50153173075, green): items 1-3 done. LATER round: plugin updates — Update all, daily background check + notification, optional auto-update for trusted repos
   (Aniyomi only when same signer). Code: reader animeext/AniyomiExtensions.kt, app androidApp readmode/CloudStreamPluginHost.kt.
