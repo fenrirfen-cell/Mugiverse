@@ -904,4 +904,4 @@ private mode go (history/stats). Agreed plan + 4 extras, all in reader commit 13
   Manhwa, Manhua compact on one row, no scroll (reader HistoryScreen). Don't change anything else on these screens.
   r759 posted (run 50153173075, green): items 1-3 done. LATER round: plugin updates — Update all, daily background check + notification, optional auto-update for trusted repos
   (Aniyomi only when same signer). Code: reader animeext/AniyomiExtensions.kt, app androidApp readmode/CloudStreamPluginHost.kt.
-- ROUND 17 (Dec 17): Updates chips like History; Update extensions button in the Library Sources panel (MugiQuickSources.kt, MugiExtensionUpdates; APK extensions only, JS plugins still via Manage extensions). Build r760.
+- ROUND 17 (Dec 17): Updates chips like History; Update extensions button in the Library Sources panel (MugiQuickSources.kt, MugiExtensionUpdates; APK extensions only, JS plugins still via Manage extensions). r760 posted (run 50160449499, green).
