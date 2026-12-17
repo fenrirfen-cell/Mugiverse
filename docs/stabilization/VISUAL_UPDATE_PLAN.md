@@ -907,3 +907,18 @@ private mode go (history/stats). Agreed plan + 4 extras, all in reader commit 13
 - ROUND 17 (Dec 17): Updates chips like History; Update extensions button in the Library Sources panel (MugiQuickSources.kt, MugiExtensionUpdates; APK extensions only, JS plugins still via Manage extensions). r760 posted (run 50160449499, green).
 - r761 posted (run 50166654801, green): JS novel plugins included in the Sources panel Update extensions button.
 - r762 posted (run 50174673459, green): category row spacing (mugiTabGap in MugiHorizon.kt: fitting tabs share spare room; star no longer has a gap before it).
+- ROUND 16 LATER round — plugin updates (Dec 17, owner asked; reader 8e48375d):
+  - Update all: Settings → Sources "Plugin updates" card (CloudStream + Aniyomi together) and an "N updates available · Update all"
+    card at the top of each plugin list (FenrirPluginScreens FenrirUpdateAllCard). Hosts update one after another (updateAll).
+  - Daily background check + notification: FenrirPluginUpdateNotifier / FenrirPluginUpdateWorker (composeApp androidMain, WorkManager
+    every 24 h with internet, channel "Plugin updates", same list never announced twice). Switch "Check every day" in the Sources card
+    (pref fenrir_plugin_update_notify/enabled, on by default). "Check now" when nothing is pending. Logic + texts: FenrirPluginUpdates (unit-tested).
+  - Optional auto-update per repository: "Auto-update off/on" chip on each repository row (FenrirAutoUpdateRepos, per profile + kind,
+    off by default). Aniyomi: AniyomiExtensions.updateNow(requireSameSigner = true) refuses a file signed by another key (AniyomiSigner, tested);
+    manual Update / Update all keep the old behaviour.
+  - Not covered: Read-side manga extensions / JS novel plugins (already have their own check: MugiUpdateCheckJob + Sources panel button, r760/r761).
+- Dramas slow to load (Dec 17, owner): Asian Drama overview fired the week and month schedules together (~5 discover + up to 70 show
+  details + their seasons each), downloading the same shows twice at the same time. Now (DramaRepository): one shared download per show
+  and per season (in-flight sharing, caches under one lock — they were plain HashMaps written from several threads), the month waits for
+  the week (Released today / this week appear first; month reuses them), seasons skipped when last/next episode dates prove nothing airs in
+  the range (mayAirInRange, tested), Coming soon / Networks / Genres pages and keyword lookups load in parallel. Not measured on the Fold.

@@ -662,6 +662,9 @@ private fun DramaOverview(
         AniDramaTime.daysInMonth(todayIso.take(4).toIntOrNull() ?: 2026, todayIso.substring(5, 7).toIntOrNull() ?: 1)
     }
     val (month, _) = rememberAniDramaLoad("drama-overview-month-$region-$monthStart") {
+        // Dec 17 (dramas slow): the week first ("Released today" / "this week" show sooner), then the month, which
+        // reuses the week's shows and seasons instead of downloading them a second time alongside it
+        runCatching { DramaRepository.weekSchedule(region) }
         DramaRepository.schedule(region, monthStart, monthDays)
     }
     val (comingSoon, _) = rememberAniDramaLoad("drama-overview-soon-$region") { DramaRepository.comingSoon(region) }

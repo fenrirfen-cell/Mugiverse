@@ -176,6 +176,7 @@ private fun FenrirPluginManager(host: FenrirPluginHost, onBack: () -> Unit, onBr
     val state by host.state.collectAsStateWithLifecycle()
     var tab by remember { mutableIntStateOf(if (state.installed.isEmpty()) 2 else 0) }
     val flags by FenrirSourceFlags.flags.collectAsStateWithLifecycle()
+    var autoRepos by remember(host.id) { mutableStateOf(host.autoUpdateRepos()) }
     var whereFor by remember { mutableStateOf<FenrirPluginItem?>(null) }
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     val installGuard = rememberInstallGuard(host)
@@ -232,6 +233,10 @@ private fun FenrirPluginManager(host: FenrirPluginHost, onBack: () -> Unit, onBr
                     val waiting = state.installed.filter { it.needsTrust }
                     if (waiting.size >= 2) {
                         item(key = "trust-all") { FenrirTrustAllCard(host, waiting) }
+                    }
+                    val withUpdate = state.installed.filter { it.hasUpdate && !it.needsTrust }
+                    if (withUpdate.isNotEmpty()) {
+                        item(key = "update-all") { FenrirUpdateAllCard(withUpdate.size, busy = state.busy) { host.updateAll() } }
                     }
                     val testable = state.installed.filter { !it.needsTrust }
                     if (host.canTest && testable.isNotEmpty()) {
@@ -314,7 +319,16 @@ private fun FenrirPluginManager(host: FenrirPluginHost, onBack: () -> Unit, onBr
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(Card).padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(repo, color = Color.White, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Column(Modifier.weight(1f)) {
+                                Text(repo, color = Color.White, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                AutoUpdateChip(
+                                    on = repo in autoRepos,
+                                    note = if (host.id == "aniyomi") "only when signed by the same key" else null,
+                                ) { on ->
+                                    host.setAutoUpdate(repo, on)
+                                    autoRepos = host.autoUpdateRepos()
+                                }
+                            }
                             CopyButton { clipboard.setText(androidx.compose.ui.text.AnnotatedString(repo)) }
                             Icon(
                                 Icons.Rounded.Delete,
@@ -341,6 +355,40 @@ private fun FenrirPluginManager(host: FenrirPluginHost, onBack: () -> Unit, onBr
         }
     }
     whereFor?.let { plugin -> FenrirWhereToUseDialog(host, plugin) { whereFor = null } }
+}
+
+/** "N updates available · Update all" at the top of the installed list (plugin updates). */
+@Composable
+internal fun FenrirUpdateAllCard(count: Int, busy: Boolean, onUpdateAll: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clip(RoundedCornerShape(14.dp)).background(Card).padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(if (count == 1) "1 update available" else "$count updates available", color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text(if (busy) "Updating…" else "Newer versions in your repositories", color = Muted, style = MaterialTheme.typography.bodySmall)
+        }
+        PillButton("Update all", filled = true) { if (!busy) onUpdateAll() }
+    }
+}
+
+/** Repository row: its plugins update by themselves during the daily check when on. */
+@Composable
+private fun AutoUpdateChip(on: Boolean, note: String?, onChange: (Boolean) -> Unit) {
+    val accent = MaterialTheme.colorScheme.primary
+    Row(
+        modifier = Modifier.padding(top = 4.dp).clip(CircleShape).background(if (on) accent.copy(alpha = 0.22f) else Field)
+            .clickable { onChange(!on) }.padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            if (on) "Auto-update on" + (note?.let { " · $it" } ?: "") else "Auto-update off",
+            color = if (on) Color.White else Muted,
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 @Composable

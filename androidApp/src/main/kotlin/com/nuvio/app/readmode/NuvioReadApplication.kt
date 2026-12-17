@@ -307,6 +307,8 @@ class NuvioReadApplication : App() {
         if (com.nuvio.app.core.storage.MugiLocalProfileGate.pluginsAllowed) {
             FenrirPlugins.aniyomi = AniyomiPluginHost(this)
             FenrirPlugins.cloudStream = CloudStreamPluginHost(this)
+            // Daily plugin update check + notification, optional auto-update per repository (Settings → Sources)
+            runCatching { com.nuvio.app.readmode.FenrirPluginUpdateNotifier.install(this) }
         }
         // Backup of both (Downloads/Fenrir Vault, kept when the app is deleted; restore in Settings → Sources).
         com.nuvio.app.readmode.FenrirPluginBackup.files = com.nuvio.app.readmode.FenrirBackupFilesAndroid(this)
