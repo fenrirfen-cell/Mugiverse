@@ -1,3 +1,3 @@
-49930374121
-test-visual-r748
-Combined build, replaces r747. Book page: the Resume chapter row and the picked reading source use the reading island's glass, and a Secret Library book shows the red island glass there and on the Continue tray. Everything from r747 kept. Friends not included.
+49937348670
+test-visual-r749
+Combined build, replaces r748. Book page Reading source card in the reading island glass, the picked source lit violet with white text, both red for a Secret Library book. Everything from r748 kept. Friends not included.
