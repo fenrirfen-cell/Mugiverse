@@ -863,3 +863,18 @@ unless MUGI_FRIENDS_SERVER_URL is set. Don't merge into atlas-4 until the two-ph
 Needs Jose's Fold: header return-to-top (fast + slow), More lists on the cover rail, K-Drama first visit, Log chips
 on the cover, Media DNA → title → Back, title page Play row on the inner screen.
 Build: run 49775222547 green (2414 / 906 tests, 0 failures) at d147650fb.
+
+## ROUND 13 (Dec 17) — Continue Reading per shelf + Private Library mode parity (reader 1301d961)
+Owner asked (after r750): Continue Reading shows one book; should follow History, several books, manga only on Manga ("like before");
+Browse/Updates/History and Rediscover rows also in private mode, Private Library looks like the regular one; where unsaved reads in
+private mode go (history/stats). Agreed plan + 4 extras, all in reader commit 1301d961:
+- DONE Continue Reading: unsaved books return on shelves of their type (continueShelfType from contentType or name; continueUnsavedBelongs:
+  sorter shelf wins, else same type; custom shelves saved-only). Cause of "one book": since r634 unsaved books were only under All.
+- DONE Private Library mode rows: MugiLibraryShortcuts(secret) + MugiShelfChips(secret) red rail (MugiGlassRail secret); Rediscover/For You
+  private-only lists (For You private rows memory-only, never saved); Updates now uses Vault.currentView().filter like History.
+- DONE Reader init: mugiKeepUnsavedPrivate — unsaved book opened in Private Library mode -> Vault.addNow before any history write.
+- DONE Stats: filtered by view; reading time split (mugiStatsDuration). Companion/Atlas already skip private. Captain's Log (app side) NOT checked.
+- DONE Make private: History long-press dialog button; Continue Reading manage list "Private".
+- DONE Source lists: mugiShownFavorite hides In-library badge/dim for private books outside private mode; red badge inside.
+- Verified (code read): private mode does not switch off in Browse/source (only lock clears _secretView).
+- NEXT if unfinished: build combined APK, fix compile errors, post via .github/test-build-request.txt, send owner the link.
