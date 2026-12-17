@@ -906,4 +906,4 @@ private mode go (history/stats). Agreed plan + 4 extras, all in reader commit 13
   (Aniyomi only when same signer). Code: reader animeext/AniyomiExtensions.kt, app androidApp readmode/CloudStreamPluginHost.kt.
 - ROUND 17 (Dec 17): Updates chips like History; Update extensions button in the Library Sources panel (MugiQuickSources.kt, MugiExtensionUpdates; APK extensions only, JS plugins still via Manage extensions). r760 posted (run 50160449499, green).
 - r761 posted (run 50166654801, green): JS novel plugins included in the Sources panel Update extensions button.
-- r762: category row spacing (mugiTabGap in MugiHorizon.kt: fitting tabs share spare room; star no longer has a gap before it).
+- r762 posted (run 50174673459, green): category row spacing (mugiTabGap in MugiHorizon.kt: fitting tabs share spare room; star no longer has a gap before it).
