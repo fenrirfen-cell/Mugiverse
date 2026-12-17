@@ -1,3 +1,3 @@
-50041755746
-test-visual-r753
-New category row: glass pill for the selected shelf, counts, new-chapter dots, end fade, first four tabs fit on the outer screen, star button opens every shelf at once (search, pinned, counts, Sort and Edit). Red in Private Library mode. Includes r751 and r752.
+50073161360
+test-visual-r754
+Category row: a tab that only partly fits stays hidden and fades in as you slide to it (no half-cut Comics). Includes r753.

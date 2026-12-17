@@ -881,3 +881,4 @@ private mode go (history/stats). Agreed plan + 4 extras, all in reader commit 13
 - r752 posted (Continue Reading pager in Modern). Then owner approved the category row mockups (pill, counts, dots, fade, star button D
   opening an all-shelves panel; first four tabs must fit on the outer screen). Built in MugiHorizon.kt MugiFoldCategoryTabs /
   MugiShelvesStar / MugiShelvesPanel -> r753 posted (run 50041755746, green after one runner rerun).
+- r754: partly visible category tabs hidden until slid into view (run 50073161360, green).
