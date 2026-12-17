@@ -895,3 +895,4 @@ private mode go (history/stats). Agreed plan + 4 extras, all in reader commit 13
   OPEN (owner not yet answered): recordings go black between tabs in private mode = FLAG_SECURE toggled only by the Library
   (MugiLibraryModeEffects); private History was visible in the recording. Proposed: keep FLAG_SECURE on for all of Read while
   Vault.unlocked, plus a Privacy setting to allow recordings. r757 posted (run 50136514051, green).
+  - Shield: owner said yes. HomeScreen DisposableEffect(FLAG_SECURE while Vault.unlocked && !allowRecording); Vault.allowRecording pref allow_private_recording; switch in both Read privacy lists (PrivateLibrary.kt). Build r758.
