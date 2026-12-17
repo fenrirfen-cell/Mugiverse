@@ -878,3 +878,6 @@ private mode go (history/stats). Agreed plan + 4 extras, all in reader commit 13
 - DONE Source lists: mugiShownFavorite hides In-library badge/dim for private books outside private mode; red badge inside.
 - Verified (code read): private mode does not switch off in Browse/source (only lock clears _secretView).
 - POSTED r751 (run 49955748349, green). Owner: still one card -> cause was Modern rendering entries.first() only (r720 single-card). Fixed: Modern uses the pager again (r752).
+- r752 posted (Continue Reading pager in Modern). Then owner approved the category row mockups (pill, counts, dots, fade, star button D
+  opening an all-shelves panel; first four tabs must fit on the outer screen). Built in MugiHorizon.kt MugiFoldCategoryTabs /
+  MugiShelvesStar / MugiShelvesPanel -> r753. If r753 fails to compile, fix there.
