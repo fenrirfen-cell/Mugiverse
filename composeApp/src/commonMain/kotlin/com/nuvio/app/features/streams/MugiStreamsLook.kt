@@ -59,7 +59,7 @@ import androidx.compose.ui.unit.sp
  * video, audio and where the link comes from, with a play button and a "Details" fold for the full text.
  */
 internal object MugiStreamsLook {
-    val on: Boolean get() = com.nuvio.app.mugi.mugiOn() && com.nuvio.app.mugi.MugiAppStyle.modern
+    val on: Boolean @Composable get() = com.nuvio.app.mugi.mugiOn() && com.nuvio.app.mugi.MugiAppStyle.modern
     val Coral = Color(0xFFF0524F)
     val Ink = Color(0xFFF7F2EE)
     val Muted = Color(0xFFCDBFB6)
