@@ -4,5 +4,5 @@ Short notes for the next build, shown in the app after updating. Edit these befo
 
 - Friends (experimental): turn it on in Settings › Advanced
 - Book page: tap the cover badge to add or remove a book from your library
-- Book page background now matches the island
+- Book page background matches the island (red in the Secret Library)
 - Send your extensions to a friend with a link or QR code
