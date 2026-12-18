@@ -73,3 +73,16 @@ Resync → one person switches to a different source (re-check) → episode chan
 - Kept: Settings-era Friends screens, the player's Friends panel (status, ±60 s timing, Resync), Watch Party.
 - Build: `.github/workflows/friends-build.yml` (push `.github/friends-build-request.txt`, tag `friends-beta-N`). Posts a
   test pre-release with the server address inside; the in-app updater never offers it.
+
+
+## In the normal app (owner decision, Dec 18) — merged into `feature/atlas-4`
+- Friends ships in every MugiVerse build through the in-app updater, **off by default**: Settings › Advanced ›
+  "Experimental: Friends". While off: no Friends buttons, dots or island invites, and no connection to the server.
+- `fenrir-build.yml` writes `MUGI_FRIENDS_SERVER_URL` (public address) into every build, and can be started by pushing
+  `.github/beta-request.txt` on `feature/atlas-4` (always published as a beta).
+- Book page (Library `83a170f`, branch `friends-reading` in tsundoku1.0.0, based on `cad42df`): cover badge = library
+  button (option A), background matched to the island, Friends button (Share / Read together / Send my extensions).
+- Send my extensions: link `https://mugiverse-friends.pages.dev/x#<pack>` (App Link + `/x` page), QR, or a Friends
+  chat card (server accepts card kind `extensions`). Cinema: CloudStream/Aniyomi repos + in-app plugins; Library:
+  repositories only. Never accounts, logins, Debrid keys or Stremio add-on links. The receiving app asks first.
+- Not tested on a phone yet: everything above (only compiled and built).

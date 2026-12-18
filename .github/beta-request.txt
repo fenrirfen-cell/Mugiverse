@@ -1,0 +1,3 @@
+Beta with Friends (experimental, off by default: Settings › Advanced › Experimental: Friends),
+the book page library button, the island-matched book page background, and Send my extensions.
+Requested Dec 18 2026.
