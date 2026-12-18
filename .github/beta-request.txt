@@ -5,3 +5,5 @@ Library private header colour + Friends Watch Party crash fix. Requested Dec 18 
 Characters: see them early. Requested Dec 18 2026, 16th.
 
 Cinema characters: Show all characters before watching. Requested Dec 18 2026, 17th.
+
+Sources: Update pill on CloudStream and Aniyomi rows; icon tap fix. Requested Dec 18 2026, 18th.
