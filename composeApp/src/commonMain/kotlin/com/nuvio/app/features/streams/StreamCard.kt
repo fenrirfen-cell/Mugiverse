@@ -69,6 +69,11 @@ internal fun StreamCard(
     outlined: Boolean = false,
 ) {
     val partyLabel = if (isCurrent) null else LocalStreamHighlight.current(stream)
+    // owner design 39386: MugiVerse Modern cards spell out quality, video, audio and source, with a play button
+    if (MugiStreamsLook.on) {
+        MugiStreamCard(stream, enabled, onClick, onLongClick, isCurrent, currentLabel, partyLabel, modifier)
+        return
+    }
     val cardShape = RoundedCornerShape(12.dp)
     val badgeImages = stream.badges.filter { it.imageURL.isNotBlank() }
     val hasBadges = badgeImages.isNotEmpty() || (showFileSizeBadges && stream.behaviorHints.videoSize != null)
