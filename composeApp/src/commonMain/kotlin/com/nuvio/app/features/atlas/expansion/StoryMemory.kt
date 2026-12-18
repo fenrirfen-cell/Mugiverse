@@ -818,7 +818,19 @@ private fun CharacterGallery(seed: AtlasSeed, d: MemoryData) {
     val everyone = list ?: credits.map { (n, at) -> StoryCharacters.StoryCharacter(null, n, established = StoryCharacters.Established.EPISODE, establishedAt = at, sources = listOf("TMDB credits")) }
     val visible = everyone.filter { it.visibleIn(mode) }
     val hidden = everyone.size - visible.size
-    if (everyone.isEmpty()) { Note("No characters are listed for this title.", Modifier.padding(top = 6.dp)); return }
+    if (everyone.isEmpty()) {
+        // spoiler-safe: characters come only from what you've watched, so say that instead of "none listed" (owner video Dec 18)
+        val nothingWatched = d.within.isEmpty() && d.cast.isEmpty() && d.startedEntries.isEmpty() && d.finishedEntries.isEmpty()
+        Note(
+            when {
+                nothingWatched && d.movies -> "Characters show up here once you've watched this movie, so nothing gets spoiled."
+                nothingWatched -> "Characters show up here once you start watching, so nothing gets spoiled."
+                else -> "No characters are listed for this title."
+            },
+            Modifier.padding(top = 6.dp),
+        )
+        return
+    }
     SectionTitle("Characters you've met") {
         if (visible.size > 6) Text(
             if (all) "Show less" else "See all ›", color = X.Accent, fontSize = 14.sp,

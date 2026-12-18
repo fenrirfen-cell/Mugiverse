@@ -1,1 +1,1 @@
-Friends fixes: Together button, Settings row, Friends on both home screens. Requested Dec 18 2026, 5th.
+Library Surprise card, Characters message, Home header after Back. Requested Dec 18 2026, 6th.
