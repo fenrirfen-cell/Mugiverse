@@ -57,18 +57,22 @@ jobs:
             note "FAILED: CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID secret is missing."; exit 1
           fi
           ACCOUNT_ID="$(printf '%s' "$CLOUDFLARE_ACCOUNT_ID" | tr -d '[:space:]')"
+          TOKEN="$(printf '%s' "$CLOUDFLARE_API_TOKEN" | tr -d '[:space:]')"
+          echo "::add-mask::$TOKEN"
           echo "CLOUDFLARE_ACCOUNT_ID=$ACCOUNT_ID" >> "$GITHUB_ENV"
-          code=$(curl -s -o /tmp/verify.json -w '%{http_code}' -H "Authorization: Bearer $(printf '%s' "$CLOUDFLARE_API_TOKEN" | tr -d '[:space:]')" \
-            "$CF_API/accounts/$ACCOUNT_ID/tokens/verify")
-          ok=$(jq -r '.success // false' /tmp/verify.json 2>/dev/null || echo false)
-          if [ "$ok" != "true" ]; then
-            # Account-owned tokens verify here; user tokens verify at /user/tokens/verify.
-            code=$(curl -s -o /tmp/verify.json -w '%{http_code}' -H "Authorization: Bearer $(printf '%s' "$CLOUDFLARE_API_TOKEN" | tr -d '[:space:]')" \
-              "$CF_API/user/tokens/verify")
-            ok=$(jq -r '.success // false' /tmp/verify.json 2>/dev/null || echo false)
-          fi
-          if [ "$ok" != "true" ]; then
-            note "FAILED: Cloudflare did not accept the API token (HTTP $code): $(jq -c '[.errors[]?.message]' /tmp/verify.json 2>/dev/null)"; exit 1
+          echo "CLOUDFLARE_API_TOKEN=$TOKEN" >> "$GITHUB_ENV"
+          # Shape checks only (no values written anywhere).
+          if printf '%s' "$ACCOUNT_ID" | grep -Eq '^[0-9a-f]{32}$'; then note "Account ID looks right (32 hex characters)."; \
+          else note "Account ID does NOT look like a Cloudflare Account ID (expected 32 characters 0-9/a-f; got ${#ACCOUNT_ID} characters)."; fi
+          note "API token length: ${#TOKEN} characters (a Cloudflare API token is normally about 40-55)."
+          code_a=$(curl -s -o /tmp/verify_a.json -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "$CF_API/accounts/$ACCOUNT_ID/tokens/verify")
+          code_u=$(curl -s -o /tmp/verify_u.json -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "$CF_API/user/tokens/verify")
+          ok_a=$(jq -r '.success // false' /tmp/verify_a.json 2>/dev/null || echo false)
+          ok_u=$(jq -r '.success // false' /tmp/verify_u.json 2>/dev/null || echo false)
+          note "Account-token check: HTTP $code_a $(jq -c '[.errors[]?.message]' /tmp/verify_a.json 2>/dev/null)"
+          note "User-token check: HTTP $code_u $(jq -c '[.errors[]?.message]' /tmp/verify_u.json 2>/dev/null)"
+          if [ "$ok_a" = "true" ]; then cp /tmp/verify_a.json /tmp/verify.json; elif [ "$ok_u" = "true" ]; then cp /tmp/verify_u.json /tmp/verify.json; else
+            note "FAILED: Cloudflare did not accept the API token."; exit 1
           fi
           note "Token accepted (status: $(jq -r '.result.status' /tmp/verify.json))."
 
