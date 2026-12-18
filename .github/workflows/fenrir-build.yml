@@ -8,6 +8,11 @@ name: MugiVerse build
 on:
   schedule:
     - cron: "17 9 * * *"   # daily, 09:17 UTC (about 4 AM New York)
+  # A beta through the in-app updater, started by pushing .github/beta-request.txt on the main line (a Claude session
+  # can't press "Run workflow"). Always published as a beta, never to everyone.
+  push:
+    branches: ["feature/atlas-4"]
+    paths: [".github/beta-request.txt"]
   workflow_dispatch:
     inputs:
       force:
@@ -142,7 +147,7 @@ jobs:
       - name: Decide whether to build
         id: go
         run: |
-          if [ "${{ steps.merge.outputs.changed }}" = "true" ] || [ "${{ steps.tsundoku.outputs.changed }}" = "true" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+          if [ "${{ steps.merge.outputs.changed }}" = "true" ] || [ "${{ steps.tsundoku.outputs.changed }}" = "true" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "${{ github.event_name }}" = "push" ]; then
             echo "build=true" >> "$GITHUB_OUTPUT"
           else
             echo "build=false" >> "$GITHUB_OUTPUT"
@@ -186,6 +191,11 @@ jobs:
             echo "TRAKT_CLIENT_ID=$TRAKT_CLIENT_ID_VAR" >> local.properties
             echo "Trakt Client ID from repository variable."
           fi
+          # MugiVerse Friends: the server's public address. Friends stays off until switched on in
+          # Settings › Advanced › Experimental (no connection while off).
+          grep -v '^MUGI_FRIENDS_SERVER_URL=' local.properties > /tmp/lp || true
+          mv /tmp/lp local.properties
+          echo "MUGI_FRIENDS_SERVER_URL=https://mugiverse-community-test.mugiverse.workers.dev" >> local.properties
           echo "Keys file has $(grep -c '=' local.properties) settings."
           mkdir -p "$HOME/.android"
           printf '%s' "$DEBUG_KEYSTORE_B64" | tr -d '\r\n\t \"' > /tmp/ks.b64
@@ -289,7 +299,7 @@ jobs:
             NOTES="$(printf "## What's new\n%s\n\n%s" "$(grep -E '^[-*] ' whats-new.md | head -4)" "$NOTES")"
           fi
           # Daily (scheduled) builds are always betas; by hand, the "beta" switch decides.
-          BETA="${{ github.event_name == 'schedule' || inputs.beta != false }}"
+          BETA="${{ github.event_name == 'schedule' || github.event_name == 'push' || inputs.beta != false }}"
           if [ "$BETA" = "true" ]; then
             NOTES="$(printf '**Beta:** only phones with Settings → App updates → Get beta builds get this. Run "Promote Fenrir release" to send it to everyone.\n\n%s' "$NOTES")"
             gh release create "$TAG" "MugiVerse-${VER}-r${GITHUB_RUN_NUMBER}.apk" --prerelease \
