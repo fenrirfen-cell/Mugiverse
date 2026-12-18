@@ -64,9 +64,73 @@ object MugiFriendsAndroid {
         controller = CommunityController(host, AndroidCommunityKeysFactory { activityRef?.get() }, HttpClient(OkHttp), scope)
         controller.start()
         FriendsBridge.hook = MugiWatchHook(controller, scope)
+        FriendsBridge.join = ::joinInvite
+        watchForNews(activity.applicationContext)
+    }
+
+    /**
+     * The Profile dot, the Friends row's counts and the island invite. Asks the server for counts and invitations
+     * every 45 s while the app is on screen and you're signed in to Friends; nothing runs in the background.
+     */
+    private fun watchForNews(context: Context) {
+        val seen = context.getSharedPreferences("mugi_friends_seen", Context.MODE_PRIVATE)
+        scope.launch {
+            while (true) {
+                val foreground = androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentState
+                    .isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+                if (foreground && controller.state.value is com.mugiverse.community.state.CommunityState.Ready) {
+                    runCatching {
+                        controller.refreshUnread()
+                        val invites = controller.call { it.partyInvitations() }
+                        val u = controller.unread.value
+                        FriendsBridge.badge.value = FriendsBadge(requests = u.requests, chats = u.chats, invites = invites.size)
+                        // each invitation shows on the island once per profile; the Friends row keeps counting it
+                        val profile = "p${com.nuvio.app.features.profiles.ProfileRepository.activeProfileId}"
+                        val fresh = invites.sortedByDescending { it.invitedAt }.firstOrNull { !seen.getBoolean("$profile:${it.partyId}", false) }
+                        if (fresh != null) {
+                            seen.edit().putBoolean("$profile:${fresh.partyId}", true).apply()
+                            FriendsBridge.islandInvite.value = FriendsInvite(fresh.partyId, fresh.host?.handle ?: "A friend", fresh.title)
+                        }
+                    }
+                } else if (controller.state.value !is com.mugiverse.community.state.CommunityState.Ready) {
+                    FriendsBridge.badge.value = FriendsBadge()
+                }
+                kotlinx.coroutines.delay(45_000)
+            }
+        }
+    }
+
+    /** Join from the island: accept, then open Friends on that party (Play there opens your own source picker). */
+    private fun joinInvite(invite: FriendsInvite) {
+        FriendsBridge.islandInvite.value = null
+        scope.launch {
+            try {
+                val party = controller.call { it.acceptPartyInvite(invite.partyId) }
+                val b = FriendsBridge.badge.value
+                FriendsBridge.badge.value = b.copy(invites = (b.invites - 1).coerceAtLeast(0))
+                FriendsBridge.open?.invoke(FriendsEntry.Party(party.id))
+            } catch (e: Exception) {
+                // gone or already full: Friends shows the current invitations
+                com.nuvio.app.core.ui.NuvioToastController.show("That invitation isn't open anymore.")
+                FriendsBridge.open?.invoke(FriendsEntry.Home)
+            }
+        }
     }
 
     fun activity(): Activity? = activityRef?.get()
+
+    /** After leaving Friends: chats were read there, so recount now instead of waiting for the next check. */
+    fun refreshBadgeSoon() {
+        if (FriendsBridge.hook == null) return
+        scope.launch {
+            runCatching {
+                controller.refreshUnread()
+                val invites = controller.call { it.partyInvitations() }
+                val u = controller.unread.value
+                FriendsBridge.badge.value = FriendsBadge(requests = u.requests, chats = u.chats, invites = invites.size)
+            }
+        }
+    }
 }
 
 private class MugiCommunityHost(private val context: Context, private val activity: () -> Activity?) : CommunityHost {
@@ -221,8 +285,12 @@ fun FriendsScreenHost() {
             when (e) {
                 FriendsEntry.Home -> CommunityEntry.Home
                 is FriendsEntry.WatchTogether -> CommunityEntry.StartWatchParty(e.mediaKey, e.mediaType, e.title, e.season, e.episode)
+                is FriendsEntry.Party -> CommunityEntry.OpenParty(e.partyId)
             },
-            onExit = { entry = null },
+            onExit = {
+                entry = null
+                MugiFriendsAndroid.refreshBadgeSoon()
+            },
         )
     }
 }

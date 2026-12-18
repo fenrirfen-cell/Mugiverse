@@ -36,6 +36,9 @@ sealed interface CommunityEntry {
      * story, including original web novels). Metadata only; never from the Secret Library.
      */
     data class ShareTitle(val story: com.mugiverse.community.model.StoryIdentity, val mediaType: String? = null) : CommunityEntry
+
+    /** A party you just joined (Join on the island's invite): opens straight on the party. */
+    data class OpenParty(val partyId: String) : CommunityEntry
 }
 
 internal sealed interface Screen {
@@ -65,6 +68,7 @@ fun CommunityRoot(controller: CommunityController, entry: CommunityEntry, onExit
                 is CommunityEntry.StoryRoom -> Screen.OpenStory(entry.mediaKey, entry.mediaType, entry.title)
                 is CommunityEntry.StartWatchParty -> Screen.StartParty(entry)
                 is CommunityEntry.ShareTitle -> Screen.ShareTitle(entry.story, entry.mediaType)
+                is CommunityEntry.OpenParty -> Screen.Party(entry.partyId)
             },
         )
     }

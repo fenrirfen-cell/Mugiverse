@@ -264,6 +264,8 @@ fun DetailActions(
     onWatchedClick: () -> Unit,
     onSaveClick: () -> Unit,
     onSaveLongClick: (() -> Unit)?,
+    /** More actions at the end of the row (MugiVerse Friends: Watch together, private beta builds only). */
+    extraActions: List<DetailSecondaryAction> = emptyList(),
 ) {
     val shuffleAction = onShuffleClick?.let { onClick ->
         DetailSecondaryAction(
@@ -297,6 +299,7 @@ fun DetailActions(
                     ),
                 )
                 shuffleAction?.let(::add)
+                addAll(extraActions)
             },
             onPlayClick = onPlayClick,
             onPlayLongClick = onPlayLongClick,
@@ -326,6 +329,7 @@ fun DetailActions(
                     onLongClick = onSaveLongClick,
                 ),
             )
+            addAll(extraActions)
         },
         isTablet = isTablet,
         onPlayClick = onPlayClick,

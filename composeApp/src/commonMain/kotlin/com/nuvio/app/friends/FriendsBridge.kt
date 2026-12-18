@@ -24,10 +24,35 @@ object FriendsBridge {
 
     /** The Friends screen asked the app to play a title for a Watch Together party. */
     val pendingWatch = MutableStateFlow<FriendsWatchRequest?>(null)
+
+    /** New things in Friends (friend requests + unread chats + party invitations): the Profile dot and the Friends row. */
+    val badge = MutableStateFlow(FriendsBadge())
+
+    /** A new party invitation shown on the Cinema island for a few seconds (null = the island shows its tabs). */
+    val islandInvite = MutableStateFlow<FriendsInvite?>(null)
+
+    /** Accepts an invitation and opens its party (set by the Android app). */
+    var join: ((FriendsInvite) -> Unit)? = null
 }
+
+data class FriendsBadge(val requests: Int = 0, val chats: Int = 0, val invites: Int = 0) {
+    val total: Int get() = requests + chats + invites
+
+    /** "1 invite · 2 new messages" (empty when nothing is new). */
+    val summary: String
+        get() = listOfNotNull(
+            invites.takeIf { it > 0 }?.let { if (it == 1) "1 invite" else "$it invites" },
+            requests.takeIf { it > 0 }?.let { if (it == 1) "1 friend request" else "$it friend requests" },
+            chats.takeIf { it > 0 }?.let { if (it == 1) "1 new message" else "$it new messages" },
+        ).joinToString(" · ")
+}
+
+/** Public facts only: who invited you and to which title. */
+data class FriendsInvite(val partyId: String, val hostName: String, val title: String)
 
 sealed interface FriendsEntry {
     data object Home : FriendsEntry
+    data class Party(val partyId: String) : FriendsEntry
     data class WatchTogether(val mediaKey: String, val mediaType: String, val title: String, val season: Int?, val episode: Int?) : FriendsEntry
 }
 

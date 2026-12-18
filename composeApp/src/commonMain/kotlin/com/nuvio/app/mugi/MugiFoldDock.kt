@@ -18,12 +18,17 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -121,6 +126,8 @@ private fun FoldDockItem(
     modifier: Modifier,
     visual: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit,
     onTap: () -> Unit,
+    /** Something new in Friends (Profile tab only, private beta builds). */
+    dot: Boolean = false,
 ) {
     // the cell (tap target) never moves or scales; only the column drawn inside it does
     Box(
@@ -139,6 +146,11 @@ private fun FoldDockItem(
                     icon != null -> Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp))
                     painter != null -> Icon(painter, null, tint = tint, modifier = Modifier.size(22.dp))
                 }
+                if (dot) Box(
+                    Modifier.align(Alignment.TopEnd).graphicsLayer { translationX = 3.dp.toPx(); translationY = -2.dp.toPx() }
+                        .size(9.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MugiFold.Cyan)
+                        .border(1.5.dp, Color(0xFF06101C), androidx.compose.foundation.shape.CircleShape),
+                )
             }
             Text(
                 label, modifier = Modifier.graphicsLayer { alpha = 1f - progress },
@@ -158,7 +170,15 @@ fun MugiFoldCinemaDock(
     onSwitch: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val progress = MugiFold.compactProgress(compact)
+    // MugiVerse Friends (private beta only): a new party invitation takes over the island for 8 s, full size
+    val invite by com.nuvio.app.friends.FriendsBridge.islandInvite.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(invite) {
+        val shown = invite ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(8_000)
+        if (com.nuvio.app.friends.FriendsBridge.islandInvite.value == shown) com.nuvio.app.friends.FriendsBridge.islandInvite.value = null
+    }
+    val friendsBadge by com.nuvio.app.friends.FriendsBridge.badge.collectAsState()
+    val progress = MugiFold.compactProgress(compact && invite == null)
     var islandWidth by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     with(MugiFold) {
         Row(
@@ -180,7 +200,10 @@ fun MugiFoldCinemaDock(
                     .onSizeChanged { islandWidth = it.width.toFloat() }
                     .foldGlass(islandS, originX = 0f, shiftPx = shift),
             ) {
-                items.forEachIndexed { index, item ->
+                val inv = invite
+                if (inv != null) {
+                    FoldIslandInvite(inv)
+                } else items.forEachIndexed { index, item ->
                     FoldDockItem(
                         item.label, item.icon, item.painter, if (item.selected) Cyan else Color.White, progress,
                         Modifier.weight(1f).fillMaxHeight(),
@@ -189,9 +212,55 @@ fun MugiFoldCinemaDock(
                             translationX = cellTranslationX(index, items.size, islandWidth, islandS, shift)
                         },
                         onTap = item.onClick,
+                        dot = item.friendsDot && friendsBadge.total > 0,
                     )
                 }
             }
+        }
+    }
+}
+
+/** The island while a friend's invitation shows: their initial, "Ana invited you", the title, and Join. */
+@Composable
+private fun RowScope.FoldIslandInvite(invite: com.nuvio.app.friends.FriendsInvite) {
+    Row(
+        Modifier.weight(1f).fillMaxHeight()
+            .padding(start = 8.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            Modifier.size(36.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                .background(Color(0xFF7A2E4A)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(invite.hostName.trim().take(1).uppercase().ifEmpty { "?" }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                "${invite.hostName} invited you", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+            Text(
+                invite.title, color = Color(0xFFA9E9EE), fontSize = 12.sp,
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+        }
+        Box(
+            Modifier.height(44.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+                .background(MugiFold.Cyan)
+                .clickable(role = Role.Button, onClickLabel = "Join ${invite.hostName}'s party") { com.nuvio.app.friends.FriendsBridge.join?.invoke(invite) }
+                .padding(horizontal = 18.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("Join", color = Color(0xFF04121A), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        }
+        Box(
+            Modifier.size(44.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                .clickable(role = Role.Button, onClickLabel = "Not now") { com.nuvio.app.friends.FriendsBridge.islandInvite.value = null },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(androidx.compose.material.icons.Icons.Rounded.Close, contentDescription = "Not now", tint = Color.White.copy(alpha = 0.75f), modifier = Modifier.size(20.dp))
         }
     }
 }

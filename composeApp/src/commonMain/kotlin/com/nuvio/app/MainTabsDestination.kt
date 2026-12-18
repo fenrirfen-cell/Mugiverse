@@ -808,6 +808,7 @@ internal fun MainTabsDestination(
                                     selected = here && selectedTab == AppScreenTab.Settings,
                                     onClick = { onTabSelected(AppScreenTab.Settings) },
                                     icon = Icons.Rounded.Person,
+                                    friendsDot = true,
                                 ),
                             )
                         }

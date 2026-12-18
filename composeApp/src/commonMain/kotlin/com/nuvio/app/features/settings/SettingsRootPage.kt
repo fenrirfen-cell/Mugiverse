@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -412,6 +414,20 @@ private fun LazyListScope.mugiSettingsRootContent(
     }
     if (group == null) {
         item(key = "mugi-profile-card") { MugiProfileCard(onSwitchProfileClick) }
+        // MugiVerse Friends (private beta builds only): right under your profile (owner-approved placement, Dec 18),
+        // with what's new — the Profile tab in the dock shows a dot when this has something
+        if (com.nuvio.app.friends.FriendsBridge.available) item(key = "mugi-friends") {
+            val badge by com.nuvio.app.friends.FriendsBridge.badge.collectAsStateWithLifecycle()
+            MugiCard(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                MugiSettingsRow(
+                    title = "Friends",
+                    subtitle = badge.summary.ifEmpty { "Private beta · chats and Watch Together" },
+                    icon = Icons.Rounded.Groups,
+                    onClick = { com.nuvio.app.friends.FriendsBridge.open?.invoke(com.nuvio.app.friends.FriendsEntry.Home) },
+                    count = badge.total,
+                )
+            }
+        }
         item(key = "mugi-captains-log") { com.nuvio.app.voyage.CaptainsLogCard() }
         // Kids profiles: no sources/extensions and no tracker accounts
         val kidsHidden = setOf(MugiSettingsGroup.SourcesExtensions, MugiSettingsGroup.LibraryTracking)
@@ -430,19 +446,6 @@ private fun LazyListScope.mugiSettingsRootContent(
                             subtitle = if (g == MugiSettingsGroup.SourcesExtensions && sourceCount > 0) "$sourceCount installed · ${g.subtitle}" else g.subtitle,
                             icon = g.icon,
                             onClick = { MugiSettingsNav.group.value = g },
-                        )
-                    }
-                }
-            }
-            // MugiVerse Friends (private beta builds only): friends, chats and Watch Together
-            if (section == MugiSettingsSection.Media && com.nuvio.app.friends.FriendsBridge.available) {
-                item(key = "mugi-friends") {
-                    MugiCard(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                        MugiSettingsRow(
-                            title = "Friends",
-                            subtitle = "Private beta · chats and Watch Together",
-                            icon = Icons.Rounded.Groups,
-                            onClick = { com.nuvio.app.friends.FriendsBridge.open?.invoke(com.nuvio.app.friends.FriendsEntry.Home) },
                         )
                     }
                 }
@@ -638,6 +641,8 @@ private fun MugiSettingsRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     onClick: () -> Unit,
     iconTint: androidx.compose.ui.graphics.Color = MugiSettingsColors.Accent,
+    /** A small count bubble before the chevron (0 = none). */
+    count: Int = 0,
 ) {
     Row(
         Modifier
@@ -652,6 +657,17 @@ private fun MugiSettingsRow(
         androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
             Text(title, color = MugiSettingsColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Text(subtitle, color = MugiSettingsColors.Secondary, fontSize = 13.5.sp)
+        }
+        if (count > 0) {
+            Box(
+                Modifier.padding(end = 6.dp).heightIn(min = 22.dp).widthIn(min = 22.dp)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(11.dp))
+                    .background(com.nuvio.app.mugi.MugiFold.Cyan)
+                    .padding(horizontal = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(if (count > 99) "99+" else count.toString(), color = androidx.compose.ui.graphics.Color(0xFF04121A), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
         }
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MugiSettingsColors.Accent, modifier = Modifier.size(24.dp))
     }
