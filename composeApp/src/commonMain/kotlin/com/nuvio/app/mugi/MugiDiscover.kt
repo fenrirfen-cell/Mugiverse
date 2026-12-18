@@ -255,7 +255,7 @@ object MugiDiscover {
      * and Genres. Tinted while anything other than Home / All genres is picked.
      */
     @Composable
-    fun SlidersButton(kind: WatchKind, modifier: Modifier = Modifier) {
+    fun SlidersButton(kind: WatchKind, modifier: Modifier = Modifier, onSources: (() -> Unit)? = null) {
         val movies = kind == WatchKind.MOVIES
         val selFlow = if (movies) movieSel else tvSel
         val sel by selFlow.collectAsState()
@@ -279,6 +279,12 @@ object MugiDiscover {
                         text = { Text(f.label, color = if (i == sel.first) MugiFold.Cyan else MugiModern.Text) },
                         leadingIcon = { androidx.compose.material3.Icon(feedIcons.getOrElse(i) { Icons.Outlined.Home }, null, tint = if (i == sel.first) MugiFold.Cyan else MugiModern.Text) },
                         onClick = { menu = false; selFlow.value = i to sel.second },
+                    )
+                }
+                if (onSources != null) {
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text("Sources", color = MugiModern.Text) },
+                        onClick = { menu = false; onSources() },
                     )
                 }
             }

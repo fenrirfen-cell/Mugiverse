@@ -409,6 +409,11 @@ class CommunityController(
     fun saveTitle(story: com.mugiverse.community.model.StoryIdentity) = host.saveTitle(story)
     fun findInMySources(story: com.mugiverse.community.model.StoryIdentity) = host.findInMySources(story)
     fun readTogether(story: com.mugiverse.community.model.StoryIdentity) = host.readTogether(story)
+    suspend fun extensionsPack(): String? = host.extensionsPack()
+    fun describeExtensions(pack: String): String? = host.describeExtensions(pack)
+    fun importExtensions(pack: String, from: String) = host.importExtensions(pack, from)
+    fun shareExtensionsLink(pack: String) = host.shareExtensionsLink(pack)
+    fun extensionsLink(pack: String): String? = host.extensionsLink(pack)
     fun openTitle(mediaKey: String) = host.openTitle(mediaKey)
     suspend fun publicTitle(mediaKey: String) = host.publicTitle(mediaKey)
 

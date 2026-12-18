@@ -328,7 +328,7 @@ def past_read_setup(f):
                 time.sleep(3)
                 continue
         # once the folder is granted, never pick it again (the storage step keeps its button)
-        if not folder_done and os.environ.get("MUGI_ONLY") in ("fold", "foldread") and tap_text("Select a folder", exact=True):
+        if not folder_done and os.environ.get("MUGI_ONLY") in ("fold", "foldread", "libglass", "bookglass") and tap_text("Select a folder", exact=True):
             folder_done = pick_storage_folder(f) or True
             continue
         labels = ["ALLOW", "Allow", "USE THIS FOLDER", "Use this folder"] + ([] if folder_done else ["Select a folder"]) + ["Get started", "Next"]
@@ -369,7 +369,9 @@ def seed_books():
     for title, rgb, band in BOOKS:
         d = f"/tmp/local/{title}"
         os.makedirs(d, exist_ok=True)
-        for ch in (1, 2, 3):
+        # the book-page review needs a long chapter list (Alpha Voyage: 40 chapters there)
+        chapters = range(1, 41) if (os.environ.get("MUGI_ONLY") == "bookglass" and title == "Alpha Voyage") else (1, 2, 3)
+        for ch in chapters:
             with zipfile.ZipFile(f"{d}/Chapter {ch}.cbz", "w") as z:
                 for pg in range(1, 4):
                     z.writestr(f"{pg:03d}.png", _png(360, 540, rgb, band))
@@ -616,18 +618,52 @@ def seeded_library(f):
         flog(not any("Mira Coll" in t for t in tx), "populated: Companion shows nothing from unread chapters (Mira Coll appears in chapter 4)")
 
 
+def _cover_png(w, h, i):
+    """A colourful test cover (vivid two-hue sky, a glowing moon, a dark hill), no imaging library needed."""
+    import zlib, struct, colorsys, math
+    h1 = (i * 0.137) % 1.0
+    h2 = (h1 + 0.33 + (i % 3) * 0.12) % 1.0
+    top = [int(c * 255) for c in colorsys.hsv_to_rgb(h1, 0.85, 0.95)]
+    bot = [int(c * 255) for c in colorsys.hsv_to_rgb(h2, 0.90, 0.75)]
+    mx, my, mr = w * (0.3 + 0.4 * ((i * 7) % 5) / 4), h * 0.30, w * 0.17
+    rows = []
+    for y in range(h):
+        t = y / (h - 1)
+        base = [int(top[k] * (1 - t) + bot[k] * t) for k in range(3)]
+        hill = h * (0.72 + 0.06 * math.sin(i))
+        row = bytearray()
+        for x in range(w):
+            d = math.hypot(x - mx, y - my)
+            if y > hill + 18 * math.sin(x / 37.0 + i):
+                c = (18, 16, 34)
+            elif d < mr:
+                c = (250, 244, 225)
+            else:
+                g = max(0.0, 1.0 - (d - mr) / (mr * 1.6))
+                c = tuple(min(255, int(base[k] + (255 - base[k]) * 0.55 * g)) for k in range(3))
+            row += bytes(c)
+        rows.append(b"\x00" + bytes(row))
+    raw = zlib.compress(b"".join(rows), 6)
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", raw) + chunk(b"IEND", b"")
+
+
 def seed_more_books():
-    """Nine one-chapter books (visual capture only), so the Library page can scroll."""
+    """One-chapter books with colourful covers (visual capture only), so the Library page scrolls under the dock."""
     import zipfile
     if os.path.exists(SEEDED + "_more"):
         return
-    for i in range(1, 10):
+    count = 18 if os.environ.get("MUGI_ONLY") == "libglass" else 9
+    for i in range(1, count + 1):
         title = f"Delta Shelf {i:02d}"
         d = f"/tmp/local/{title}"
         os.makedirs(d, exist_ok=True)
         rgb = ((i * 37) % 200 + 30, (i * 71) % 200 + 30, (i * 113) % 200 + 30)
+        cover = _cover_png(240, 360, i)
         with zipfile.ZipFile(f"{d}/Chapter 1.cbz", "w") as z:
-            z.writestr("001.png", _png(360, 540, rgb, (235, 235, 235)))
+            z.writestr("001.png", cover)
+        open(f"{d}/cover.png", "wb").write(cover)
         if i % 2:
             open(f"{d}/ComicInfo.xml", "w").write('<?xml version="1.0"?><ComicInfo><Series>%s</Series><Genre>Manhwa</Genre></ComicInfo>' % title)
         for root in ("/sdcard/MugiRead/local", "/sdcard/Tsundoku/local"):
@@ -1519,7 +1555,7 @@ def fold_read_checks(f):
                 roots.add(line.rsplit("/", 1)[0])
     print("storage roots", sorted(roots), flush=True)
     seed_more_books()
-    more = [f"Delta Shelf {i:02d}" for i in range(1, 10)]
+    more = [f"Delta Shelf {i:02d}" for i in range(1, (19 if os.environ.get("MUGI_ONLY") == "libglass" else 10))]
     for root in roots:
         adb(f'shell mkdir -p "{root}/local"')
         for title in [b[0] for b in BOOKS] + more:
@@ -1568,6 +1604,12 @@ def fold_read_checks(f):
         ensure_app()
     print("on library", on_library(), [t for t, d, *_ in boxes() if t][:20], flush=True)
     shot(f, "r01_library_top")
+    if os.environ.get("MUGI_ONLY") == "libglass":
+        glass_shots(f)
+        return
+    if os.environ.get("MUGI_ONLY") == "bookglass":
+        book_shots(f)
+        return
     steady_targets(f, "read", "read")
     scroll(-3000); scroll(-3000); time.sleep(1.5)
     full = dock_boxes()
@@ -1618,7 +1660,7 @@ def fold_read_checks(f):
         print(f"after release ({tag}):", focus.strip()[:200], flush=True)
         shot(f, f"r12_{tag}_released")
         card = held = True  # judged from the r10 / r11 frames
-        opened = "ReaderActivity" in focus or "reader" in focus.lower()
+        opened = "ReaderActivity" in focus or "reader" in focus.lower() or "ImmersiveModeConfirmation" in focus
         flog(opened, f"read ({tag}): release opens the reader ({focus.strip()[-80:]})")
         if recording:
             time.sleep(4); sh(f"adb pull /sdcard/wheel.mp4 {f}/r14_wheel_recording.mp4", timeout=40); recording = False
@@ -1641,6 +1683,171 @@ def fold_read_checks(f):
         novel_wheel(f)
     except Exception as e:
         flog(False, f"read (novel): stopped: {e}")
+    try:
+        wheel_release_and_travel(f)
+    except Exception as e:
+        flog(False, f"read (release/travel): stopped: {e}")
+
+
+def wheel_release_and_travel(f):
+    """r736 handoff: an early release keeps the preview (Open chapter) and never opens the reader; Open chapter opens it;
+    holding near the end of the track travels to the real last book."""
+    w, h = size()
+    for _ in range(4):
+        if node_with("Switch to Watch"):
+            break
+        adb("shell input keyevent KEYCODE_BACK"); time.sleep(2); ensure_app()
+    wb = dock_boxes().get("Thumbwheel")
+    if not wb:
+        flog(False, "read (release): wheel found"); return
+    x1, y1, x2, y2 = wb; cy = (y1 + y2) // 2
+    dp = h / 2316 * 2.625 if h else 2.6
+    sx = (x1 + x2) // 2
+    # early release: a quick drag (two books) and let go at once
+    adb(f"shell input motionevent DOWN {sx} {cy}")
+    x = sx
+    for k in range(4):
+        x += int(12 * dp); adb(f"shell input motionevent MOVE {x} {cy}"); time.sleep(0.04)
+    adb(f"shell input motionevent UP {x} {cy}"); time.sleep(3)
+    focus = sh("adb shell dumpsys window | grep -E 'mCurrentFocus'")
+    shot(f, "e01_early_release_preview")
+    tx = [t for t, d, *_ in boxes()]
+    stayed = "ReaderActivity" not in focus
+    flog(stayed and any("Open chapter" in t for t in tx), f"read (early release): preview stays with Open chapter, reader not opened ({focus.strip()[-60:]})")
+    if tap_text("Open chapter", exact=True):
+        time.sleep(6)
+        focus = sh("adb shell dumpsys window | grep -E 'mCurrentFocus'")
+        shot(f, "e02_open_chapter_reader")
+        flog("ReaderActivity" in focus or "ImmersiveModeConfirmation" in focus, "read (early release): Open chapter opens the reader")
+        for _ in range(4):
+            if node_with("Switch to Watch"):
+                break
+            tap_text("GOT IT", exact=True); adb("shell input keyevent KEYCODE_BACK"); time.sleep(2)
+        time.sleep(0.8); shot(f, "e03_back_same_book")
+    # travel: hold near the right end of the track for a while, the marker reaches the last book
+    wb = dock_boxes().get("Thumbwheel") or wb
+    x1, y1, x2, y2 = wb; cy = (y1 + y2) // 2
+    adb(f"shell input motionevent DOWN {x1 + int((x2 - x1) * 0.5)} {cy}")
+    x = x1 + int((x2 - x1) * 0.5)
+    for k in range(6):
+        x += int((x2 - x1) * 0.07); adb(f"shell input motionevent MOVE {min(x, x2 - 4)} {cy}"); time.sleep(0.04)
+    time.sleep(5)
+    sh(f"adb exec-out screencap -p > {f}/e04_travel_end.png")
+    adb(f"shell input motionevent MOVE {min(x, x2 - 4) - int(30 * dp)} {cy}"); time.sleep(0.2)
+    adb(f"shell input motionevent UP {min(x, x2 - 4) - int(30 * dp)} {cy}"); time.sleep(2)
+    shot(f, "e05_travel_released")
+    adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+    ensure_app()
+
+
+def book_shots(f):
+    """Book page review (owner, r743): Continue glass over the page while scrolling Chapters, and the end of the list
+    with the last chapter row and its download button fully above Continue; Bookmark and More open."""
+    w, h = size()
+    scroll(-3000); time.sleep(1.5)
+    if not tap_text("Alpha Voyage", exact=True):
+        for _ in range(3):
+            scroll(600); time.sleep(1)
+            if tap_text("Alpha Voyage", exact=True):
+                break
+    time.sleep(5); shot(f, "b01_book_page")
+    tap_text("Chapters", exact=True); time.sleep(2)
+    scroll(900); time.sleep(0.6); sh(f"adb exec-out screencap -p > {f}/b02_chapters_scrolling.png")
+    for _ in range(10):
+        scroll(1500); time.sleep(0.4)
+    time.sleep(2); shot(f, "b03_chapters_end")
+    tx = [t for t, d, *_ in boxes()]
+    print("end of chapters", [t for t in tx if t.startswith("Chapter")][-4:], flush=True)
+    # Bookmark and More on the Continue tray
+    low = [(t, d, x, y) for t, d, x, y in nodes() if y > h * 0.85]
+    print("tray nodes", [(t or d) for t, d, _, _ in low], flush=True)
+    for want, tag in (("ookmark", "b04_bookmark_opened"), ("ore", "b05_more_opened")):
+        hit = [(x, y) for t, d, x, y in low if want in (d or "") or want in (t or "")]
+        if hit:
+            adb(f"shell input tap {hit[0][0]} {hit[0][1]}"); time.sleep(2); shot(f, tag)
+            adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+        else:
+            flog(False, f"book: tray control *{want}* found")
+
+
+def glass_shots(f):
+    """Library look review (owner, r739): screenshots only — top, scrolled, wheel browsing, arrows, held preview,
+    early release, back. No assertions beyond finding the wheel."""
+    w, h = size()
+    dp = h / 2316 * 2.625 if h else 2.6
+    scroll(-3000); time.sleep(1.5); shot(f, "g01_library_top")
+    scroll(700); time.sleep(1.5); shot(f, "g02_library_scrolled")
+    wb = dock_boxes().get("Thumbwheel")
+    if not wb:
+        flog(False, "glass: wheel found"); return
+    x1, y1, x2, y2 = wb; cy = (y1 + y2) // 2; sx = (x1 + x2) // 2
+    # browsing: drag a few books and keep moving (card + pearl cover), screenshots mid-gesture
+    adb(f"shell input motionevent DOWN {sx} {cy}")
+    x = sx
+    for k in range(6):
+        x += int(11 * dp); adb(f"shell input motionevent MOVE {x} {cy}"); time.sleep(0.05)
+    time.sleep(0.25); sh(f"adb exec-out screencap -p > {f}/g03_wheel_browsing.png")
+    for k in range(5):
+        x += int(11 * dp); adb(f"shell input motionevent MOVE {x} {cy}"); time.sleep(0.05)
+    time.sleep(0.25); sh(f"adb exec-out screencap -p > {f}/g04_wheel_browsing_lower_row.png")
+    # still: the page preview, then release before it is ready? (held long enough -> Release to read)
+    time.sleep(2.2); sh(f"adb exec-out screencap -p > {f}/g05_held_preview.png")
+    # move again and let go immediately: early release keeps the preview with Open chapter
+    x += int(14 * dp); adb(f"shell input motionevent MOVE {x} {cy}"); time.sleep(0.05)
+    adb(f"shell input motionevent UP {x} {cy}"); time.sleep(2.5)
+    shot(f, "g06_early_release_preview")
+    tx = [t for t, d, *_ in boxes()]
+    flog(any("Open chapter" in t for t in tx), "glass: early release keeps the preview with Open chapter")
+    adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+    # arrows: three steps, the card shows and the cover stays between header and card
+    nb = node_with("Next book")
+    for _ in range(3):
+        if nb:
+            adb(f"shell input tap {nb[0]} {nb[1]}"); time.sleep(0.6)
+    time.sleep(0.4); sh(f"adb exec-out screencap -p > {f}/g07_arrows.png")
+    for _ in range(3):
+        if nb:
+            adb(f"shell input tap {nb[0]} {nb[1]}"); time.sleep(0.6)
+    time.sleep(0.4); sh(f"adb exec-out screencap -p > {f}/g08_arrows_more.png")
+    time.sleep(3.5); shot(f, "g09_after_arrows")
+    try:
+        locked_shot(f)
+    except Exception as e:
+        flog(False, f"glass: locked shot stopped: {e}")
+
+
+def locked_shot(f):
+    """Turns on Lock Read (turning it on needs no verification), restarts the app into the Library and saves the locked
+    screen. Best effort: logs what it sees when a step isn't found."""
+    def seen(tag):
+        print(tag, [t or d for t, d, *_ in nodes()][:40], flush=True)
+    ensure_app()
+    adb("shell input keyevent KEYCODE_BACK"); time.sleep(1); ensure_app()
+    scroll(-3000); scroll(-3000); time.sleep(1.5)
+    # Library header: ⋮ (Library menu) → More & settings → Privacy & Security → Read privacy → Lock Read
+    m = node_with("Library menu")
+    if m:
+        adb(f"shell input tap {m[0]} {m[1]}"); time.sleep(1.5)
+    if not (tap_text("More & settings", exact=True) or tap_text("More & settings")):
+        tap_text("More options", exact=True); time.sleep(1); tap_text("More & settings")
+    time.sleep(2.5); seen("locked: menu")
+    if not (tap_text("Privacy & Security", exact=True) or tap_scrolling("Privacy & Security")):
+        flog(False, "glass: Privacy & Security found"); shot(f, "g10x_no_privacy"); return
+    time.sleep(2)
+    if not tap_text("Read privacy", exact=True):
+        flog(False, "glass: Read privacy found"); shot(f, "g10x_no_read_privacy"); return
+    time.sleep(2.5)
+    if not (tap_text("Lock Read", exact=True) or tap_scrolling("Lock Read")):
+        seen("locked: privacy"); flog(False, "glass: Lock Read switch found"); shot(f, "g10x_no_lock_switch"); return
+    time.sleep(1.5); shot(f, "g10_lock_switch_on")
+    pkg = sh("adb shell dumpsys window | grep -E 'mCurrentFocus'")
+    print("focus before restart", pkg.strip()[-120:], flush=True)
+    adb(f"shell am force-stop {PKG}"); time.sleep(2)
+    adb(f"shell monkey -p {PKG} -c android.intent.category.LAUNCHER 1"); time.sleep(9)
+    tap_text("Library", exact=True); time.sleep(4)
+    shot(f, "g11_locked_library")
+    tx = [t for t, d, *_ in boxes()]
+    flog(any("Unlock Library" in t for t in tx), "glass: locked Library shows Unlock Library")
 
 
 def novel_wheel(f):
@@ -1651,38 +1858,46 @@ def novel_wheel(f):
     ensure_app()
     if not node_with("Switch to Watch"):
         back_to_home(); tap_text("Library", exact=True); time.sleep(4)
-    if not (tap_text("Browse", exact=True) or tap_text("Add a book", exact=True)):
-        flog(False, "read (novel): Browse not found"); return
-    time.sleep(3); tap_text("Novels", exact=True); time.sleep(3)
-    if not (tap_text("Local novels", exact=True) or tap_scrolling("Local novels")):
-        flog(False, "read (novel): Local novels source found"); shot(f, "n00_no_local_novels"); return
-    time.sleep(5)
-    if not tap_text(NOVEL):
-        flog(False, "read (novel): test novel listed"); shot(f, "n00_no_novel"); return
-    time.sleep(5)
-    added = tap_text("Add to library", exact=True) or tap_text("Add to Library", exact=True)
-    if not added:
-        for t, d, x, y in nodes():
-            if d == "Collections":
-                adb(f"shell input tap {x} {y}"); added = True; break
-    time.sleep(3); tap_text("My Library", exact=True); time.sleep(2); tap_text("Close cover", exact=True); time.sleep(1.5)
+    scroll(-3000); time.sleep(1)
+    already = NOVEL in [t for t, d, *_ in boxes()] or bool(scroll_to(NOVEL, 3))
+    scroll(-3000); time.sleep(1)
+    if not already:
+        if not (tap_text("Browse", exact=True) or tap_text("Add a book", exact=True)):
+            flog(False, "read (novel): Browse not found"); shot(f, "n00_no_browse"); return
+        time.sleep(3); tap_text("Novels", exact=True); time.sleep(3)
+        if not (tap_text("Local novels", exact=True) or tap_scrolling("Local novels")):
+            flog(False, "read (novel): Local novels source found"); shot(f, "n00_no_local_novels"); return
+        time.sleep(5)
+        if not tap_text(NOVEL):
+            flog(False, "read (novel): test novel listed"); shot(f, "n00_no_novel"); return
+        time.sleep(5)
+        added = tap_text("Add to library", exact=True) or tap_text("Add to Library", exact=True)
+        if not added:
+            for t, d, x, y in nodes():
+                if d == "Collections":
+                    adb(f"shell input tap {x} {y}"); added = True; break
+        time.sleep(3); tap_text("My Library", exact=True); time.sleep(2); tap_text("Close cover", exact=True); time.sleep(1.5)
     for _ in range(5):
         if node_with("Switch to Watch") and "Updates" in [t for t, d, *_ in boxes()]:
             break
         adb("shell input keyevent KEYCODE_BACK"); time.sleep(2); ensure_app()
-    # the novel's shelf: a Novels tab / chip if the Library splits by type, else it is in the current shelf
-    tap_text("Novels", exact=True) or tap_text("Novel", exact=True); time.sleep(2)
     shot(f, "n01_novel_shelf")
     wb = dock_boxes().get("Thumbwheel")
     if not wb:
         flog(False, "read (novel): wheel found"); return
+    # the test novel sorts first on the seeded shelf: ‹ to the first book, then the wheel nudged left (clamps there)
+    prev = node_with("Previous book")
+    for _ in range(12):
+        if prev:
+            adb(f"shell input tap {prev[0]} {prev[1]}"); time.sleep(0.25)
+    time.sleep(2)
     x1, y1, x2, y2 = wb; cy = (y1 + y2) // 2
     sx = (x1 + x2) // 2
     dp = h / 2316 * 2.625 if h else 2.6
     adb(f"shell input motionevent DOWN {sx} {cy}")
     x = sx
     for k in range(4):
-        x += int(10 * dp); adb(f"shell input motionevent MOVE {x} {cy}"); time.sleep(0.05)
+        x -= int(10 * dp); adb(f"shell input motionevent MOVE {x} {cy}"); time.sleep(0.05)
     time.sleep(0.3); sh(f"adb exec-out screencap -p > {f}/n02_novel_card.png")
     time.sleep(2.5); sh(f"adb exec-out screencap -p > {f}/n03_novel_hold_text.png")
     adb(f"shell input motionevent UP {x} {cy}"); time.sleep(1.0)
@@ -1690,7 +1905,7 @@ def novel_wheel(f):
     time.sleep(6)
     focus = sh("adb shell dumpsys window | grep -E 'mCurrentFocus'")
     shot(f, "n05_novel_reader")
-    flog("ReaderActivity" in focus or "reader" in focus.lower(), f"read (novel): release opens the reader ({focus.strip()[-80:]})")
+    flog("ReaderActivity" in focus or "reader" in focus.lower() or "ImmersiveModeConfirmation" in focus, f"read (novel): release opens the reader ({focus.strip()[-80:]})")
     for _ in range(4):
         if node_with("Switch to Watch"):
             break
@@ -2298,7 +2513,7 @@ def run(tag):
     if os.environ.get("MUGI_ONLY") == "fold":
         fold_all(f)
         return
-    if os.environ.get("MUGI_ONLY") == "foldread":
+    if os.environ.get("MUGI_ONLY") in ("foldread", "libglass", "bookglass"):
         try:
             fold_read_checks(f)
         except Exception as e:

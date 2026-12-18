@@ -124,6 +124,14 @@ function build(): void {
   writeFileSync(join(out, "index.html"), page("MugiVerse Friends", `<h1>MugiVerse Friends</h1>
 <p>Private friends, chats, Story Rooms, Reading Together and Watch Party for MugiVerse, a free, noncommercial app distributed only through GitHub. Private testing, invite-only.</p>
 <ul>${PAGES.map(([slug, label]) => `<li><a href="/${slug}">${escape(label)}</a></li>`).join("")}</ul>`));
+  // "Send my extensions" links (owner decision, Dec 18): /x#<list>. The list stays after "#", so it never reaches this
+  // site; the page only hands it to the app when the phone opened the link in a browser instead.
+  writeFileSync(join(out, "x.html"), `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Add extensions in MugiVerse</title><style>body{font-family:system-ui,sans-serif;background:#0b1324;color:#eef4ff;margin:0;padding:32px 20px;line-height:1.5}
+a.b{display:block;text-align:center;margin:24px 0;padding:14px;border-radius:28px;background:#19f4ff;color:#04121a;font-weight:700;text-decoration:none}p{color:#c3cee3}</style></head>
+<body><h1>A friend sent you their MugiVerse extensions</h1><p>Open this link on the phone where MugiVerse is installed. The app shows what's in the list and asks before adding anything.</p>
+<a class="b" id="open" href="mugiverse://extensions">Open in MugiVerse</a><p>Only repository addresses and extension names are in the list. No accounts, logins or Debrid.</p>
+<script>var d=location.hash.slice(1);if(/^[A-Za-z0-9_-]{16,12000}$/.test(d)){document.getElementById("open").href="mugiverse://extensions?d="+d;}</script></body></html>`);
   // Test site: keep it out of search engines.
   writeFileSync(join(out, "robots.txt"), "User-agent: *\nDisallow: /\n");
   writeFileSync(join(out, "_headers"), [
@@ -133,6 +141,9 @@ function build(): void {
     "  Referrer-Policy: no-referrer",
     "  Permissions-Policy: camera=(), microphone=(), geolocation=()",
     "  Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'",
+    "/x",
+    "  ! Content-Security-Policy",
+    "  Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'",
     "/.well-known/assetlinks.json",
     "  Content-Type: application/json",
     "  Access-Control-Allow-Origin: *",

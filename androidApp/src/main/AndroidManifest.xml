@@ -96,6 +96,28 @@
                     android:host="nuvio.tv"
                     android:pathPrefix="/party/" />
             </intent-filter>
+            <!-- MugiVerse Friends: a friend's "Send my extensions" link (the list rides after #; the app asks first) -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:scheme="https"
+                    android:host="mugiverse-friends.pages.dev"
+                    android:pathPrefix="/x" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:scheme="mugiverse"
+                    android:host="extensions" />
+            </intent-filter>
         </activity>
 
         <!-- MugiVerse's home-screen entry (new name, so launchers don't reuse Nuvio's cached icon). -->

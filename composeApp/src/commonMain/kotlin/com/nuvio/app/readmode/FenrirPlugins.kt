@@ -165,6 +165,34 @@ interface FenrirPluginHost {
     /** Fenrir: trusts every extension that's waiting for it, in one go. */
     fun trustAll() = state.value.installed.filter { it.needsTrust }.forEach { trust(it.id) }
 
+    // ------------------------------------------------------------------ plugin updates (Round 16 later round)
+
+    /** Installed plugins with a newer version in their repository (as of the last repository refresh). */
+    val updates: List<FenrirPluginItem> get() = state.value.installed.filter { it.hasUpdate && !it.needsTrust }
+
+    /** "Update all": every plugin with a newer version, one after another. */
+    fun updateAll() = updates.forEach { install(it.id) }
+
+    /** Fetches the repository lists again and waits until they are in (daily background check). */
+    suspend fun refreshAndWait(timeoutMs: Long = 90_000) {
+        refresh()
+        kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
+            // busy turns on while the lists load; give it a moment to start, then wait for it to end
+            kotlinx.coroutines.withTimeoutOrNull(3_000) { while (!state.value.busy) kotlinx.coroutines.delay(100) }
+            while (state.value.busy) kotlinx.coroutines.delay(250)
+        }
+    }
+
+    /**
+     * Installs [id]'s newer version and waits for it; true when it was updated. [automatic] = no one asked (daily
+     * check, auto-update on): Aniyomi extensions then only update when the new file has the same signer.
+     */
+    suspend fun updateNow(id: String, automatic: Boolean): Boolean = false
+
+    /** Repositories whose plugins update by themselves during the daily check. */
+    fun autoUpdateRepos(): Set<String> = emptySet()
+    fun setAutoUpdate(repo: String, on: Boolean) = Unit
+
     /**
      * Fenrir: this kind's settings for a backup file (repositories, what's installed, what's
      * trusted) as a JSON object, or null when there's nothing to keep.

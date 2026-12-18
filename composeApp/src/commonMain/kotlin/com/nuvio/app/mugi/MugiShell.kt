@@ -427,6 +427,8 @@ class MugiNavItem(
     val onClick: () -> Unit,
     val icon: ImageVector? = null,
     val painter: Painter? = null,
+    /** Shows Friends' "something new" dot (the Profile tab, private beta builds only). */
+    val friendsDot: Boolean = false,
 )
 
 /**

@@ -818,3 +818,124 @@ Log → change a category and a period → open one Picked for you row (title pa
 Still needs Jose's Fold: Captain's Log at both sizes vs mockup p.5; Media DNA rows; Recap / Map / Log Pose vs p.6;
 Wanted Poster amount + rank above the dock (cover + inner); K-Drama rows on a first and a second visit; "2000" shown once.
 NEXT for this Claude: Friends / Watch Together private beta on feature/private-social (after the combined APK).
+
+### ROUND 11 RESULT (Dec 15)
+r735 posted (Library side, run 49659875005). Merged feature/round-11-check (Captain's Log, linked screens, Asian Drama)
+→ r736 combined, run 49665214387, posted test-visual-r736 (2409 + 906 tests, 0 failures).
+Smoke (mugi-screens foldread on r736, all four sizes): manga unread + started and the test novel Ember Road: card →
+hold shows the saved text (novel) / full page (manga) → release opens ReaderActivity → Back to the Library: all PASS.
+Not emulator-checkable: cold-start lock (needs a PIN), a Captain's Log link (not in the foldread flow).
+After r736, unbuilt: reader 8041690a — history counts as started (You're on instead of Not started), 3 s highlight after Back.
+Next build will carry them (build_number 737).
+
+## FRIENDS (Dec 15) — separate branch, NOT in the combined APK
+Branch feature/friends-beta (atlas-4 + :community from feature/private-social), head 7963ef4; see
+docs/FRIENDS_BETA.md on that branch: status, how Watch Together joins the real player, limits, the Cloudflare setup
+Jose has to do, and the two-phone check. Build run 49671913996: 2409 / 906 tests, 0 failures; Friends stays hidden
+unless MUGI_FRIENDS_SERVER_URL is set. Don't merge into atlas-4 until the two-phone check passes.
+
+## ROUND 12 — Cinema side (r736 handoff, fork on feature/round-12-cinema)
+1. Gold-hat (launcher icon) menu: Assistant row still at the end of the hat sheet (FenrirSourceHomeUi hatRows); Sources
+   are a group inside that sheet. The standalone `aetherSources` sheet in MainTabsDestination is never opened (dead) —
+   the Library Claude owns MugiShell and decides whether Sources needs its own header control.
+2. More lists: a "More lists" rail part right after Airing / Airing now (MugiAether.MoreListsPart, dropdown of the
+   category's other lists, Back returns to the overview); the old row at the end of both overviews is gone. Rail parts
+   drop their icon under 100 dp so four labels fit on the Fold cover. Calendar / Following already open on the
+   current category (CinemaCalendar startKind / startWithDrama, MugiFollowingView(category)).
+3. Asian Drama: schedule discover pages load in parallel (5 requests together, details at 8 at a time) — faster first
+   visit; week and month rows were already independent. "Rerun · EP n" when an older episode is dated in the range
+   after a newer one aired (DramaRepository.isRerun). Hero: year once + first genre on one line with the
+   rating chip (FenrirHeroPage.compactMeta), tighter gap to Play.
+4. Header snap: direction = net movement of the whole gesture with a 12 px dead zone (MugiHeaderScroll.netDirection),
+   not the last frame — the 38790 @0:13–0:16 slow return no longer snaps DOWN to "header away". Cinema dock motion
+   (MugiFoldDock) left to the Library Claude.
+5. Captain's Log: category chips wrap (FlowRow) so all five show on the cover screen; the Activity chart follows the
+   period (week by day Mon–Sun, month by week, year by month, all time by year) with a total; Log filters, scroll and
+   Media DNA range / genre breakdown / See all are kept while a recommended title is open (ModernLogMemory,
+   DnaMemory; reset on the Log's Back). Title page: "Playback unavailable" no longer flashes while the full details
+   load (DetailActions playPending); the preview's backdrop stays until the new one has loaded and the title text
+   stays until the logo has loaded; the hero gives up height so Play and My list / Mark watched sit above the
+   navigation bar.
+6. Recap: Back is pinned above the list (no longer scrolls away). Map / Log Pose unchanged from ROUND 11.
+7. Settings: end-of-list gap above the island 6 → 28 dp (SettingsEndGap). Privacy & Safety / Advanced switch code read
+   through — no fault found statically (ReadingPrivacy behaviour not touched). Rediscover with unread counts lives in
+   the reader (MugiRediscoverRead.kt) → Library Claude.
+Needs Jose's Fold: header return-to-top (fast + slow), More lists on the cover rail, K-Drama first visit, Log chips
+on the cover, Media DNA → title → Back, title page Play row on the inner screen.
+Build: run 49775222547 green (2414 / 906 tests, 0 failures) at d147650fb.
+
+## ROUND 13 (Dec 17) — Continue Reading per shelf + Private Library mode parity (reader 1301d961)
+Owner asked (after r750): Continue Reading shows one book; should follow History, several books, manga only on Manga ("like before");
+Browse/Updates/History and Rediscover rows also in private mode, Private Library looks like the regular one; where unsaved reads in
+private mode go (history/stats). Agreed plan + 4 extras, all in reader commit 1301d961:
+- DONE Continue Reading: unsaved books return on shelves of their type (continueShelfType from contentType or name; continueUnsavedBelongs:
+  sorter shelf wins, else same type; custom shelves saved-only). Cause of "one book": since r634 unsaved books were only under All.
+- DONE Private Library mode rows: MugiLibraryShortcuts(secret) + MugiShelfChips(secret) red rail (MugiGlassRail secret); Rediscover/For You
+  private-only lists (For You private rows memory-only, never saved); Updates now uses Vault.currentView().filter like History.
+- DONE Reader init: mugiKeepUnsavedPrivate — unsaved book opened in Private Library mode -> Vault.addNow before any history write.
+- DONE Stats: filtered by view; reading time split (mugiStatsDuration). Companion/Atlas already skip private. Captain's Log (app side) NOT checked.
+- DONE Make private: History long-press dialog button; Continue Reading manage list "Private".
+- DONE Source lists: mugiShownFavorite hides In-library badge/dim for private books outside private mode; red badge inside.
+- Verified (code read): private mode does not switch off in Browse/source (only lock clears _secretView).
+- POSTED r751 (run 49955748349, green). Owner: still one card -> cause was Modern rendering entries.first() only (r720 single-card). Fixed: Modern uses the pager again (r752).
+- r752 posted (Continue Reading pager in Modern). Then owner approved the category row mockups (pill, counts, dots, fade, star button D
+  opening an all-shelves panel; first four tabs must fit on the outer screen). Built in MugiHorizon.kt MugiFoldCategoryTabs /
+  MugiShelvesStar / MugiShelvesPanel -> r753 posted (run 50041755746, green after one runner rerun).
+- r754: partly visible category tabs hidden until slid into view (run 50073161360, green).
+- ROUND 14 started (Dec 17): 1 Continue peek thinner, 2 Captain's Log private check, 3 red marks on source pages in private mode, 4 pill glow clip + hidden tab taps. Whatever is unchecked below is left for the next Claude.
+  - DONE 1 peek (MugiReadingCard contentPadding start 12 / end 24 in Modern); DONE 3 (MugiDiscoverTab accents + BrowseSourceScreen
+    red colorScheme in private mode); DONE 4 (pill glow room, hidden tabs not tappable).
+  - 2 Captain's Log: no change needed. Modern Captain's Log is Cinema-only, and VoyageBridge.readSnapshot is never wired, so no
+    reading (private or not) reaches Voyage stats. If reading is ever wired in, filter Vault private ids on the reader side.
+  - r755 posted (run 50100453682, green). Round 14 complete.
+- r756: long-press on the star opens Sort (owner choice 1).
+- ROUND 15 (Dec 17): owner 39268/39271. Done in reader: AppBar scrolledContainerColor = backgroundColor (chip row "black band");
+  HistoryFilter/UpdatesFilter MANHWA + MANHUA (MugiMetadata kind; unknown kind stays under Manga); red accent in private mode via
+  HomeScreen colorScheme + MugiScreenColors.Accent/OnAccent + MugiBrowse Gold*. Build r757.
+  OPEN (owner not yet answered): recordings go black between tabs in private mode = FLAG_SECURE toggled only by the Library
+  (MugiLibraryModeEffects); private History was visible in the recording. Proposed: keep FLAG_SECURE on for all of Read while
+  Vault.unlocked, plus a Privacy setting to allow recordings. r757 posted (run 50136514051, green).
+  - Shield: owner said yes. HomeScreen DisposableEffect(FLAG_SECURE while Vault.unlocked && !allowRecording); Vault.allowRecording pref allow_private_recording; switch in both Read privacy lists (PrivateLibrary.kt). r758 posted (run 50144782002, green).
+- ROUND 16 (Dec 17, owner 39279/39281 mockups): 1 Watch home source title (big bold source name like the Read "Library" title,
+  round dropdown button, cyan square letter badge + gray "<extension> source · tap to switch"; all open the existing source picker
+  — composeApp, Modern Aether header: MugiShell.kt MugiModernHeader / FenrirWordmarkSourceButton, source names via
+  FenrirSourceHome.selected + FenrirSourceHomeUi picker); 2 Home button instead of Watch on Browse/Updates/History/Settings in Read
+  (reader MugiReadClearWater ClearWaterReadBar; Library keeps Watch; goes back to Library home); 3 History chips All, Manga, Novel,
+  Manhwa, Manhua compact on one row, no scroll (reader HistoryScreen). Don't change anything else on these screens.
+  r759 posted (run 50153173075, green): items 1-3 done. LATER round: plugin updates — Update all, daily background check + notification, optional auto-update for trusted repos
+  (Aniyomi only when same signer). Code: reader animeext/AniyomiExtensions.kt, app androidApp readmode/CloudStreamPluginHost.kt.
+- ROUND 17 (Dec 17): Updates chips like History; Update extensions button in the Library Sources panel (MugiQuickSources.kt, MugiExtensionUpdates; APK extensions only, JS plugins still via Manage extensions). r760 posted (run 50160449499, green).
+- r761 posted (run 50166654801, green): JS novel plugins included in the Sources panel Update extensions button.
+- r762 posted (run 50174673459, green): category row spacing (mugiTabGap in MugiHorizon.kt: fitting tabs share spare room; star no longer has a gap before it).
+- ROUND 16 LATER round — plugin updates (Dec 17, owner asked; reader 8e48375d):
+  - Update all: Settings → Sources "Plugin updates" card (CloudStream + Aniyomi together) and an "N updates available · Update all"
+    card at the top of each plugin list (FenrirPluginScreens FenrirUpdateAllCard). Hosts update one after another (updateAll).
+  - Daily background check + notification: FenrirPluginUpdateNotifier / FenrirPluginUpdateWorker (composeApp androidMain, WorkManager
+    every 24 h with internet, channel "Plugin updates", same list never announced twice). Switch "Check every day" in the Sources card
+    (pref fenrir_plugin_update_notify/enabled, on by default). "Check now" when nothing is pending. Logic + texts: FenrirPluginUpdates (unit-tested).
+  - Optional auto-update per repository: "Auto-update off/on" chip on each repository row (FenrirAutoUpdateRepos, per profile + kind,
+    off by default). Aniyomi: AniyomiExtensions.updateNow(requireSameSigner = true) refuses a file signed by another key (AniyomiSigner, tested);
+    manual Update / Update all keep the old behaviour.
+  - Not covered: Read-side manga extensions / JS novel plugins (already have their own check: MugiUpdateCheckJob + Sources panel button, r760/r761).
+- Dramas slow to load (Dec 17, owner): Asian Drama overview fired the week and month schedules together (~5 discover + up to 70 show
+  details + their seasons each), downloading the same shows twice at the same time. Now (DramaRepository): one shared download per show
+  and per season (in-flight sharing, caches under one lock — they were plain HashMaps written from several threads), the month waits for
+  the week (Released today / this week appear first; month reuses them), seasons skipped when last/next episode dates prove nothing airs in
+  the range (mayAirInRange, tested), Coming soon / Networks / Genres pages and keyword lookups load in parallel. Not measured on the Fold.
+- BETA r790 POSTED (Dec 17, run 50181894802, green: 2427 app + 921 reader tests, 0 failures) as a real MugiVerse beta
+  (tag fenrir-1.1.0-beta.3-r790, offered by the in-app updater to phones with "Get beta builds"), not a test-visual pre-release —
+  owner asked for a beta. Plugin updates + drama loading need checking on the Fold.
+  Note: fenrir-build keeps the 5 newest fenrir- releases; test-build-post.yml compares against fenrir-1.1.0-beta.3-r649, which will be
+  deleted after a few more fenrir betas (then change that tag in test-build-post.yml).
+- Dec 17 crash (owner's log on r790, Fold): novel reader closed on a two-finger touch — NestedScrollView.onTouchEvent getY(-1)
+  "invalid pointerIndex -1" on POINTER_UP (NovelViewer scrollView). Fixed in reader 826ec716: onTouchEvent / onInterceptTouchEvent
+  drop such a touch instead of crashing. Beta r791 built for it.
+- Dec 17 (owner on r791, Fold unfolded): novel pages wouldn't turn at all with one finger. Cause: two pages side by side (spread) —
+  the right-hand SpreadMirror took no touches and the tap zones (x / container.width) only ever saw the left half, so NEXT never
+  fired. Fixed in reader e5e35640: SpreadMirror forwards its touches to the scroll view's handling in reader coordinates. r792.
+  Landscape: owner says the Watch header and Continue Reading don't match the Library (Watch tabs/rail capped at 600 dp and centred,
+  Library rails full width; Continue Reading card narrower than the rails). Mockups shown, waiting for approval before coding.
+- Dec 17 landscape (owner): Watch tabs + tools rail full width like the Library rails (MugiAether, no 600 dp cap) — approved, in r793.
+  Continue Reading on wide screens: owner rejected two-cards / "Up next" / taller hero; chose A = carousel. Reader cad42df4
+  (MugiReadingCard): Modern, 2+ books, width >= 760 dp -> pager full width, card 620 dp centred, neighbours peek both sides
+  dimmed (alpha 1 - 0.45·distance on top of readingCardMotion). Cover screen unchanged. r794.

@@ -35,7 +35,18 @@ sealed interface CommunityEntry {
      * "Share with friends" / "Discuss with friends" from a title page on Cinema or Library (any
      * story, including original web novels). Metadata only; never from the Secret Library.
      */
-    data class ShareTitle(val story: com.mugiverse.community.model.StoryIdentity, val mediaType: String? = null) : CommunityEntry
+    data class ShareTitle(
+        val story: com.mugiverse.community.model.StoryIdentity,
+        val mediaType: String? = null,
+        /** "reading": opens straight on starting Reading Together for this story (the book page's "Read together"). */
+        val startWith: String? = null,
+    ) : CommunityEntry
+
+    /** "Send my extensions": to Friends chats, as a link through any chat app, or as a QR code. */
+    data object ShareExtensions : CommunityEntry
+
+    /** A party you just joined (Join on the island's invite): opens straight on the party. */
+    data class OpenParty(val partyId: String) : CommunityEntry
 }
 
 internal sealed interface Screen {
@@ -48,7 +59,8 @@ internal sealed interface Screen {
     data class StartParty(val entry: CommunityEntry.StartWatchParty) : Screen
     data class Conversation(val id: String) : Screen
     data class ConversationDetails(val id: String) : Screen
-    data class ShareTitle(val story: com.mugiverse.community.model.StoryIdentity, val mediaType: String?) : Screen
+    data class ShareTitle(val story: com.mugiverse.community.model.StoryIdentity, val mediaType: String?, val startWith: String? = null) : Screen
+    data object ShareExtensions : Screen
 }
 
 /**
@@ -64,7 +76,9 @@ fun CommunityRoot(controller: CommunityController, entry: CommunityEntry, onExit
                 CommunityEntry.Home -> Screen.Home
                 is CommunityEntry.StoryRoom -> Screen.OpenStory(entry.mediaKey, entry.mediaType, entry.title)
                 is CommunityEntry.StartWatchParty -> Screen.StartParty(entry)
-                is CommunityEntry.ShareTitle -> Screen.ShareTitle(entry.story, entry.mediaType)
+                is CommunityEntry.ShareTitle -> Screen.ShareTitle(entry.story, entry.mediaType, entry.startWith)
+                CommunityEntry.ShareExtensions -> Screen.ShareExtensions
+                is CommunityEntry.OpenParty -> Screen.Party(entry.partyId)
             },
         )
     }
@@ -103,7 +117,8 @@ fun CommunityRoot(controller: CommunityController, entry: CommunityEntry, onExit
                             // Leaving or deleting: back past the chat itself.
                             while (stack.size > 1 && (stack.last() is Screen.ConversationDetails || stack.last() is Screen.Conversation)) stack.removeAt(stack.lastIndex)
                         })
-                        is Screen.ShareTitle -> ShareTitleScreen(controller, top.story, top.mediaType, open, back)
+                        is Screen.ShareTitle -> ShareTitleScreen(controller, top.story, top.mediaType, open, back, top.startWith)
+                        Screen.ShareExtensions -> ShareExtensionsScreen(controller, back)
                         Screen.Account -> AccountScreen(controller, s.me, s.config, open, back)
                         Screen.Moderation -> ModerationCenter(controller, s.me, back)
                         is Screen.Party -> WatchPartyScreen(controller, top.partyId, top.code, s.me, open, back)

@@ -54,3 +54,29 @@ fun FriendsWatchTogetherButton(metaId: String, metaType: String, title: String) 
         Text("Watch together", color = accent, fontSize = 15.sp)
     }
 }
+
+/**
+ * "Watch together" as one of the title page's own action buttons (owner-approved placement, Dec 18: in the row with
+ * My list / Mark watched), instead of a separate pill under it. Null when Friends isn't in this build.
+ */
+@Composable
+fun rememberFriendsWatchTogetherAction(metaId: String, metaType: String, title: String): com.nuvio.app.features.details.components.DetailSecondaryAction? {
+    if (!FriendsBridge.available) return null
+    val scope = rememberCoroutineScope()
+    return com.nuvio.app.features.details.components.DetailSecondaryAction(
+        label = "Together",
+        icon = Icons.Rounded.Groups,
+        onClick = { scope.launch { startWatchTogether(metaId, metaType, title) } },
+    )
+}
+
+/** Starts a Friends party for a public catalog title (each friend then picks their own source, audio and subtitles). */
+private suspend fun startWatchTogether(metaId: String, metaType: String, title: String) {
+    val checked = runCatching { com.nuvio.app.features.tmdb.TmdbService.publicCatalogCheck(metaId, metaType) }.getOrNull()
+    val key = checked?.first ?: metaId.takeIf { id -> listOf("anilist:", "mal:", "kitsu:").any { id.startsWith(it) } }
+    if (key == null) {
+        com.nuvio.app.core.ui.NuvioToastController.show("Watch together needs a title from the public catalog.")
+        return
+    }
+    FriendsBridge.open?.invoke(FriendsEntry.WatchTogether(key, if (metaType == "movie") "movie" else "series", title, null, null))
+}

@@ -254,6 +254,8 @@ fun DetailActionButtons(
 fun DetailActions(
     playLabel: String,
     playEnabled: Boolean,
+    /** r736 (owner 38791 @0:24): the full details are still loading — keep the normal label, never "unavailable". */
+    playPending: Boolean = false,
     isSaved: Boolean,
     isWatched: Boolean,
     isTablet: Boolean,
@@ -264,6 +266,8 @@ fun DetailActions(
     onWatchedClick: () -> Unit,
     onSaveClick: () -> Unit,
     onSaveLongClick: (() -> Unit)?,
+    /** More actions at the end of the row (MugiVerse Friends: Watch together, private beta builds only). */
+    extraActions: List<DetailSecondaryAction> = emptyList(),
 ) {
     val shuffleAction = onShuffleClick?.let { onClick ->
         DetailSecondaryAction(
@@ -276,7 +280,7 @@ fun DetailActions(
     val fenrirStyle by com.nuvio.app.readmode.FenrirStyle.enabled.collectAsState()
     if (fenrirStyle && !isTablet) {
         FenrirDetailActions(
-            playLabel = if (playEnabled) playLabel else stringResource(Res.string.playback_unavailable),
+            playLabel = if (playEnabled || playPending) playLabel else stringResource(Res.string.playback_unavailable),
             playEnabled = playEnabled,
             actions = buildList {
                 add(
@@ -297,6 +301,7 @@ fun DetailActions(
                     ),
                 )
                 shuffleAction?.let(::add)
+                addAll(extraActions)
             },
             onPlayClick = onPlayClick,
             onPlayLongClick = onPlayLongClick,
@@ -304,7 +309,7 @@ fun DetailActions(
         return
     }
     DetailActionButtons(
-        playLabel = if (playEnabled) playLabel else stringResource(Res.string.playback_unavailable),
+        playLabel = if (playEnabled || playPending) playLabel else stringResource(Res.string.playback_unavailable),
         playEnabled = playEnabled,
         pinnedAction = shuffleAction?.takeIf { shuffleEnabled },
         secondaryActions = buildList {
@@ -326,6 +331,7 @@ fun DetailActions(
                     onLongClick = onSaveLongClick,
                 ),
             )
+            addAll(extraActions)
         },
         isTablet = isTablet,
         onPlayClick = onPlayClick,

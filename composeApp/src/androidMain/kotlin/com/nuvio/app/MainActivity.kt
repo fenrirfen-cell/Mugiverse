@@ -269,6 +269,8 @@ open class MainActivity : AppCompatActivity() {
     private fun handleIncomingAppIntent(intent: Intent?) {
         val appUrl = (intent?.dataString ?: intent?.getStringExtra(LinkActivity.EXTRA_LINK))?.trim().orEmpty()
         if (appUrl.isBlank()) return
+        // MugiVerse Friends (private beta): a friend's "Send my extensions" link asks before adding anything
+        if (com.nuvio.app.friends.FriendsConfig.SERVER_URL.isNotBlank() && com.nuvio.app.friends.FriendsBridge.handleLink(appUrl)) return
         handleAppUrl(appUrl)
     }
 }

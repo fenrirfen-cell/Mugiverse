@@ -120,7 +120,12 @@ data class NewConversation(
 
 /** A shared or recommended title (or several) inside a message. */
 @Serializable
-data class TitleCard(val kind: String, val titles: List<StoryIdentity>)
+data class TitleCard(
+    val kind: String,
+    val titles: List<StoryIdentity> = emptyList(),
+    /** kind "extensions": a friend's extension list, packed by their app (only their app and yours can read it). */
+    val pack: String? = null,
+)
 
 @Serializable
 data class PartyInvitation(

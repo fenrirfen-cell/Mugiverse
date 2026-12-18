@@ -1211,6 +1211,7 @@ fun MetaDetailsScreen(
                                                             DetailActions(
                                                                 playLabel = playButtonLabel,
                                                                 playEnabled = isPrimaryPlayEnabled,
+                                                                playPending = isPreviewOnly,
                                                                 isSaved = isSaved,
                                                                 isWatched = isWatched,
                                                                 isTablet = true,
@@ -1221,9 +1222,9 @@ fun MetaDetailsScreen(
                                                                 onWatchedClick = toggleWatched,
                                                                 onSaveClick = toggleSaved,
                                                                 onSaveLongClick = openLibraryListPicker,
+                                                                extraActions = listOfNotNull(com.nuvio.app.friends.rememberFriendsWatchTogetherAction(meta.id, meta.type, meta.name)),
                                                             )
                                                             FenrirFoundInRow(metaId = meta.id, onPlay = onPrimaryPlayClick)
-                                                            com.nuvio.app.friends.FriendsWatchTogetherButton(meta.id, meta.type, meta.name)
                                                             // Characters (Story Memory's gallery, Spoiler Shield on); no availability card or Story tools here
                                                             if (com.nuvio.app.mugi.mugiOn()) com.nuvio.app.features.atlas.expansion.DetailsCharactersButton(meta.id, meta.type, meta.name, meta.poster) { com.nuvio.app.mugi.MugiFollowChip(meta) }
                                                         }
@@ -1271,6 +1272,7 @@ fun MetaDetailsScreen(
                                         contentMaxWidth = if (isTablet && !useTabletLayout) contentMaxWidth else Dp.Unspecified,
                                         playButtonLabel = playButtonLabel,
                                         isPrimaryPlayEnabled = isPrimaryPlayEnabled,
+                                        isPlayPending = isPreviewOnly,
                                         isSaved = isSaved,
                                         isWatched = isWatched,
                                         onPrimaryPlayClick = onPrimaryPlayClick,
@@ -2010,6 +2012,7 @@ private fun LazyListScope.configuredMetaSectionItems(
     contentMaxWidth: Dp,
     playButtonLabel: String,
     isPrimaryPlayEnabled: Boolean,
+    isPlayPending: Boolean = false,
     isSaved: Boolean,
     isWatched: Boolean,
     onPrimaryPlayClick: () -> Unit,
@@ -2095,6 +2098,7 @@ private fun LazyListScope.configuredMetaSectionItems(
                     horizontalScrollPadding = contentHorizontalPadding,
                     playButtonLabel = playButtonLabel,
                     isPrimaryPlayEnabled = isPrimaryPlayEnabled,
+                    isPlayPending = isPlayPending,
                     isSaved = isSaved,
                     isWatched = isWatched,
                     onPrimaryPlayClick = onPrimaryPlayClick,
@@ -2324,6 +2328,7 @@ private fun ConfiguredMetaSections(
     horizontalScrollPadding: Dp,
     playButtonLabel: String,
     isPrimaryPlayEnabled: Boolean,
+    isPlayPending: Boolean = false,
     isSaved: Boolean,
     isWatched: Boolean,
     onPrimaryPlayClick: () -> Unit,
@@ -2394,6 +2399,7 @@ private fun ConfiguredMetaSections(
                     DetailActions(
                         playLabel = playButtonLabel,
                         playEnabled = isPrimaryPlayEnabled,
+                        playPending = isPlayPending,
                         isSaved = isSaved,
                         isWatched = isWatched,
                         isTablet = isTablet,
@@ -2404,9 +2410,9 @@ private fun ConfiguredMetaSections(
                         onWatchedClick = onWatchedClick,
                         onSaveClick = onSaveClick,
                         onSaveLongClick = onSaveLongClick,
+                        extraActions = listOfNotNull(com.nuvio.app.friends.rememberFriendsWatchTogetherAction(meta.id, meta.type, meta.name)),
                     )
                     FenrirFoundInRow(metaId = meta.id, onPlay = onPrimaryPlayClick)
-                    com.nuvio.app.friends.FriendsWatchTogetherButton(meta.id, meta.type, meta.name)
                     // The official availability card and the Story tools row are not on the title page (owner's
                     // design); one "Characters" button opens Story Memory's gallery with its Spoiler Shield.
                     if (com.nuvio.app.mugi.mugiOn()) com.nuvio.app.features.atlas.expansion.DetailsCharactersButton(meta.id, meta.type, meta.name, meta.poster) { com.nuvio.app.mugi.MugiFollowChip(meta) }

@@ -69,3 +69,13 @@ Resync → one person switches to a different source (re-check) → episode chan
 - Turnstile widget "MugiVerse Friends" (real keys); Worker secrets set; owner claim code given to Jose once (only its hash is stored).
 - Re-run: push to `friends-deploy`. Results land on `friends-deploy-status` (STATUS.md). Existing secrets are kept.
 - Next: beta-only APK with `MUGI_FRIENDS_SERVER_URL=https://mugiverse-community-test.mugiverse.workers.dev`, then the two-phone check.
+## Placement (owner-approved Dec 18) — branch `feature/friends-placement`
+- Profile tab (Cinema dock): Friends row right under the profile card, with counts ("1 invite · 2 new messages") and a
+  count bubble; the Profile tab shows a cyan dot when something is new. (The row moved there from Settings › Media.)
+- Cinema island: a new party invitation replaces the tabs for 8 s ("Ana invited you" · title · Join · ✕), once per
+  invitation per profile. Join accepts and opens the party in Friends.
+- Title page: "Together" (Watch together) is one of the action-row buttons (with My list / Mark watched), not a pill.
+- Counts and invitations: checked every 45 s only while the app is open and signed in to Friends (no background work).
+- Kept: Settings-era Friends screens, the player's Friends panel (status, ±60 s timing, Resync), Watch Party.
+- Build: `.github/workflows/friends-build.yml` (push `.github/friends-build-request.txt`, tag `friends-beta-N`). Posts a
+  test pre-release with the server address inside; the in-app updater never offers it.

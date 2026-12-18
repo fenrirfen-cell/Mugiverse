@@ -40,8 +40,10 @@ export interface PostView {
 
 /** A shared or recommended title (or several). Artwork is looked up by each app from public catalogs. */
 export interface TitleCard {
-  kind: "share" | "recommend";
+  kind: "share" | "recommend" | "extensions";
   titles: { format: string; title: string; author: string | null; year: number | null; mediaKey: string | null }[];
+  /** kind "extensions" only: a friend's extension list, packed on their phone (repository addresses and plugin names). */
+  pack?: string;
 }
 
 /** One message exactly as the reporter could see it, copied into a report. */

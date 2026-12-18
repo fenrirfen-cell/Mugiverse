@@ -1376,6 +1376,65 @@ fun FenrirSourcePillOverlay(modifier: Modifier = Modifier) {
     }
 }
 
+/** Height of [MugiSourceTitle] (the header grows by this on a source's Home, Modern). */
+val MugiSourceTitleHeight = 74.dp
+
+/** Whether [MugiSourceTitle] is on screen (the header's height adds it). */
+object MugiSourceTitleSpace {
+    val shown = androidx.compose.runtime.mutableStateOf(false)
+}
+
+/**
+ * Modern Watch Home on a picked source (owner Dec 17, approved mockup): the source's name as a big bold
+ * page title (like the Read side's "Library"), a small round dropdown button beside it, and under it a
+ * cyan letter badge with "<extension> source · tap to switch". Any of them opens the source picker.
+ */
+@Composable
+fun MugiSourceTitle(modifier: Modifier = Modifier, onPicked: () -> Unit = {}) {
+    val sourceId by FenrirSourceHome.selected.collectAsStateWithLifecycle()
+    val id = sourceId ?: return
+    val source = remember(id) { FenrirSourceHome.sourceInfo(id) }
+    val name = source?.name ?: id.removePrefix("ay:")
+    var open by remember { mutableStateOf(false) }
+    if (open) FenrirSourceSheet(onDismiss = { open = false }, onPicked = { open = false; onPicked() })
+    val tap = Modifier.clickable(onClickLabel = "Switch source") { open = true }
+    Column(modifier.height(MugiSourceTitleHeight).padding(horizontal = 16.dp), verticalArrangement = Arrangement.Center) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                name,
+                color = Color.White,
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false).then(tap),
+            )
+            Spacer(Modifier.width(10.dp))
+            Box(
+                Modifier.size(30.dp).clip(CircleShape).background(Color(0x1FFFFFFF))
+                    .border(1.dp, Color(0x33FFFFFF), CircleShape).then(tap),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Switch source", tint = Color.White, modifier = Modifier.size(20.dp))
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(tap, verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(20.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFF19F4FF)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(name.take(1).uppercase(), color = Color(0xFF06222E), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                (if (FenrirSourceHome.isAniyomiSource(id)) "Aniyomi" else "CloudStream") + " source  ·  tap to switch",
+                color = Color(0xFFAEB4C0), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
 /** Fenrir: the featured banner on a plugin site's Home, from the site's first list. */
 fun LazyListScope.fenrirSourceHomeHero(state: FenrirSourceHomeState, source: FenrirHomeSource?) {
     val row = state.rows.firstOrNull { !it.horizontalImages && it.items.size >= 3 } ?: return

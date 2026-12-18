@@ -446,34 +446,59 @@ internal class CloudStreamPluginHost(private val app: Application) : FenrirPlugi
     // ------------------------------------------------------------------ install / remove
 
     override fun install(id: String) {
-        val site = available.firstOrNull { it.internalName == id }
+        val site = siteFor(id) ?: return
+        scope.launch { installSite(site) }
+    }
+
+    private fun siteFor(id: String): SitePlugin? =
+        available.firstOrNull { it.internalName == id }
             ?: savedPlugins().firstOrNull { it.internalName == id }?.let { saved ->
                 // Update: same plugin from the repository list.
                 available.firstOrNull { it.internalName == saved.internalName }
             }
-            ?: return
-        scope.launch {
-            publish(busy = true, message = "Installing ${site.name}…")
-            val result = runCatching {
-                val target = fileFor(site.internalName)
-                val temp = File(app.cacheDir, target.name)
-                download(site.url, temp)
-                unload(site.internalName)
-                target.setWritable(true)
-                target.delete()
-                temp.copyTo(target, overwrite = true)
-                temp.delete()
-                target.setReadOnly()
-                val saved = Saved(site.internalName, site.name, site.version, site.url, site.language, site.iconUrl, "NSFW" in site.tvTypes, repoUrl = site.repo, repoName = site.repoName)
-                saveSaved(savedPlugins().filter { it.internalName != site.internalName } + saved)
-            }
-            reload()
-            publish(
-                busy = false,
-                message = result.exceptionOrNull()?.let { "Couldn't install ${site.name}: ${it.message}" },
-                keepMessage = false,
-            )
+
+    /** Downloads and loads [site]; true when it worked. */
+    private suspend fun installSite(site: SitePlugin, verb: String = "Installing"): Boolean {
+        publish(busy = true, message = "$verb ${site.name}…")
+        val result = runCatching {
+            val target = fileFor(site.internalName)
+            val temp = File(app.cacheDir, target.name)
+            download(site.url, temp)
+            unload(site.internalName)
+            target.setWritable(true)
+            target.delete()
+            temp.copyTo(target, overwrite = true)
+            temp.delete()
+            target.setReadOnly()
+            val saved = Saved(site.internalName, site.name, site.version, site.url, site.language, site.iconUrl, "NSFW" in site.tvTypes, repoUrl = site.repo, repoName = site.repoName)
+            saveSaved(savedPlugins().filter { it.internalName != site.internalName } + saved)
         }
+        reload()
+        publish(
+            busy = false,
+            message = result.exceptionOrNull()?.let { "Couldn't ${if (verb == "Updating") "update" else "install"} ${site.name}: ${it.message}" },
+            keepMessage = false,
+        )
+        return result.isSuccess
+    }
+
+    // ------------------------------------------------------------------ plugin updates
+    private val autoRepos by lazy { FenrirAutoUpdateRepos(app, id) }
+    override fun autoUpdateRepos(): Set<String> = autoRepos.get()
+    override fun setAutoUpdate(repo: String, on: Boolean) = autoRepos.set(repo, on)
+    override suspend fun refreshAndWait(timeoutMs: Long) {
+        kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { reload(); refreshAvailable() }
+    }
+    override suspend fun updateNow(id: String, automatic: Boolean): Boolean {
+        val saved = savedPlugins().firstOrNull { it.internalName == id } ?: return false
+        val site = available.firstOrNull { it.internalName == id } ?: return false
+        if (site.version <= saved.version) return false
+        return installSite(site, verb = "Updating")
+    }
+    /** One after another, so the messages and the busy bar follow each update. */
+    override fun updateAll() {
+        val ids = updates.map { it.id }
+        scope.launch { ids.forEach { id -> runCatching { updateNow(id, automatic = false) } } }
     }
 
     override fun uninstall(id: String) {

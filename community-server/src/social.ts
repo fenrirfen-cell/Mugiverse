@@ -86,8 +86,9 @@ export interface StoryIdentity {
 }
 
 export interface TitleCardInput {
-  kind: "share" | "recommend";
+  kind: "share" | "recommend" | "extensions";
   titles: StoryIdentity[];
+  pack?: string;
 }
 
 export interface Goal {
@@ -688,6 +689,13 @@ export const SOCIAL = {
   titleCard(this: Directory, input: unknown): TitleCardInput | null {
     if (input === undefined || input === null) return null;
     const c = input as Record<string, unknown>;
+    // Owner decision (Dec 18): a friend can send their extension list (repository addresses and plugin names, packed on
+    // their phone; never accounts, logins, Debrid keys or Stremio add-on links). The recipient's app asks before adding.
+    if (c.kind === "extensions") {
+      if (Object.keys(c).some((k) => k !== "kind" && k !== "pack" && k !== "titles")) throw new ApiError(400, "card", "Only an extension list can be sent here.");
+      if (typeof c.pack !== "string" || !/^[A-Za-z0-9_-]{16,12000}$/.test(c.pack)) throw new ApiError(400, "card", "That extension list can't be sent.");
+      return { kind: "extensions", titles: [], pack: c.pack };
+    }
     if (c.kind !== "share" && c.kind !== "recommend") throw new ApiError(400, "card", "Choose share or recommend.");
     if (!Array.isArray(c.titles) || c.titles.length < 1 || c.titles.length > 10) throw new ApiError(400, "card", "Share between 1 and 10 titles.");
     const allowed = new Set(["format", "title", "author", "year", "mediaKey"]);
