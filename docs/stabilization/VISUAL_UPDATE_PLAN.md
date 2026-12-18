@@ -930,3 +930,8 @@ private mode go (history/stats). Agreed plan + 4 extras, all in reader commit 13
 - Dec 17 crash (owner's log on r790, Fold): novel reader closed on a two-finger touch — NestedScrollView.onTouchEvent getY(-1)
   "invalid pointerIndex -1" on POINTER_UP (NovelViewer scrollView). Fixed in reader 826ec716: onTouchEvent / onInterceptTouchEvent
   drop such a touch instead of crashing. Beta r791 built for it.
+- Dec 17 (owner on r791, Fold unfolded): novel pages wouldn't turn at all with one finger. Cause: two pages side by side (spread) —
+  the right-hand SpreadMirror took no touches and the tap zones (x / container.width) only ever saw the left half, so NEXT never
+  fired. Fixed in reader e5e35640: SpreadMirror forwards its touches to the scroll view's handling in reader coordinates. r792.
+  Landscape: owner says the Watch header and Continue Reading don't match the Library (Watch tabs/rail capped at 600 dp and centred,
+  Library rails full width; Continue Reading card narrower than the rails). Mockups shown, waiting for approval before coding.
