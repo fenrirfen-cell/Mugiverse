@@ -231,11 +231,16 @@ jobs:
       - name: Quick check that the Worker answers
         run: |
           . /tmp/status/note.sh
-          sleep 10
-          code=$(curl -s -o /dev/null -w '%{http_code}' "https://$WORKER_HOST/v1/parties/check/live")
-          note "Worker answered HTTP $code on a party endpoint without sign-in (401/403/404/426 = alive and refusing as expected)."
-          code=$(curl -s -o /dev/null -w '%{http_code}' "https://$PAGES_HOST/terms")
-          note "Pages /terms answered HTTP $code."
+          # A brand-new workers.dev name can take a few minutes to resolve: retry for up to ~8 minutes.
+          code=000
+          for i in $(seq 1 32); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$WORKER_HOST/v1/parties/check/live" || true)
+            [ "$code" != "000" ] && break
+            sleep 15
+          done
+          note "Worker answered HTTP $code on a party endpoint without sign-in (401/403/404/426 = alive and refusing as expected; 000 = not reachable yet)."
+          pcode=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$PAGES_HOST/terms" || true)
+          note "Pages /terms answered HTTP $pcode."
           echo "" >> /tmp/status/STATUS.md
           echo "MUGI_FRIENDS_SERVER_URL=https://$WORKER_HOST" >> /tmp/status/STATUS.md
 
