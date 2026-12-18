@@ -47,6 +47,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nuvio.app.features.anidrama.AnimeChip
+import com.nuvio.app.features.anidrama.DramaChip
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
@@ -170,7 +172,8 @@ object MugiAether {
         val shape = RoundedCornerShape(50)
         Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Row(
-                Modifier.widthIn(max = 600.dp).fillMaxWidth().height(toolsRowHeight).padding(horizontal = 16.dp, vertical = toolsRowPad)
+                // Dec 17 (owner approved, landscape mockup): as wide as the Library's rails (no 600 dp cap, same side margin)
+                Modifier.fillMaxWidth().height(toolsRowHeight).padding(horizontal = 12.dp, vertical = toolsRowPad)
                     .clip(shape)
                     .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0x5916405A), Color(0x7702101A))))
                     .border(1.dp, Color(0x33B4DFFF), shape),
@@ -193,13 +196,61 @@ object MugiAether {
         val audio = MutableStateFlow(com.nuvio.app.features.anidrama.AnimeAudioFilter.Both.ordinal)
     }
 
-    /** "Airing" (Anime) / "Airing now" (Asian Drama): opens that discovery list. */
+    /** Airing and the other discovery lists share one menu for each category. */
     @Composable
-    fun AiringPart(drama: Boolean, modifier: Modifier) {
+    fun AiringListsPart(drama: Boolean, modifier: Modifier) {
         val flow = if (drama) AniRail.dramaChip else AniRail.animeChip
         val chip by flow.collectAsState()
-        val on = chip == 0 // AnimeChip.Airing / DramaChip.AiringNow are first
-        RailPart(if (drama) "Airing now" else "Airing", Icons.Outlined.Explore, { flow.value = 0 }, modifier, active = on)
+        val lists = if (drama) {
+            DramaChip.entries.filterNot { it == DramaChip.Calendar }.map { it.label to it.ordinal }
+        } else {
+            listOf(
+                AnimeChip.Airing,
+                AnimeChip.Trending,
+                AnimeChip.Popular,
+                AnimeChip.Top100,
+                AnimeChip.Upcoming,
+                AnimeChip.Seasons,
+                AnimeChip.Genres,
+            ).map { it.label to it.ordinal }
+        }
+        val currentList = lists.firstOrNull { it.second == chip }
+        var menu by androidx.compose.runtime.remember(drama) { androidx.compose.runtime.mutableStateOf(false) }
+        Box(modifier.fillMaxHeight()) {
+            RailPart(
+                label = (currentList ?: lists.first()).first,
+                icon = Icons.Outlined.Explore,
+                onClick = { menu = true },
+                modifier = Modifier.fillMaxSize(),
+                active = currentList != null,
+                arrow = true,
+            )
+            androidx.compose.material3.DropdownMenu(
+                expanded = menu,
+                onDismissRequest = { menu = false },
+                modifier = Modifier.widthIn(min = 152.dp),
+                shape = RoundedCornerShape(14.dp),
+                containerColor = MugiGlass.Panel,
+                border = androidx.compose.foundation.BorderStroke(1.dp, MugiGlass.Edge),
+            ) {
+                lists.forEach { (label, index) ->
+                    val isSelected = chip == index
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(label, color = if (isSelected) MugiFold.Cyan else MugiModern.Text) },
+                        modifier = Modifier.semantics { selected = isSelected },
+                        trailingIcon = {
+                            if (isSelected) {
+                                Icon(Icons.Rounded.Check, contentDescription = null, tint = MugiFold.Cyan)
+                            }
+                        },
+                        onClick = {
+                            menu = false
+                            flow.value = index
+                        },
+                    )
+                }
+            }
+        }
     }
 
     /** Anime: Both / Sub / Dub. Asian Drama: K-Drama / C-Drama / J-Drama. */
@@ -276,16 +327,24 @@ object MugiAether {
         label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit, modifier: Modifier,
         active: Boolean = false, arrow: Boolean = false,
     ) {
-        Row(
+        androidx.compose.foundation.layout.BoxWithConstraints(
             modifier.fillMaxHeight().clickable(role = Role.Button, onClickLabel = "Open $label", onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+          // four parts on the Fold cover: the icon gives way so the label stays whole
+          val roomy = maxWidth >= 100.dp
+          Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
-        ) {
+          ) {
             val tint = if (active) MugiFold.Cyan else MugiModern.Text
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
+            if (roomy) {
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+            }
             Text(label, color = tint, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (arrow) Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = MugiModern.Muted, modifier = Modifier.size(16.dp))
+          }
         }
     }
 
@@ -313,7 +372,8 @@ object MugiAether {
     @Composable
     fun CategorySelector(selected: Category, onSelect: (Category) -> Unit, modifier: Modifier = Modifier) {
         Box(modifier.fillMaxWidth().padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-            Row(Modifier.widthIn(max = 600.dp).fillMaxWidth().height(44.dp)) {
+            // Dec 17 (owner approved): spread over the full width like the rail under it (no 600 dp cap)
+            Row(Modifier.fillMaxWidth().height(44.dp)) {
                 Category.entries.forEach { c ->
                     val on = c == selected
                     Column(

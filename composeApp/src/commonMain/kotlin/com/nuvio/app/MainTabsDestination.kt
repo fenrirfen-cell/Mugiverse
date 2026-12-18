@@ -578,14 +578,17 @@ internal fun MainTabsDestination(
                                     // Movies / TV Shows: the catalog organizer (Nuvio Home's add-on catalogs)
                                     onCatalogs = if (showKind) ({ com.nuvio.app.mugi.MugiCatalogs.sheetOpen.value = true }) else null,
                                     // Movies / TV Shows: the sliders button holds the Browse feed and Genres
-                                    // Anime / Asian Drama (handoff p.5): Calendar | Airing | Both·Sub·Dub or K/C/J-Drama | sliders
-                                    // PDF p.5: Anime / Asian Drama have no sliders part (Calendar · Airing · language / region only)
-                                    sliders = if (showKind) ({ m -> com.nuvio.app.mugi.MugiDiscover.SlidersButton(kindNow, m) }) else null,
+                                    // Anime / Asian Drama: Calendar, the list menu, and the audio or region filter.
+                                    sliders = if (showKind) ({ m ->
+                                        com.nuvio.app.mugi.MugiDiscover.SlidersButton(
+                                            kindNow, m, onSources = { aetherSources = true },
+                                        )
+                                    }) else null,
                                     genres = if (showKind) ({ m -> com.nuvio.app.mugi.MugiDiscover.GenresPart(kindNow, m) }) else null,
                                     parts = if (!showKind && showAniPicker) {
                                         val drama = category == com.nuvio.app.mugi.MugiAether.Category.DRAMA
                                         listOf<@Composable (Modifier) -> Unit>(
-                                            { m -> com.nuvio.app.mugi.MugiAether.AiringPart(drama, m) },
+                                            { m -> com.nuvio.app.mugi.MugiAether.AiringListsPart(drama, m) },
                                             { m -> com.nuvio.app.mugi.MugiAether.RegionPart(drama, m) },
                                         )
                                     } else emptyList(),
@@ -661,7 +664,20 @@ internal fun MainTabsDestination(
                                 }
                             }
                         }
-                        if (selectedTab == AppScreenTab.Home) {
+                        // Modern: the picked source as a big page title under the header (owner Dec 17);
+                        // Voyage keeps the small line beside the logo
+                        val sourceTitle = selectedTab == AppScreenTab.Home && mugiSource != null && com.nuvio.app.mugi.MugiAppStyle.modern
+                        androidx.compose.runtime.SideEffect { com.nuvio.app.readmode.MugiSourceTitleSpace.shown.value = sourceTitle }
+                        if (sourceTitle) {
+                            com.nuvio.app.readmode.MugiSourceTitle(
+                                onPicked = { if (selectedTab != AppScreenTab.Home) onTabSelected(AppScreenTab.Home) },
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .mugiHeaderShift(mugi).modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
+                                    .fillMaxWidth()
+                                    .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 2.dp + 76.dp + com.nuvio.app.mugi.MugiHeaderSpace.extra.value),
+                            )
+                        } else if (selectedTab == AppScreenTab.Home) {
                             com.nuvio.app.readmode.FenrirSourcePillOverlay(
                                 modifier = Modifier
                                     .align(Alignment.TopStart)

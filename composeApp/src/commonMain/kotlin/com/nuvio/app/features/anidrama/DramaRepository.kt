@@ -31,6 +31,12 @@ internal object DramaRepository {
     private val genreNames = HashMap<String, Map<Int, String>>()
     private val keywordIds = HashMap<String, Int?>()
     private val detailCache = HashMap<Int, TvDetails>()
+    // Dec 17 (dramas slow to load): the week and month shelves load at the same time and ask for the same shows.
+    // One download per show / season is shared by everyone asking, and the caches are only touched under this lock.
+    private val sharedMutex = Mutex()
+    private val detailsInFlight = HashMap<Int, kotlinx.coroutines.Deferred<TvDetails?>>()
+    private val seasonsInFlight = HashMap<String, kotlinx.coroutines.Deferred<List<Episode>>>()
+    private val sharedScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
     private val airingMutex = Mutex()
     private val airingCache = HashMap<AniDramaRegion, List<TvDetails>>()
 
@@ -87,7 +93,7 @@ internal object DramaRepository {
 
     suspend fun page(region: AniDramaRegion, filter: Filter, page: Int): AniDramaPage? {
         val cacheKey = "$region|$filter|$page|${language()}"
-        pageCache[cacheKey]?.let { return it }
+        sharedMutex.withLock { pageCache[cacheKey] }?.let { return it }
         val today = AniDramaTime.todayIso()
         val query = linkedMapOf(
             "language" to language(),
@@ -149,7 +155,7 @@ internal object DramaRepository {
             )
         }
         val result = AniDramaPage(items, hasMore = response.page < response.totalPages)
-        pageCache[cacheKey] = result
+        sharedMutex.withLock { pageCache[cacheKey] = result }
         return result
     }
 
@@ -231,8 +237,10 @@ internal object DramaRepository {
         val base = genreNames(region)
             .filterKeys { it.toString() !in EXCLUDED_GENRES.split(',') && it != 10762 && it != 10766 }
             .map { (id, name) -> AniDramaNamedId(id, name) }
-        val extras = keywordGenres(region).mapNotNull { (label, candidates) ->
-            keywordId(candidates)?.let { AniDramaNamedId(-it, label) }
+        val extras = coroutineScope {
+            keywordGenres(region).map { (label, candidates) ->
+                async { keywordId(candidates)?.let { AniDramaNamedId(-it, label) } }
+            }.awaitAll().filterNotNull()
         }
         return (extras + base).distinctBy { it.name.lowercase() }
     }
@@ -301,26 +309,35 @@ internal object DramaRepository {
                 "without_genres" to EXCLUDED_GENRES,
                 "sort_by" to "popularity.desc",
             )
-            val airingIds = (1..3).flatMap { page ->
-                fetch<DiscoverResponse>(
-                    "discover/tv",
-                    base + mapOf("page" to "$page", "air_date.gte" to startIso, "air_date.lte" to endIso),
-                )?.results.orEmpty()
-            }.map { it.id }
-            val premiereIds = (1..2).flatMap { page ->
-                fetch<DiscoverResponse>(
-                    "discover/tv",
-                    base + mapOf("page" to "$page", "first_air_date.gte" to startIso, "first_air_date.lte" to endIso),
-                )?.results.orEmpty()
-            }.map { it.id }
+            // r736 (first visit to K-Drama was slow): the five discover pages load together, not one after another
+            val (airingIds, premiereIds) = coroutineScope {
+                val airing = (1..3).map { page ->
+                    async {
+                        fetch<DiscoverResponse>(
+                            "discover/tv",
+                            base + mapOf("page" to "$page", "air_date.gte" to startIso, "air_date.lte" to endIso),
+                        )?.results.orEmpty()
+                    }
+                }
+                val premieres = (1..2).map { page ->
+                    async {
+                        fetch<DiscoverResponse>(
+                            "discover/tv",
+                            base + mapOf("page" to "$page", "first_air_date.gte" to startIso, "first_air_date.lte" to endIso),
+                        )?.results.orEmpty()
+                    }
+                }
+                airing.awaitAll().flatten().map { it.id } to premieres.awaitAll().flatten().map { it.id }
+            }
             val ids = (airingIds + premiereIds).distinct().take(70)
-            val permits = Semaphore(6)
+            val permits = Semaphore(8)
             val shows = coroutineScope {
                 ids.map { id -> async { permits.withPermit { details(id) } } }.awaitAll()
             }.filterNotNull()
             val entries = coroutineScope {
                 shows.map { show ->
                     async {
+                        if (!mayAirInRange(show.lastEpisode?.airDate, show.nextEpisode?.airDate, startIso, endIso)) return@async emptyList()
                         permits.withPermit {
                             val seasons = listOfNotNull(show.lastEpisode?.seasonNumber, show.nextEpisode?.seasonNumber)
                                 .ifEmpty { listOf(1) }
@@ -347,10 +364,11 @@ internal object DramaRepository {
             "first_air_date.gte" to AniDramaTime.addDays(today, 1),
             "first_air_date.lte" to AniDramaTime.addDays(today, 90),
         )
-        val shows = (1..2).flatMap { page ->
-            fetch<DiscoverResponse>("discover/tv", query + ("page" to "$page"))?.results.orEmpty()
-        }.distinctBy { it.id }
-        val names = genreNames(region)
+        val (shows, names) = coroutineScope {
+            val pages = (1..2).map { page -> async { fetch<DiscoverResponse>("discover/tv", query + ("page" to "$page"))?.results.orEmpty() } }
+            val names = async { genreNames(region) }
+            pages.awaitAll().flatten().distinctBy { it.id } to names.await()
+        }
         return shows
             .filter { !it.firstAirDate.isNullOrBlank() }
             .sortedBy { it.firstAirDate }
@@ -364,7 +382,7 @@ internal object DramaRepository {
 
     /** The next episode (number, local noon of its air date in epoch ms) of a show, or null. */
     suspend fun nextEpisode(tmdbId: Int): Pair<Int, Long>? {
-        detailCache.remove(tmdbId)
+        sharedMutex.withLock { detailCache.remove(tmdbId) }
         val next = details(tmdbId)?.nextEpisode ?: return null
         val date = next.airDate ?: return null
         return next.episodeNumber to (AniDramaTime.localStartOfDayMs(date) + NOON_MS)
@@ -379,21 +397,24 @@ internal object DramaRepository {
         if (offset !in 0 until days) return null
         val network = networks.firstOrNull()?.name
         val premiere = episode.episodeNumber == 1
+        // r736: an older episode dated in this range while a newer one already aired before it = a rerun / re-air listing
+        val rerun = isRerun(episode.seasonNumber, episode.episodeNumber, date, lastEpisode?.seasonNumber, lastEpisode?.episodeNumber, lastEpisode?.airDate)
         val item = toItem(
             badge = network,
-            caption = "EP ${episode.episodeNumber} · ${AniDramaTime.weekdayShort[AniDramaTime.weekdayOfEpochDay(day)]}",
+            caption = (if (rerun) "Rerun · " else "") + "EP ${episode.episodeNumber} · ${AniDramaTime.weekdayShort[AniDramaTime.weekdayOfEpochDay(day)]}",
         )
         return AniDramaScheduleEntry(
             item = item,
             weekday = AniDramaTime.weekdayOfEpochDay(day),
             dateIso = date,
             episode = episode.episodeNumber,
-            isPremiere = premiere,
+            isPremiere = premiere && !rerun,
+            rerun = rerun,
             airEpochMs = AniDramaTime.localStartOfDayMs(date) + NOON_MS,
             network = network,
             timeLabel = null,
             episodeLabel = listOfNotNull(
-                if (premiere) "Premiere" else null,
+                if (rerun) "Rerun" else if (premiere) "Premiere" else null,
                 "EP ${episode.episodeNumber}",
                 network,
                 genres.firstOrNull()?.name,
@@ -403,20 +424,48 @@ internal object DramaRepository {
         )
     }
 
+    /**
+     * Pure (unit-tested): this episode is a rerun when the show's newest aired episode is a later one (later season, or
+     * a later number in the same season) that aired BEFORE this episode's date.
+     */
+    internal fun isRerun(season: Int, episode: Int, dateIso: String, lastSeason: Int?, lastEpisode: Int?, lastDateIso: String?): Boolean {
+        if (lastSeason == null || lastEpisode == null || lastDateIso.isNullOrBlank()) return false
+        val later = lastSeason > season || (lastSeason == season && lastEpisode > episode)
+        return later && lastDateIso < dateIso
+    }
+
     private suspend fun seasonEpisodes(showId: Int, season: Int): List<Episode> {
         val key = "$showId/$season"
-        seasonCache[key]?.let { return it }
-        val episodes = fetch<SeasonDetails>("tv/$showId/season/$season", mapOf("language" to language()))
-            ?.episodes.orEmpty()
-        if (episodes.isNotEmpty()) seasonCache[key] = episodes
+        val job = sharedMutex.withLock {
+            seasonCache[key]?.let { return it }
+            seasonsInFlight[key] ?: sharedScope.async {
+                fetch<SeasonDetails>("tv/$showId/season/$season", mapOf("language" to language()))?.episodes.orEmpty()
+            }.also { seasonsInFlight[key] = it }
+        }
+        val episodes = try { job.await() } finally { sharedMutex.withLock { if (seasonsInFlight[key] === job) seasonsInFlight.remove(key) } }
+        if (episodes.isNotEmpty()) sharedMutex.withLock { seasonCache[key] = episodes }
         return episodes
+    }
+
+    /**
+     * Pure (unit-tested): false when the show's last aired and next episode dates prove that none of its episodes falls
+     * between [startIso] and [endIso] (it ended before the range, or its next episode is after it with nothing aired in
+     * it), so its season list doesn't need downloading for that range.
+     */
+    internal fun mayAirInRange(lastAirIso: String?, nextAirIso: String?, startIso: String, endIso: String): Boolean {
+        val last = lastAirIso?.takeIf { it.length >= 10 }
+        val next = nextAirIso?.takeIf { it.length >= 10 }
+        if (last == null && next == null) return true
+        if (last != null && last >= startIso) return true
+        if (next != null && next <= endIso) return true
+        return false
     }
 
     /** Details (network, episodes) for the ~60 most popular shows airing around this week. */
     private suspend fun airingDetails(region: AniDramaRegion): List<TvDetails> = airingMutex.withLock {
         airingCache[region]?.let { return@withLock it }
-        val ids = (1..3).flatMap { pageNumber ->
-            page(region, Filter(DramaChip.AiringNow), pageNumber)?.items.orEmpty()
+        val ids = coroutineScope {
+            (1..3).map { pageNumber -> async { page(region, Filter(DramaChip.AiringNow), pageNumber)?.items.orEmpty() } }.awaitAll().flatten()
         }.mapNotNull { (it.source as? AniDramaSource.Tmdb)?.tmdbId }.distinct()
         val permits = Semaphore(6)
         val details = coroutineScope {
@@ -491,30 +540,35 @@ internal object DramaRepository {
     }
 
     private suspend fun details(id: Int): TvDetails? {
-        detailCache[id]?.let { return it }
-        val result = fetch<TvDetails>("tv/$id", mapOf("language" to language(), "append_to_response" to "external_ids"))
-            ?: return null
-        detailCache[id] = result
+        val job = sharedMutex.withLock {
+            detailCache[id]?.let { return it }
+            detailsInFlight[id] ?: sharedScope.async {
+                fetch<TvDetails>("tv/$id", mapOf("language" to language(), "append_to_response" to "external_ids"))
+            }.also { detailsInFlight[id] = it }
+        }
+        val result = try { job.await() } finally { sharedMutex.withLock { if (detailsInFlight[id] === job) detailsInFlight.remove(id) } }
+        if (result != null) sharedMutex.withLock { detailCache[id] = result }
         return result
     }
 
     private suspend fun genreNames(region: AniDramaRegion): Map<Int, String> {
         val lang = language()
-        genreNames[lang]?.let { return it }
+        sharedMutex.withLock { genreNames[lang] }?.let { return it }
         val result = fetch<GenreList>("genre/tv/list", mapOf("language" to lang))
             ?.genres?.associate { it.id to it.name }.orEmpty()
-        if (result.isNotEmpty()) genreNames[lang] = result
+        if (result.isNotEmpty()) sharedMutex.withLock { genreNames[lang] = result }
         return result
     }
 
     private suspend fun keywordId(candidates: List<String>): Int? {
         for (name in candidates) {
-            if (keywordIds.containsKey(name)) {
-                keywordIds[name]?.let { return it } ?: continue
+            val known = sharedMutex.withLock { if (keywordIds.containsKey(name)) Result.success(keywordIds[name]) else null }
+            if (known != null) {
+                known.getOrNull()?.let { return it } ?: continue
             }
             val found = fetch<KeywordSearch>("search/keyword", mapOf("query" to name.replace(" ", "%20")))
                 ?.results?.firstOrNull { it.name.equals(name, ignoreCase = true) }?.id
-            keywordIds[name] = found
+            sharedMutex.withLock { keywordIds[name] = found }
             if (found != null) return found
         }
         return null

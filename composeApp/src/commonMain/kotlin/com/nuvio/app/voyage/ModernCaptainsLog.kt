@@ -85,7 +85,63 @@ data class LogActivity(
     val currentStreak: Int, val bestStreak: Int,
     /** Last 7 local days of recorded minutes (oldest first). */
     val lastWeek: List<Pair<Long, Long>>,
+    /** r736: the chart for the selected period — label → recorded minutes (week by day, month by week, year by month,
+     *  all time by year). */
+    val chart: List<Pair<String, Long>> = emptyList(),
 )
+
+/** Pure: (year, month 1–12, day) of a local epoch day (civil calendar, proleptic Gregorian). */
+internal fun civilOf(epochDay: Long): Triple<Int, Int, Int> {
+    val z = epochDay + 719468
+    val era = (if (z >= 0) z else z - 146096) / 146097
+    val doe = z - era * 146097
+    val yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+    val doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    val mp = (5 * doy + 2) / 153
+    val d = (doy - (153 * mp + 2) / 5 + 1).toInt()
+    val m = (if (mp < 10) mp + 3 else mp - 9).toInt()
+    val y = (yoe + era * 400 + if (m <= 2) 1 else 0).toInt()
+    return Triple(y, m, d)
+}
+
+/** Pure (unit-tested): the period chart's bars from daily recorded minutes ([minutes] by local epoch day). */
+internal fun periodChart(minutes: Map<Long, Long>, range: VoyageRange, today: Long): List<Pair<String, Long>> {
+    val (ty, tm, td) = civilOf(today)
+    return when (range) {
+        VoyageRange.WEEK -> {
+            val monday = today - weekdayOf(today)
+            val names = listOf("M", "T", "W", "T", "F", "S", "S")
+            (0 until 7).map { i -> names[i] to (minutes[monday + i] ?: 0L) }
+        }
+        VoyageRange.MONTH -> {
+            val first = today - (td - 1)
+            val len = (1..31).count { civilOf(first + it - 1).second == tm }
+            (0 until (len + 6) / 7).map { w ->
+                val a = w * 7 + 1; val b = minOf(a + 6, len)
+                "$a–$b" to (a..b).sumOf { minutes[first + it - 1] ?: 0L }
+            }
+        }
+        VoyageRange.YEAR -> {
+            val names = listOf("J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D")
+            val byMonth = LongArray(12)
+            minutes.forEach { (d, m) -> val (y, mo, _) = civilOf(d); if (y == ty) byMonth[mo - 1] += m }
+            names.mapIndexed { i, n -> n to byMonth[i] }
+        }
+        VoyageRange.ALL -> {
+            val byYear = sortedMapOf<Int, Long>()
+            minutes.forEach { (d, m) -> if (m > 0) { val y = civilOf(d).first; byYear[y] = (byYear[y] ?: 0L) + m } }
+            val from = (byYear.keys.firstOrNull() ?: ty).coerceAtLeast(ty - 5)
+            (from..ty).map { y -> "'${(y % 100).toString().padStart(2, '0')}" to (byYear[y] ?: 0L) }
+        }
+    }
+}
+
+private fun chartCaption(range: VoyageRange): String = when (range) {
+    VoyageRange.WEEK -> "This week · by day · recorded minutes"
+    VoyageRange.MONTH -> "This month · by week · recorded time"
+    VoyageRange.YEAR -> "This year · by month · recorded time"
+    VoyageRange.ALL -> "All time · by year · recorded time"
+}
 
 /** Pure: the Log's counts for [category] over [range] (reading excluded). */
 internal fun logActivity(inputs: VoyageInputs, category: LogCategory, range: VoyageRange, dramaIds: Set<String>): LogActivity {
@@ -125,6 +181,7 @@ internal fun logActivity(inputs: VoyageInputs, category: LogCategory, range: Voy
         recordedMinutes = recorded,
         currentStreak = cur, bestStreak = best,
         lastWeek = (6 downTo 0).map { back -> (today - back).let { d -> d to (inputs.watchLog[d]?.let { logMinutes(it) } ?: 0L) } },
+        chart = periodChart(inputs.watchLog.mapValues { logMinutes(it.value) }, range, today),
     )
 }
 
@@ -141,11 +198,31 @@ private fun timeLabel(category: LogCategory): String = when (category) {
     LogCategory.ANIME, LogCategory.DRAMA -> "Recorded time · Anime & Asian Drama"
 }
 
+/**
+ * The Log's filters and scroll position, kept while a title opened from it is on screen (r736: Back from a Media DNA
+ * recommendation returns to the same row and scroll); cleared when the Log itself is closed.
+ */
+internal object ModernLogMemory {
+    val category = mutableStateOf(LogCategory.ALL)
+    val range = mutableStateOf(VoyageRange.WEEK)
+    var index = 0
+    var offset = 0
+    fun reset() {
+        category.value = LogCategory.ALL; range.value = VoyageRange.WEEK; index = 0; offset = 0
+        com.nuvio.app.features.atlas.expansion.DnaMemory.reset()
+    }
+}
+
 @Composable
-internal fun ModernCaptainsLog(onBack: () -> Unit, bottom: Dp) {
+internal fun ModernCaptainsLog(onBackRaw: () -> Unit, bottom: Dp) {
+    val onBack = { ModernLogMemory.reset(); onBackRaw() }
     val inputs = rememberInputs()
-    var category by remember { mutableStateOf(LogCategory.ALL) }
-    var range by remember { mutableStateOf(VoyageRange.WEEK) }
+    var category by ModernLogMemory.category
+    var range by ModernLogMemory.range
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState(ModernLogMemory.index, ModernLogMemory.offset)
+    androidx.compose.runtime.DisposableEffect(listState) {
+        onDispose { ModernLogMemory.index = listState.firstVisibleItemIndex; ModernLogMemory.offset = listState.firstVisibleItemScrollOffset }
+    }
     var how by remember { mutableStateOf(false) }
     val showReading = LocalShowReading.current
     val dramaIds = rememberDramaIds(inputs)
@@ -175,7 +252,7 @@ internal fun ModernCaptainsLog(onBack: () -> Unit, bottom: Dp) {
             )
         }
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
         item(key = "head") {
             VoyageFramedHeader("Captain's Log", onBack)
             // the one privacy note (r734 p.3): Cinema stats never include reading
@@ -253,12 +330,10 @@ internal fun ModernCaptainsLog(onBack: () -> Unit, bottom: Dp) {
         }
         item(key = "chart") {
             LogCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Activity", color = MugiModern.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    Text("Last 7 days · recorded minutes", color = MugiModern.Muted, fontSize = 12.sp)
-                }
+                Text("Activity", color = MugiModern.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text(chartCaption(range), color = MugiModern.Muted, fontSize = 12.sp)
                 Spacer(Modifier.height(10.dp))
-                LogMinutesChart(act.lastWeek)
+                LogPeriodChart(act.chart)
             }
         }
         item(key = "when") {
@@ -303,7 +378,7 @@ internal fun ModernCaptainsLog(onBack: () -> Unit, bottom: Dp) {
             if (how) Text(
                 "Counts come from your watch history: titles and episodes marked watched in the period. Recorded time is what the player " +
                     "logged while playing, never estimated; it keeps two daily totals (Movies & TV, and Anime & Asian Drama), so Movies and " +
-                    "TV Shows share one total, as do Anime and Asian Drama. Week starts on Monday; the chart always shows the last 7 days. " +
+                    "TV Shows share one total, as do Anime and Asian Drama. Week starts on Monday; the chart follows the selected period (by day, week, month or year). " +
                     "Streaks count days with a watched mark, a progress update or recorded play in this category. Reading is never counted " +
                     "in Cinema stats. Nothing here leaves the phone.",
                 color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
@@ -323,14 +398,17 @@ private fun LogCard(content: @Composable androidx.compose.foundation.layout.Colu
     )
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun LogChipRow(labels: List<String>, selected: Int, onPick: (Int) -> Unit) {
     val accent = com.nuvio.app.mugi.MugiAether.Accent
-    androidx.compose.foundation.lazy.LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp),
+    // r736: every category stays on screen on the Fold cover (wraps to a second line instead of scrolling off)
+    androidx.compose.foundation.layout.FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(labels.size) { i ->
+        labels.indices.forEach { i ->
             val on = i == selected
             Box(
                 Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(50))
@@ -374,20 +452,20 @@ private fun LogShareBar(label: String, percent: Int) {
     }
 }
 
-/** Last 7 days in recorded minutes: bars scale to the busiest day, so a 14-minute day is still visible. */
+/** The selected period's recorded time: bars scale to the busiest bar, so a short day / week is still visible. */
 @Composable
-private fun LogMinutesChart(days: List<Pair<Long, Long>>) {
-    val max = (days.maxOfOrNull { it.second } ?: 0L).coerceAtLeast(1L)
-    val labels = listOf("M", "T", "W", "T", "F", "S", "S")
-    val empty = days.all { it.second <= 0 }
-    Box(Modifier.fillMaxWidth().height(120.dp)) {
+private fun LogPeriodChart(bars: List<Pair<String, Long>>) {
+    val max = (bars.maxOfOrNull { it.second } ?: 0L).coerceAtLeast(1L)
+    val empty = bars.all { it.second <= 0 }
+    val narrow = bars.size > 7
+    Box(Modifier.fillMaxWidth().height(128.dp)) {
         Row(Modifier.fillMaxSize().padding(bottom = 18.dp), verticalAlignment = Alignment.Bottom) {
-            days.forEach { (_, m) ->
+            bars.forEach { (_, m) ->
                 Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
                     if (m > 0) {
-                        Text(formatMinutes(m), color = MugiModern.Muted, fontSize = 10.sp, maxLines = 1, softWrap = false)
+                        if (!narrow) Text(formatMinutes(m), color = MugiModern.Muted, fontSize = 10.sp, maxLines = 1, softWrap = false)
                         Box(
-                            Modifier.padding(top = 2.dp).width(16.dp).fillMaxHeight((m.toFloat() / max).coerceIn(0.06f, 0.8f))
+                            Modifier.padding(top = 2.dp).width(if (narrow) 10.dp else 16.dp).fillMaxHeight((m.toFloat() / max).coerceIn(0.06f, 0.8f))
                                 .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)).background(com.nuvio.app.mugi.MugiAether.Accent),
                         )
                     }
@@ -395,13 +473,16 @@ private fun LogMinutesChart(days: List<Pair<Long, Long>>) {
             }
         }
         Row(Modifier.fillMaxWidth().align(Alignment.BottomCenter)) {
-            days.forEach { (d, _) ->
-                Text(labels[weekdayOf(d)], color = MugiModern.Muted, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+            bars.forEach { (label, _) ->
+                Text(label, color = MugiModern.Muted, fontSize = if (narrow) 10.sp else 11.sp, maxLines = 1, softWrap = false, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
             }
         }
         if (empty) Text(
-            "No recorded watch time in the last 7 days", color = MugiModern.Muted, fontSize = 13.sp,
+            "No recorded watch time in this period", color = MugiModern.Muted, fontSize = 13.sp,
             textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.Center),
         )
     }
+    if (!empty) Text(
+        "Total ${formatMinutes(bars.sumOf { it.second })}", color = MugiModern.Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp),
+    )
 }

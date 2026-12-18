@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 /** Connects the Watch side's plugin screens and source list to Aniyomi extensions. */
 internal class AniyomiPluginHost(private val app: Application) : FenrirPluginHost {
@@ -59,6 +60,7 @@ internal class AniyomiPluginHost(private val app: Application) : FenrirPluginHos
                     nsfw = ext.nsfw,
                     hasUpdate = update,
                     source = fenrirSourceLabel(availableByPkg[ext.pkg]?.repo),
+                    repoUrl = availableByPkg[ext.pkg]?.repo,
                 )
             } + untrusted.map { ext ->
                 FenrirPluginItem(
@@ -117,6 +119,21 @@ internal class AniyomiPluginHost(private val app: Application) : FenrirPluginHos
     override fun install(id: String) = AniyomiExtensions.install(id)
     override fun uninstall(id: String) = AniyomiExtensions.uninstall(id)
     override fun trust(id: String) = AniyomiExtensions.trust(id)
+
+    // ------------------------------------------------------------------ plugin updates
+    private val autoRepos by lazy { FenrirAutoUpdateRepos(app, id) }
+    override fun autoUpdateRepos(): Set<String> = autoRepos.get()
+    override fun setAutoUpdate(repo: String, on: Boolean) = autoRepos.set(repo, on)
+    override suspend fun refreshAndWait(timeoutMs: Long) {
+        kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { AniyomiExtensions.refreshNow() }
+    }
+    override suspend fun updateNow(id: String, automatic: Boolean): Boolean =
+        AniyomiExtensions.updateNow(id, requireSameSigner = automatic)
+    /** One after another, so the messages and the busy bar follow each update. */
+    override fun updateAll() {
+        val ids = updates.map { it.id }
+        scope.launch { ids.forEach { runCatching { AniyomiExtensions.updateNow(it, requireSameSigner = false) } } }
+    }
 
     // ------------------------------------------------------------------ Fenrir: backup
     // Same settings file AniyomiExtensions keeps ("fenrir_aniyomi"): repositories, trusted

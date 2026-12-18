@@ -1222,7 +1222,7 @@ fun HomeScreen(
                         label = "HomeHeroLoading",
                     ) { isLoading ->
                         when {
-                            isLoading && com.nuvio.app.mugi.mugiOn() -> com.nuvio.app.mugi.MugiCompassLoader(
+                            isLoading && com.nuvio.app.mugi.mugiOn() && !com.nuvio.app.mugi.MugiAppStyle.modern -> com.nuvio.app.mugi.MugiCompassLoader(
                                 modifier = Modifier.padding(top = 24.dp),
                             )
 

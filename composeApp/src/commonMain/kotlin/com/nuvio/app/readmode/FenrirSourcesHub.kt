@@ -169,6 +169,9 @@ private fun SourcesHub() {
                     ).joinToString(" · ").ifBlank { host.subtitle },
                 ) { FenrirSourcesHub.go(FenrirSourcesHub.Screen.Plugins(host.id)) }
             }
+            if (FenrirPlugins.all.isNotEmpty()) {
+                item(key = "plugin-updates") { FenrirPluginUpdatesCard() }
+            }
             if (FenrirPlugins.all.isNotEmpty() && FenrirPluginBackup.files != null) {
                 item(key = "plugin-backup") { FenrirPluginBackupCard() }
             }
@@ -635,4 +638,57 @@ private fun fenrirConfigureUrl(addon: com.nuvio.app.features.addons.ManagedAddon
     val path = base.substringAfter("://").substringAfter('/', "")
     val configurable = hints?.configurable == true || hints?.configurationRequired == true || path.isNotBlank()
     return if (configurable && base.startsWith("http")) "$base/configure" else null
+}
+
+/**
+ * Plugin updates (Round 16 later round): "Update all" for CloudStream plugins and Aniyomi extensions together, and the
+ * daily check with its notification. Auto-update is turned on per repository in each plugin list (Repositories).
+ */
+@Composable
+private fun FenrirPluginUpdatesCard() {
+    val hosts = FenrirPlugins.all
+    val states = hosts.map { it.state.collectAsStateWithLifecycle().value }
+    val count = states.sumOf { st -> st.installed.count { it.hasUpdate && !it.needsTrust } }
+    val busy = states.any { it.busy }
+    val daily by FenrirPluginUpdates.enabled.collectAsStateWithLifecycle()
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(16.dp)).background(Card).padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Plugin updates", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text(
+                    when {
+                        busy -> "Checking and updating…"
+                        count == 0 -> "Everything is up to date"
+                        count == 1 -> "1 update available"
+                        else -> "$count updates available"
+                    },
+                    color = HubMuted,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            if (count > 0) {
+                PillButton("Update all", filled = true) { if (!busy) hosts.forEach { it.updateAll() } }
+            } else {
+                PillButton("Check now", filled = false) {
+                    if (!busy) {
+                        hosts.forEach { it.refresh() }
+                        FenrirPluginUpdates.checkNow?.invoke()
+                    }
+                }
+            }
+        }
+        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Check every day", color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "A notification when there's a new version. Turn on Auto-update for a repository (in its plugin list) to update its plugins by themselves.",
+                    color = HubMuted,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Switch(checked = daily, onCheckedChange = { FenrirPluginUpdates.setEnabled(it) })
+        }
+    }
 }

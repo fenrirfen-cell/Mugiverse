@@ -67,6 +67,8 @@ internal class ReadModeController(
 
     /** From the Read side (called by Tsundoku's switch). */
     fun openWatch(activity: Activity) {
+        // Watch from the Library (locked or not): straight to Cinema as the active profile, no intro / chooser (r736)
+        com.nuvio.app.readmode.MugiQuietStart.requested = true
         // tell the Watch side to show Watch (not whatever mode it was last on)
         com.nuvio.app.mugi.MugiModeRequest.request(com.nuvio.app.mugi.MugiMode.WATCH)
         bringWatchToFront(activity)

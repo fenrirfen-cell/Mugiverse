@@ -19,10 +19,14 @@ internal val SettingsIslandFallbackHeight: Dp = 126.dp
  */
 internal fun settingsIslandOverlayPadding(measuredBar: Dp, navInset: Dp): Dp =
     if (measuredBar > 0.dp) {
-        (measuredBar - navInset + 6.dp).coerceAtLeast(0.dp)
+        // r736: the last row ends a comfortable gap above the island, not touching it (was 6 dp)
+        (measuredBar - navInset + SettingsEndGap).coerceAtLeast(0.dp)
     } else {
-        SettingsIslandFallbackHeight + 6.dp
+        SettingsIslandFallbackHeight + SettingsEndGap
     }
+
+/** Clear gap between the end of a settings list and the island (r736 handoff: end-of-list clearance). */
+internal val SettingsEndGap: Dp = 28.dp
 
 /**
  * Settings pages opened full screen (outside the main tabs) get no overlay padding from the tabs, so

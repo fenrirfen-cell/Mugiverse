@@ -187,6 +187,8 @@ class FenrirHeroPage(
     val textlessLookup: Boolean = true,
     /** Spotlight: fill the 16:9 area (for very wide banners) instead of showing the picture whole. */
     val fill: Boolean = false,
+    /** r736 (Asian Drama hero): year · genre and the rating on ONE line, so the footer is tighter. */
+    val compactMeta: Boolean = false,
 )
 
 /**
@@ -315,7 +317,23 @@ fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, mod
                             Text(p.title, color = Color.White, fontSize = 30.sp, lineHeight = 33.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                    if (!p.meta.isNullOrBlank()) {
+                    val inlineRating = aetherBleed && p.compactMeta && p.audio == null
+                    if (inlineRating && (!p.meta.isNullOrBlank() || p.rating != null)) {
+                        Spacer(Modifier.height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            p.rating?.let {
+                                Text(
+                                    "★ $it", color = Color(0xFF141414), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(Gold).padding(horizontal = 7.dp, vertical = 2.dp),
+                                )
+                                Spacer(Modifier.width(10.dp))
+                            }
+                            if (!p.meta.isNullOrBlank()) Text(
+                                p.meta, color = Color(0xFFF4F4F7), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                style = androidx.compose.ui.text.TextStyle(shadow = heroShadow),
+                            )
+                        }
+                    } else if (!p.meta.isNullOrBlank()) {
                         Spacer(Modifier.height(6.dp))
                         if (mugiWatch) {
                             Text(p.meta, color = Color(0xFFF1E4C8), fontSize = 14.sp, fontFamily = com.nuvio.app.mugi.MugiPlayfair, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -328,7 +346,7 @@ fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, mod
                             Text(p.meta, color = Color(0xFFCDCDD7), fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                    if (p.rating != null || p.audio != null) {
+                    if (!inlineRating && (p.rating != null || p.audio != null)) {
                         Spacer(Modifier.height(8.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             p.rating?.let {
@@ -341,7 +359,7 @@ fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, mod
                             p.audio?.let { Text(it, color = Color(0xFFCDCDD7), fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold) }
                         }
                     }
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(if (inlineRating) 10.dp else 14.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (mugiWatch) {
                             com.nuvio.app.mugi.MugiPlayButton(p.onPlay)

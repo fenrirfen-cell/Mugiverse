@@ -244,6 +244,8 @@ class NuvioReadApplication : App() {
         }
         // The opening animation also plays when the app opens straight on Read (once per start).
         EmbeddedHost.splash = {
+            // starting straight into the locked Library: the lock is the gate; keep the active profile (r736)
+            if (eu.kanade.tachiyomi.vault.Vault.readLockedFlow.value) com.nuvio.app.readmode.MugiQuietStart.requested = true
             com.nuvio.app.readmode.FenrirSplash()
             com.nuvio.app.readmode.FenrirWhatsNewCard()
         }
@@ -305,6 +307,8 @@ class NuvioReadApplication : App() {
         if (com.nuvio.app.core.storage.MugiLocalProfileGate.pluginsAllowed) {
             FenrirPlugins.aniyomi = AniyomiPluginHost(this)
             FenrirPlugins.cloudStream = CloudStreamPluginHost(this)
+            // Daily plugin update check + notification, optional auto-update per repository (Settings → Sources)
+            runCatching { com.nuvio.app.readmode.FenrirPluginUpdateNotifier.install(this) }
         }
         // Backup of both (Downloads/Fenrir Vault, kept when the app is deleted; restore in Settings → Sources).
         com.nuvio.app.readmode.FenrirPluginBackup.files = com.nuvio.app.readmode.FenrirBackupFilesAndroid(this)

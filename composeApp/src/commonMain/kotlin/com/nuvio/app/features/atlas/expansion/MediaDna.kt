@@ -177,6 +177,14 @@ fun mediaDna(
  * their coverage; no personality claims, no scores. Reading appears only when Captain's Log may show
  * reading, and only the regular Library. Can be hidden.
  */
+/** Media DNA's filters and open sections, kept across a title page (Back returns to the same view); reset on leaving. */
+object DnaMemory {
+    val range = androidx.compose.runtime.mutableStateOf(DnaRange.ALL)
+    val genresOpen = androidx.compose.runtime.mutableStateOf(false)
+    val seeAll = androidx.compose.runtime.mutableStateOf(false)
+    fun reset() { range.value = DnaRange.ALL; genresOpen.value = false; seeAll.value = false }
+}
+
 @Composable
 fun MediaDnaSection(
     inputs: VoyageInputs,
@@ -186,9 +194,10 @@ fun MediaDnaSection(
     statsInLog: Boolean = false,
 ) {
     val x by AtlasXStore.data.collectAsState()
-    var range by remember { mutableStateOf(DnaRange.ALL) }
+    // r736: kept while a recommended title's page is open, so Back finds Media DNA exactly as it was left
+    var range by DnaMemory.range
     var how by remember { mutableStateOf(false) }
-    var genresOpen by remember { mutableStateOf(false) }
+    var genresOpen by DnaMemory.genresOpen
     if (x.dnaHidden) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Media DNA is hidden", color = X.Muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
@@ -328,7 +337,7 @@ fun MediaDnaSection(
  */
 @Composable
 private fun DnaPicksAndFavourites(inputs: VoyageInputs, showReading: Boolean, dna: MediaDnaResult, compact: Boolean = false) {
-    var seeAll by remember { mutableStateOf(false) }
+    var seeAll by DnaMemory.seeAll
     val now = remember { nowMs() }
     val isPrivate: (Long) -> Boolean = { runCatching { VoyageBridge.isPrivateBook(it) }.getOrDefault(true) }
     val picks = remember(inputs, showReading, dna.genres) {
