@@ -94,6 +94,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
+          exec > >(tee /tmp/check.log) 2>&1
           NEW=$(ls androidApp/build/outputs/apk/full/fast/*.apk | head -n1)
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)
           "$BT/aapt2" dump badging "$NEW" | grep -E "^package"
@@ -138,6 +139,8 @@ jobs:
             echo "- Tag: ${{ steps.req.outputs.tag }}"
             echo "- Steps: build=${{ steps.build.outcome }} check=${{ steps.check.outcome }} post=${{ steps.post.outcome }}"
             echo
+            echo '## APK check output'
+            echo '```'; cat /tmp/check.log 2>/dev/null | tail -40; echo '```'
             echo '## Errors / last lines of the Gradle build'
             echo '```'
             if [ -f /tmp/build.log ]; then grep -E "^e: |error:|FAILURE|What went wrong" -A3 /tmp/build.log | head -150; echo ...; tail -40 /tmp/build.log; else echo "(build step did not run)"; fi
