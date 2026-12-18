@@ -98,7 +98,9 @@ jobs:
           NEW=$(ls androidApp/build/outputs/apk/full/fast/*.apk | head -n1)
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)
           "$BT/aapt2" dump badging "$NEW" | grep -E "^package"
-          gh release download fenrir-1.1.0-beta.3-r649 -p '*.apk' -D old -R "$GITHUB_REPOSITORY"
+          REF=$(gh release list -R "$GITHUB_REPOSITORY" -L 40 --json tagName -q '.[].tagName' | grep '^fenrir-' | head -1)
+          echo "Comparing the signing key with $REF"
+          gh release download "$REF" -p '*.apk' -D old -R "$GITHUB_REPOSITORY"
           OLD=$(ls old/*.apk | head -n1)
           c1=$("$BT/apksigner" verify --print-certs "$NEW" | grep "SHA-256" | head -1 | awk '{print $NF}')
           c2=$("$BT/apksigner" verify --print-certs "$OLD" | grep "SHA-256" | head -1 | awk '{print $NF}')
