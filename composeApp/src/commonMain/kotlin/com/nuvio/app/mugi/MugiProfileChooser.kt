@@ -351,7 +351,7 @@ internal fun PinDialog(title: String, onDismiss: () -> Unit, canRecover: Boolean
     MugiSecureDialog(title = title, onDismiss = onDismiss, confirmLabel = "OK", onConfirm = check) {
         MugiSecureField(pin, { pin = it.filter(Char::isDigit).take(8); error = null }, "PIN", error)
         if (canRecover && MugiLocalProfiles.hasRecoveryCode?.invoke() == true) {
-            TextButton(onClick = { recovering = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Forgot PIN?", color = if (MugiLookChoice.isModern()) Color(0xFF7DD3FC) else Color.Unspecified) }
+            TextButton(onClick = { recovering = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Forgot PIN?", color = if (MugiLookChoice.isModern()) Color(0xFFC9A7FF) else Color.Unspecified) }
         }
     }
 }

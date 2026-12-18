@@ -51,7 +51,7 @@ import androidx.compose.ui.unit.sp
  * 210 ms — layout and every tap target stay at their full-size positions.
  */
 object MugiFold {
-    val Cyan = Color(0xFF19F4FF)
+    val Cyan = Color(0xFFC9A7FF)
     val Night = Color(0xFF010F19)
     val Secondary = Color(0xFFB5C5D4)
     val SecretAccent = Color(0xFFFF797D)
@@ -72,7 +72,7 @@ object MugiFold {
         // owner (39050): the Cinema island takes the reading island's look — dense navy glass, a quiet light outline with
         // small violet / cyan reflections, soft light pooled under it (same values as Read's dock)
         val violet = Color(0xFFA293FF)
-        val cyan = Color(0xFF6FEBFF)
+        val cyan = Color(0xFFD9B8FF)
         drawRoundRect(violet.copy(alpha = 0.07f), origin, glassSize, radius, style = Stroke(10.dp.toPx()))
         fun bloom(p: Offset, r: Float, c: Color) = drawCircle(Brush.radialGradient(listOf(c, Color.Transparent), p, r), r, p)
         val br = h * 0.52f

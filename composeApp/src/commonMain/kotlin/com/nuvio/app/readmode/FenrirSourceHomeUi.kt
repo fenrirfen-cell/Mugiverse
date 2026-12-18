@@ -215,7 +215,7 @@ private fun pickerColors(): PickerColors {
             mugi = false, background = m.Background, surface = m.Surface, selected = a.copy(alpha = 0.12f),
             border = m.Border, title = m.Text, text = m.Text, secondary = m.Muted,
             accent = a, primaryButton = a, buttonBorder = m.Border, divider = m.Border,
-            onPrimary = Color(0xFF06222E),
+            onPrimary = Color(0xFF1A0A33),
         )
     }
     val ani = com.nuvio.app.mugi.MugiAniMode.on.value
@@ -1421,10 +1421,10 @@ fun MugiSourceTitle(modifier: Modifier = Modifier, onPicked: () -> Unit = {}) {
         Spacer(Modifier.height(4.dp))
         Row(tap, verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(20.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFF19F4FF)),
+                Modifier.size(20.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFFC9A7FF)),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(name.take(1).uppercase(), color = Color(0xFF06222E), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(name.take(1).uppercase(), color = Color(0xFF1A0A33), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
             Spacer(Modifier.width(8.dp))
             Text(

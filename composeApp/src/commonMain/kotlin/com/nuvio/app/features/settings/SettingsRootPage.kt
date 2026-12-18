@@ -373,7 +373,7 @@ internal object MugiSettingsNav {
 private object MugiSettingsColors {
     private val modern get() = com.nuvio.app.mugi.MugiAppStyle.modern
     // Modern: graphite; Voyage: ocean navy (palette.json). Gold only for decorative things.
-    val Card get() = if (modern) androidx.compose.ui.graphics.Color(0xFF191D23) else androidx.compose.ui.graphics.Color(0xFF0C2639)
+    val Card get() = if (modern) androidx.compose.ui.graphics.Color(0xFF1C1430) else androidx.compose.ui.graphics.Color(0xFF0C2639)
     val Gold = androidx.compose.ui.graphics.Color(0xFFD4AF70)
     val Accent get() = com.nuvio.app.mugi.MugiAccent.current()
     val Text = androidx.compose.ui.graphics.Color(0xFFF5F7FA)
@@ -933,7 +933,7 @@ private fun MugiPrivacySwitch(
                 checked = checked,
                 onCheckedChange = onChange,
                 colors = androidx.compose.material3.SwitchDefaults.colors(
-                    checkedThumbColor = androidx.compose.ui.graphics.Color(0xFF06222E),
+                    checkedThumbColor = androidx.compose.ui.graphics.Color(0xFF1A0A33),
                     checkedTrackColor = com.nuvio.app.mugi.MugiAether.Accent,
                 ),
             )
@@ -1018,7 +1018,7 @@ private fun MugiAccentPicker() {
                         Spacer(Modifier.width(8.dp))
                         Text(
                             if (chosen) "✓ $name" else name,
-                            color = if (chosen) androidx.compose.ui.graphics.Color(0xFF0D0F12) else MugiSettingsColors.Text,
+                            color = if (chosen) androidx.compose.ui.graphics.Color(0xFF0F0A1A) else MugiSettingsColors.Text,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                         )
@@ -1153,7 +1153,7 @@ private fun AppStyleInlineRow() {
                 }
                 Text(
                     (if (on) "✓ " else "") + s.title,
-                    color = if (on) androidx.compose.ui.graphics.Color(0xFF06222E) else com.nuvio.app.mugi.MugiModern.Text,
+                    color = if (on) androidx.compose.ui.graphics.Color(0xFF1A0A33) else com.nuvio.app.mugi.MugiModern.Text,
                     fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(50))
                         .background(if (on) com.nuvio.app.mugi.MugiMode.WATCH.accent else androidx.compose.ui.graphics.Color.Transparent)
@@ -1188,7 +1188,7 @@ private fun StartupInlineRow() {
                 val on = start == s
                 Text(
                     (if (on) "✓ " else "") + s.title,
-                    color = if (on) androidx.compose.ui.graphics.Color(0xFF06222E) else com.nuvio.app.mugi.MugiModern.Text,
+                    color = if (on) androidx.compose.ui.graphics.Color(0xFF1A0A33) else com.nuvio.app.mugi.MugiModern.Text,
                     fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(50))
                         .background(if (on) com.nuvio.app.mugi.MugiAether.Accent else androidx.compose.ui.graphics.Color.Transparent)
@@ -1255,7 +1255,7 @@ private fun StreamingServicesRow() {
         }
         androidx.compose.material3.Switch(
             colors = androidx.compose.material3.SwitchDefaults.colors(
-                checkedThumbColor = androidx.compose.ui.graphics.Color(0xFF06222E),
+                checkedThumbColor = androidx.compose.ui.graphics.Color(0xFF1A0A33),
                 checkedTrackColor = com.nuvio.app.mugi.MugiAether.Accent,
             ),
             checked = alerts,
@@ -1276,7 +1276,7 @@ private fun StreamingServicesRow() {
 private fun AppStyleTiles() {
     val style = com.nuvio.app.mugi.MugiAppStyle.style
     val ice = com.nuvio.app.mugi.MugiAether.Accent
-    val ink = androidx.compose.ui.graphics.Color(0xFF06222E)
+    val ink = androidx.compose.ui.graphics.Color(0xFF1A0A33)
     val text = com.nuvio.app.mugi.MugiModern.Text
     val muted = com.nuvio.app.mugi.MugiModern.Muted
     androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp)) {

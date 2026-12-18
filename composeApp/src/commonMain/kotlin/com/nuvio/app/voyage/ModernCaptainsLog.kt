@@ -418,7 +418,7 @@ private fun LogChipRow(labels: List<String>, selected: Int, onPick: (Int) -> Uni
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(labels[i], color = if (on) Color(0xFF06222E) else MugiModern.Text, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
+                Text(labels[i], color = if (on) Color(0xFF1A0A33) else MugiModern.Text, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
             }
         }
     }

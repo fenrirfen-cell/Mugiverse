@@ -83,8 +83,8 @@ object MugiAether {
     }
 
     /** Ice blue, the approved Aether accent (Modern). */
-    val Accent = Color(0xFF7DD3FC)
-    private val OnAccent = Color(0xFF06222E)
+    val Accent = Color(0xFFC9A7FF)
+    private val OnAccent = Color(0xFF1A0A33)
 
     /**
      * The Cinema side last shown (Watch's Home = Movies/TV, or Ani-Drama), where Library returns to.

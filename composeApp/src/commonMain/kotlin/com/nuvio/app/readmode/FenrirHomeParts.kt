@@ -53,7 +53,7 @@ import coil3.compose.AsyncImage
 
 private val Gold = Color(0xFFF5C518)
 // Modern uses its accent (ice blue); Fenrir and Voyage keep coral red
-private val HomeOnRed: Color get() = if (com.nuvio.app.mugi.MugiAppStyle.modern && com.nuvio.app.mugi.mugiOnNow()) Color(0xFF06222E) else Color.White
+private val HomeOnRed: Color get() = if (com.nuvio.app.mugi.MugiAppStyle.modern && com.nuvio.app.mugi.mugiOnNow()) Color(0xFF1A0A33) else Color.White
 private val HomeRed: Color get() = if (com.nuvio.app.mugi.MugiAppStyle.modern && com.nuvio.app.mugi.mugiOnNow()) com.nuvio.app.mugi.MugiAether.Accent else Color(0xFFFF4D57)
 private val MutedText = Color(0xFF8C8C98)
 

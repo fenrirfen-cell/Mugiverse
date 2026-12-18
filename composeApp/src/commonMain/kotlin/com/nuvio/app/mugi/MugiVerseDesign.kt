@@ -51,9 +51,9 @@ import kotlin.math.sin
 
 enum class MugiMode(val title: String, val description: String, private val voyageAccent: Color, private val modernAccent: Color) {
     // Modern: one accent everywhere (ice blue, #7DD3FC); Voyage keeps its world colours
-    WATCH("Watch", "Movies & TV", Color(0xFFB82430), Color(0xFF7DD3FC)),
-    ANI_DRAMA("Ani-Drama", "Anime & drama", Color(0xFF903BDD), Color(0xFF7DD3FC)),
-    READ("Read", "Manga & novels", Color(0xFFCBA34F), Color(0xFF7DD3FC));
+    WATCH("Watch", "Movies & TV", Color(0xFFB82430), Color(0xFFC9A7FF)),
+    ANI_DRAMA("Ani-Drama", "Anime & drama", Color(0xFF903BDD), Color(0xFFC9A7FF)),
+    READ("Read", "Manga & novels", Color(0xFFCBA34F), Color(0xFFC9A7FF));
 
     /** This world's accent in the app style in use (Modern or Voyage). */
     val accent: Color get() = if (MugiAppStyle.modern) modernAccent else voyageAccent
@@ -97,13 +97,30 @@ object MugiAppStyle {
 
 /** Modern's shared colours (graphite surfaces; each world adds its accent). */
 object MugiModern {
-    val Background = Color(0xFF0D0F12)
-    val Surface = Color(0xFF191D23)
-    val SurfaceHigh = Color(0xFF262A34)
-    val Border = Color(0xFF2E323D)
+    // owner Dec 18: Amethyst (was graphite)
+    val Background = Color(0xFF0F0A1A)
+    val Surface = Color(0xFF1C1430)
+    val SurfaceHigh = Color(0xFF2A1E44)
+    val Border = Color(0xFF3E2C60)
     val Text = Color(0xFFF5F7FA)
     val Muted = Color(0xFFB9BEC9)
 }
+
+/**
+ * Owner Dec 18 (Amethyst): the Cinema page — deep purple base with a violet light on the left and a soft lavender
+ * light on the right (the Library keeps its own navy).
+ */
+fun Modifier.mugiAmethystPage(): Modifier = this.then(Modifier.drawBehind {
+    drawRect(MugiModern.Background)
+    fun glow(x: Float, y: Float, r: Float, c: Color, a: Float) {
+        val p = androidx.compose.ui.geometry.Offset(size.width * x, size.height * y)
+        val radius = size.width * r
+        drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(c.copy(alpha = a), Color.Transparent), p, radius), radius, p)
+    }
+    glow(-0.05f, 0.25f, 0.9f, Color(0xFF9B6BFF), 0.22f)
+    glow(1.05f, 0.65f, 0.95f, Color(0xFFDCAAFF), 0.12f)
+    glow(0.4f, 1.0f, 0.8f, Color(0xFF9B6BFF), 0.10f)
+})
 
 /** The MugiVerse shell in its Modern style. */
 @Composable
@@ -358,7 +375,7 @@ fun WatchKindSelector(value: WatchKind,onChange:(WatchKind)->Unit,modifier:Modif
                 Box(Modifier.weight(1f).fillMaxHeight().clip(shape)
                     .then(if(selected) Modifier.background(if (modern) Brush.verticalGradient(listOf(MugiMode.WATCH.accent, MugiMode.WATCH.accent)) else Brush.verticalGradient(listOf(Color(0xFFDE3038),Color(0xFF8B1019)))) else Modifier)
                     .clickable(role=Role.Tab,onClickLabel=kind.label){onChange(kind)},contentAlignment=Alignment.Center) {
-                    Text(kind.label,color=if(selected) (if (com.nuvio.app.mugi.MugiAppStyle.modern) Color(0xFF06222E) else Color.White) else if (modern) MugiModern.Text else Color(0xFFF4E5C7),
+                    Text(kind.label,color=if(selected) (if (com.nuvio.app.mugi.MugiAppStyle.modern) Color(0xFF1A0A33) else Color.White) else if (modern) MugiModern.Text else Color(0xFFF4E5C7),
                         fontFamily=if (modern) null else MugiPlayfair,fontWeight=FontWeight.Bold,
                         fontSize=if(compact) 12.sp else 19.sp,maxLines=1)
                 }
@@ -478,7 +495,7 @@ fun ThreeTidesIntro(logo:Painter,onFinished:()->Unit,modifier:Modifier=Modifier,
 }
 
 /** Readable text on a filled colour: dark ink on light fills (ice blue, gold), white on dark ones. */
-fun mugiOnFill(fill: Color): Color = if (fill.luminance() > 0.45f) Color(0xFF06222E) else Color.White
+fun mugiOnFill(fill: Color): Color = if (fill.luminance() > 0.45f) Color(0xFF1A0A33) else Color.White
 
 /**
  * MugiVerse Modern Liquid Glass — ONE material for Cinema and Library.
@@ -516,10 +533,10 @@ fun androidx.compose.ui.Modifier.mugiCoverEdge(radius: androidx.compose.ui.unit.
 var mugiBlurSupported: Boolean = true
 
 object MugiGlass {
-    // GLASS-TOKENS-BEGIN (kept identical in tsundoku MugiReadGlass)
+    // GLASS-TOKENS-BEGIN (same token names as tsundoku MugiReadGlass; owner Dec 18: Cinema is amethyst, the Library navy)
     /** Body with its reflection: a lit top fading into deep smoke; ~95–97 % opaque so text never fights art. */
     val Smoke: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-        0f to Color(0xF2353A45), 0.38f to Color(0xF5222630), 1f to Color(0xF8161920),
+        0f to Color(0xF23A2A5A), 0.38f to Color(0xF5261C40), 1f to Color(0xF81A1430),
     )
     /** Edge: a clear rim, brightest along the top, never neon. */
     val Edge: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.verticalGradient(
@@ -527,11 +544,11 @@ object MugiGlass {
     )
     /** Island body: the same glass, a touch denser so labels stay clear over bright art. */
     val Island: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-        0f to Color(0xF7373C47), 0.4f to Color(0xFA22262F), 1f to Color(0xFC121419),
+        0f to Color(0xF73C2C5C), 0.4f to Color(0xFA261C40), 1f to Color(0xFC160F28),
     )
     /** Mode capsule: its own lighter glass and a brighter rim, so it reads against the island. */
     val CapsuleBody: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-        0f to Color(0xFF4A505C), 0.5f to Color(0xFF2C313A), 1f to Color(0xFF1E2229),
+        0f to Color(0xFF4E3C70), 0.5f to Color(0xFF31244E), 1f to Color(0xFF221A38),
     )
     val CapsuleRim: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.verticalGradient(
         0f to Color(0x8CFFFFFF), 1f to Color(0x33FFFFFF),
@@ -541,25 +558,25 @@ object MugiGlass {
         0f to Color(0x80FFFFFF), 0.5f to Color(0x29FFFFFF), 1f to Color(0x47FFFFFF),
     )
     /** Solid-colour slots (Material menus, sheets, dialogs): the glass body's average. */
-    val Panel = Color(0xFA1D2028)
+    val Panel = Color(0xFA221836)
     /** Adaptive glass tint over blurred artwork: lets the art's colour through, keeps text crisp. */
     val Tint: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
-        0f to Color(0x73101216), 0.55f to Color(0x9E101216), 1f to Color(0xB3101216),
+        0f to Color(0x73140E22), 0.55f to Color(0x9E140E22), 1f to Color(0xB3140E22),
     )
     /** Matching fallback where blur is unavailable (before Android 12): a little denser. */
     val TintNoBlur: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
-        0f to Color(0x99101216), 0.55f to Color(0xB8101216), 1f to Color(0xC7101216),
+        0f to Color(0x99140E22), 0.55f to Color(0xB8140E22), 1f to Color(0xC7140E22),
     )
     /** Even tint for cards whose text runs across the art (Atlas franchise cards). */
     val TintEven: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-        0f to Color(0x9E101216), 1f to Color(0xB8101216),
+        0f to Color(0x9E140E22), 1f to Color(0xB8140E22),
     )
     val TintEvenNoBlur: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-        0f to Color(0xB8101216), 1f to Color(0xCC101216),
+        0f to Color(0xB8140E22), 1f to Color(0xCC140E22),
     )
     /** Clear glass cover (owner's glass-cover reference): diagonal rim, inner rim and corner glint stops. */
     val CoverRim = arrayOf(
-        0f to Color(0x9EFFFFFF), 0.24f to Color(0x4D7DD3FC), 0.55f to Color(0x29FFFFFF), 0.83f to Color(0x61000000), 1f to Color(0x5CFFFFFF),
+        0f to Color(0x9EFFFFFF), 0.24f to Color(0x4DC9A7FF), 0.55f to Color(0x29FFFFFF), 0.83f to Color(0x61000000), 1f to Color(0x5CFFFFFF),
     )
     val CoverInner = arrayOf(
         0f to Color(0x33FFFFFF), 0.5f to Color(0x00FFFFFF), 1f to Color(0x42000000),
@@ -569,7 +586,7 @@ object MugiGlass {
     )
     /** Frosted glass (Continue cards, featured discovery): lighter and a little clearer than smoke, no blur. */
     val Frost: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-        0f to Color(0xD93B4250), 0.45f to Color(0xE0272C36), 1f to Color(0xEB1A1E26),
+        0f to Color(0xD9433460), 0.45f to Color(0xE02C2246), 1f to Color(0xEB1E1630),
     )
     /** Frost's soft top light (drawn over the body). */
     val FrostSheen: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.verticalGradient(
@@ -577,7 +594,7 @@ object MugiGlass {
     )
     /** Island glass (premium smoked): a fully opaque deep body, so nothing behind can show through. */
     val IslandBody: Brush = Brush.verticalGradient(
-        0f to Color(0xFF1F232B), 0.45f to Color(0xFF171A20), 1f to Color(0xFF0F1115),
+        0f to Color(0xFF241A3C), 0.45f to Color(0xFF1B1430), 1f to Color(0xFF130E22),
     )
     /** Island top reflection: a soft sheen over the upper part (drawn over the body). */
     val IslandSheen: Brush = Brush.verticalGradient(
@@ -589,7 +606,7 @@ object MugiGlass {
     )
     /** Island reflective edge: brightest at the top-left, a cool ice turn, dim along the bottom (diagonal). */
     val IslandRim = arrayOf(
-        0f to Color(0x8CFFFFFF), 0.22f to Color(0x407DD3FC), 0.5f to Color(0x1FFFFFFF), 0.8f to Color(0x0FFFFFFF), 1f to Color(0x33FFFFFF),
+        0f to Color(0x8CFFFFFF), 0.22f to Color(0x40C9A7FF), 0.5f to Color(0x1FFFFFFF), 0.8f to Color(0x0FFFFFFF), 1f to Color(0x33FFFFFF),
     )
     /** Island inner rim (inset): a dark line along the bottom for a dimensional edge. */
     val IslandInnerRim: Brush = Brush.verticalGradient(
@@ -597,7 +614,7 @@ object MugiGlass {
     )
     /** Restrained ice light around the compass well (top centre). */
     val IslandLensGlow = arrayOf(
-        0f to Color(0x2E7DD3FC), 0.6f to Color(0x0D7DD3FC), 1f to Color(0x007DD3FC),
+        0f to Color(0x2EC9A7FF), 0.6f to Color(0x0DC9A7FF), 1f to Color(0x00C9A7FF),
     )
     /** Floating shadow colour under the island. */
     val IslandShadow = Color(0xFF000000)
@@ -633,7 +650,7 @@ object MugiGlass {
         val shown by androidx.compose.animation.core.animateFloatAsState(
             lit, androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "modeCapsule",
         )
-        val ice = Color(0xFF7DD3FC)
+        val ice = Color(0xFFC9A7FF)
         val off = Color(0xFF4A505C)
         val shape = androidx.compose.foundation.shape.RoundedCornerShape(50)
         androidx.compose.foundation.layout.Box(

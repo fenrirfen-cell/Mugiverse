@@ -52,7 +52,7 @@ import androidx.compose.ui.window.DialogProperties
  * Layout and material only — every action below calls the existing profile functions.
  */
 
-internal val ProfileGlassBg = Color(0xFF0D0F12)
+internal val ProfileGlassBg = Color(0xFF0F0A1A)
 internal val ProfileMuted = Color(0xFFB9BEC9)
 internal val ProfileDanger = Color(0xFFFF8A80)
 
@@ -152,7 +152,7 @@ internal fun ProfileButton(label: String, enabled: Boolean = true, danger: Boole
     ) {
         Text(
             label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
-            color = when { danger -> ProfileDanger; primary -> Color(0xFF06222E); else -> Color.White },
+            color = when { danger -> ProfileDanger; primary -> Color(0xFF1A0A33); else -> Color.White },
             modifier = Modifier.padding(vertical = 14.dp),
         )
     }

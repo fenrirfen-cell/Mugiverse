@@ -414,7 +414,7 @@ internal fun MugiSourceSwitch(
             ) {
                 Text(
                     label,
-                    color = if (on && modern) Color(0xFF06222E) else if (on) MugiList.Ivory else if (modern) MugiList.Ivory else MugiList.Secondary,
+                    color = if (on && modern) Color(0xFF1A0A33) else if (on) MugiList.Ivory else if (modern) MugiList.Ivory else MugiList.Secondary,
                     fontFamily = MugiList.Serif,
                     fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
                     fontSize = if (modern) 16.sp else 15.sp,
@@ -444,7 +444,7 @@ internal fun MugiChip(label: String, selected: Boolean, onClick: () -> Unit) {
         Text(
             label,
             // dark text on the selected ice blue (Modern)
-            color = if (selected && modern) Color(0xFF06222E) else MugiList.Ivory,
+            color = if (selected && modern) Color(0xFF1A0A33) else MugiList.Ivory,
             fontFamily = MugiList.Serif,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             fontSize = if (modern) 15.sp else 14.sp,
@@ -576,7 +576,7 @@ private fun ModernPosterCard(
         if (progress != null) {
             Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x33FFFFFF))) {
-                    Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight().background(Color(0xFF19F4FF)))
+                    Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight().background(Color(0xFFC9A7FF)))
                 }
                 Spacer(Modifier.width(6.dp))
                 Text("${(progress * 100).toInt().coerceIn(0, 100)}%", color = Color.White, fontSize = 11.sp)

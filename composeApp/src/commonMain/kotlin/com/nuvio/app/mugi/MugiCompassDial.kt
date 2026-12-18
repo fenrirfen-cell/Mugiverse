@@ -35,9 +35,9 @@ object MugiLookChoice {
 val MugiMode.compassRim: Color
     get() = when (this) {
         // Modern: one accent (ice blue) for the whole Cinema; Voyage keeps its mode colours
-        MugiMode.WATCH -> if (MugiAppStyle.modern) Color(0xFF7DD3FC) else Color(0xFFE0313E)
-        MugiMode.ANI_DRAMA -> if (MugiAppStyle.modern) Color(0xFF7DD3FC) else Color(0xFF9B4BEA)
-        MugiMode.READ -> if (MugiAppStyle.modern) Color(0xFF7DD3FC) else Color(0xFFE7A93A)
+        MugiMode.WATCH -> if (MugiAppStyle.modern) Color(0xFFC9A7FF) else Color(0xFFE0313E)
+        MugiMode.ANI_DRAMA -> if (MugiAppStyle.modern) Color(0xFFC9A7FF) else Color(0xFF9B4BEA)
+        MugiMode.READ -> if (MugiAppStyle.modern) Color(0xFFC9A7FF) else Color(0xFFE7A93A)
     }
 
 /**
@@ -114,7 +114,7 @@ object MugiAccent {
 
     fun of(settings: MugiMotionSettings): Color =
         settings.accentHex?.let { runCatching { Color(("FF" + it.removePrefix("#")).toLong(16)) }.getOrNull() }
-            ?: if (settings.modernLook) Color(0xFF83C9F4) else Color(0xFF88CCE8)
+            ?: if (settings.modernLook) Color(0xFFC9A7FF) else Color(0xFF88CCE8)
 
     fun current(): Color = of(MugiMotion.settings.value)
 

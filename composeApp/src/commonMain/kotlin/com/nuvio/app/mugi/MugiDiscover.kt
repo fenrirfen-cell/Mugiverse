@@ -388,7 +388,7 @@ object MugiDiscover {
                         }
                         if (rows.size > 2) Text(
                             if (expanded) "Show less" else "Show all ${list.size}",
-                            color = Color(0xFF7DD3FC), fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
+                            color = Color(0xFFC9A7FF), fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
                             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { expanded = !expanded }
                                 .padding(horizontal = 4.dp, vertical = 4.dp),
                         )
@@ -515,7 +515,7 @@ object MugiDiscover {
                                                 Text(
                                                     g ?: "All genres", fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                                     fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium,
-                                                    color = if (sel) Color(0xFF06222E) else MugiModern.Text,
+                                                    color = if (sel) Color(0xFF1A0A33) else MugiModern.Text,
                                                 )
                                             }
                                         }
@@ -530,7 +530,7 @@ object MugiDiscover {
                         Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(50)).background(MugiAether.Accent)
                             .clickable { onApply(pick); onDismiss() },
                         contentAlignment = Alignment.Center,
-                    ) { Text("Done", color = Color(0xFF06222E), fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+                    ) { Text("Done", color = Color(0xFF1A0A33), fontWeight = FontWeight.Bold, fontSize = 16.sp) }
                 }
             }
         }

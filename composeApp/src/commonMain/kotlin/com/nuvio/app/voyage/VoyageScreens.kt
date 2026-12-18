@@ -2103,7 +2103,7 @@ private fun ModernGift(accent: Color, modifier: Modifier) {
     androidx.compose.foundation.Canvas(modifier) {
         val w = size.width; val h = size.height
         val c = androidx.compose.ui.geometry.Offset(w / 2, h / 2)
-        drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.28f), Color(0xFF191D23), Color.Transparent), center = c, radius = w / 2), radius = w / 2, center = c)
+        drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.28f), Color(0xFF1C1430), Color.Transparent), center = c, radius = w / 2), radius = w / 2, center = c)
         val boxW = w * 0.46f; val boxH = h * 0.30f; val left = c.x - boxW / 2; val top = c.y - boxH * 0.25f
         val lidH = h * 0.10f
         val body = Brush.verticalGradient(listOf(accent, accent.copy(alpha = 0.75f)), startY = top, endY = top + boxH)
@@ -2262,7 +2262,7 @@ private fun ModernBounties(board: List<BountyProgress>, total: Long, onBack: () 
                             Modifier.padding(start = 6.dp).heightIn(min = 36.dp).clip(RoundedCornerShape(18.dp))
                                 .background(if (on) amber else Color.Transparent).border(1.dp, if (on) amber else border, RoundedCornerShape(18.dp))
                                 .clickable(onClickLabel = l) { filter = i }.padding(horizontal = 12.dp, vertical = 8.dp),
-                        ) { Text(l, color = if (on) Color(0xFF0D0F12) else text, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal) }
+                        ) { Text(l, color = if (on) Color(0xFF0F0A1A) else text, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal) }
                     }
                 }
             }

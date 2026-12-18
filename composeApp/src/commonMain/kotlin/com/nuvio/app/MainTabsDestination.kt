@@ -1,5 +1,6 @@
 package com.nuvio.app
 
+import com.nuvio.app.mugi.mugiAmethystPage
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -353,7 +354,7 @@ internal fun MainTabsDestination(
                     // every tab of a mode gets that mode's illustrated background (Search, My List, Settings too)
                     when {
                         // Modern: one calm graphite background in every world (no large artwork loaded)
-                        com.nuvio.app.mugi.MugiAppStyle.modern -> Box(Modifier.fillMaxSize().background(com.nuvio.app.mugi.MugiModern.Background))
+                        com.nuvio.app.mugi.MugiAppStyle.modern -> Box(Modifier.fillMaxSize().mugiAmethystPage())
                         else -> when (mugiMode) {
                         com.nuvio.app.mugi.MugiMode.ANI_DRAMA -> com.nuvio.app.mugi.AniDramaBackdrop(Modifier.fillMaxSize())
                         com.nuvio.app.mugi.MugiMode.WATCH -> com.nuvio.app.mugi.MugiWatchBackground(Modifier.fillMaxSize())

@@ -20,6 +20,10 @@ def tokens(path):
     return out
 
 a, b = tokens(A), tokens(B)
+# Owner Dec 18: Cinema (amethyst) and the Library (navy) now have their own colours, so only the token names
+# and the number of colour stops must still match (the same glass recipe, each side's own tint).
+a = {k: len(v) for k, v in a.items()}
+b = {k: len(v) for k, v in b.items()}
 if a != b:
     for k in sorted(set(a) | set(b)):
         if a.get(k) != b.get(k):

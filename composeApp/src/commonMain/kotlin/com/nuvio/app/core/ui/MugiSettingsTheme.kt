@@ -21,7 +21,7 @@ object MugiSettingsColors {
     val Ivory get() = if (modern) com.nuvio.app.mugi.MugiModern.Text else Color(0xFFF5E8D0)
     val Navy get() = if (modern) com.nuvio.app.mugi.MugiModern.Background else Color(0xFF06141E)
     val Panel get() = if (modern) com.nuvio.app.mugi.MugiModern.Surface else Color(0xFF0B1E2C)
-    val PanelRaised get() = if (modern) com.nuvio.app.mugi.MugiModern.SurfaceHigh else Color(0xFF10283A)
+    val PanelRaised get() = if (modern) com.nuvio.app.mugi.MugiModern.SurfaceHigh else Color(0xFF2C1E48)
     val Muted get() = if (modern) com.nuvio.app.mugi.MugiModern.Muted else Color(0xFFBFAE8E)
     val WatchRed get() = if (modern) world.accent else Color(0xFFC92D35)
 }
