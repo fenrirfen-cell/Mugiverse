@@ -80,7 +80,8 @@ jobs:
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
         run: |
           chmod +x gradlew
-          ./gradlew :androidApp:assembleFullFast --stacktrace
+          set -o pipefail
+          ./gradlew :androidApp:assembleFullFast --stacktrace 2>&1 | tee /tmp/build.log
 
       - name: Friends module tests
         continue-on-error: true
@@ -115,9 +116,29 @@ jobs:
         run: |
           NEW=$(ls androidApp/build/outputs/apk/full/fast/*.apk | head -n1)
           TAG=${{ steps.req.outputs.tag }}
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "$TAG already posted"; exit 0; fi
           cp "$NEW" "MugiVerse-$TAG.apk"
           gh release create "$TAG" "MugiVerse-$TAG.apk" --prerelease --latest=false --target "$GITHUB_SHA" \
             --title "MugiVerse Friends beta ${TAG#friends-beta-} (private)" \
             --notes "${{ steps.req.outputs.notes }}
 
           Private Friends beta: same signing key as the published builds, build number $FENRIR_BUILD_NUMBER. The in-app updater never offers it; the next normal MugiVerse beta installs over it and removes Friends."
+
+      - name: Report (status branch friends-build-status, readable without Actions access)
+        if: always()
+        run: |
+          mkdir -p /tmp/st && cd /tmp/st
+          {
+            echo "# Friends build — run ${{ github.run_id }} ($(date -u +%FT%TZ)), commit ${GITHUB_SHA::7}"
+            echo "- Job status: ${{ job.status }}"
+            echo "- Tag: ${{ steps.req.outputs.tag }}"
+            echo
+            echo '## Errors / last lines of the Gradle build'
+            echo '```'
+            if [ -f /tmp/build.log ]; then grep -E "^e: |error:|FAILURE|What went wrong" -A3 /tmp/build.log | head -150; echo ...; tail -40 /tmp/build.log; else echo "(build step did not run)"; fi
+            echo '```'
+          } > STATUS.md
+          git init -q && git checkout -q -b friends-build-status
+          git -c user.name=github-actions -c user.email=actions@github.com commit -q --allow-empty -m status
+          git add STATUS.md && git -c user.name=github-actions -c user.email=actions@github.com commit -q -m "Friends build status" || true
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:friends-build-status

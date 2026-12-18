@@ -4,3 +4,4 @@ Friends private beta 1 (built from feature/friends-placement = Friends + the new
 - A friend's party invite shows on the Cinema island for 8 s with Join
 - Watch together sits in the title page's action row
 - Server: mugiverse-community-test.mugiverse.workers.dev
+# rerun with status report 2026-12-18T06:45:32Z
