@@ -30,6 +30,13 @@ internal object FriendsWiring {
 
     fun install(app: Application, modes: ReadModeController) {
         if (FriendsConfig.SERVER_URL.isBlank()) return
+        // Settings › Advanced › Experimental › Friends: off by default (one switch for the whole app)
+        val prefs = app.getSharedPreferences("mugi_friends", android.content.Context.MODE_PRIVATE)
+        com.nuvio.app.friends.FriendsSwitch.enabled.value = prefs.getBoolean("experimental_on", false)
+        com.nuvio.app.friends.FriendsSwitch.onChange = { on ->
+            prefs.edit().putBoolean("experimental_on", on).apply()
+            if (on) com.nuvio.app.friends.MugiFriendsAndroid.activity()?.let { runCatching { com.nuvio.app.friends.MugiFriendsAndroid.install(it) } }
+        }
         // Friends works from either side: keep it installed with the activity on screen (Library included)
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
@@ -54,7 +61,7 @@ internal object FriendsWiring {
         FriendsBridge.returnToLibrary = { modes.openReadFromCurrentActivity() }
 
         // the book page's Friends button (never on Secret Library books; the Library checks that too)
-        EmbeddedHost.friendsAvailable = { FriendsBridge.hook != null }
+        EmbeddedHost.friendsAvailable = { FriendsBridge.available }
         EmbeddedHost.friendsBook = { activity, action, title, author, format ->
             FriendsBridge.pendingOpen.value = when (action) {
                 "share" -> FriendsEntry.ShareBook(format, title, author, readTogether = false)

@@ -416,7 +416,9 @@ private fun LazyListScope.mugiSettingsRootContent(
         item(key = "mugi-profile-card") { MugiProfileCard(onSwitchProfileClick) }
         // MugiVerse Friends (private beta builds only): right under your profile (owner-approved placement, Dec 18),
         // with what's new — the Profile tab in the dock shows a dot when this has something
-        if (com.nuvio.app.friends.FriendsBridge.available) item(key = "mugi-friends") {
+        if (com.nuvio.app.friends.FriendsSwitch.supported) item(key = "mugi-friends") {
+            val friendsOn by com.nuvio.app.friends.FriendsSwitch.enabled.collectAsStateWithLifecycle()
+            if (!friendsOn || !com.nuvio.app.friends.FriendsBridge.available) return@item
             val badge by com.nuvio.app.friends.FriendsBridge.badge.collectAsStateWithLifecycle()
             MugiCard(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                 MugiSettingsRow(

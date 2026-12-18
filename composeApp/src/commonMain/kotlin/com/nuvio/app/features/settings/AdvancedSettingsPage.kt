@@ -181,6 +181,18 @@ internal fun MugiAdvancedInline(isTablet: Boolean) {
                 )
             }
         }
+        // Experimental (owner decision, Dec 18): Friends ships in the normal app, off until switched on here
+        if (com.nuvio.app.friends.FriendsSwitch.supported) {
+            val friendsOn by com.nuvio.app.friends.FriendsSwitch.enabled.collectAsStateWithLifecycle()
+            SettingsGroupDivider(isTablet = isTablet)
+            SettingsSwitchRow(
+                title = "Experimental: Friends",
+                description = "Friends, chats, Reading Together and Watch Together with people you invite. Off: no Friends buttons and no connection to the Friends server.",
+                checked = friendsOn,
+                isTablet = isTablet,
+                onCheckedChange = { com.nuvio.app.friends.FriendsSwitch.set(it) },
+            )
+        }
         SettingsGroupDivider(isTablet = isTablet)
         val scope = rememberCoroutineScope()
         var cleared by rememberSaveable { mutableStateOf(false) }
