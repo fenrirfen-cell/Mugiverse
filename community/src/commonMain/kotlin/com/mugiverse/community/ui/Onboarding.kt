@@ -192,7 +192,9 @@ private fun IdentityStep(controller: CommunityController, config: CommunityConfi
     if (config.inviteOnly) {
         OutlinedTextField(
             value = invite,
-            onValueChange = { invite = it.uppercase().take(24) },
+            // kept exactly as typed: the owner's first code has lowercase letters and must match exactly (owner Dec 18);
+            // ordinary invite codes are matched without caring about case on the server
+            onValueChange = { invite = it.trim().take(48) },
             label = { Text("Invite code") },
             supportingText = { Text("Community is invite-only during testing.") },
             singleLine = true,
