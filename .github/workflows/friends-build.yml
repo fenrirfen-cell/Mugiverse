@@ -82,7 +82,13 @@ jobs:
         run: |
           chmod +x gradlew
           set -o pipefail
-          ./gradlew :androidApp:assembleFullFast --stacktrace 2>&1 | tee /tmp/build.log
+          # Maven Central sometimes answers 429 (too many requests): wait and try again, up to 3 times
+          for i in 1 2 3; do
+            if ./gradlew :androidApp:assembleFullFast --stacktrace 2>&1 | tee /tmp/build.log; then break; fi
+            grep -q "429\|Too Many Requests" /tmp/build.log || exit 1
+            [ "$i" = 3 ] && exit 1
+            echo "Rate-limited by Maven Central; waiting before try $((i + 1))"; sleep 90
+          done
 
       - name: Friends module tests
         continue-on-error: true

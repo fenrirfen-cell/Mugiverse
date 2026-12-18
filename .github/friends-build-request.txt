@@ -6,3 +6,4 @@ Friends private beta 2.
 - Send my extensions: share link, QR code, or a card in a Friends chat; your friend's app asks before adding
 - Shared books open your own Library search; Read in my app works
 
+- Settings › Advanced: Experimental Friends switch (off by default; turn it on to use Friends)
