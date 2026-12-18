@@ -82,6 +82,16 @@ jobs:
           curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$CF_API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" > /tmp/sub.json
           SUB=$(jq -r '.result.subdomain // empty' /tmp/sub.json)
           if [ -z "$SUB" ]; then
+            # New accounts have none until the dashboard page is opened; create it through the API instead.
+            for name in mugiverse mugiverse-friends "mugiverse-$(openssl rand -hex 3)"; do
+              curl -s -X PUT -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'Content-Type: application/json' \
+                -d "{\"subdomain\":\"$name\"}" "$CF_API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" > /tmp/sub.json
+              SUB=$(jq -r '.result.subdomain // empty' /tmp/sub.json)
+              [ -n "$SUB" ] && { note "workers.dev subdomain created: $SUB"; break; }
+              note "Could not take $name: $(jq -c '[.errors[]?.message]' /tmp/sub.json)"
+            done
+          fi
+          if [ -z "$SUB" ]; then
             note "FAILED: no workers.dev subdomain on the account yet (open Workers & Pages once in the dashboard and pick one). API said: $(jq -c '[.errors[]?.message]' /tmp/sub.json)"; exit 1
           fi
           echo "WORKER_HOST=$WORKER.$SUB.workers.dev" >> "$GITHUB_ENV"
