@@ -62,3 +62,10 @@ build of this branch behaves exactly like atlas-4.
 Owner claims (claim code + passkey) → creates an invite → friend signs up with it → friend code / QR → title page →
 Watch together → both pick their own source → play / pause / seek from the host → viewer follows → offset +5 s →
 Resync → one person switches to a different source (re-check) → episode change (series).
+
+## Deployed (Dec 17, run 50196680544, branch `friends-deploy`)
+- Worker: https://mugiverse-community-test.mugiverse.workers.dev (answers 401 without sign-in, as expected)
+- Pages: https://mugiverse-friends.pages.dev (rules pages + assetlinks.json for com.fenrirread.app, debug keystore cert)
+- Turnstile widget "MugiVerse Friends" (real keys); Worker secrets set; owner claim code given to Jose once (only its hash is stored).
+- Re-run: push to `friends-deploy`. Results land on `friends-deploy-status` (STATUS.md). Existing secrets are kept.
+- Next: beta-only APK with `MUGI_FRIENDS_SERVER_URL=https://mugiverse-community-test.mugiverse.workers.dev`, then the two-phone check.
