@@ -172,7 +172,8 @@ object MugiAether {
         val shape = RoundedCornerShape(50)
         Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Row(
-                Modifier.widthIn(max = 600.dp).fillMaxWidth().height(toolsRowHeight).padding(horizontal = 16.dp, vertical = toolsRowPad)
+                // Dec 17 (owner approved, landscape mockup): as wide as the Library's rails (no 600 dp cap, same side margin)
+                Modifier.fillMaxWidth().height(toolsRowHeight).padding(horizontal = 12.dp, vertical = toolsRowPad)
                     .clip(shape)
                     .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0x5916405A), Color(0x7702101A))))
                     .border(1.dp, Color(0x33B4DFFF), shape),
@@ -371,7 +372,8 @@ object MugiAether {
     @Composable
     fun CategorySelector(selected: Category, onSelect: (Category) -> Unit, modifier: Modifier = Modifier) {
         Box(modifier.fillMaxWidth().padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-            Row(Modifier.widthIn(max = 600.dp).fillMaxWidth().height(44.dp)) {
+            // Dec 17 (owner approved): spread over the full width like the rail under it (no 600 dp cap)
+            Row(Modifier.fillMaxWidth().height(44.dp)) {
                 Category.entries.forEach { c ->
                     val on = c == selected
                     Column(
