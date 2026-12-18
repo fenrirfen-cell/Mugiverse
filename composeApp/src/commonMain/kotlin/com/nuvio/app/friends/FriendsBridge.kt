@@ -33,6 +33,44 @@ object FriendsBridge {
 
     /** Accepts an invitation and opens its party (set by the Android app). */
     var join: ((FriendsInvite) -> Unit)? = null
+
+    // ---------------------------------------------------------------- reading with friends + "Send my extensions"
+
+    /** Friends asked from outside Cinema (the Library's book page): shown as soon as Cinema is up. */
+    val pendingOpen = MutableStateFlow<FriendsEntry?>(null)
+
+    /** That request came from the Library: Back from Friends goes back there. */
+    var openedFromLibrary: Boolean = false
+    var returnToLibrary: (() -> Unit)? = null
+
+    /** A book from a chat: your own Library search for it (your book opens directly when you have it). */
+    var findBook: ((String) -> Unit)? = null
+
+    /** This phone's extension list, packed (repository addresses and plugin names only). Set by the Android app. */
+    var extensionsPack: (suspend () -> String?)? = null
+    var describeExtensions: ((String) -> String?)? = null
+    /** Adds a friend's list after you said yes; returns what happened, for a short message. */
+    var applyExtensions: (suspend (String) -> String)? = null
+
+    /** A link or chat card asked to add a friend's extensions: Friends asks first ("They run on your phone"). */
+    val pendingImport = MutableStateFlow<Pair<String, String>?>(null)
+
+    const val LINK_HOST = "mugiverse-friends.pages.dev"
+
+    /** The link anyone can open: the list rides after "#", so the website never receives it. */
+    fun extensionsLink(pack: String): String = "https://$LINK_HOST/x#$pack"
+
+    /** An incoming link: true when it was an extensions link (the "add these?" question is then shown). */
+    fun handleLink(url: String): Boolean {
+        val u = url.trim()
+        val pack = when {
+            u.startsWith("https://$LINK_HOST/x") -> u.substringAfter('#', "")
+            u.startsWith("mugiverse://extensions") -> u.substringAfter("d=", "").substringBefore('&')
+            else -> return false
+        }
+        if (pack.isNotBlank() && Regex("^[A-Za-z0-9_-]{16,12000}$").matches(pack)) pendingImport.value = pack to "a link"
+        return true
+    }
 }
 
 data class FriendsBadge(val requests: Int = 0, val chats: Int = 0, val invites: Int = 0) {
@@ -53,6 +91,9 @@ data class FriendsInvite(val partyId: String, val hostName: String, val title: S
 sealed interface FriendsEntry {
     data object Home : FriendsEntry
     data class Party(val partyId: String) : FriendsEntry
+    /** A book from the Library's book page: share it, or [readTogether] to start Reading Together. */
+    data class ShareBook(val format: String, val title: String, val author: String?, val readTogether: Boolean) : FriendsEntry
+    data object ShareExtensions : FriendsEntry
     data class WatchTogether(val mediaKey: String, val mediaType: String, val title: String, val season: Int?, val episode: Int?) : FriendsEntry
 }
 

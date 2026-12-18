@@ -315,6 +315,10 @@ private fun PeoplePane(controller: CommunityController, open: (Screen) -> Unit) 
                 if (showQr) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { FriendQrCode(d.code) }
             }
         }
+        // "Send my extensions" (owner decision, Dec 18): so a friend can use the same sources
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+            GlassPill("Send my extensions", false) { open(Screen.ShareExtensions) }
+        }
         SectionTitle("Add a friend")
         Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
@@ -797,13 +801,13 @@ internal fun ConversationDetails(controller: CommunityController, conversationId
  * start a Watch Party, start Reading Together, or discuss it with friends. Metadata only.
  */
 @Composable
-internal fun ShareTitleScreen(controller: CommunityController, story: StoryIdentity, mediaType: String?, open: (Screen) -> Unit, back: () -> Unit) {
+internal fun ShareTitleScreen(controller: CommunityController, story: StoryIdentity, mediaType: String?, open: (Screen) -> Unit, back: () -> Unit, startWith: String? = null) {
     var chats by remember { mutableStateOf<List<ConversationSummary>>(emptyList()) }
     var chosen by remember { mutableStateOf(setOf<String>()) }
     var recommend by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf("") }
     var status by remember { mutableStateOf<String?>(null) }
-    var discussing by remember { mutableStateOf<String?>(null) }
+    var discussing by remember { mutableStateOf(startWith) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { chats = runCatching { controller.call { it.conversations() } }.getOrDefault(emptyList()).filter { !it.paused } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
@@ -877,6 +881,10 @@ internal fun ShareTitleScreen(controller: CommunityController, story: StoryIdent
 @Composable
 internal fun TitleCardView(controller: CommunityController, card: TitleCard, postId: String?, mine: Boolean, open: (Screen) -> Unit) {
     var state by remember(postId) { mutableStateOf(postId?.let { controller.recommendationState(it) }) }
+    if (card.kind == "extensions") {
+        ExtensionsCardView(controller, card.pack, mine)
+        return
+    }
     Column(Modifier.fillMaxWidth().frostedGlass().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (card.kind == "recommend") Text("Recommended", color = CommunityGlass.IceBlue, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         card.titles.forEach { t ->
@@ -922,3 +930,106 @@ internal fun QrIcon() = Icon(Icons.Rounded.QrCode2, contentDescription = null, t
 
 @Composable
 internal fun Gap(h: Int = 8) = Spacer(Modifier.size(h.dp))
+
+/**
+ * A friend's extension list inside a chat (owner decision, Dec 18). Your app shows what's in it and asks before adding
+ * anything; nothing installs from the card itself.
+ */
+@Composable
+internal fun ExtensionsCardView(controller: CommunityController, pack: String?, mine: Boolean) {
+    val summary = remember(pack) { pack?.let { controller.describeExtensions(it) } }
+    Column(Modifier.fillMaxWidth().frostedGlass().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(if (mine) "Your extensions" else "Extensions from a friend", color = CommunityGlass.Text, fontWeight = FontWeight.SemiBold)
+        Text(summary ?: "This list can't be read by this version of MugiVerse.", color = CommunityGlass.TextMuted, fontSize = 13.sp)
+        Text("Repository addresses and extension names only. No accounts, logins or Debrid.", color = CommunityGlass.TextMuted, fontSize = 12.sp)
+        if (!mine && pack != null && summary != null) {
+            GlassButton("Add all", Modifier.fillMaxWidth()) { controller.importExtensions(pack, "a friend") }
+        }
+    }
+}
+
+/** "Send my extensions": pick Friends chats, or send a link through any chat app, or show a QR code. */
+@Composable
+internal fun ShareExtensionsScreen(controller: CommunityController, back: () -> Unit) {
+    var pack by remember { mutableStateOf<String?>(null) }
+    var loaded by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { pack = runCatching { controller.extensionsPack() }.getOrNull(); loaded = true }
+    var chats by remember { mutableStateOf<List<ConversationSummary>>(emptyList()) }
+    var chosen by remember { mutableStateOf(setOf<String>()) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var showQr by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { chats = runCatching { controller.call { it.conversations() } }.getOrDefault(emptyList()).filter { !it.paused && (it.kind == "dm" || it.kind == "group") } }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
+        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = CommunityGlass.Text) }
+            Text("Send my extensions", color = CommunityGlass.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        }
+        val pack = pack
+        if (pack == null) {
+            Notice(if (loaded) "You haven't added any extension repositories yet." else "Gathering your extensions…")
+            return@Column
+        }
+        Box(Modifier.padding(16.dp)) { ExtensionsCardView(controller, pack, mine = true) }
+        Notice("Stremio add-ons aren't included: their links often hold your Debrid key. Your friend's app asks before adding anything.")
+        SectionTitle("Any chat app")
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GlassPill("Share link", false) { controller.shareExtensionsLink(pack) }
+            GlassPill(if (showQr) "Hide QR" else "QR code", showQr) { showQr = !showQr }
+        }
+        if (showQr) {
+            val link = remember(pack) { controller.extensionsLink(pack) }
+            val modules = remember(link) { link?.let { com.mugiverse.community.qr.qrModules(it) } }
+            if (modules != null) {
+                Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                    androidx.compose.foundation.Canvas(Modifier.size(240.dp)) {
+                        drawRect(androidx.compose.ui.graphics.Color.White)
+                        val quiet = 2
+                        val n = modules.size + quiet * 2
+                        val cell = size.minDimension / n
+                        modules.forEachIndexed { y, row ->
+                            row.forEachIndexed { x, dark ->
+                                if (dark) drawRect(
+                                    androidx.compose.ui.graphics.Color.Black,
+                                    topLeft = androidx.compose.ui.geometry.Offset((x + quiet) * cell, (y + quiet) * cell),
+                                    size = androidx.compose.ui.geometry.Size(cell, cell),
+                                )
+                            }
+                        }
+                    }
+                }
+                Notice("Your friend scans it with their phone's camera.")
+            } else {
+                Notice("This list is too long for a QR code. Use Share link instead.")
+            }
+        }
+        SectionTitle("Friends chats")
+        if (chats.isEmpty()) Notice("No chats yet. Message a friend first.")
+        chats.forEach { c ->
+            val on = c.id in chosen
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Checkbox) { chosen = if (on) chosen - c.id else chosen + c.id }.padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Checkbox(on, null, colors = CheckboxDefaults.colors(checkedColor = CommunityGlass.IceBlue))
+                Text(chatTitle(c), color = CommunityGlass.Text, modifier = Modifier.weight(1f))
+            }
+        }
+        status?.let { Notice(it) }
+        GlassButton("Send", Modifier.padding(16.dp).fillMaxWidth(), enabled = chosen.isNotEmpty()) {
+            scope.launch {
+                var sent = 0
+                for (id in chosen) {
+                    try {
+                        controller.call { it.post(id, NewPost(body = "", card = TitleCard("extensions", emptyList(), pack))) }
+                        sent++
+                    } catch (e: CommunityException) {
+                        status = e.message
+                    }
+                }
+                if (sent > 0) status = "Sent to $sent ${if (sent == 1) "chat" else "chats"}."
+                chosen = emptySet()
+            }
+        }
+    }
+}

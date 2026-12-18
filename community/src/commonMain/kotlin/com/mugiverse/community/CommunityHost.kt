@@ -80,6 +80,24 @@ interface CommunityHost {
     fun readTogether(story: com.mugiverse.community.model.StoryIdentity) {}
 
     /**
+     * "Send my extensions" (owner decision, Dec 18): this phone's extension list, packed (repository addresses and plugin
+     * names only; never accounts, logins, Debrid keys or Stremio add-on links). Null when there's nothing to send.
+     */
+    suspend fun extensionsPack(): String? = null
+
+    /** "3 reading · 2 watching repositories" for a pack, or null if it can't be read. */
+    fun describeExtensions(pack: String): String? = null
+
+    /** A friend's "Add all": the app asks first (they run on this phone), then adds them. */
+    fun importExtensions(pack: String, from: String) {}
+
+    /** Sends the pack as a link through the phone's share menu (any chat app). */
+    fun shareExtensionsLink(pack: String) {}
+
+    /** The same link as text, for the QR code. */
+    fun extensionsLink(pack: String): String? = null
+
+    /**
      * Local reminder for a scheduled Watch Party (no Firebase). The text is fixed by Community and
      * never includes titles, names, messages or spoilers.
      */

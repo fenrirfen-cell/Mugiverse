@@ -132,6 +132,8 @@ class NuvioReadApplication : App() {
         runCatching { VoyageWiring.install(this, modes) }
         // Atlas expansion: its store and the Cinema ↔ Library hand-offs
         runCatching { AtlasExpansionWiring.install(this, modes) }
+        // MugiVerse Friends (private beta builds only): book page Friends, Library search for shared books, extension lists
+        runCatching { FriendsWiring.install(this, modes) }
 
         MainActivityLaunchRedirect.handler = modes::redirectLaunchIfNeeded
 

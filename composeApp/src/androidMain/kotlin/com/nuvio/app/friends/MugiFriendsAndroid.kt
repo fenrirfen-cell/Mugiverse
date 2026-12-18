@@ -160,6 +160,34 @@ private class MugiCommunityHost(private val context: Context, private val activi
         scope.launch { FriendsNav.openTitle(mediaKey) }
     }
 
+    private fun isBook(format: String) = format in setOf("manga", "manhwa", "manhua", "webtoon", "light_novel", "web_novel", "original_web_novel")
+
+    /** Books: your own Library search (your copy opens directly). Shows and films: their Cinema page. */
+    private fun findStory(story: com.mugiverse.community.model.StoryIdentity) {
+        when {
+            isBook(story.format) -> FriendsBridge.findBook?.invoke(story.title)
+            story.mediaKey != null -> openTitle(story.mediaKey!!)
+            else -> com.nuvio.app.core.ui.NuvioToastController.show("Search for \"${story.title}\" in Cinema.")
+        }
+    }
+
+    override fun saveTitle(story: com.mugiverse.community.model.StoryIdentity) = findStory(story)
+    override fun findInMySources(story: com.mugiverse.community.model.StoryIdentity) = findStory(story)
+    override fun readTogether(story: com.mugiverse.community.model.StoryIdentity) = findStory(story)
+
+    override suspend fun extensionsPack(): String? = FriendsBridge.extensionsPack?.invoke()
+    override fun describeExtensions(pack: String): String? = FriendsBridge.describeExtensions?.invoke(pack)
+    override fun importExtensions(pack: String, from: String) { FriendsBridge.pendingImport.value = pack to from }
+    override fun extensionsLink(pack: String): String = FriendsBridge.extensionsLink(pack)
+    override fun shareExtensionsLink(pack: String) {
+        val a = activity() ?: return
+        runCatching {
+            val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(android.content.Intent.EXTRA_TEXT, "My MugiVerse extensions — open this on your phone to add them:\n${FriendsBridge.extensionsLink(pack)}")
+            a.startActivity(android.content.Intent.createChooser(send, "Send my extensions"))
+        }
+    }
+
     /** "Play for the party": the person's own title page and source picker; the player then attaches. */
     override fun watchTogether(mediaKey: String, mediaType: String, title: String, episode: PartyEpisode?) {
         MugiFriendsAndroid.partyMedia.value = mediaKey to episode
@@ -277,8 +305,20 @@ fun FriendsScreenHost() {
             FriendsBridge.pendingWatch.value = null
         }
     }
+    // asked from the Library (book page): open it now that Cinema is showing
+    val asked by FriendsBridge.pendingOpen.collectAsState()
+    LaunchedEffect(asked) {
+        asked?.let { entry = it; FriendsBridge.pendingOpen.value = null }
+    }
+    FriendsImportQuestion()
     val e = entry ?: return
-    BackHandler { entry = null }
+    BackHandler {
+        entry = null
+        if (FriendsBridge.openedFromLibrary) {
+            FriendsBridge.openedFromLibrary = false
+            FriendsBridge.returnToLibrary?.invoke()
+        }
+    }
     Box(Modifier.fillMaxSize()) {
         CommunityRoot(
             MugiFriendsAndroid.controller,
@@ -286,11 +326,54 @@ fun FriendsScreenHost() {
                 FriendsEntry.Home -> CommunityEntry.Home
                 is FriendsEntry.WatchTogether -> CommunityEntry.StartWatchParty(e.mediaKey, e.mediaType, e.title, e.season, e.episode)
                 is FriendsEntry.Party -> CommunityEntry.OpenParty(e.partyId)
+                is FriendsEntry.ShareBook -> CommunityEntry.ShareTitle(
+                    com.mugiverse.community.model.StoryIdentity(format = e.format, title = e.title, author = e.author),
+                    null,
+                    startWith = if (e.readTogether) "reading" else null,
+                )
+                FriendsEntry.ShareExtensions -> CommunityEntry.ShareExtensions
             },
             onExit = {
                 entry = null
                 MugiFriendsAndroid.refreshBadgeSoon()
+                // opened from the Library's book page: Back goes back there
+                if (FriendsBridge.openedFromLibrary) {
+                    FriendsBridge.openedFromLibrary = false
+                    FriendsBridge.returnToLibrary?.invoke()
+                }
             },
         )
     }
+}
+
+/** "Add these extensions?" for a friend's link or chat card: they run on this phone, so nothing is added without a yes. */
+@Composable
+private fun FriendsImportQuestion() {
+    val ask by FriendsBridge.pendingImport.collectAsState()
+    val (pack, from) = ask ?: return
+    val summary = androidx.compose.runtime.remember(pack) { FriendsBridge.describeExtensions?.invoke(pack) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { FriendsBridge.pendingImport.value = null },
+        title = { androidx.compose.material3.Text("Add these extensions?") },
+        text = {
+            androidx.compose.material3.Text(
+                (summary ?: "This list can't be read by this version of MugiVerse.") +
+                    "\n\nSent by $from. Extensions run on your phone, so only add them if you trust who sent them. " +
+                    "Nothing else comes with them: no accounts, logins or Debrid.",
+            )
+        },
+        confirmButton = {
+            if (summary != null) androidx.compose.material3.TextButton(onClick = {
+                FriendsBridge.pendingImport.value = null
+                scope.launch {
+                    val msg = FriendsBridge.applyExtensions?.invoke(pack) ?: "Extensions can't be added here."
+                    com.nuvio.app.core.ui.NuvioToastController.show(msg)
+                }
+            }) { androidx.compose.material3.Text("Add all") }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = { FriendsBridge.pendingImport.value = null }) { androidx.compose.material3.Text("Cancel") }
+        },
+    )
 }
