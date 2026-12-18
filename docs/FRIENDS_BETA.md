@@ -62,3 +62,14 @@ build of this branch behaves exactly like atlas-4.
 Owner claims (claim code + passkey) → creates an invite → friend signs up with it → friend code / QR → title page →
 Watch together → both pick their own source → play / pause / seek from the host → viewer follows → offset +5 s →
 Resync → one person switches to a different source (re-check) → episode change (series).
+
+## Placement (owner-approved Dec 18) — branch `feature/friends-placement`
+- Profile tab (Cinema dock): Friends row right under the profile card, with counts ("1 invite · 2 new messages") and a
+  count bubble; the Profile tab shows a cyan dot when something is new. (The row moved there from Settings › Media.)
+- Cinema island: a new party invitation replaces the tabs for 8 s ("Ana invited you" · title · Join · ✕), once per
+  invitation per profile. Join accepts and opens the party in Friends.
+- Title page: "Together" (Watch together) is one of the action-row buttons (with My list / Mark watched), not a pill.
+- Counts and invitations: checked every 45 s only while the app is open and signed in to Friends (no background work).
+- Kept: Settings-era Friends screens, the player's Friends panel (status, ±60 s timing, Resync), Watch Party.
+- Build: `.github/workflows/friends-build.yml` (push `.github/friends-build-request.txt`, tag `friends-beta-N`). Posts a
+  test pre-release with the server address inside; the in-app updater never offers it.

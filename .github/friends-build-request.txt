@@ -1,0 +1,6 @@
+friends-beta-1
+Friends private beta 1 (built from feature/friends-placement = Friends + the newest MugiVerse main line).
+- Friends row with counts right under your profile on the Profile tab; cyan dot on the Profile tab when something is new
+- A friend's party invite shows on the Cinema island for 8 s with Join
+- Watch together sits in the title page's action row
+- Server: mugiverse-community-test.mugiverse.workers.dev

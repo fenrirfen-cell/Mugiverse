@@ -1,0 +1,123 @@
+name: Friends beta APK
+
+# Private Friends beta only: builds this branch WITH the Friends server address and posts it as a test pre-release.
+# Started by pushing .github/friends-build-request.txt (line 1: tag, e.g. friends-beta-1; line 2+: notes).
+# The tag never starts with "fenrir-", so the in-app updater never offers it; normal builds never get Friends.
+on:
+  push:
+    branches: ["feature/friends-**"]
+    paths: [".github/friends-build-request.txt"]
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: friends-build-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+          submodules: false
+
+      - name: Get Read side (Tsundoku)
+        run: git submodule update --init tsundoku
+
+      - name: Read request
+        id: req
+        run: |
+          TAG=$(sed -n 1p .github/friends-build-request.txt | tr -d '[:space:]')
+          case "$TAG" in friends-beta-*) ;; *) echo "::error::Tag must start with friends-beta-"; exit 1;; esac
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          { echo "notes<<EOF_NOTES"; sed -n '2,$p' .github/friends-build-request.txt; echo "EOF_NOTES"; } >> "$GITHUB_OUTPUT"
+
+      - name: Build number (installs over the newest MugiVerse build; the next normal beta installs over it again)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          N=$(gh run list -R "$GITHUB_REPOSITORY" --workflow fenrir-build.yml -L 1 --json number -q '.[0].number' 2>/dev/null || echo "")
+          [ -n "$N" ] || N=800
+          echo "FENRIR_BUILD_NUMBER=$N" >> "$GITHUB_ENV"
+          echo "Build number $N"
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Keys and signing key
+        env:
+          LOCAL_PROPERTIES: ${{ secrets.LOCAL_PROPERTIES }}
+          DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+          TRAKT_CLIENT_ID_VAR: ${{ vars.TRAKT_CLIENT_ID }}
+        run: |
+          [ -n "$LOCAL_PROPERTIES" ] && [ -n "$DEBUG_KEYSTORE_B64" ] || { echo "::error::LOCAL_PROPERTIES and DEBUG_KEYSTORE_B64 must be set"; exit 1; }
+          printf '%s\n' "$LOCAL_PROPERTIES" | tr -d '\r' | sed 's/^[[:space:]]*//' | grep -v '^sdk.dir' > local.properties
+          echo "sdk.dir=$ANDROID_HOME" >> local.properties
+          if [ -n "$TRAKT_CLIENT_ID_VAR" ]; then
+            grep -v '^TRAKT_CLIENT_ID=\|^TRAKT_CLIENT_SECRET=' local.properties > /tmp/lp || true
+            mv /tmp/lp local.properties
+            echo "TRAKT_CLIENT_ID=$TRAKT_CLIENT_ID_VAR" >> local.properties
+          fi
+          # the one difference from a normal build: the Friends server (public address, set on the Friends beta only)
+          grep -v '^MUGI_FRIENDS_SERVER_URL=' local.properties > /tmp/lp || true
+          mv /tmp/lp local.properties
+          echo "MUGI_FRIENDS_SERVER_URL=https://mugiverse-community-test.mugiverse.workers.dev" >> local.properties
+          mkdir -p "$HOME/.android"
+          printf '%s' "$DEBUG_KEYSTORE_B64" | tr -d '\r\n\t \"' | base64 -d > "$HOME/.android/debug.keystore"
+          echo "ANDROID_USER_HOME=$HOME/.android" >> "$GITHUB_ENV"
+
+      - name: Build MugiVerse with Friends
+        env:
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+        run: |
+          chmod +x gradlew
+          ./gradlew :androidApp:assembleFullFast --stacktrace
+
+      - name: Friends module tests
+        continue-on-error: true
+        run: ./gradlew :community:allTests --stacktrace || ./gradlew :community:testDebugUnitTest --stacktrace
+
+      - name: Check the APK (same signing key as the published builds, Friends server inside)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          NEW=$(ls androidApp/build/outputs/apk/full/fast/*.apk | head -n1)
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)
+          "$BT/aapt2" dump badging "$NEW" | grep -E "^package"
+          gh release download fenrir-1.1.0-beta.3-r649 -p '*.apk' -D old -R "$GITHUB_REPOSITORY"
+          OLD=$(ls old/*.apk | head -n1)
+          c1=$("$BT/apksigner" verify --print-certs "$NEW" | grep "SHA-256" | head -1 | awk '{print $NF}')
+          c2=$("$BT/apksigner" verify --print-certs "$OLD" | grep "SHA-256" | head -1 | awk '{print $NF}')
+          [ "$c1" = "$c2" ] || { echo "::error::Different signing key"; exit 1; }
+          for d in $(unzip -Z1 "$NEW" | grep -E '^classes[0-9]*\.dex$'); do unzip -p "$NEW" "$d" | strings -n 20; done | grep -q "mugiverse-community-test.mugiverse.workers.dev" \
+            || { echo "::error::Friends server address not found in the APK"; exit 1; }
+          echo "Signing key matches; Friends server address is inside."
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MugiVerse-friends-apk
+          path: androidApp/build/outputs/apk/full/fast/*.apk
+          retention-days: 14
+
+      - name: Post pre-release (never offered by the in-app updater)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NEW=$(ls androidApp/build/outputs/apk/full/fast/*.apk | head -n1)
+          TAG=${{ steps.req.outputs.tag }}
+          cp "$NEW" "MugiVerse-$TAG.apk"
+          gh release create "$TAG" "MugiVerse-$TAG.apk" --prerelease --latest=false --target "$GITHUB_SHA" \
+            --title "MugiVerse Friends beta ${TAG#friends-beta-} (private)" \
+            --notes "${{ steps.req.outputs.notes }}
+
+          Private Friends beta: same signing key as the published builds, build number $FENRIR_BUILD_NUMBER. The in-app updater never offers it; the next normal MugiVerse beta installs over it and removes Friends."
