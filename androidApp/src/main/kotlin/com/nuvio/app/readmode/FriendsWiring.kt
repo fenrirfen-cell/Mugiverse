@@ -66,6 +66,7 @@ internal object FriendsWiring {
             FriendsBridge.pendingOpen.value = when (action) {
                 "share" -> FriendsEntry.ShareBook(format, title, author, readTogether = false)
                 "read" -> FriendsEntry.ShareBook(format, title, author, readTogether = true)
+                "home" -> FriendsEntry.Home
                 else -> FriendsEntry.ShareExtensions
             }
             FriendsBridge.openedFromLibrary = true
