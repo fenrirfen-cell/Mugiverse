@@ -935,3 +935,7 @@ private mode go (history/stats). Agreed plan + 4 extras, all in reader commit 13
   fired. Fixed in reader e5e35640: SpreadMirror forwards its touches to the scroll view's handling in reader coordinates. r792.
   Landscape: owner says the Watch header and Continue Reading don't match the Library (Watch tabs/rail capped at 600 dp and centred,
   Library rails full width; Continue Reading card narrower than the rails). Mockups shown, waiting for approval before coding.
+- Dec 17 landscape (owner): Watch tabs + tools rail full width like the Library rails (MugiAether, no 600 dp cap) — approved, in r793.
+  Continue Reading on wide screens: owner rejected two-cards / "Up next" / taller hero; chose A = carousel. Reader cad42df4
+  (MugiReadingCard): Modern, 2+ books, width >= 760 dp -> pager full width, card 620 dp centred, neighbours peek both sides
+  dimmed (alpha 1 - 0.45·distance on top of readingCardMotion). Cover screen unchanged. r794.
