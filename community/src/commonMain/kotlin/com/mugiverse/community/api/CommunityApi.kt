@@ -86,6 +86,10 @@ class CommunityApi(baseUrl: String, private val http: HttpClient) {
                     setBody(body.toString())
                 }
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // a cancelled request (e.g. the name check restarting as you type) is not "offline" (owner Dec 18:
+            // typing a Friends name switched the whole screen to "Community can't be reached right now")
+            throw e
         } catch (e: Exception) {
             throw CommunityException(0, "offline", "Community can't be reached right now.")
         }
