@@ -927,3 +927,6 @@ private mode go (history/stats). Agreed plan + 4 extras, all in reader commit 13
   owner asked for a beta. Plugin updates + drama loading need checking on the Fold.
   Note: fenrir-build keeps the 5 newest fenrir- releases; test-build-post.yml compares against fenrir-1.1.0-beta.3-r649, which will be
   deleted after a few more fenrir betas (then change that tag in test-build-post.yml).
+- Dec 17 crash (owner's log on r790, Fold): novel reader closed on a two-finger touch — NestedScrollView.onTouchEvent getY(-1)
+  "invalid pointerIndex -1" on POINTER_UP (NovelViewer scrollView). Fixed in reader 826ec716: onTouchEvent / onInterceptTouchEvent
+  drop such a touch instead of crashing. Beta r791 built for it.
