@@ -23,3 +23,5 @@ Friends: Invite a friend card. Requested Dec 19 2026, 2nd.
 Friends: Share invite asks for your passkey right there. Requested Dec 19 2026, 3rd.
 
 Cinema top: no flicker on hero swipes; no dark strip under the clock. Requested Dec 19 2026, 4th.
+
+Browse and Sources panel tidy (mockup). Requested Dec 19 2026, 5th.
