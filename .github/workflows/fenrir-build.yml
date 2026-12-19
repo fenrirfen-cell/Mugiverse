@@ -268,7 +268,7 @@ jobs:
         if: steps.go.outputs.build == 'true'
         continue-on-error: true
         run: |
-          APK=$(ls androidApp/build/outputs/apk/full/fast/*.apk | head -n1)
+          APK=$(ls androidApp/build/outputs/apk/full/fast/*arm64-v8a*.apk 2>/dev/null | head -n1); [ -z "$APK" ] && APK=$(ls androidApp/build/outputs/apk/full/fast/*.apk | head -n1)
           AAPT2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -n1)
           echo "== badging"; "$AAPT2" dump badging "$APK" | grep -iE "^package|icon|launchable" | head -40
           echo "== launcher resources"; "$AAPT2" dump resources "$APK" | grep -iA12 "mipmap/ic_launcher_fenrir " | head -60
@@ -290,8 +290,13 @@ jobs:
           VER=$(grep -m1 '^MARKETING_VERSION' iosApp/Configuration/Version.xcconfig | cut -d= -f2 | tr -d ' \r')
           [ -z "$VER" ] && VER=build
           TAG="fenrir-${VER}-r${GITHUB_RUN_NUMBER}"
-          APK=$(ls androidApp/build/outputs/apk/full/fast/*.apk | head -n1)
-          cp "$APK" "MugiVerse-${VER}-r${GITHUB_RUN_NUMBER}.apk"
+          APK=$(ls androidApp/build/outputs/apk/full/fast/*arm64-v8a*.apk 2>/dev/null | head -n1); [ -z "$APK" ] && APK=$(ls androidApp/build/outputs/apk/full/fast/*.apk | head -n1)
+          # 64-bit ARM first (named with its ABI so the in-app updater picks it), then the universal "just in case" APK
+          MAIN="MugiVerse-${VER}-r${GITHUB_RUN_NUMBER}-arm64-v8a.apk"
+          cp "$APK" "$MAIN"
+          FILES="$MAIN"
+          ALL=$(ls androidApp/build/outputs/apk/full/fast/*universal*.apk 2>/dev/null | head -n1)
+          if [ -n "$ALL" ]; then cp "$ALL" "MugiVerse-${VER}-r${GITHUB_RUN_NUMBER}-universal.apk"; FILES="$FILES MugiVerse-${VER}-r${GITHUB_RUN_NUMBER}-universal.apk"; fi
           NOTES="MugiVerse built from official Nuvio ${VER} and Tsundoku $(git -C tsundoku rev-parse --short HEAD). Commit: $(git rev-parse --short HEAD)"
           # "What's new" (shown in the app after updating): whats-new.md, only when it changed since the last release.
           PREV=$(gh release list --limit 20 --json tagName --jq '.[].tagName' | grep '^fenrir-' | head -n1 || true)
@@ -302,10 +307,10 @@ jobs:
           BETA="${{ github.event_name == 'schedule' || github.event_name == 'push' || inputs.beta != false }}"
           if [ "$BETA" = "true" ]; then
             NOTES="$(printf '**Beta:** only phones with Settings → App updates → Get beta builds get this. Run "Promote Fenrir release" to send it to everyone.\n\n%s' "$NOTES")"
-            gh release create "$TAG" "MugiVerse-${VER}-r${GITHUB_RUN_NUMBER}.apk" --prerelease \
+            gh release create "$TAG" $FILES --prerelease \
               --title "MugiVerse ${VER} (build ${GITHUB_RUN_NUMBER}) beta" --notes "$NOTES" --target "$(git rev-parse HEAD)"
           else
-            gh release create "$TAG" "MugiVerse-${VER}-r${GITHUB_RUN_NUMBER}.apk" --latest \
+            gh release create "$TAG" $FILES --latest \
               --title "MugiVerse ${VER} (build ${GITHUB_RUN_NUMBER})" --notes "$NOTES" --target "$(git rev-parse HEAD)"
           fi
           # keep the 5 newest Fenrir releases, and always the one everyone is on (latest non-beta)
