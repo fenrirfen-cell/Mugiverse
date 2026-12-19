@@ -132,6 +132,7 @@ export class Directory {
   /** Usage counted in memory and written in batches (fewer database writes on the free plan). */
   private pendingUsage: Record<string, number> = {};
   private pendingTotal = 0;
+  private flushingUsage = false;
 
   constructor(sql: Sql, clock: Clock, secrets: DirectorySecrets, checkpoints: CheckpointStore, config: CommunityConfig = DEFAULT_CONFIG, hooks: DirectoryHooks = {}) {
     this.sql = sql;
@@ -2278,12 +2279,22 @@ export class Directory {
   }
 
   flushUsage(): void {
-    const day = new Date(this.clock.now()).toISOString().slice(0, 10);
-    for (const [metric, value] of Object.entries(this.pendingUsage)) {
-      this.sql.exec(`insert into usage(day, metric, value) values (?, ?, ?) on conflict(day, metric) do update set value = value + excluded.value`, day, metric, value);
-    }
+    // Writing the counters is itself counted (rows written). Before Dec 19 that re-entered flushUsage while the old
+    // batch was still pending and wrote the same batch again and again (owner's 2 test sign-ups showed 238% of the
+    // daily limit). Take the batch first and never re-enter.
+    if (this.flushingUsage) return;
+    this.flushingUsage = true;
+    const batch = this.pendingUsage;
     this.pendingUsage = {};
     this.pendingTotal = 0;
+    try {
+      const day = new Date(this.clock.now()).toISOString().slice(0, 10);
+      for (const [metric, value] of Object.entries(batch)) {
+        this.sql.exec(`insert into usage(day, metric, value) values (?, ?, ?) on conflict(day, metric) do update set value = value + excluded.value`, day, metric, value);
+      }
+    } finally {
+      this.flushingUsage = false;
+    }
   }
 
   /** Rooms (and Worker instances) report their counters here in batches. */
@@ -2320,6 +2331,12 @@ export class Directory {
   /** Highest share of any free limit in use today (UTC day). */
   loadLevel(): { level: LoadLevel; ratio: number } {
     const now = this.clock.now();
+    // One-time repair (Dec 19): drop the counter totals the re-entry bug above inflated, so Community isn't stuck resting.
+    if (this.setting("usage_fix_1") !== "1") {
+      this.sql.exec(`delete from usage where day >= ?`, new Date(now - DAY).toISOString().slice(0, 10));
+      this.putSetting("usage_fix_1", "1");
+      this.loadCache = null;
+    }
     if (this.loadCache && now - this.loadCache.at < 60_000) return this.loadCache;
     const u = this.usageToday();
     const l = this.config.freeLimits;

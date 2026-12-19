@@ -109,3 +109,24 @@ test("default config has the agreed ladder and urgent categories", () => {
   assert.deepEqual(DEFAULT_CONFIG.ladder.map((s) => s.action), ["warn", "mute", "suspend", "ban_review"]);
   for (const c of ["exploitation", "grooming", "threat", "doxxing"]) assert.ok(DEFAULT_CONFIG.urgentCategories.includes(c));
 });
+
+test("usage counters: writing them never re-enters and multiplies the batch", async () => {
+  const { Directory } = await import("../src/directory.ts");
+  const rows = new Map<string, number>();
+  let dir: any = null;
+  const sql = {
+    exec(query: string, ...params: unknown[]) {
+      if (query.startsWith("insert into usage")) {
+        const key = `${params[0]}|${params[1]}`;
+        rows.set(key, (rows.get(key) ?? 0) + (params[2] as number));
+        dir?.count("rows_written", 1); // like the real store: every write is counted
+      }
+      return [];
+    },
+  };
+  dir = Object.create(Directory.prototype);
+  Object.assign(dir, { sql, clock: { now: () => Date.UTC(2026, 11, 19) }, pendingUsage: {}, pendingTotal: 0, flushingUsage: false });
+  for (let i = 0; i < 50; i++) dir.count("object_requests");
+  const total = [...rows.entries()].filter(([k]) => k.endsWith("|object_requests")).reduce((a, [, v]) => a + v, 0);
+  assert.equal(total, 50);
+});
