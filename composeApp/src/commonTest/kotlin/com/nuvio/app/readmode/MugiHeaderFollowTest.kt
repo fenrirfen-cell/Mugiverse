@@ -36,6 +36,18 @@ class MugiHeaderFollowTest {
     }
 
     @Test
+    fun aBackgroundHomeTabDoesNotOwnTheHeaderOnMyList() {
+        // owner 39547 (Dec 19): Home stays composed behind My List; its claim must not place My List under the header
+        val home = Any()
+        MugiHeaderScroll.claimListDriven(home)
+        MugiHeaderScroll.listPageShown = false
+        assertEquals(false, MugiHeaderScroll.listDriven)
+        MugiHeaderScroll.listPageShown = true
+        assertEquals(true, MugiHeaderScroll.listDriven)
+        MugiHeaderScroll.releaseListDriven(home)
+    }
+
+    @Test
     fun spotlightArtworkGivesWayOnShortWindows() {
         // room = window - header room - dock - tab (36) - footer (84) - 8, never under 110 dp
         assertEquals(400.dp, spotlightImageMax(800.dp, 172.dp, 100.dp))

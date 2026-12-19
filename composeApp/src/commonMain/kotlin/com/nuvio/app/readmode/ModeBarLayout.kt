@@ -113,7 +113,16 @@ object MugiHeaderScroll {
      * with it, 1:1, at exactly the same speed — nothing is consumed, animated or guessed. This replaces the old
      * nested-scroll model on those pages (page re-placed every frame + fling animation at the top: checklist 3b).
      */
-    var listDriven by mutableStateOf(false)
+    private var claimed by mutableStateOf(false)
+
+    /**
+     * Whether the tab on screen is one that can be list-driven (Home, Anime / Drama). Those tabs stay composed in the
+     * background, so their claim outlived them: My List was then placed as if it owned the header's room and drew
+     * straight under the header (owner screenshot 39547, Dec 19). Set by the tabs layout.
+     */
+    var listPageShown by mutableStateOf(true)
+
+    val listDriven: Boolean get() = claimed && listPageShown
 
     /**
      * Pages that are list-driven right now. A boolean set/cleared by each page's DisposableEffect went false while
@@ -125,13 +134,13 @@ object MugiHeaderScroll {
 
     fun claimListDriven(owner: Any) {
         listOwners += owner
-        listDriven = true
+        claimed = true
     }
 
     fun releaseListDriven(owner: Any) {
         listOwners -= owner
-        listDriven = listOwners.isNotEmpty()
-        if (!listDriven) lastListPos = null
+        claimed = listOwners.isNotEmpty()
+        if (!claimed) lastListPos = null
     }
 
     /** Room the list leaves at its top for the full header (set by the layout from the same range as [maxPx]). */

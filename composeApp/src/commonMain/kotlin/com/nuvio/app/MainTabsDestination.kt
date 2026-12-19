@@ -466,6 +466,9 @@ internal fun MainTabsDestination(
 
                 // Watch / Ani-drama / Read switch (Android app with Read mode only).
                 if (showModeBar) {
+                    androidx.compose.runtime.SideEffect {
+                        com.nuvio.app.readmode.MugiHeaderScroll.listPageShown = selectedTab == AppScreenTab.Home || selectedTab == AppScreenTab.AniDrama
+                    }
                     androidx.compose.runtime.LaunchedEffect(selectedTab) { ModeBarScroll.reset(); com.nuvio.app.readmode.MugiHeaderScroll.reset() }
                     // how far the header can scroll away: its full height (status bar included)
                     // (the status bar strip stays, so the clock never sits on top of posters)
