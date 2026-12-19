@@ -404,7 +404,8 @@ private fun FenrirSourcePickerPanel(
                 var ayQuery by remember { mutableStateOf("") }
                 var csShowHidden by remember { mutableStateOf(false) }
                 var ayShowHidden by remember { mutableStateOf(false) }
-                var sourcesOpen by remember { mutableStateOf(true) }
+                // starts closed and remembers your last choice while the app runs (owner report Dec 18: it always came open)
+                var sourcesOpen by HatPickerMemory.sourcesOpen
                 var browseFromOpen by remember { mutableStateOf(false) }
                 LazyColumn(Modifier.weight(1f, fill = false)) {
                     if (sheet) {
@@ -806,8 +807,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.hatSheetItems(
                 )
             }
         }
-        hatSourceGroup("ay", "Aniyomi", ayEntries, selected, ayQuery, onAyQuery, onPick)
-        hatSourceGroup("cs", "CloudStream", csEntries, selected, csQuery, onCsQuery, onPick)
+        hatSourceGroup("ay", "Aniyomi", ayEntries, selected, ayQuery, onAyQuery, onPick, FenrirPlugins.aniyomi)
+        hatSourceGroup("cs", "CloudStream", csEntries, selected, csQuery, onCsQuery, onPick, FenrirPlugins.cloudStream)
     }
     item(key = "hat-browse-from") {
         val pc = LocalPickerColors.current
@@ -861,13 +862,26 @@ private fun androidx.compose.foundation.lazy.LazyListScope.hatSourceGroup(
     query: String,
     onQuery: (String) -> Unit,
     onPick: (String?) -> Unit,
+    host: FenrirPluginHost? = null,
 ) {
     if (entries.isEmpty()) return
     item(key = "hat-$prefix-label") {
-        Text(
-            title, color = LocalPickerColors.current.secondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(start = 24.dp, top = 8.dp, bottom = 2.dp),
-        )
+        val pc = LocalPickerColors.current
+        Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 8.dp, top = 8.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, color = pc.secondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            // owner request Dec 18: update this group's plugins right here, like on Settings › Sources
+            if (host != null) {
+                val st by host.state.collectAsStateWithLifecycle()
+                val n = st.installed.count { it.hasUpdate && !it.needsTrust }
+                if (st.busy) Text("Updating…", color = pc.secondary, fontSize = 12.sp)
+                else if (n > 0) Text(
+                    "Update $n", color = Color(0xFF1A0A33), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(pc.accent)
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { host.updateAll() }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                )
+            }
+        }
     }
     // kept from the old menu: a local filter once a group has more than a handful of sources
     if (entries.size > 6) item(key = "hat-$prefix-search") {
@@ -2004,4 +2018,10 @@ fun FenrirCloudStreamTag(parentMetaId: String, modifier: Modifier = Modifier) {
             .background(Color(0xE63A1F25))
             .padding(horizontal = 7.dp, vertical = 2.dp),
     )
+}
+
+
+/** The source picker's open/closed Sources group, kept between openings while the app runs (starts closed). */
+internal object HatPickerMemory {
+    val sourcesOpen = androidx.compose.runtime.mutableStateOf(false)
 }
