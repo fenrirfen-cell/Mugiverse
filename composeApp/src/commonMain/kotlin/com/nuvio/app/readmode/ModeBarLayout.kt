@@ -453,6 +453,10 @@ fun modeBarContentRoom(): Dp = if (com.nuvio.app.mugi.mugiOn()) 0.dp else modeBa
  */
 @androidx.compose.runtime.Composable
 fun MugiHeaderSnap(state: androidx.compose.foundation.lazy.LazyListState) {
+    // owner video 39534 (Dec 19): swiping the hero sideways drifts the finger a few px up or down, and a 12 px dead
+    // zone turned that into a full collapse / expand, so the header flickered between full and the slim bar. A drift
+    // has to be a real vertical move (~40 dp) before it decides the direction.
+    val deadPx = with(androidx.compose.ui.platform.LocalDensity.current) { 40.dp.toPx() }.toLong()
     androidx.compose.runtime.LaunchedEffect(state) {
         // r736 (owner 38790 @0:13–0:16): a slow return stopped inside the header room and was pushed DOWN to "fully
         // away" — the finger-lift jitter (1–2 px the other way) had flipped the last-delta direction. The direction is
@@ -466,7 +470,7 @@ fun MugiHeaderSnap(state: androidx.compose.foundation.lazy.LazyListState) {
             val pos = MugiHeaderScroll.listPosition(index, offset)
             if (scrolling && !wasScrolling) gestureStart = pos
             wasScrolling = scrolling
-            if (!scrolling) towardTop = MugiHeaderScroll.netDirection(gestureStart, pos)
+            if (!scrolling) towardTop = MugiHeaderScroll.netDirection(gestureStart, pos, deadPx)
             if (scrolling || !MugiHeaderScroll.listDriven) return@collect
             // the header hides over maxPx (headerOffsetFor): settling at the smaller list room left it half-open
             val room = maxOf(MugiHeaderScroll.listRoomPx, MugiHeaderScroll.maxPx)

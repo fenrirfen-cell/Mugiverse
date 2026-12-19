@@ -475,7 +475,9 @@ internal fun MainTabsDestination(
                         (modeBarHeight() - WindowInsets.statusBars.asPaddingValues().calculateTopPadding() - aetherSlimReserve).toPx().coerceAtLeast(0f)
                     }
                     // Soft fade behind the switch; Home content scrolls underneath it.
-                    ModeBarBackground()
+                    // (not in Modern: the amethyst page shows under the clock; the black fade there was the dark strip
+                    // at the top in owner video 39534)
+                    if (!(mugi && com.nuvio.app.mugi.MugiAppStyle.modern)) ModeBarBackground()
                     if (fenrirStyleOn && !mugi) {
                         val fenrirSourcePicked by com.nuvio.app.readmode.FenrirSourceHome.selected.collectAsStateWithLifecycle()
                         com.nuvio.app.readmode.FenrirTopBackdrop(
