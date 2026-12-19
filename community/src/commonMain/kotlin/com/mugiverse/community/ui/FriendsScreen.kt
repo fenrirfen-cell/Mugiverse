@@ -1100,7 +1100,14 @@ private fun InviteFriendCard(controller: CommunityController, me: Me) {
             note = null
             scope.launch {
                 try {
-                    val created = controller.call { it.createInvite(uses = 1, days = 7) }
+                    // owner actions need a recent passkey: ask for it right here (fingerprint / screen lock), then retry
+                    val make = suspend { controller.call { it.createInvite(uses = 1, days = 7) } }
+                    val created = try {
+                        make()
+                    } catch (e: CommunityException) {
+                        if ((e.code != "step_up" && e.code != "fresh_auth") || !controller.stepUp()) throw e
+                        make()
+                    }
                     controller.shareText(
                         "Join me on MugiVerse!\n1. Download: $MUGIVERSE_SITE\n2. Open Friends and use invite code ${created.code}\n(code works for 7 days)",
                         "Invite a friend",
