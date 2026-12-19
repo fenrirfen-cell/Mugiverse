@@ -15,3 +15,5 @@ Smaller beta: 64-bit ARM APK plus a universal backup. Requested Dec 18 2026, 20t
 Friends switch on the tablet Advanced page. Requested Dec 18 2026, 21st.
 
 Friends: Start something dialog restyled. Requested Dec 18 2026, 22nd.
+
+About: MugiVerse website and Share MugiVerse. Requested Dec 19 2026, 1st.

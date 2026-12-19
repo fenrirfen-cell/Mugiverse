@@ -1,5 +1,7 @@
 package com.nuvio.app.features.settings
 
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -62,6 +64,25 @@ internal fun LazyListScope.aboutSettingsContent(
                     )
                     SettingsGroupDivider(isTablet = isTablet)
                 }
+                // owner request Dec 19: the website is always one tap away, to download or share MugiVerse
+                val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+                var copied by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                SettingsNavigationRow(
+                    title = "MugiVerse website",
+                    description = "fenrirfen-cell.github.io/Mugiverse · download and share",
+                    icon = Icons.Rounded.Language,
+                    isTablet = isTablet,
+                    onClick = { uriHandler.openUri(MUGIVERSE_SITE_URL) },
+                )
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsNavigationRow(
+                    title = "Share MugiVerse",
+                    description = if (copied) "Link copied. Paste it to a friend." else "Copy the website link to send to a friend",
+                    icon = Icons.Rounded.Share,
+                    isTablet = isTablet,
+                    onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(MUGIVERSE_SITE_URL)); copied = true },
+                )
+                SettingsGroupDivider(isTablet = isTablet)
                 SettingsNavigationRow(
                     title = stringResource(Res.string.compose_settings_page_privacy_policy),
                     description = stringResource(Res.string.compose_settings_root_privacy_policy_description),
@@ -166,3 +187,6 @@ internal fun LazyListScope.settingsFooterContent(isTablet: Boolean) {
         }
     }
 }
+
+
+private const val MUGIVERSE_SITE_URL = "https://fenrirfen-cell.github.io/Mugiverse/"
