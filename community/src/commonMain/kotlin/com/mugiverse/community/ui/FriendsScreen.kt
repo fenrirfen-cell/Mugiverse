@@ -1,5 +1,7 @@
 package com.mugiverse.community.ui
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -513,7 +515,7 @@ private fun PartiesPane(controller: CommunityController, open: (Screen) -> Unit)
 @Composable
 internal fun FriendPicker(friends: List<Friend>, chosen: Set<String>, max: Int, onChange: (Set<String>) -> Unit) {
     if (friends.isEmpty()) {
-        Text("Add friends first.", color = CommunityGlass.TextMuted)
+        Text("No friends yet. Add them on the Friends tab, then you can invite them here.", color = CommunityGlass.TextMuted, fontSize = 13.sp)
         return
     }
     friends.forEach { f ->
@@ -560,16 +562,47 @@ internal fun NewChatDialog(controller: CommunityController, preset: Pair<String,
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { friends = runCatching { controller.call { it.friends() }.friends }.getOrDefault(emptyList()) }
+    // dark glass like the rest of Friends (owner report Dec 18: the light default dialog looked out of place and
+    // "Reading Together" was cut off): one segmented row that always fits, and a line saying what each one is
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Start something") },
+        containerColor = androidx.compose.ui.graphics.Color(0xFF141922),
+        titleContentColor = CommunityGlass.Text,
+        textContentColor = CommunityGlass.Text,
+        shape = RoundedCornerShape(24.dp),
+        modifier = Modifier.border(1.dp, CommunityGlass.Rim, RoundedCornerShape(24.dp)),
+        title = { Text("Start something", fontWeight = FontWeight.SemiBold) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("group" to "Group", "story" to "Story Room", "reading" to "Reading Together").forEach { (k, label) ->
-                        GlassPill(label, kind == k) { kind = k; if (k == "reading") goalOn = true }
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().smokedGlass(CommunityGlass.Pill).padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    listOf("group" to "Group", "story" to "Story Room", "reading" to "Read Together").forEach { (k, label) ->
+                        val on = kind == k
+                        Box(
+                            Modifier.weight(1f).heightIn(min = 44.dp).clip(CommunityGlass.Pill)
+                                .background(if (on) CommunityGlass.IceBlue else androidx.compose.ui.graphics.Color.Transparent)
+                                .clickable(role = Role.Tab) { kind = k; if (k == "reading") goalOn = true }
+                                .padding(horizontal = 6.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                label, color = if (on) CommunityGlass.OnIce else CommunityGlass.Text,
+                                fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 2,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
+                        }
                     }
                 }
+                Text(
+                    when (kind) {
+                        "group" -> "A private chat with the friends you pick."
+                        "story" -> "Talk about one story with friends, spoiler-safe."
+                        else -> "Read the same story together, with a shared goal."
+                    },
+                    color = CommunityGlass.TextMuted, fontSize = 13.sp,
+                )
                 if (kind == "group") {
                     OutlinedTextField(title, { title = it.take(80) }, label = { Text("Group name") }, singleLine = true, colors = glassFieldColors(), modifier = Modifier.fillMaxWidth())
                 } else {
@@ -614,9 +647,12 @@ internal fun NewChatDialog(controller: CommunityController, preset: Pair<String,
                     }
                     busy = false
                 }
-            }) { Text("Create") }
+            }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(containerColor = CommunityGlass.IceBlue, contentColor = CommunityGlass.OnIce),
+                shape = CommunityGlass.Pill, modifier = Modifier.heightIn(min = 44.dp)) { Text(if (busy) "Creating…" else "Create", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 8.dp)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = {
+            TextButton(onClick = onDismiss, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = CommunityGlass.TextMuted)) { Text("Cancel") }
+        },
     )
 }
 
