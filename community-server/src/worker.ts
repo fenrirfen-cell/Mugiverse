@@ -130,6 +130,7 @@ export class CommunityDirectory extends DurableObject<Env> {
       return { ok: false, error: { status: 404, code: "not_found", message: "Not found." } };
     }
     this.directory.count("object_requests");
+    this.directory.count(`m:${method}`); // per-action counts (names only) so the operator can find wasted requests
     const result = await wrap(() => (fn as (...a: unknown[]) => unknown).apply(this.directory, args));
     if (!result.ok && result.error.status >= 500 && result.error.code === "server") this.directory.count("errors");
     return result;

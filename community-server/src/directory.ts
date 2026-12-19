@@ -2361,7 +2361,9 @@ export class Directory {
       rowsWritten: pct(u.rows_written ?? 0, l.rowsWritten),
       storage: pct(this.storageBytes(), l.storageBytes),
     };
-    return { paused: this.emergency(), load: this.loadLevel().level, inviteOnly: this.inviteOnly(), publicSignup: !this.inviteOnly(), pressure, override: this.setting("load_override") ?? null };
+    const topActions = Object.entries(u).filter(([k]) => k.startsWith("m:")).sort((x, y) => y[1] - x[1]).slice(0, 10)
+      .map(([k, v]) => `${k.slice(2)} ${v}`);
+    return { paused: this.emergency(), load: this.loadLevel().level, inviteOnly: this.inviteOnly(), publicSignup: !this.inviteOnly(), pressure, override: this.setting("load_override") ?? null, topActions };
   }
 
   publicConfig(): Record<string, unknown> {
