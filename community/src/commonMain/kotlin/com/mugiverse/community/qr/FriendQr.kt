@@ -20,7 +20,7 @@ fun friendQrContent(code: String): String = "MUGIFRIEND:$code"
 fun friendCodeFrom(scanned: String?): String? {
     val raw = scanned?.trim()?.uppercase() ?: return null
     val body = raw.removePrefix("MUGIFRIEND:").replace(Regex("[^A-Z0-9]"), "")
-    return if (body.length == 15) body.chunked(5).joinToString("-") else null
+    return if (body.length == 10 || body.length == 15) body.chunked(5).joinToString("-") else null
 }
 
 /** A square QR module grid (true = dark), made on the device; null if it can't be encoded. */
@@ -32,6 +32,21 @@ expect fun qrModules(text: String): List<BooleanArray>?
  */
 @Composable
 expect fun rememberQrScanner(onResult: (String?) -> Unit): () -> Unit
+
+/** A plain QR for any text (the MugiVerse website link on the invite card). */
+@Composable
+fun TextQrCode(text: String, size: Dp = 200.dp) {
+    val modules = remember(text) { qrModules(text) } ?: return
+    Canvas(Modifier.size(size).semantics { contentDescription = "QR code for the MugiVerse website" }) {
+        drawRect(Color.White)
+        val n = modules.size
+        val quiet = 2
+        val cell = this.size.minDimension / (n + quiet * 2)
+        for (y in 0 until n) for (x in 0 until n) if (modules[y][x]) {
+            drawRect(Color.Black, topLeft = androidx.compose.ui.geometry.Offset((x + quiet) * cell, (y + quiet) * cell), size = androidx.compose.ui.geometry.Size(cell, cell))
+        }
+    }
+}
 
 @Composable
 fun FriendQrCode(code: String, size: Dp = 200.dp) {

@@ -93,6 +93,10 @@ interface CommunityHost {
 
     /** Sends the pack as a link through the phone's share menu (any chat app). */
     fun shareExtensionsLink(pack: String) {}
+    /** Opens the phone's share menu with [text] (the Friends invite message). */
+    fun shareText(text: String, title: String) {}
+    /** Copies [text] to the clipboard. */
+    fun copyText(text: String) {}
 
     /** The same link as text, for the QR code. */
     fun extensionsLink(pack: String): String? = null

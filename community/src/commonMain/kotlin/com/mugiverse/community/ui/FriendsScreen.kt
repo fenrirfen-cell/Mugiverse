@@ -172,6 +172,7 @@ internal fun FriendsHome(controller: CommunityController, me: Me, config: Commun
                         GlassPill(if (badge > 0) "${t.label} · $badge" else t.label, t == tab) { tab = t }
                     }
                 }
+                InviteFriendCard(controller, me)
                 when (tab) {
                     FriendsTab.Chats -> ChatsPane(controller, config, selected) { id -> if (wide) selected = id else open(Screen.Conversation(id)) }
                     FriendsTab.People -> PeoplePane(controller, open)
@@ -1067,5 +1068,55 @@ internal fun ShareExtensionsScreen(controller: CommunityController, back: () -> 
                 chosen = emptySet()
             }
         }
+    }
+}
+
+
+private const val MUGIVERSE_SITE = "https://fenrirfen-cell.github.io/Mugiverse/"
+
+/**
+ * "Invite a friend" (owner-approved mockup, Dec 19): one message with the download link and, for the owner, a fresh
+ * single-use invite code. Everyone else can copy the link only (invites are owner-made during testing).
+ */
+@Composable
+private fun InviteFriendCard(controller: CommunityController, me: Me) {
+    val owner = me.role == "owner"
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf<String?>(null) }
+    var qr by remember { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).smokedGlass(RoundedCornerShape(18.dp)).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("Invite a friend", color = CommunityGlass.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            if (owner) "Sends them the download link and a one-time invite code in one message."
+            else "Send them the link to download MugiVerse. Invite codes come from the owner.",
+            color = CommunityGlass.TextMuted, fontSize = 13.sp,
+        )
+        if (owner) GlassButton(if (busy) "Making a code…" else "Share invite", Modifier.fillMaxWidth(), enabled = !busy) {
+            busy = true
+            note = null
+            scope.launch {
+                try {
+                    val created = controller.call { it.createInvite(uses = 1, days = 7) }
+                    controller.shareText(
+                        "Join me on MugiVerse!\n1. Download: $MUGIVERSE_SITE\n2. Open Friends and use invite code ${created.code}\n(code works for 7 days)",
+                        "Invite a friend",
+                    )
+                    note = "Code ${created.code} made (works once, for 7 days)."
+                } catch (e: CommunityException) {
+                    note = e.message
+                }
+                busy = false
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GlassPill("Copy link only", false) { controller.copyText(MUGIVERSE_SITE); note = "Link copied." }
+            GlassPill(if (qr) "Hide QR code" else "Show QR code", qr) { qr = !qr }
+        }
+        if (qr) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { com.mugiverse.community.qr.TextQrCode(MUGIVERSE_SITE, 180.dp) }
+        note?.let { Text(it, color = CommunityGlass.TextMuted, fontSize = 12.sp) }
     }
 }

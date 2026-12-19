@@ -413,6 +413,8 @@ class CommunityController(
     fun describeExtensions(pack: String): String? = host.describeExtensions(pack)
     fun importExtensions(pack: String, from: String) = host.importExtensions(pack, from)
     fun shareExtensionsLink(pack: String) = host.shareExtensionsLink(pack)
+    fun shareText(text: String, title: String) = host.shareText(text, title)
+    fun copyText(text: String) = host.copyText(text)
     fun extensionsLink(pack: String): String? = host.extensionsLink(pack)
     fun openTitle(mediaKey: String) = host.openTitle(mediaKey)
     suspend fun publicTitle(mediaKey: String) = host.publicTitle(mediaKey)

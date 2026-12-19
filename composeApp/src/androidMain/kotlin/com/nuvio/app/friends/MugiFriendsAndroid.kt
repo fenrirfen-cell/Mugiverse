@@ -193,6 +193,21 @@ private class MugiCommunityHost(private val context: Context, private val activi
         }
     }
 
+    override fun shareText(text: String, title: String) {
+        val a = activity() ?: return
+        runCatching {
+            val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text)
+            a.startActivity(android.content.Intent.createChooser(send, title))
+        }
+    }
+    override fun copyText(text: String) {
+        val a = activity() ?: return
+        runCatching {
+            val cm = a.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("MugiVerse", text))
+        }
+    }
+
     /** "Play for the party": the person's own title page and source picker; the player then attaches. */
     override fun watchTogether(mediaKey: String, mediaType: String, title: String, episode: PartyEpisode?) {
         MugiFriendsAndroid.partyMedia.value = mediaKey to episode
