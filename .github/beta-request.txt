@@ -29,3 +29,5 @@ Browse and Sources panel tidy (mockup). Requested Dec 19 2026, 5th.
 Experimental: search uninstalled sources. Requested Dec 19 2026, 6th.
 
 Search colours, backup source search, My List header. Requested Dec 19 2026, 7th.
+
+Retry with profile-scoped switch. Dec 19 2026, 8th.
