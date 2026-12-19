@@ -1,5 +1,9 @@
 package com.nuvio.app.features.details.components
 
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -268,6 +272,8 @@ fun DetailActions(
     onSaveLongClick: (() -> Unit)?,
     /** More actions at the end of the row (MugiVerse Friends: Watch together, private beta builds only). */
     extraActions: List<DetailSecondaryAction> = emptyList(),
+    /** Owner design 39386 (option B): the title's first trailer, as a "Trailer" tile in the row under Play. */
+    onTrailerClick: (() -> Unit)? = null,
 ) {
     val shuffleAction = onShuffleClick?.let { onClick ->
         DetailSecondaryAction(
@@ -300,8 +306,12 @@ fun DetailActions(
                         onClick = onWatchedClick,
                     ),
                 )
-                shuffleAction?.let(::add)
                 addAll(extraActions)
+                onTrailerClick?.let { add(DetailSecondaryAction(label = "Trailer", icon = Icons.Default.Movie, isActive = false, onClick = it)) }
+            },
+            menuActions = buildList {
+                shuffleAction?.let(::add)
+                onPlayLongClick?.let { add(DetailSecondaryAction(label = "Choose a source", icon = Icons.Default.Tune, isActive = false, onClick = it)) }
             },
             onPlayClick = onPlayClick,
             onPlayLongClick = onPlayLongClick,
@@ -389,37 +399,65 @@ private fun DetailIconAction(
 }
 
 
-/** Fenrir style: a full-width white Play button and a row of labelled icon actions under it. */
+/**
+ * Owner design 39386, option B (Dec 18): a coral Play button with a ⋮ menu beside it (Shuffle, Choose a source), then a
+ * row of small glass tiles under it — My list, Watched, Together, Trailer.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FenrirDetailActions(
     playLabel: String,
     playEnabled: Boolean,
     actions: List<DetailSecondaryAction>,
+    menuActions: List<DetailSecondaryAction> = emptyList(),
     onPlayClick: () -> Unit,
     onPlayLongClick: (() -> Unit)?,
 ) {
-    val accent = MaterialTheme.colorScheme.primary
+    val coral = Color(0xFFF0524F)
+    var menu by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth()) {
-        androidx.compose.foundation.layout.Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(if (playEnabled) Color.White else Color(0xFF2A2B34))
-                .combinedClickable(enabled = playEnabled, onClick = onPlayClick, onLongClick = onPlayLongClick)
-                .padding(vertical = 14.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Default.PlayArrow, contentDescription = null, tint = if (playEnabled) Color(0xFF0B0B0F) else Color(0xFF8E8E99), modifier = Modifier.size(24.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = playLabel,
-                color = if (playEnabled) Color(0xFF0B0B0F) else Color(0xFF8E8E99),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-            )
+        androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.foundation.layout.Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(54.dp)
+                    .clip(RoundedCornerShape(27.dp))
+                    .background(if (playEnabled) androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFFF6B66), coral)) else androidx.compose.ui.graphics.SolidColor(Color(0xFF2A2B34)))
+                    .combinedClickable(enabled = playEnabled, onClick = onPlayClick, onLongClick = onPlayLongClick),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = if (playEnabled) Color.White else Color(0xFF8E8E99), modifier = Modifier.size(26.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = playLabel,
+                    color = if (playEnabled) Color.White else Color(0xFF8E8E99),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+            }
+            if (menuActions.isNotEmpty()) {
+                Spacer(Modifier.width(10.dp))
+                Box {
+                    Box(
+                        Modifier.size(54.dp).clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.06f))
+                            .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                            .combinedClickable(onClick = { menu = true }),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Default.MoreVert, contentDescription = "More", tint = Color.White) }
+                    androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        menuActions.forEach { a ->
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(a.label) },
+                                leadingIcon = { Icon(a.icon, contentDescription = null) },
+                                onClick = { menu = false; a.onClick() },
+                            )
+                        }
+                    }
+                }
+            }
         }
         Spacer(Modifier.height(10.dp))
         androidx.compose.foundation.layout.Row(
@@ -427,22 +465,24 @@ private fun FenrirDetailActions(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             actions.forEach { action ->
-                androidx.compose.foundation.layout.Row(
+                val tint = if (action.isActive) coral else Color.White
+                androidx.compose.foundation.layout.Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF1C1D26))
-                        .combinedClickable(onClick = action.onClick, onLongClick = action.onLongClick)
-                        .padding(vertical = 12.dp, horizontal = 6.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
+                        .height(60.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White.copy(alpha = 0.06f))
+                        .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(16.dp))
+                        .combinedClickable(onClick = action.onClick, onLongClick = action.onLongClick),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
                 ) {
-                    Icon(action.icon, contentDescription = null, tint = if (action.isActive) accent else Color.White, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Icon(action.icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.height(3.dp))
                     Text(
                         text = action.label,
-                        color = if (action.isActive) accent else Color.White,
-                        style = MaterialTheme.typography.labelLarge,
+                        color = tint,
+                        style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )

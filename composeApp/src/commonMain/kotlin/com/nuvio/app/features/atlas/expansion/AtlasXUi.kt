@@ -64,7 +64,7 @@ import com.nuvio.app.mugi.MugiModern
 internal object X {
     val Accent get() = MugiAether.Accent
     /** Dark ink on the filled accent (never white on ice blue). */
-    val OnAccent = Color(0xFF06222E)
+    val OnAccent = Color(0xFF1A0A33)
     val Bg get() = MugiModern.Background
     val Text get() = MugiModern.Text
     val Muted get() = MugiModern.Muted

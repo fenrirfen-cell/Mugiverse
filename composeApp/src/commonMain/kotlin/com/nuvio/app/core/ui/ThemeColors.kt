@@ -189,16 +189,16 @@ object ThemeColors {
 
     /** MugiVerse Modern: the default theme in ice blue (#7DD3FC) on dark neutral surfaces. */
     val ModernIce = ThemeColorPalette(
-        secondary = Color(0xFF7DD3FC),
-        secondaryVariant = Color(0xFF38BDF8),
-        nativeAccentHex = "#7DD3FC",
-        onSecondary = Color(0xFF06222E),
-        onSecondaryVariant = Color(0xFF06222E),
-        focusRing = Color(0xFFA5E3FD),
-        focusBackground = Color(0xFF10283A),
-        background = Color(0xFF0D0F12),
-        backgroundElevated = Color(0xFF191D23),
-        backgroundCard = Color(0xFF20242C),
+        secondary = Color(0xFFC9A7FF),
+        secondaryVariant = Color(0xFF9B6BFF),
+        nativeAccentHex = "#C9A7FF",
+        onSecondary = Color(0xFF1A0A33),
+        onSecondaryVariant = Color(0xFF1A0A33),
+        focusRing = Color(0xFFE2CCFF),
+        focusBackground = Color(0xFF2C1E48),
+        background = Color(0xFF0F0A1A),
+        backgroundElevated = Color(0xFF1C1430),
+        backgroundCard = Color(0xFF261A3E),
     )
 
     fun getColorPalette(

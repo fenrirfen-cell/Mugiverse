@@ -55,13 +55,18 @@ import kotlinx.coroutines.launch
 
 /** Home tab: join with a private code, or reopen a party you're in. */
 @Composable
-internal fun WatchPartyTab(controller: CommunityController, open: (Screen) -> Unit) {
+internal fun WatchPartyTab(controller: CommunityController, open: (Screen) -> Unit, nested: Boolean = false) {
     var code by remember { mutableStateOf("") }
     var parties by remember { mutableStateOf<List<PartyInfo>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { parties = runCatching { controller.call { it.myParties() } }.getOrDefault(emptyList()) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    // inside the Friends "Watch Party" tab (which already scrolls) it must not scroll by itself: a scroll inside a
+    // scroll crashed the app (owner crash log, Dec 18)
+    Column(
+        (if (nested) Modifier.fillMaxWidth() else Modifier.fillMaxSize().verticalScroll(rememberScrollState())).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         Notice("Private Watch Parties: everyone watches with their own source. Only play, pause, position and chat are shared, never links, files or accounts.")
         OutlinedTextField(
             value = code, onValueChange = { code = it.uppercase().take(24) }, label = { Text("Invitation code") }, singleLine = true,

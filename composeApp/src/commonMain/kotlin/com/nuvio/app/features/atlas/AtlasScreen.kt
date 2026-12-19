@@ -133,7 +133,7 @@ internal object AtlasViewState {
     }
 }
 
-private val OnAccent = Color(0xFF06222E)
+private val OnAccent = Color(0xFF1A0A33)
 
 /**
  * Atlas (Phase 1): Unexplored. Built on demand from what you've watched; Story Paths and Following

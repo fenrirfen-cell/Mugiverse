@@ -1,5 +1,10 @@
 package com.nuvio.app.features.details
 
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.Icons
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -111,7 +116,40 @@ internal fun FenrirFoundInRow(metaId: String, modifier: Modifier = Modifier, onP
     }
 
     val colors = MaterialTheme.colorScheme
-    Column(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+    // owner design 39386 (Dec 18): one "Sources available" pill; tap it to see Links from and the sources found
+    val modernPill = com.nuvio.app.mugi.mugiOn() && com.nuvio.app.mugi.MugiAppStyle.modern
+    var open by remember(metaId) { mutableStateOf(false) }
+    if (modernPill) {
+        val (looking, found) = pluginSites
+        val nuvio = if (useNuvio) state.sources else emptyList()
+        val any = nuvio.any { (it.second ?: 0) > 0 } || found.isNotEmpty()
+        val checking = looking || nuvio.any { it.second == null }
+        val (dot, label) = when {
+            any -> Color(0xFF3DDC84) to "Sources available"
+            checking -> Color(0xFFFFC857) to "Checking your sources…"
+            nuvio.isEmpty() && found.isEmpty() -> Color(0xFF8E8E99) to "Sources"
+            else -> Color(0xFFFF6B66) to "No sources found yet"
+        }
+        Row(
+            modifier.fillMaxWidth().padding(top = 10.dp).height(48.dp).clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.06f))
+                .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                .clickable { open = !open }
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (checking && !any) CircularProgressIndicator(modifier = Modifier.size(10.dp), strokeWidth = 1.5.dp, color = dot)
+            else Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
+            Spacer(Modifier.width(12.dp))
+            Text(label, color = Color.White, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            androidx.compose.material3.Icon(
+                if (open) androidx.compose.material.icons.Icons.Default.KeyboardArrowUp else androidx.compose.material.icons.Icons.Default.KeyboardArrowDown,
+                contentDescription = if (open) "Hide sources" else "Show sources", tint = Color.White,
+            )
+        }
+        if (!open) return
+    }
+    Column(modifier = modifier.fillMaxWidth().padding(horizontal = if (modernPill) 4.dp else 16.dp, vertical = 6.dp)) {
         if (hosts.isNotEmpty()) {
             Text("Links from", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             Spacer(Modifier.size(6.dp))

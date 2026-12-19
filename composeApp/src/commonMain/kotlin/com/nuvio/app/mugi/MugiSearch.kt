@@ -100,7 +100,7 @@ private val AniSailcloth = androidx.compose.ui.graphics.ColorFilter.colorMatrix(
 /** Navy (or violet) with the red (or violet) sailcloth artwork draped across the top right. */
 @Composable
 fun MugiSearchBackground(ani: Boolean, modifier: Modifier = Modifier, sail: Boolean = true, gradientHeightPx: Float? = null) {
-    if (MugiAppStyle.modern) { Box(modifier.fillMaxSize().background(MugiModern.Background)); return }
+    if (MugiAppStyle.modern) { Box(modifier.fillMaxSize().mugiAmethystPage()); return }
     val c = MugiScreenColors
     val top = if (ani) c.AniBackground else Color(0xFF0B1E2C)
     val mid = if (ani) Color(0xFF150B1F) else c.WatchBackground

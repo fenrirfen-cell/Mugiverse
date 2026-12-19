@@ -1,5 +1,7 @@
 package com.nuvio.app.readmode
 
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -159,14 +161,17 @@ private fun SourcesHub() {
                 val onHome = remember(state, flags) {
                     state.installed.sumOf { p -> host.sourceNamesOf(p.id).count { FenrirSourceFlags.get(host.id, it).home } }
                 }
+                // owner pick Dec 18 (option 1): an "Update N" pill right on the CloudStream / Aniyomi row
+                val updates = state.installed.count { it.hasUpdate && !it.needsTrust }
                 HubRow(
                     icon = if (host.id == "cloudstream") Icons.Rounded.Cloud else Icons.Rounded.Movie,
                     title = host.title,
                     subtitle = listOfNotNull(
                         installed(count),
                         onHome.takeIf { it > 0 }?.let { "$it on Home" },
-                        state.installed.count { it.hasUpdate }.takeIf { it > 0 }?.let { "$it update(s)" },
+                        if (state.busy) "Updating…" else null,
                     ).joinToString(" · ").ifBlank { host.subtitle },
+                    action = if (updates > 0 && !state.busy) ({ PillButton("Update $updates", filled = true) { host.updateAll() } }) else null,
                 ) { FenrirSourcesHub.go(FenrirSourcesHub.Screen.Plugins(host.id)) }
             }
             if (FenrirPlugins.all.isNotEmpty()) {
@@ -203,7 +208,7 @@ private fun SourcesHub() {
 }
 
 @Composable
-private fun HubRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+private fun HubRow(icon: ImageVector, title: String, subtitle: String, action: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -214,8 +219,10 @@ private fun HubRow(icon: ImageVector, title: String, subtitle: String, onClick: 
             .padding(horizontal = 14.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // the icon is only a picture: tapping it no longer opens the plugin list (owner report Dec 18)
         Box(
-            Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+            Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+                .pointerInput(Unit) { detectTapGestures { } },
             contentAlignment = Alignment.Center,
         ) {
             Icon(icon, contentDescription = null, tint = HubAccentText, modifier = Modifier.size(22.dp))
@@ -225,6 +232,7 @@ private fun HubRow(icon: ImageVector, title: String, subtitle: String, onClick: 
             Text(title, color = Color.White, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
             Text(subtitle, color = HubMuted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        if (action != null) { Spacer(Modifier.width(8.dp)); action() }
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = HubMuted)
     }
 }

@@ -464,7 +464,7 @@ private fun ModernIslandCard(island: VoyageMapIsland, accent: Color, line: Strin
     ) {
         Image(painterResource(island.art), null, contentScale = ContentScale.Fit, modifier = Modifier.size(64.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)))
         Spacer(Modifier.width(10.dp))
-        Box(Modifier.width(1.dp).height(44.dp).background(Color(0xFF2E323D)))
+        Box(Modifier.width(1.dp).height(44.dp).background(Color(0xFF3E2C60)))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(island.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1)
@@ -474,7 +474,7 @@ private fun ModernIslandCard(island: VoyageMapIsland, accent: Color, line: Strin
             Modifier.heightIn(min = 44.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp)).background(Color(0xFFFFBE32))
                 .clickable(onClickLabel = "View activity", onClick = onView).padding(horizontal = 14.dp, vertical = 10.dp),
             contentAlignment = Alignment.Center,
-        ) { Text("View activity ›", color = Color(0xFF0D0F12), fontWeight = FontWeight.Bold, fontSize = 14.sp) }
+        ) { Text("View activity ›", color = Color(0xFF0F0A1A), fontWeight = FontWeight.Bold, fontSize = 14.sp) }
     }
 }
 
@@ -484,7 +484,7 @@ private fun ModernIslandCard(island: VoyageMapIsland, accent: Color, line: Strin
 private fun ModernVoyageMap(mode: VoyageMode, islands: List<VoyageMapIsland>, subtitle: String, onBack: () -> Unit, bottom: Dp, hidden: Boolean) {
     val accent = when (mode) {
         VoyageMode.ANI_DRAMA -> Color(0xFF9345DB)
-        VoyageMode.READ -> Color(0xFF83C9F4)
+        VoyageMode.READ -> Color(0xFFC9A7FF)
         else -> Color(0xFFE91D42)
     }
     val bg = com.nuvio.app.mugi.MugiModern.Background

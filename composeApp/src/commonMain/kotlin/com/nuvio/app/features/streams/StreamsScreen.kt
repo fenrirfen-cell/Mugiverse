@@ -282,6 +282,7 @@ fun StreamsScreen(
                 },
                 onStreamLongPress = { stream -> streamActionsTarget = stream },
                 onRefresh = reloadStreams,
+                linksMetaId = parentMetaId,
             )
         }
 
@@ -427,8 +428,11 @@ private fun MobileStreamsLayout(
     onStreamLongPress: (StreamItem) -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The title the All / Nuvio add-ons / Plugins choice belongs to (MugiVerse). */
+    linksMetaId: String? = null,
 ) {
-    val cinematic = backgroundMode == StreamBackgroundMode.Cinematic && heroArtwork != null
+    // owner design 39386: in MugiVerse Modern the stream page sits on the title's own blurred art
+    val cinematic = (backgroundMode == StreamBackgroundMode.Cinematic || MugiStreamsLook.on) && heroArtwork != null
     Box(modifier = modifier.fillMaxSize()) {
         if (cinematic) {
             ArtworkBackdrop(image = rememberArtworkBackdrop(heroArtwork))
@@ -451,6 +455,8 @@ private fun MobileStreamsLayout(
                             showTitle = title,
                         )
                     }
+                } else if (MugiStreamsLook.on) {
+                    MugiStreamsTitle(title)
                 } else {
                     MovieHeroBlock(
                         title = title,
@@ -464,7 +470,16 @@ private fun MobileStreamsLayout(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                     )
                 }
-                ProviderFilterRow(
+                if (MugiStreamsLook.on) {
+                    // owner design 39386: the links choice as tabs, then "All sources" and refresh
+                    if (linksMetaId != null && com.nuvio.app.readmode.FenrirPlugins.all.isNotEmpty()) MugiLinksTabs(linksMetaId, onRefresh)
+                    MugiSourcesBar(
+                        groups = uiState.groups,
+                        selectedFilter = uiState.selectedFilter,
+                        onFilterSelected = { addonId -> StreamsRepository.selectFilter(addonId) },
+                        onRefresh = onRefresh,
+                    )
+                } else ProviderFilterRow(
                     groups = uiState.groups,
                     selectedFilter = uiState.selectedFilter,
                     onFilterSelected = { addonId -> StreamsRepository.selectFilter(addonId) },
@@ -928,10 +943,14 @@ private fun StreamSectionHeader(
         Text(
             text = addonName,
             style = MaterialTheme.typography.bodyMedium.copy(
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
+                fontSize = if (MugiStreamsLook.on) 15.sp else 14.sp,
+                fontWeight = if (MugiStreamsLook.on) FontWeight.Medium else FontWeight.Bold,
             ),
             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.9f),
+        )
+        // owner design 39386: a thin line after the add-on's name
+        if (MugiStreamsLook.on && !isLoading) androidx.compose.foundation.layout.Box(
+            Modifier.weight(1f).padding(start = 12.dp).height(1.dp).background(Color.White.copy(alpha = 0.14f)),
         )
         AnimatedVisibility(visible = isLoading, enter = fadeIn(), exit = fadeOut()) {
             Text(

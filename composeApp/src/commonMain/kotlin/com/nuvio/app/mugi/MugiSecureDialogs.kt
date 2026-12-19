@@ -85,13 +85,13 @@ internal fun MugiSecureDialog(
                     Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(fill)
                         .clickable(role = Role.Button, enabled = confirmEnabled, onClick = onConfirm).padding(horizontal = 18.dp, vertical = 12.dp),
                     contentAlignment = Alignment.Center,
-                ) { Text(confirmLabel, color = if (confirmEnabled) Color(0xFF0D0F12) else Color(0xFF8B929C), fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+                ) { Text(confirmLabel, color = if (confirmEnabled) Color(0xFF0F0A1A) else Color(0xFF8B929C), fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
             }
         }
     }
 }
 
-private val ModernIce = Color(0xFF7DD3FC)
+private val ModernIce = Color(0xFFC9A7FF)
 
 /** A PIN / code field; its own error shows under it (so a message names the field it's about). */
 @Composable

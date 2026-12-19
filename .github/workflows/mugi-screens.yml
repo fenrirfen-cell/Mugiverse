@@ -51,11 +51,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ -n "${{ inputs.run_id }}" ]; then cp apk/*.apk app.apk; exit 0; fi
+          if [ -n "${{ inputs.run_id }}" ]; then cp "$(ls apk/*universal*.apk 2>/dev/null | head -n1 || true)" app.apk 2>/dev/null || cp "$(ls apk/*.apk | head -n1)" app.apk; exit 0; fi
           TAG="${{ inputs.tag }}"
           [ -z "$TAG" ] && TAG=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=1" --jq '.[0].tag_name')
           echo "Using $TAG"
-          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p '*.apk' -O app.apk
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p '*universal*.apk' -O app.apk || gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p '*.apk' -O app.apk
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

@@ -11,6 +11,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,13 +61,36 @@ internal fun Onboarding(controller: CommunityController, config: CommunityConfig
     var birthYear by rememberSaveable { mutableStateOf("") }
     var birthMonth by rememberSaveable { mutableStateOf("") }
     val scroll = rememberScrollState()
-    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("MugiVerse Community", color = CommunityGlass.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+    val friends = config.privateOnly
+    // owner Dec 18 (39340): a way out at the top. Back on the first step leaves Friends; later steps go back to it.
+    val back: () -> Unit = { if (step == Step.Welcome) onExit() else step = Step.Welcome }
+    Column(
+        Modifier.fillMaxSize()
+            .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars)
+            .verticalScroll(scroll).padding(start = 20.dp, end = 20.dp, bottom = 20.dp, top = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Row(Modifier.offset(x = (-12).dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.IconButton(onClick = back) {
+                androidx.compose.material3.Icon(
+                    androidx.compose.material.icons.Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back", tint = CommunityGlass.Text,
+                )
+            }
+            Text(if (friends) "MugiVerse Friends" else "MugiVerse Community", color = CommunityGlass.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        }
         when (step) {
-            Step.Welcome -> {
-                Text("Join story rooms, talk about what you're watching and reading, and watch together.", color = CommunityGlass.TextMuted)
-                Notice("Community uses a separate anonymous username. Your MugiVerse profiles, library and history stay private.")
-                GlassButton("Create your Community identity", Modifier.fillMaxWidth()) { step = Step.Rules }
+            Step.Welcome -> Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(
+                    if (friends) "Chat, share what you're reading, and watch together with your friends."
+                    else "Join story rooms, talk about what you're watching and reading, and watch together.",
+                    color = CommunityGlass.TextMuted,
+                )
+                Notice(
+                    if (friends) "Friends uses a separate name. Your MugiVerse profiles, library and history stay private."
+                    else "Community uses a separate anonymous username. Your MugiVerse profiles, library and history stay private.",
+                )
+                GlassButton(if (friends) "Create your Friends name" else "Create your Community identity", Modifier.fillMaxWidth()) { step = Step.Rules }
                 GlassButton("I have a recovery phrase", Modifier.fillMaxWidth()) { step = Step.Recover }
                 TextButton(onClick = onExit) { Text("Not now", color = CommunityGlass.TextMuted) }
             }
@@ -165,7 +192,9 @@ private fun IdentityStep(controller: CommunityController, config: CommunityConfi
     if (config.inviteOnly) {
         OutlinedTextField(
             value = invite,
-            onValueChange = { invite = it.uppercase().take(24) },
+            // kept exactly as typed: the owner's first code has lowercase letters and must match exactly (owner Dec 18);
+            // ordinary invite codes are matched without caring about case on the server
+            onValueChange = { invite = it.trim().take(48) },
             label = { Text("Invite code") },
             supportingText = { Text("Community is invite-only during testing.") },
             singleLine = true,

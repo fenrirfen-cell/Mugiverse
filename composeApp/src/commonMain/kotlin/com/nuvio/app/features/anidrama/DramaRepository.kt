@@ -330,7 +330,8 @@ internal object DramaRepository {
                 airing.awaitAll().flatten().map { it.id } to premieres.awaitAll().flatten().map { it.id }
             }
             val ids = (airingIds + premiereIds).distinct().take(70)
-            val permits = Semaphore(8)
+            // owner Dec 18: more shows at once (TMDB allows far more; each answer is small)
+            val permits = Semaphore(14)
             val shows = coroutineScope {
                 ids.map { id -> async { permits.withPermit { details(id) } } }.awaitAll()
             }.filterNotNull()
@@ -439,7 +440,8 @@ internal object DramaRepository {
         val job = sharedMutex.withLock {
             seasonCache[key]?.let { return it }
             seasonsInFlight[key] ?: sharedScope.async {
-                fetch<SeasonDetails>("tv/$showId/season/$season", mapOf("language" to language()))?.episodes.orEmpty()
+                // owner Dec 18 (dramas still slow): a season's episode list (air dates are set ahead) is kept for a day
+                fetch<SeasonDetails>("tv/$showId/season/$season", mapOf("language" to language()), AniDramaDiskCache.DAY)?.episodes.orEmpty()
             }.also { seasonsInFlight[key] = it }
         }
         val episodes = try { job.await() } finally { sharedMutex.withLock { if (seasonsInFlight[key] === job) seasonsInFlight.remove(key) } }
@@ -543,7 +545,7 @@ internal object DramaRepository {
         val job = sharedMutex.withLock {
             detailCache[id]?.let { return it }
             detailsInFlight[id] ?: sharedScope.async {
-                fetch<TvDetails>("tv/$id", mapOf("language" to language(), "append_to_response" to "external_ids"))
+                fetch<TvDetails>("tv/$id", mapOf("language" to language(), "append_to_response" to "external_ids"), 12 * AniDramaDiskCache.HOUR)
             }.also { detailsInFlight[id] = it }
         }
         val result = try { job.await() } finally { sharedMutex.withLock { if (detailsInFlight[id] === job) detailsInFlight.remove(id) } }
@@ -574,9 +576,9 @@ internal object DramaRepository {
         return null
     }
 
-    private suspend inline fun <reified T> fetch(endpoint: String, query: Map<String, String>): T? {
+    private suspend inline fun <reified T> fetch(endpoint: String, query: Map<String, String>, maxAgeMs: Long = 3 * AniDramaDiskCache.HOUR): T? {
         val url = buildTmdbUrl(endpoint = endpoint, apiKey = apiKey(), query = query)
-        return runCatching { json.decodeFromString<T>(AniDramaDiskCache.text(url, 3 * AniDramaDiskCache.HOUR) { httpGetText(url) }) }
+        return runCatching { json.decodeFromString<T>(AniDramaDiskCache.text(url, maxAgeMs) { httpGetText(url) }) }
             .onFailure { log.w { "TMDB $endpoint failed: ${it.message}" } }
             .getOrNull()
     }

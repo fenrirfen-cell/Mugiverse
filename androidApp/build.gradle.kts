@@ -49,6 +49,11 @@ val requestedTaskNames = gradle.startParameter.taskNames.map { it.substringAfter
 val buildsReleaseApks = requestedTaskNames.any {
     it.startsWith("assemble", ignoreCase = true) && it.endsWith("Release", ignoreCase = true)
 }
+// MugiVerse betas (assembleFullFast): a 64-bit ARM APK (the one the updater downloads; much smaller than packing every
+// CPU type) plus a universal "just in case" APK for 32-bit phones and emulators. Owner request Dec 18.
+val buildsFastApks = requestedTaskNames.any {
+    it.startsWith("assemble", ignoreCase = true) && it.endsWith("Fast", ignoreCase = true)
+}
 
 android {
     namespace = "com.nuvio.android"
@@ -140,10 +145,11 @@ android {
 
     splits {
         abi {
-            isEnable = buildsReleaseApks
+            isEnable = buildsReleaseApks || buildsFastApks
             reset()
-            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
-            isUniversalApk = false
+            if (buildsFastApks && !buildsReleaseApks) include("arm64-v8a")
+            else include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            isUniversalApk = buildsFastApks && !buildsReleaseApks
         }
     }
 

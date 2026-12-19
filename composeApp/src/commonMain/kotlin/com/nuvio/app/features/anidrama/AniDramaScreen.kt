@@ -664,7 +664,8 @@ private fun DramaOverview(
     val (month, _) = rememberAniDramaLoad("drama-overview-month-$region-$monthStart") {
         // Dec 17 (dramas slow): the week first ("Released today" / "this week" show sooner), then the month, which
         // reuses the week's shows and seasons instead of downloading them a second time alongside it
-        runCatching { DramaRepository.weekSchedule(region) }
+        // owner Dec 18 (still slow): the month no longer waits for the week; both run together and share each show's
+        // details and seasons (the same request asked twice is one download)
         DramaRepository.schedule(region, monthStart, monthDays)
     }
     val (comingSoon, _) = rememberAniDramaLoad("drama-overview-soon-$region") { DramaRepository.comingSoon(region) }

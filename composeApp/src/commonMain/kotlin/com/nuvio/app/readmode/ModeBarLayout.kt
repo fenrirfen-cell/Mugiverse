@@ -92,7 +92,19 @@ object MugiHeaderScroll {
     /** How far the page itself has scrolled (0 = at its very top). */
     private var pagePx = 0f
 
-    fun reset() { offsetPx = 0f; pagePx = 0f; upPending = 0f; pageScrolled = false }
+    fun reset() {
+        pagePx = 0f; upPending = 0f
+        // a list-driven page (Cinema Home) owns the header's position: coming back from a title page re-ran this
+        // reset after Home had already reported its scrolled list, so the full header (tabs, Calendar · Catalogs)
+        // was drawn open over "For You" until the next scroll (owner video 39334, Dec 18). Put it back where the
+        // list says instead of fully open.
+        val last = lastListPos
+        if (listDriven && last != null) { follow(last.first, last.second); return }
+        offsetPx = 0f; pageScrolled = false
+    }
+
+    /** The list-driven page's last reported position (first visible item, offset). */
+    private var lastListPos: Pair<Int, Int>? = null
 
     /**
      * List-driven mode (Cinema Home, Anime / Drama): the header follows the list's real position and the page never
@@ -119,6 +131,7 @@ object MugiHeaderScroll {
     fun releaseListDriven(owner: Any) {
         listOwners -= owner
         listDriven = listOwners.isNotEmpty()
+        if (!listDriven) lastListPos = null
     }
 
     /** Room the list leaves at its top for the full header (set by the layout from the same range as [maxPx]). */
@@ -130,6 +143,7 @@ object MugiHeaderScroll {
 
     fun follow(index: Int, offset: Int) {
         if (!listDriven) return
+        lastListPos = index to offset
         offsetPx = collapseUnderSlim(headerOffsetFor(index, offset, maxPx), maxPx, slimPx)
         pageScrolled = index > 0 || offset > 0
         listAtTop = index == 0 && offset == 0

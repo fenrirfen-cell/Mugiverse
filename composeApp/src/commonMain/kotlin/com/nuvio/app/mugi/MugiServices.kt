@@ -318,7 +318,7 @@ object MugiServices {
                                 onDismiss()
                             },
                         contentAlignment = Alignment.Center,
-                    ) { Text("Done", color = Color(0xFF06222E), fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+                    ) { Text("Done", color = Color(0xFF1A0A33), fontWeight = FontWeight.Bold, fontSize = 16.sp) }
                     Spacer(Modifier.height(8.dp))
                     Text("Powered by JustWatch", color = MugiModern.Muted, fontSize = 12.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
                     if (savedCountry.isBlank()) Text(
@@ -350,7 +350,7 @@ object MugiServices {
             if (selected) Box(
                 Modifier.align(Alignment.TopEnd).padding(5.dp).size(18.dp).clip(CircleShape).background(MugiAether.Accent),
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = Color(0xFF06222E), modifier = Modifier.size(13.dp)) }
+            ) { Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = Color(0xFF1A0A33), modifier = Modifier.size(13.dp)) }
         }
     }
 

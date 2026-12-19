@@ -60,6 +60,8 @@ object MugiFriendsAndroid {
     fun install(activity: Activity) {
         activityRef = WeakReference(activity)
         if (FriendsConfig.SERVER_URL.isBlank() || FriendsBridge.hook != null) return
+        // Experimental and off by default: nothing starts (no network) until it's switched on
+        if (!FriendsSwitch.enabled.value) return
         val host = MugiCommunityHost(activity.applicationContext) { activityRef?.get() }
         controller = CommunityController(host, AndroidCommunityKeysFactory { activityRef?.get() }, HttpClient(OkHttp), scope)
         controller.start()
@@ -78,7 +80,10 @@ object MugiFriendsAndroid {
             while (true) {
                 val foreground = androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentState
                     .isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
-                if (foreground && controller.state.value is com.mugiverse.community.state.CommunityState.Ready) {
+                if (!FriendsSwitch.enabled.value) {
+                    FriendsBridge.badge.value = FriendsBadge()
+                    FriendsBridge.islandInvite.value = null
+                } else if (foreground && controller.state.value is com.mugiverse.community.state.CommunityState.Ready) {
                     runCatching {
                         controller.refreshUnread()
                         val invites = controller.call { it.partyInvitations() }
@@ -291,7 +296,8 @@ private class MugiWatchHook(private val controller: CommunityController, scope: 
 /** Friends as a full-screen layer over the app (opened from Settings or the player's Chat pill). */
 @Composable
 fun FriendsScreenHost() {
-    if (FriendsBridge.hook == null) return
+    val on by FriendsSwitch.enabled.collectAsState()
+    if (FriendsBridge.hook == null || !on) return
     var entry by remember { mutableStateOf<FriendsEntry?>(null) }
     DisposableEffect(Unit) {
         FriendsBridge.open = { entry = it }

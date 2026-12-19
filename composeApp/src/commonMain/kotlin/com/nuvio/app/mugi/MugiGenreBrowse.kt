@@ -53,7 +53,7 @@ import com.nuvio.app.features.home.MetaPreview
  */
 object MugiGenreBrowse {
     private val tints = listOf(
-        Color(0xFF7DD3FC), Color(0xFFA78BFA), Color(0xFFF472B6), Color(0xFFFBBF24),
+        Color(0xFFC9A7FF), Color(0xFFA78BFA), Color(0xFFF472B6), Color(0xFFFBBF24),
         Color(0xFF34D399), Color(0xFFF87171), Color(0xFF60A5FA), Color(0xFFFB923C),
     )
 

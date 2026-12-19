@@ -236,7 +236,7 @@ object MugiCatalogs {
                         ) {
                             Text(
                                 if (count > 0) "${t.label} ($count)" else t.label,
-                                color = if (on) Color(0xFF06222E) else MugiModern.Text,
+                                color = if (on) Color(0xFF1A0A33) else MugiModern.Text,
                                 fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1,
                             )
                         }

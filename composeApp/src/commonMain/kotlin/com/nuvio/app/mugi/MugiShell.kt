@@ -1,6 +1,7 @@
 package com.nuvio.app.mugi
 
 import androidx.compose.material.icons.outlined.Insights
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.material.icons.outlined.Settings
@@ -531,7 +532,11 @@ fun MugiModernHeader(mode: MugiMode, modifier: Modifier = Modifier, onSourcePick
         // No avatar, gear or divider (Settings and Switch profile live under Profile).
         val compact = maxWidth < 360.dp
         // logo ≈ 140dp; the four tiles share the rest (never narrower than before, up to 76dp)
-        val tileW = if (MugiAether.on) 48.dp else if (compact) null else ((maxWidth - 24.dp - 150.dp) / 4).coerceIn(58.dp, 76.dp)
+        // Friends (experimental, owner Dec 18: on the home screen of both sides) adds one tile while it's switched on
+        val friendsOn by com.nuvio.app.friends.FriendsSwitch.enabled.collectAsState()
+        val friends = friendsOn && com.nuvio.app.friends.FriendsBridge.available
+        val tiles = if (friends) 5 else 4
+        val tileW = if (MugiAether.on) 48.dp else if (compact) null else ((maxWidth - 24.dp - 150.dp) / tiles).coerceIn(if (friends) 50.dp else 58.dp, 76.dp)
         MugiHeaderSpace.report(0.dp)
     Row(
         Modifier
@@ -564,6 +569,16 @@ fun MugiModernHeader(mode: MugiMode, modifier: Modifier = Modifier, onSourcePick
         MugiHeaderTile("Surprise", narrow, compact = compact, width = tileW, onClick = { com.nuvio.app.voyage.VoyageNav.open(com.nuvio.app.voyage.VoyageScreen.SURPRISE) }) {
             Icon(Icons.Outlined.CardGiftcard, null, tint = MugiModern.Text, modifier = Modifier.size(24.dp))
         }
+        if (friends) {
+            val badge by com.nuvio.app.friends.FriendsBridge.badge.collectAsState()
+            MugiHeaderTile("Friends", narrow, compact = compact, width = tileW, badge = badge.total > 0, onClick = {
+                val opener = com.nuvio.app.friends.FriendsBridge.open
+                if (opener != null) opener(com.nuvio.app.friends.FriendsEntry.Home)
+                else com.nuvio.app.core.ui.NuvioToastController.show("Friends is still starting. Try again in a moment.")
+            }) {
+                Icon(androidx.compose.material.icons.Icons.Outlined.Groups, null, tint = MugiModern.Text, modifier = Modifier.size(24.dp))
+            }
+        }
         MugiBell(narrow, compact, width = tileW)
         more?.invoke()
     }
@@ -581,7 +596,7 @@ fun MugiModernBrand(mode: MugiMode, dropdown: Boolean = false) {
             contentScale = ContentScale.Fit,
             modifier = Modifier.height(34.dp).aspectRatio(995f / 246f),
         )
-        val ink = if (mode == MugiMode.READ || MugiAppStyle.modern) Color(0xFF06222E) else Color.White
+        val ink = if (mode == MugiMode.READ || MugiAppStyle.modern) Color(0xFF1A0A33) else Color.White
         Row(
             Modifier
                 .padding(start = 2.dp)

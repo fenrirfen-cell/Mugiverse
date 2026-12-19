@@ -13,11 +13,21 @@ import kotlinx.coroutines.flow.StateFlow
  * with their own source, audio and subtitles; source details are checked on the device and never leave it.
  */
 object FriendsBridge {
-    /** Set by the Android app at start when a Friends server is configured for this build. */
-    var hook: FriendsWatchHook? = null
+    /**
+     * Set by the Android app when Friends starts. Kept as Compose state: when Friends is switched on while the app
+     * is open, the hook arrives after the screens have drawn, and they must redraw (the Friends layer included,
+     * or the Together button and the Settings row would do nothing until the app was restarted).
+     */
+    private val hookState = androidx.compose.runtime.mutableStateOf<FriendsWatchHook?>(null)
+    var hook: FriendsWatchHook?
+        get() = hookState.value
+        set(v) { hookState.value = v }
 
-    /** Friends is available in this build (a server address was set when it was built). */
-    val available: Boolean get() = FriendsConfig.SERVER_URL.isNotBlank() && hook != null
+    /**
+     * Friends is on: this build knows the Friends server and you switched it on under Settings › Advanced › Experimental
+     * (owner decision, Dec 18: shipped in the normal app through the updater, off until you turn it on).
+     */
+    val available: Boolean get() = FriendsConfig.SERVER_URL.isNotBlank() && hook != null && FriendsSwitch.enabled.value
 
     /** Opens Friends at a starting point (set by the Android app; the shared UI only calls it). */
     var open: ((FriendsEntry) -> Unit)? = null
@@ -152,4 +162,18 @@ interface FriendsWatchHook {
     /** Status, timing (±60 s) and Resync over the video. */
     @Composable
     fun Overlay(modifier: Modifier)
+}
+
+/** Settings › Advanced › Experimental › Friends. Off by default; while off, Friends makes no network calls at all. */
+object FriendsSwitch {
+    /** This build can have Friends (it knows the server). */
+    val supported: Boolean get() = FriendsConfig.SERVER_URL.isNotBlank()
+    val enabled = MutableStateFlow(false)
+    /** Saves the choice and starts / stops Friends (set by the Android app). */
+    var onChange: ((Boolean) -> Unit)? = null
+
+    fun set(on: Boolean) {
+        enabled.value = on
+        onChange?.invoke(on)
+    }
 }

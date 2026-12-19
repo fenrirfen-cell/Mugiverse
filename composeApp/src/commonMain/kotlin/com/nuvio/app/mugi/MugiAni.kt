@@ -74,7 +74,7 @@ fun ColorScheme.mugi(mode: MugiMode): ColorScheme {
     val bg = MugiPalette.background(mode)
     if (MugiAppStyle.modern) return copy(
         primary = mode.accent,
-        onPrimary = Color(0xFF06222E), // dark ink on the light Modern accent
+        onPrimary = Color(0xFF1A0A33), // dark ink on the light Modern accent
         background = MugiModern.Background,
         surface = MugiModern.Surface,
         surfaceVariant = MugiModern.SurfaceHigh,
@@ -165,7 +165,7 @@ object AniDramaColors {
     val Purple = Color(0xFF992BE8)
     // Modern: deep ice blue and the ice accent instead of Voyage violet and gold (calendar, chips)
     val PurpleDark: Color get() = if (MugiAppStyle.modern) Color(0xFF1B4A60) else Color(0xFF59139E)
-    val Gold: Color get() = if (MugiAppStyle.modern) Color(0xFF7DD3FC) else Color(0xFFD4AF65)
+    val Gold: Color get() = if (MugiAppStyle.modern) Color(0xFFC9A7FF) else Color(0xFFD4AF65)
     val Ivory = Color(0xFFF5E8D0)
     val Secondary = Color(0xFFBDB0C8)
     val NavigationBackground = Color(0xFF110C19)
@@ -201,7 +201,7 @@ fun AniDramaKindSelector(selectedIndex: Int, onSelected: (Int) -> Unit, modifier
                             },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(label, color = if (selected) (if (com.nuvio.app.mugi.MugiAppStyle.modern) Color(0xFF06222E) else Color.White) else MugiModern.Text, fontWeight = FontWeight.Bold, fontSize = 19.sp, maxLines = 1)
+                        Text(label, color = if (selected) (if (com.nuvio.app.mugi.MugiAppStyle.modern) Color(0xFF1A0A33) else Color.White) else MugiModern.Text, fontWeight = FontWeight.Bold, fontSize = 19.sp, maxLines = 1)
                     }
                 }
             }
@@ -223,7 +223,7 @@ fun AniDramaKindSelector(selectedIndex: Int, onSelected: (Int) -> Unit, modifier
 
 /** The Ani-Drama nautical chart (purple sea, compass, coastlines) behind the whole screen. */
 @Composable
-fun Modifier.aniDramaPremiumBackground(): Modifier = if (MugiAppStyle.modern) this.background(MugiModern.Background) else this
+fun Modifier.aniDramaPremiumBackground(): Modifier = if (MugiAppStyle.modern) this.mugiAmethystPage() else this
     .background(AniDramaColors.BackgroundBottom)
     .paint(
         org.jetbrains.compose.resources.painterResource(Res.drawable.anidrama_nautical_background),

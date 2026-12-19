@@ -140,14 +140,14 @@ object FenrirUpdateNotifier {
             val tag = json.optString("tag_name")
             val build = FenrirUpdates.buildOf(tag) ?: FenrirUpdates.buildOf(json.optString("name")) ?: return null
             val assets = json.optJSONArray("assets") ?: return null
-            for (i in 0 until assets.length()) {
-                val a = assets.getJSONObject(i)
-                val name = a.optString("name")
-                if (name.endsWith(".apk", ignoreCase = true)) {
-                    return Release(tag, build, json.optString("html_url").ifBlank { null }, a.optString("browser_download_url"), name, a.optLong("size", -1))
-                }
-            }
-            return null
+            // betas carry a 64-bit ARM APK and a bigger universal one: take the one this phone can use, smallest first
+            val apks = (0 until assets.length()).map { assets.getJSONObject(it) }.filter { it.optString("name").endsWith(".apk", ignoreCase = true) }
+            val abis = android.os.Build.SUPPORTED_ABIS.toList()
+            val pick = abis.firstNotNullOfOrNull { abi -> apks.firstOrNull { it.optString("name").contains(abi, ignoreCase = true) } }
+                ?: apks.firstOrNull { it.optString("name").contains("universal", ignoreCase = true) }
+                ?: apks.firstOrNull()
+                ?: return null
+            return Release(tag, build, json.optString("html_url").ifBlank { null }, pick.optString("browser_download_url"), pick.optString("name"), pick.optLong("size", -1))
         } finally {
             conn.disconnect()
         }

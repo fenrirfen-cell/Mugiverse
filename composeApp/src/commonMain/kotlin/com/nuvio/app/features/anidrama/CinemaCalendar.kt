@@ -245,7 +245,7 @@ private fun Segmented(labels: List<String>, selected: Int, onSelect: (Int) -> Un
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        l, color = if (on) Color(0xFF06222E) else MugiModern.Text,
+                        l, color = if (on) Color(0xFF1A0A33) else MugiModern.Text,
                         fontSize = if (small) 13.sp else 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )

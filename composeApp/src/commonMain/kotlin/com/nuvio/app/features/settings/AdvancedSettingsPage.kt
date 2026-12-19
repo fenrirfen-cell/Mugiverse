@@ -140,6 +140,22 @@ internal fun LazyListScope.advancedSettingsContent(
             }
         }
     }
+    // Experimental: Friends on the wide (tablet / unfolded) Advanced page too; it was only on the phone page (owner
+    // report Dec 18: missing on his tablet)
+    if (com.nuvio.app.friends.FriendsSwitch.supported) item {
+        SettingsSection(title = "Experimental", isTablet = isTablet) {
+            SettingsGroup(isTablet = isTablet) {
+                val friendsOn by com.nuvio.app.friends.FriendsSwitch.enabled.collectAsStateWithLifecycle()
+                SettingsSwitchRow(
+                    title = "Experimental: Friends",
+                    description = "Friends, chats, Reading Together and Watch Together with people you invite. Off: no Friends buttons and no connection to the Friends server.",
+                    checked = friendsOn,
+                    isTablet = isTablet,
+                    onCheckedChange = { com.nuvio.app.friends.FriendsSwitch.set(it) },
+                )
+            }
+        }
+    }
 }
 
 /**
@@ -180,6 +196,18 @@ internal fun MugiAdvancedInline(isTablet: Boolean) {
                     onDismiss = { showSentryDialog = false },
                 )
             }
+        }
+        // Experimental (owner decision, Dec 18): Friends ships in the normal app, off until switched on here
+        if (com.nuvio.app.friends.FriendsSwitch.supported) {
+            val friendsOn by com.nuvio.app.friends.FriendsSwitch.enabled.collectAsStateWithLifecycle()
+            SettingsGroupDivider(isTablet = isTablet)
+            SettingsSwitchRow(
+                title = "Experimental: Friends",
+                description = "Friends, chats, Reading Together and Watch Together with people you invite. Off: no Friends buttons and no connection to the Friends server.",
+                checked = friendsOn,
+                isTablet = isTablet,
+                onCheckedChange = { com.nuvio.app.friends.FriendsSwitch.set(it) },
+            )
         }
         SettingsGroupDivider(isTablet = isTablet)
         val scope = rememberCoroutineScope()

@@ -78,5 +78,11 @@ private suspend fun startWatchTogether(metaId: String, metaType: String, title: 
         com.nuvio.app.core.ui.NuvioToastController.show("Watch together needs a title from the public catalog.")
         return
     }
-    FriendsBridge.open?.invoke(FriendsEntry.WatchTogether(key, if (metaType == "movie") "movie" else "series", title, null, null))
+    val opener = FriendsBridge.open
+    if (opener == null) {
+        // never a silent tap: say why nothing opened
+        com.nuvio.app.core.ui.NuvioToastController.show("Friends is still starting. Try again in a moment.")
+        return
+    }
+    opener(FriendsEntry.WatchTogether(key, if (metaType == "movie") "movie" else "series", title, null, null))
 }

@@ -228,6 +228,11 @@ internal data class MemoryData(
      * watched), first meeting only, in story order. Character names; actors only as "Played by".
      */
     val cast: List<CastCredit> = emptyList(),
+    /**
+     * TMDB pages with this title's WHOLE cast ("movie/X/credits" for each movie, "tv/X/aggregate_credits"), used only
+     * after you choose "Show all characters" (may spoil; owner request Dec 18).
+     */
+    val fullCastPaths: List<String> = emptyList(),
 )
 
 internal object StoryMemoryRepository {
@@ -387,6 +392,7 @@ internal object StoryMemoryRepository {
         if (b == null) return MemoryData(
             show.name ?: seed.name, open.poster, "TV", null, null, null, emptyList(), null,
             "No watched episodes in your history yet, so there's nothing to recap.", open,
+            fullCastPaths = listOf("tv/$tmdbId/aggregate_credits"),
         )
         val today = AniDramaTime.todayIso()
         val eps = (1..b.first).flatMap { n ->
@@ -427,6 +433,7 @@ internal object StoryMemoryRepository {
             },
             open = open,
             cast = cast,
+            fullCastPaths = listOf("tv/$tmdbId/aggregate_credits"),
         )
     }
 
@@ -480,6 +487,7 @@ internal object StoryMemoryRepository {
         if (seen.isEmpty()) return MemoryData(
             u.title, parts.firstOrNull()?.cover, "Movies", null, null, null, emptyList(), null,
             "You haven't watched any of these yet, so there's nothing to recap.", null, movies = true,
+            fullCastPaths = parts.take(20).map { "movie/${it.providerId}/credits" },
         )
         // the cast of the movies you've watched (each character met in the first of them they're credited in)
         val cast = AtlasWork.run(60_000L) {
@@ -503,6 +511,7 @@ internal object StoryMemoryRepository {
             recapSource = "Movie summaries: TMDB (only the ones you've watched)",
             unavailable = if (summaries.none { it.overview != null }) "TMDB has no summaries for these." else null,
             open = MetaPreview(id = last.openId ?: "tmdb:${last.providerId}", type = "movie", name = last.title, poster = last.cover), movies = true,
+            fullCastPaths = parts.take(20).map { "movie/${it.providerId}/credits" },
             cast = cast,
         )
     }
@@ -538,6 +547,27 @@ internal object StoryMemoryRepository {
     @Serializable private data class TRole(val character: String? = null, @SerialName("episode_count") val episodes: Int = 0)
 
     private const val MAX_EPISODE_CREDITS = 40
+
+    /** The whole cast from [MemoryData.fullCastPaths] (main billing first, each character once). Spoilers: opt-in only. */
+    suspend fun fullCast(paths: List<String>): List<CastCredit> = AtlasWork.run(60_000L) {
+        val out = ArrayList<CastCredit>()
+        paths.forEachIndexed { i, path ->
+            val text = runCatching { AtlasUniverseRepository.tmdbText(path, 30 * AniDramaDiskCache.DAY) }.getOrNull() ?: return@forEachIndexed
+            if (path.endsWith("aggregate_credits")) {
+                val agg = runCatching { json.decodeFromString<TAggregate>(text) }.getOrNull() ?: return@forEachIndexed
+                agg.cast.sortedByDescending { it.totalEpisodes }.take(60).forEachIndexed { billing, p ->
+                    p.roles.sortedByDescending { it.episodes }.firstOrNull()?.character?.takeIf { it.isNotBlank() }
+                        ?.let { out += CastCredit(it, p.name, 0, 0, "Whole series", episodes = p.totalEpisodes.coerceAtLeast(1), billing = billing) }
+                }
+            } else {
+                val c = runCatching { json.decodeFromString<TEpisodeCredits>(text) }.getOrNull() ?: return@forEachIndexed
+                c.cast.sortedBy { it.order }.take(30).forEach { p ->
+                    p.character?.takeIf { it.isNotBlank() }?.let { out += CastCredit(it, p.name, 1, i + 1, "Movie ${i + 1}", billing = p.order) }
+                }
+            }
+        }
+        firstMet(out)
+    }.orEmpty()
     @Serializable private data class TMovieDetail(val overview: String? = null)
 }
 
@@ -752,6 +782,25 @@ private fun CharacterGallery(seed: AtlasSeed, d: MemoryData) {
     var open by remember(seed) { mutableStateOf<StoryCharacters.StoryCharacter?>(null) }
     var all by remember(seed) { mutableStateOf(false) }
     var cast by remember(seed) { mutableStateOf<List<StoryCharacters.StoryCharacter>?>(null) }
+    // "Show all characters" (owner request Dec 18): the whole TMDB cast, loaded only after the spoiler warning
+    var fullExtra by remember(seed) { mutableStateOf<List<StoryCharacters.StoryCharacter>?>(null) }
+    LaunchedEffect(mode, d.fullCastPaths) {
+        if (mode == StoryCharacters.SpoilerMode.FULL_STORY && fullExtra == null && d.fullCastPaths.isNotEmpty()) {
+            fullExtra = StoryMemoryRepository.fullCast(d.fullCastPaths)
+                .filter { !StoryCharacters.isUnnamed(it.character) && !StoryCharacters.isGroup(it.character) && !StoryCharacters.isRoleDescription(it.character) }
+                .map { c -> StoryCharacters.StoryCharacter(null, c.character, playedBy = c.actor, establishedAt = c.at, sources = listOf("TMDB credits")) }
+        }
+    }
+    val showAllGate: @Composable () -> Unit = {
+        if (confirmFull) Glass(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+            Text("Show all characters?", color = X.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text("Every listed character, their other names and biographies — including people and events you haven't reached yet.", color = X.Muted, fontSize = 13.sp)
+            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AccentButton("Show everything") { mode = StoryCharacters.SpoilerMode.FULL_STORY; confirmFull = false }
+                GhostButton("Stay spoiler-safe") { confirmFull = false }
+            }
+        }
+    }
     // credits only from episodes inside your progress
     var credited by remember(d) { mutableStateOf<Map<String, String>?>(null) }
     LaunchedEffect(seed, d.aniListId) {
@@ -815,10 +864,37 @@ private fun CharacterGallery(seed: AtlasSeed, d: MemoryData) {
         else if (credits.isEmpty()) Note("Characters aren't listed: no connected source limits them to what you've watched here.", Modifier.padding(top = 6.dp))
         if (d.aniListId != null || credits.isEmpty()) return
     }
-    val everyone = list ?: credits.map { (n, at) -> StoryCharacters.StoryCharacter(null, n, established = StoryCharacters.Established.EPISODE, establishedAt = at, sources = listOf("TMDB credits")) }
+    val met = list ?: credits.map { (n, at) -> StoryCharacters.StoryCharacter(null, n, established = StoryCharacters.Established.EPISODE, establishedAt = at, sources = listOf("TMDB credits")) }
+    val everyone = if (mode == StoryCharacters.SpoilerMode.FULL_STORY && fullExtra != null) {
+        val keys = met.mapTo(HashSet()) { StoryCharacters.nameKey(it.name) }
+        met + fullExtra.orEmpty().filter { keys.add(StoryCharacters.nameKey(it.name)) }
+    } else met
     val visible = everyone.filter { it.visibleIn(mode) }
     val hidden = everyone.size - visible.size
-    if (everyone.isEmpty()) { Note("No characters are listed for this title.", Modifier.padding(top = 6.dp)); return }
+    if (everyone.isEmpty()) {
+        // spoiler-safe: characters come only from what you've watched, so say that instead of "none listed" (owner video Dec 18)
+        val nothingWatched = d.within.isEmpty() && d.cast.isEmpty() && d.startedEntries.isEmpty() && d.finishedEntries.isEmpty()
+        Note(
+            when {
+                nothingWatched && d.movies -> "Characters show up here once you've watched this movie, so nothing gets spoiled."
+                nothingWatched -> "Characters show up here once you start watching, so nothing gets spoiled."
+                else -> "No characters are listed for this title."
+            },
+            Modifier.padding(top = 6.dp),
+        )
+        // owner request Dec 18: a way to see them early anyway (warns first)
+        if (d.fullCastPaths.isNotEmpty() || d.aniListId != null) {
+            if (mode == StoryCharacters.SpoilerMode.FULL_STORY) Note(
+                if (fullExtra == null && d.fullCastPaths.isNotEmpty()) "Loading all characters…" else "No source lists characters for this title yet.",
+                Modifier.padding(top = 6.dp),
+            )
+            else if (!confirmFull) Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                AccentButton("Show all characters") { confirmFull = true }
+            }
+            showAllGate()
+        }
+        return
+    }
     SectionTitle("Characters you've met") {
         if (visible.size > 6) Text(
             if (all) "Show less" else "See all ›", color = X.Accent, fontSize = 14.sp,
@@ -827,16 +903,9 @@ private fun CharacterGallery(seed: AtlasSeed, d: MemoryData) {
     }
     ChipRow {
         XChip("🛡 Spoiler-safe", mode != StoryCharacters.SpoilerMode.FULL_STORY) { mode = StoryCharacters.SpoilerMode.SPOILER_SAFE }
-        XChip("Full story", mode == StoryCharacters.SpoilerMode.FULL_STORY) { if (mode != StoryCharacters.SpoilerMode.FULL_STORY) confirmFull = true }
+        XChip("Show all characters", mode == StoryCharacters.SpoilerMode.FULL_STORY) { if (mode != StoryCharacters.SpoilerMode.FULL_STORY) confirmFull = true }
     }
-    if (confirmFull) Glass(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-        Text("Show the full story?", color = X.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        Text("Every listed character, their other names and biographies — including people and events you haven't reached yet.", color = X.Muted, fontSize = 13.sp)
-        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AccentButton("Show everything") { mode = StoryCharacters.SpoilerMode.FULL_STORY; confirmFull = false }
-            GhostButton("Stay spoiler-safe") { confirmFull = false }
-        }
-    }
+    showAllGate()
     (if (all) visible.take(60) else visible.take(6)).chunked(3).forEach { trio ->
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             trio.forEach { c ->

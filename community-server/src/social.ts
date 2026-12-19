@@ -124,7 +124,7 @@ export const SOCIAL = {
   friendCode(this: Directory, session: Session): string {
     const row = this.sql.exec<Row>(`select code from friend_codes where account_id = ?`, session.accountId)[0];
     if (row) return displayCode(str(row, "code"));
-    const code = this.newCode(3).replace(/-/g, "");
+    const code = this.newCode(2).replace(/-/g, "");
     this.sql.exec(`insert into friend_codes(account_id, code, created_at) values (?, ?, ?)`, session.accountId, code, this.clock.now());
     return displayCode(code);
   },
@@ -143,7 +143,7 @@ export const SOCIAL = {
       throw new ApiError(429, "slow_down", "Too many tries. Try again later.");
     }
     const normalized = normalizeCode(code);
-    const row = normalized.length === 15 ? this.sql.exec<Row>(
+    const row = (normalized.length === 10 || normalized.length === 15) ? this.sql.exec<Row>(
       `select f.account_id from friend_codes f join accounts a on a.id = f.account_id where f.code = ? and a.status not in ('deleted', 'banned')`, normalized,
     )[0] : undefined;
     if (!row) throw new ApiError(404, "no_code", "No one has that friend code.");

@@ -505,7 +505,7 @@ private fun PartiesPane(controller: CommunityController, open: (Screen) -> Unit)
             }
         }
         SectionTitle("Your parties")
-        WatchPartyTab(controller, open)
+        WatchPartyTab(controller, open, nested = true)
     }
 }
 

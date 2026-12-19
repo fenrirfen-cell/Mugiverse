@@ -1072,7 +1072,12 @@ fun MetaDetailsScreen(
                     val contentHorizontalPadding = if (isTablet) 32.dp else 18.dp
                     val contentMaxWidth = detailTabletContentMaxWidth(maxWidth, isTablet)
                     val backdropUrl = meta.background ?: meta.poster
-                    val backgroundMode = metaScreenSettingsUiState.backgroundMode
+                    // owner Dec 18: in MugiVerse Modern each title page takes its colour from its own poster art
+                    val backgroundMode = metaScreenSettingsUiState.backgroundMode.let { m ->
+                        if (com.nuvio.app.mugi.mugiOn() && com.nuvio.app.mugi.MugiAppStyle.modern && m == MetaScreenBackgroundMode.Normal) {
+                            MetaScreenBackgroundMode.DominantColor
+                        } else m
+                    }
                     val cinematicBackground = backgroundMode == MetaScreenBackgroundMode.Cinematic &&
                         !backdropUrl.isNullOrBlank()
                     val cinematicBackdrop = rememberArtworkBackdrop(
@@ -2411,6 +2416,7 @@ private fun ConfiguredMetaSections(
                         onSaveClick = onSaveClick,
                         onSaveLongClick = onSaveLongClick,
                         extraActions = listOfNotNull(com.nuvio.app.friends.rememberFriendsWatchTogetherAction(meta.id, meta.type, meta.name)),
+                        onTrailerClick = meta.trailers.firstOrNull()?.let { t -> { onTrailerClick(t) } },
                     )
                     FenrirFoundInRow(metaId = meta.id, onPlay = onPrimaryPlayClick)
                     // The official availability card and the Story tools row are not on the title page (owner's

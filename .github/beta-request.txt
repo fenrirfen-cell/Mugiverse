@@ -1,0 +1,15 @@
+Cinema Amethyst. Requested Dec 18 2026, 14th.
+
+Library private header colour + Friends Watch Party crash fix. Requested Dec 18 2026, 15th.
+
+Characters: see them early. Requested Dec 18 2026, 16th.
+
+Cinema characters: Show all characters before watching. Requested Dec 18 2026, 17th.
+
+Sources: Update pill on CloudStream and Aniyomi rows; icon tap fix. Requested Dec 18 2026, 18th.
+
+Source picker: Update button; Sources group starts closed. Requested Dec 18 2026, 19th.
+
+Smaller beta: 64-bit ARM APK plus a universal backup. Requested Dec 18 2026, 20th.
+
+Friends switch on the tablet Advanced page. Requested Dec 18 2026, 21st.

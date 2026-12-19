@@ -8,6 +8,11 @@ name: MugiVerse build
 on:
   schedule:
     - cron: "17 9 * * *"   # daily, 09:17 UTC (about 4 AM New York)
+  # A beta through the in-app updater, started by pushing .github/beta-request.txt on the main line (a Claude session
+  # can't press "Run workflow"). Always published as a beta, never to everyone.
+  push:
+    branches: ["feature/atlas-4"]
+    paths: [".github/beta-request.txt"]
   workflow_dispatch:
     inputs:
       force:
@@ -142,7 +147,7 @@ jobs:
       - name: Decide whether to build
         id: go
         run: |
-          if [ "${{ steps.merge.outputs.changed }}" = "true" ] || [ "${{ steps.tsundoku.outputs.changed }}" = "true" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+          if [ "${{ steps.merge.outputs.changed }}" = "true" ] || [ "${{ steps.tsundoku.outputs.changed }}" = "true" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "${{ github.event_name }}" = "push" ]; then
             echo "build=true" >> "$GITHUB_OUTPUT"
           else
             echo "build=false" >> "$GITHUB_OUTPUT"
@@ -186,6 +191,11 @@ jobs:
             echo "TRAKT_CLIENT_ID=$TRAKT_CLIENT_ID_VAR" >> local.properties
             echo "Trakt Client ID from repository variable."
           fi
+          # MugiVerse Friends: the server's public address. Friends stays off until switched on in
+          # Settings › Advanced › Experimental (no connection while off).
+          grep -v '^MUGI_FRIENDS_SERVER_URL=' local.properties > /tmp/lp || true
+          mv /tmp/lp local.properties
+          echo "MUGI_FRIENDS_SERVER_URL=https://mugiverse-community-test.mugiverse.workers.dev" >> local.properties
           echo "Keys file has $(grep -c '=' local.properties) settings."
           mkdir -p "$HOME/.android"
           printf '%s' "$DEBUG_KEYSTORE_B64" | tr -d '\r\n\t \"' > /tmp/ks.b64
@@ -258,7 +268,7 @@ jobs:
         if: steps.go.outputs.build == 'true'
         continue-on-error: true
         run: |
-          APK=$(ls androidApp/build/outputs/apk/full/fast/*.apk | head -n1)
+          APK=$(ls androidApp/build/outputs/apk/full/fast/*arm64-v8a*.apk 2>/dev/null | head -n1); [ -z "$APK" ] && APK=$(ls androidApp/build/outputs/apk/full/fast/*.apk | head -n1)
           AAPT2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -n1)
           echo "== badging"; "$AAPT2" dump badging "$APK" | grep -iE "^package|icon|launchable" | head -40
           echo "== launcher resources"; "$AAPT2" dump resources "$APK" | grep -iA12 "mipmap/ic_launcher_fenrir " | head -60
@@ -280,8 +290,13 @@ jobs:
           VER=$(grep -m1 '^MARKETING_VERSION' iosApp/Configuration/Version.xcconfig | cut -d= -f2 | tr -d ' \r')
           [ -z "$VER" ] && VER=build
           TAG="fenrir-${VER}-r${GITHUB_RUN_NUMBER}"
-          APK=$(ls androidApp/build/outputs/apk/full/fast/*.apk | head -n1)
-          cp "$APK" "MugiVerse-${VER}-r${GITHUB_RUN_NUMBER}.apk"
+          APK=$(ls androidApp/build/outputs/apk/full/fast/*arm64-v8a*.apk 2>/dev/null | head -n1); [ -z "$APK" ] && APK=$(ls androidApp/build/outputs/apk/full/fast/*.apk | head -n1)
+          # 64-bit ARM first (named with its ABI so the in-app updater picks it), then the universal "just in case" APK
+          MAIN="MugiVerse-${VER}-r${GITHUB_RUN_NUMBER}-arm64-v8a.apk"
+          cp "$APK" "$MAIN"
+          FILES="$MAIN"
+          ALL=$(ls androidApp/build/outputs/apk/full/fast/*universal*.apk 2>/dev/null | head -n1)
+          if [ -n "$ALL" ]; then cp "$ALL" "MugiVerse-${VER}-r${GITHUB_RUN_NUMBER}-universal.apk"; FILES="$FILES MugiVerse-${VER}-r${GITHUB_RUN_NUMBER}-universal.apk"; fi
           NOTES="MugiVerse built from official Nuvio ${VER} and Tsundoku $(git -C tsundoku rev-parse --short HEAD). Commit: $(git rev-parse --short HEAD)"
           # "What's new" (shown in the app after updating): whats-new.md, only when it changed since the last release.
           PREV=$(gh release list --limit 20 --json tagName --jq '.[].tagName' | grep '^fenrir-' | head -n1 || true)
@@ -289,13 +304,13 @@ jobs:
             NOTES="$(printf "## What's new\n%s\n\n%s" "$(grep -E '^[-*] ' whats-new.md | head -4)" "$NOTES")"
           fi
           # Daily (scheduled) builds are always betas; by hand, the "beta" switch decides.
-          BETA="${{ github.event_name == 'schedule' || inputs.beta != false }}"
+          BETA="${{ github.event_name == 'schedule' || github.event_name == 'push' || inputs.beta != false }}"
           if [ "$BETA" = "true" ]; then
             NOTES="$(printf '**Beta:** only phones with Settings → App updates → Get beta builds get this. Run "Promote Fenrir release" to send it to everyone.\n\n%s' "$NOTES")"
-            gh release create "$TAG" "MugiVerse-${VER}-r${GITHUB_RUN_NUMBER}.apk" --prerelease \
+            gh release create "$TAG" $FILES --prerelease \
               --title "MugiVerse ${VER} (build ${GITHUB_RUN_NUMBER}) beta" --notes "$NOTES" --target "$(git rev-parse HEAD)"
           else
-            gh release create "$TAG" "MugiVerse-${VER}-r${GITHUB_RUN_NUMBER}.apk" --latest \
+            gh release create "$TAG" $FILES --latest \
               --title "MugiVerse ${VER} (build ${GITHUB_RUN_NUMBER})" --notes "$NOTES" --target "$(git rev-parse HEAD)"
           fi
           # keep the 5 newest Fenrir releases, and always the one everyone is on (latest non-beta)
