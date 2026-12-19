@@ -2350,7 +2350,18 @@ export class Directory {
 
   /** Public status for the app (no personal data). */
   publicStatus(): Record<string, unknown> {
-    return { paused: this.emergency(), load: this.loadLevel().level, inviteOnly: this.inviteOnly(), publicSignup: !this.inviteOnly() };
+    // which free limit is closest (percent only, no counts or ids): lets the operator see why Community is resting
+    const u = this.usageToday();
+    const l = this.config.freeLimits;
+    const pct = (v: number, max: number) => Math.round((v / max) * 1000) / 10;
+    const pressure = {
+      requests: pct(u.worker_requests ?? 0, l.workerRequests),
+      objectRequests: pct(u.object_requests ?? 0, l.objectRequests),
+      rowsRead: pct(u.rows_read ?? 0, l.rowsRead),
+      rowsWritten: pct(u.rows_written ?? 0, l.rowsWritten),
+      storage: pct(this.storageBytes(), l.storageBytes),
+    };
+    return { paused: this.emergency(), load: this.loadLevel().level, inviteOnly: this.inviteOnly(), publicSignup: !this.inviteOnly(), pressure, override: this.setting("load_override") ?? null };
   }
 
   publicConfig(): Record<string, unknown> {
