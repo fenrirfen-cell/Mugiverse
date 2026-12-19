@@ -31,3 +31,5 @@ Experimental: search uninstalled sources. Requested Dec 19 2026, 6th.
 Search colours, backup source search, My List header. Requested Dec 19 2026, 7th.
 
 Retry with profile-scoped switch. Dec 19 2026, 8th.
+
+Faster backup source search. Requested Dec 19 2026, 9th.
