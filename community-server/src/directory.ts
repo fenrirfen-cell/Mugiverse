@@ -2100,7 +2100,7 @@ export class Directory {
     }
     const uses = owner ? Math.max(1, Math.min(Number(input.uses) || 1, 10)) : 1;
     const days = Math.max(1, Math.min(Number(input.days) || 7, 30));
-    const code = this.newCode(3);
+    const code = this.newCode(2);
     const id = randomId();
     const expiresAt = this.clock.now() + days * DAY;
     this.sql.exec(

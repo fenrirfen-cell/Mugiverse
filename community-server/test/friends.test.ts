@@ -21,7 +21,7 @@ test("friend codes: private, rate-limited lookups, two-step requests, mutual req
   const b = await register(w, "Bravo");
   const c = await register(w, "Charlie");
   const mine = await w.call("GET", "/v1/friends", undefined, b.token);
-  assert.match(mine.data.code, /^[A-Z2-9]{5}-[A-Z2-9]{5}-[A-Z2-9]{5}$/);
+  assert.match(mine.data.code, /^[A-Z2-9]{5}-[A-Z2-9]{5}$/);
   // Codes aren't public: nothing else exposes them.
   assert.ok(!JSON.stringify((await w.call("GET", "/v1/me", undefined, b.token)).data).includes(mine.data.code));
   // Lookup works with spaces, lowercase and the QR prefix; it shows username and avatar only.
