@@ -3,148 +3,184 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Fenrir Vault – watch and read in one Android app</title>
-<meta name="description" content="Fenrir Vault is a free Android app for watching shows, movies and anime and reading light novels and manga, all in one place. Built on Nuvio and Tsundoku.">
-<meta property="og:title" content="Fenrir Vault">
-<meta property="og:description" content="Watch and read in one Android app. Free and open source.">
-<meta property="og:image" content="https://fenrirfen-cell.github.io/Fenrir-Vault/img/icon.png">
-<meta name="theme-color" content="#0b0b10">
-<link rel="icon" href="img/icon.png">
+<title>MugiVerse</title>
+<meta name="claude:search" content="Website for MugiVerse, an Android app that puts movies, TV shows, anime and Asian drama together with manga and novels in one place. A dark amethyst and navy landing page with a foldable phone illustration, feature sections for its Cinema and Library sides, Friends, and project credits. A product homepage or app landing page.">
+<meta name="description" content="MugiVerse is an Android app that brings movies, TV shows, anime and Asian drama together with manga and novels: a Cinema side for watching and a Library side for reading, with spoiler-safe story memory, Friends and a private library.">
+<meta property="og:title" content="MugiVerse: watch and read in one app">
+<meta property="og:description" content="Movies, shows, anime, drama, manga and novels in one Android app. Cinema for watching, Library for reading.">
+<meta property="og:type" content="website">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-  :root{--bg:#0b0b10;--card:#16161d;--line:#2a2a34;--text:#f3f3f6;--muted:#9a9aa8;--red:#ff4d5e}
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.5}
-  a{color:inherit}
-  .wrap{max-width:1040px;margin:0 auto;padding:0 22px}
-  header{padding:64px 0 40px;text-align:center;background:radial-gradient(60% 70% at 50% 0%,#3a1219 0%,transparent 70%)}
-  header img{width:96px;height:96px;border-radius:24px;box-shadow:0 12px 40px #ff4d5e33}
-  .word{margin:22px 0 6px;font-size:clamp(34px,8vw,56px);font-weight:800;letter-spacing:.22em}
-  .word span{color:var(--red);font-size:.55em;letter-spacing:.3em;margin-left:.3em}
-  .tag{color:var(--muted);font-size:18px;margin:0 auto 30px;max-width:520px}
-  .btn{display:inline-flex;align-items:center;gap:10px;background:var(--red);color:#fff;text-decoration:none;font-weight:700;font-size:18px;padding:16px 30px;border-radius:999px;box-shadow:0 10px 30px #ff4d5e40}
-  .btn:active{transform:scale(.98)}
-  .ver{display:block;margin-top:12px;color:var(--muted);font-size:14px}
-  .links{margin-top:18px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
-  .ghost{color:var(--text);text-decoration:none;border:1px solid var(--line);padding:9px 18px;border-radius:999px;font-size:15px;background:#ffffff08}
-  h2{font-size:26px;margin:0 0 6px}
-  .sub{color:var(--muted);margin:0 0 24px}
-  section{padding:44px 0}
-  .shots{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:10px}
-  .shots figure{margin:0;flex:0 0 220px;scroll-snap-align:start}
-  .shots img{width:100%;border-radius:26px;border:1px solid var(--line);display:block}
-  .shots figcaption{color:var(--muted);font-size:14px;text-align:center;margin-top:8px}
-  .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:22px}
-  .card h3{margin:0 0 10px;font-size:19px;display:flex;align-items:center;gap:8px}
-  .card ul{margin:0;padding-left:20px;color:#d5d5de}
-  .card li{margin:6px 0}
-  .dot{width:10px;height:10px;border-radius:50%;background:var(--red);display:inline-block}
-  ol.steps{counter-reset:s;list-style:none;padding:0;margin:0;display:grid;gap:12px}
-  ol.steps li{counter-increment:s;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 18px 16px 62px;position:relative}
-  ol.steps li::before{content:counter(s);position:absolute;left:18px;top:14px;width:30px;height:30px;border-radius:50%;background:var(--red);color:#fff;font-weight:700;display:grid;place-items:center}
-  footer{border-top:1px solid var(--line);padding:30px 0 50px;color:var(--muted);font-size:14px}
-  footer p{margin:6px 0}
+:root{color-scheme:dark;--bg:#0f0a1a;--card:#1c1430;--card2:#2a1e44;--line:#3e2c60;--ink:#f3eefc;--mut:#b9b0cc;--acc:#c9a7ff;--accink:#1a0a33;--navy:#0b1324;--navy2:#16233d;--teal:#5eead4;--coral:#ff7a6b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,Inter,sans-serif;line-height:1.05;margin:0}
+a{color:var(--acc)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+section{padding:72px 0}
+p{max-width:66ch}
+.btn{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 22px;border-radius:999px;font-weight:600;text-decoration:none}
+.btn.p{background:var(--acc);color:var(--accink)}.btn.g{border:1px solid var(--line);color:var(--ink)}
+.btn:focus-visible,a:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<header>
-  <div class="wrap">
-    <img src="img/icon.png" alt="Fenrir Vault icon">
-    <div class="word">FENRIR<span>VAULT</span></div>
-    <p class="tag">Watch shows, movies and anime. Read light novels and manga. One free Android app, one tap to switch.</p>
-    <a class="btn" id="dl" href="https://github.com/fenrirfen-cell/Fenrir-Vault/releases/latest">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M5 21h14"/></svg>
-      Download for Android
-    </a>
-    <span class="ver" id="ver">Free · Android 8 and newer · Updates itself</span>
-    <div class="links">
-      <a class="ghost" href="https://github.com/fenrirfen-cell/Fenrir-Vault">GitHub</a>
-      <a class="ghost" href="https://github.com/fenrirfen-cell/Fenrir-Vault/issues">Report a problem</a>
+
+<style>
+nav{position:sticky;top:0;z-index:5;background:rgba(15,10,26,.92);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;align-items:center;gap:20px;height:64px}
+.logo{font:800 22px Outfit,sans-serif;color:var(--ink);text-decoration:none;display:flex;align-items:center;gap:10px}
+.mark{width:30px;height:30px;border-radius:9px;background:var(--acc);display:grid;place-items:center;color:var(--accink);font-size:17px}
+nav ul{display:flex;gap:22px;list-style:none;margin:0 0 0 auto;padding:0}
+nav ul a{color:var(--mut);text-decoration:none;font-weight:500}nav ul a:hover{color:var(--ink)}
+@media(max-width:720px){nav ul li:not(:last-child){display:none}}
+</style>
+<nav><div class="wrap">
+  <a class="logo" href="#top"><span class="mark">M</span>MugiVerse</a>
+  <ul><li><a href="#cinema">Cinema</a></li><li><a href="#library">Library</a></li><li><a href="#friends">Friends</a></li><li><a href="https://github.com/fenrirfen-cell/Mugiverse">GitHub</a></li></ul>
+</div></nav>
+
+<style>
+.hero{padding:56px 0 64px}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:48px;align-items:center}
+.hero h1{font-size:clamp(40px,6vw,64px);font-weight:800}
+.hero .lead{font-size:19px;color:var(--mut);margin:20px 0 28px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 28px;padding:0;list-style:none}
+.chips li{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px}
+.acts{display:flex;flex-wrap:wrap;gap:12px}
+.fold{display:grid;grid-template-columns:1fr 1fr;border-radius:28px;border:8px solid #241a38;overflow:hidden;aspect-ratio:1.12;background:#241a38;gap:4px}
+.pane{padding:16px;display:flex;flex-direction:column;gap:10px;overflow:hidden}
+.pane.c{background:var(--bg)}.pane.l{background:var(--navy)}
+.ph{display:flex;justify-content:space-between;align-items:center;font:700 15px Outfit,sans-serif}
+.dots{display:flex;gap:6px}.dots i{width:22px;height:22px;border-radius:50%;background:var(--card2)}
+.l .dots i{background:var(--navy2)}
+.big{border-radius:16px;padding:12px;display:flex;gap:10px;align-items:flex-end;min-height:38%}
+.c .big{background:linear-gradient(180deg,#3b2a63,#1c1430)}
+.l .big{background:var(--navy2);align-items:center}
+.cov{width:30%;aspect-ratio:2/3;border-radius:8px;background:linear-gradient(160deg,var(--teal),#3b82f6);flex:none}
+.bt{font:700 13px Outfit,sans-serif}.st{font-size:11px;color:var(--mut)}
+.bar{height:5px;border-radius:9px;background:rgba(255,255,255,.12);margin-top:6px}.bar b{display:block;height:100%;width:62%;border-radius:9px;background:var(--teal)}
+.play{background:var(--coral);color:#2b0b07;border-radius:999px;padding:5px 12px;font:700 11px Inter,sans-serif;margin-left:auto}
+.row{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.row i{aspect-ratio:2/3;border-radius:8px;background:var(--card2)}
+.row i:nth-child(1){background:#4c2f7a}.row i:nth-child(2){background:#2f3f7a}.row i:nth-child(3){background:#6b2f5f}
+.l .row i:nth-child(1){background:#1f4a5a}.l .row i:nth-child(2){background:#2d2f6b}.l .row i:nth-child(3){background:#3a2a55}
+.lab{font-size:11px;color:var(--mut);font-weight:600}
+.cap{display:flex;justify-content:space-between;color:var(--mut);font-size:13px;margin-top:10px}
+@media(max-width:860px){.hero .wrap{grid-template-columns:minmax(0,1fr)}}
+</style>
+<header class="hero" id="top"><div class="wrap">
+  <div>
+    <h1>Watch and read, all in one app.</h1>
+    <p class="lead">MugiVerse is an Android app that puts movies, TV shows, anime and Asian drama next to your manga and novels. One side for watching, one side for reading, with one look across both.</p>
+    <ul class="chips"><li>Movies</li><li>TV shows</li><li>Anime</li><li>Asian drama</li><li>Manga</li><li>Novels</li></ul>
+    <div class="acts">
+      <a class="btn p" href="https://github.com/fenrirfen-cell/Mugiverse">View on GitHub</a>
+      <a class="btn g" href="#cinema">See what's inside</a>
     </div>
   </div>
-</header>
-
-<section>
-  <div class="wrap">
-    <h2>Take a look</h2>
-    <p class="sub">Swipe to see more.</p>
-    <div class="shots">
-      <figure><img src="img/watch-home.jpg" alt="Watch home screen" loading="lazy"><figcaption>Watch home</figcaption></figure>
-      <figure><img src="img/read-library.jpg" alt="Read library" loading="lazy"><figcaption>Read library</figcaption></figure>
-      <figure><img src="img/watch-title.jpg" alt="Show page with More like this" loading="lazy"><figcaption>More like this</figcaption></figure>
-      <figure><img src="img/read-book.jpg" alt="Book page with You may like" loading="lazy"><figcaption>You may like</figcaption></figure>
-      <figure><img src="img/read-history.jpg" alt="Reading history by day" loading="lazy"><figcaption>History by day</figcaption></figure>
-    </div>
-  </div>
-</section>
-
-<section>
-  <div class="wrap">
-    <h2>Two apps in one</h2>
-    <p class="sub">Use the switch at the top to move between them. The app opens on the side you used last.</p>
-    <div class="two">
-      <div class="card">
-        <h3><span class="dot"></span>Watch</h3>
-        <ul>
-          <li>Home rows from your Stremio, CloudStream and Aniyomi sources</li>
-          <li>Hide any row and show it again with one tap</li>
-          <li>More like this, sequels and prequels on every title</li>
-          <li>Continue watching, saved across devices</li>
-        </ul>
+  <figure style="margin:0">
+    <div class="fold" role="img" aria-label="An unfolded phone: the Cinema side on the left, the Library side on the right">
+      <div class="pane c">
+        <div class="ph">Cinema<span class="dots"><i></i><i></i><i></i></span></div>
+        <div class="big"><div style="flex:1"><div class="bt">Continue watching</div><div class="st">Season 2 · Episode 5</div><div class="bar"><b style="background:var(--acc)"></b></div></div><span class="play">▶ Play</span></div>
+        <div class="lab">Anime this season</div>
+        <div class="row"><i></i><i></i><i></i></div>
       </div>
-      <div class="card">
-        <h3><span class="dot"></span>Read</h3>
-        <ul>
-          <li>Library with categories you swipe between</li>
-          <li>New chapters and a release calendar</li>
-          <li>History grouped by day, with reading stats</li>
-          <li>Light novels and manga, with a Novel / Manga toggle</li>
-        </ul>
-      </div>
-      <div class="card">
-        <h3><span class="dot"></span>Both sides</h3>
-        <ul>
-          <li>✨ For you suggestions based on what you watch and read</li>
-          <li>Check sources finds broken ones and turns them off, with undo</li>
-          <li>A warning before you install a plugin that's known to be broken</li>
-          <li>One Sources hub to add, pin and remove everything</li>
-        </ul>
+      <div class="pane l">
+        <div class="ph">Library<span class="dots"><i></i><i></i><i></i></span></div>
+        <div class="big"><div class="cov"></div><div style="flex:1"><div class="bt">Continue reading</div><div class="st">Chapter 48 of 120</div><div class="bar"><b></b></div></div></div>
+        <div class="lab">Rediscover</div>
+        <div class="row"><i></i><i></i><i></i></div>
       </div>
     </div>
-  </div>
-</section>
+    <figcaption class="cap"><span>Cinema</span><span>Made for foldables, works on any Android phone</span><span>Library</span></figcaption>
+  </figure>
+</div></header>
 
-<section>
-  <div class="wrap">
-    <h2>How to install</h2>
-    <p class="sub">Takes about a minute.</p>
-    <ol class="steps">
-      <li>Tap <b>Download for Android</b> above and get the newest <code>.apk</code> file.</li>
-      <li>Open the file. If Android asks, allow installs from your browser or file manager.</li>
-      <li>Add your own sources in <b>Settings → Sources</b>. The app doesn't come with any content.</li>
-      <li>That's it. When there's a new version, a small pill appears. Tap <b>Update</b>.</li>
-    </ol>
+<style>
+.side{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:48px;align-items:start}
+.side h2{font-size:clamp(32px,4.5vw,48px)}
+.side .k{color:var(--acc);font-weight:600;margin:0 0 10px}
+.side>div>p{color:var(--mut);font-size:17px}
+.feats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.f{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}
+.f h3{font-size:18px;margin-bottom:6px}.f p{margin:0;color:var(--mut);font-size:15px}
+#library{background:var(--navy)}
+#library .f{background:var(--navy2);border-color:#24365c}
+#library .k{color:var(--teal)}
+@media(max-width:860px){.side{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){.feats{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section id="cinema"><div class="wrap side">
+  <div>
+    <p class="k">Cinema</p>
+    <h2>Movies, shows, anime and drama on one home screen.</h2>
+    <p>Pick up where you left off, see what's airing this season, and open any title to a page coloured from its own poster. Connect the add-ons and extensions you choose, and the app shows where each title is available.</p>
   </div>
-</section>
-
-<footer>
-  <div class="wrap">
-    <p>Fenrir Vault is free and open source under the GNU GPL v3.0. It's built on <a href="https://github.com/NuvioMedia/NuvioMobile">Nuvio</a> and <a href="https://github.com/tsundoku-otaku/tsundoku">Tsundoku</a>. Thank you to their authors. It's not affiliated with either project.</p>
-    <p>Fenrir Vault doesn't host, store or share any media. It only shows what the sources you add provide.</p>
+  <div class="feats">
+    <div class="f"><h3>Continue watching</h3><p>Big, easy cards for what you're in the middle of, across movies, series and anime.</p></div>
+    <div class="f"><h3>Title pages</h3><p>A backdrop, one Play button, and a row for My list, Watched and Trailer. Each page takes its colour from the poster.</p></div>
+    <div class="f"><h3>Spoiler-safe story memory</h3><p>Recaps and characters only cover what you've watched. Want the whole cast anyway? You can choose to see them early.</p></div>
+    <div class="f"><h3>Anime and Asian drama</h3><p>Seasonal anime and drama calendars sit next to everything else.</p></div>
   </div>
-</footer>
+</div></section>
 
-<script>
-  // Point the button straight at the newest APK and show its version.
-  fetch('https://api.github.com/repos/fenrirfen-cell/Fenrir-Vault/releases/latest')
-    .then(r => r.ok ? r.json() : null)
-    .then(rel => {
-      if (!rel) return;
-      const apk = (rel.assets || []).find(a => a.name.endsWith('.apk'));
-      if (apk) document.getElementById('dl').href = apk.browser_download_url;
-      const v = rel.tag_name.replace(/^fenrir-/, '');
-      document.getElementById('ver').textContent = 'Version ' + v + ' · Free · Updates itself';
-    }).catch(() => {});
-</script>
+<section id="library"><div class="wrap side">
+  <div>
+    <p class="k">Library</p>
+    <h2>Your manga and novels, in a calmer place.</h2>
+    <p>The reading side is built on Tsundoku. Keep your shelves, check for new chapters with a pull, and switch a book's source without losing your place.</p>
+  </div>
+  <div class="feats">
+    <div class="f"><h3>Continue reading</h3><p>One card with the cover, the chapter you're on, your progress, and Resume or Details.</p></div>
+    <div class="f"><h3>Pull to check</h3><p>Pull down on your library to look for new chapters, with progress shown as it goes.</p></div>
+    <div class="f"><h3>Private Library</h3><p>A locked second library with its own look, for the books you keep to yourself.</p></div>
+    <div class="f"><h3>Browse, History, Updates</h3><p>Every reading page shares the same island look, normal or private.</p></div>
+  </div>
+</div></section>
+
+<style>
+.fr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:32px}
+.fr .f h3{color:var(--acc)}
+#friends h2{font-size:clamp(32px,4.5vw,48px);max-width:18ch}
+#friends>.wrap>p{color:var(--mut);font-size:17px}
+.beta{display:inline-block;background:var(--card2);color:var(--acc);border-radius:999px;padding:4px 12px;font-size:13px;font-weight:600;margin-bottom:14px}
+@media(max-width:860px){.fr{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section id="friends"><div class="wrap">
+  <span class="beta">Experimental</span>
+  <h2>Watch and read with friends.</h2>
+  <p>Friends is an optional part of MugiVerse that you can turn off. Add friends with an invite code, then share what you're into.</p>
+  <div class="fr">
+    <div class="f"><h3>Watch together</h3><p>Start a private watch party from any title page.</p></div>
+    <div class="f"><h3>Read together</h3><p>Share a book and read it alongside a friend from the book page.</p></div>
+    <div class="f"><h3>Share your setup</h3><p>Send a friend your extension list with a share link or a QR code.</p></div>
+  </div>
+</div></section>
+
+<style>
+#about{border-top:1px solid var(--line)}
+.ab{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px}
+.ab h3{font-size:20px;margin-bottom:8px}.ab p{color:var(--mut);margin:0}
+@media(max-width:860px){.ab{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section id="about"><div class="wrap ab">
+  <div><h3>Status</h3><p>MugiVerse is in beta and still being built. It runs on Android and updates itself from inside the app.</p></div>
+  <div><h3>Built on open source</h3><p>Cinema starts from <a href="https://github.com/NuvioMedia/NuvioMobile">Nuvio</a> and Library from <a href="https://github.com/tsundoku-otaku/tsundoku">Tsundoku</a>. Thanks to everyone who works on them.</p></div>
+  <div><h3>Your sources, your choice</h3><p>MugiVerse doesn't host any videos, books or chapters. You connect the add-ons and extensions you want to use.</p></div>
+</div></section>
+
+<style>
+footer{background:#0a0713;padding:32px 0;color:var(--mut);font-size:14px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:center}
+</style>
+<footer><div class="wrap">
+  <span><strong style="color:var(--ink)">MugiVerse</strong> · An Android app for watching and reading</span>
+  <a href="https://github.com/fenrirfen-cell/Mugiverse">github.com/fenrirfen-cell/Mugiverse</a>
+</div></footer>
+
 </body>
 </html>
