@@ -20,6 +20,9 @@ object FenrirSourceFallback {
 
     private var persist: ((Boolean) -> Unit)? = null
 
+    /** Seconds a started link may stay stuck buffering before the next source is tried. */
+    const val STALL_SECONDS = 25L
+
     fun install(enabled: Boolean, persist: (Boolean) -> Unit) {
         available = true
         _enabled.value = enabled
