@@ -346,8 +346,12 @@ private fun MugiBell(narrow: Boolean = false, compact: Boolean = false, width: a
     var open by remember { mutableStateOf(false) }
     val updater = com.nuvio.app.readmode.FenrirPullRefresh.updaterState?.collectAsStateWithLifecycle()?.value
     val update = updater?.update?.takeIf { updater.showDialog }
+    // owner Dec 20: CloudStream plugin / Aniyomi extension updates show in Alerts too
+    val pluginHosts = remember { com.nuvio.app.readmode.FenrirPlugins.all }
+    val pluginStates = pluginHosts.map { it.state.collectAsStateWithLifecycle().value }
+    val pluginUpdates = remember(pluginStates) { pluginHosts.sumOf { it.updates.size } }
     Box {
-        MugiHeaderTile("Alerts", narrow, compact = compact, width = width, onClick = { open = true }, badge = update != null) {
+        MugiHeaderTile("Alerts", narrow, compact = compact, width = width, onClick = { open = true }, badge = update != null || pluginUpdates > 0) {
             if (MugiAppStyle.modern) Icon(Icons.Outlined.Notifications, contentDescription = null, tint = MugiModern.Text, modifier = Modifier.size(24.dp))
             else Icon(Icons.Rounded.Notifications, contentDescription = null, tint = Color(0xFFF2C14E), modifier = Modifier.size(30.dp))
         }
@@ -397,7 +401,28 @@ private fun MugiBell(narrow: Boolean = false, compact: Boolean = false, width: a
                         )
                     }
                 }
-            } else {
+            }
+            if (pluginUpdates > 0) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { open = false; com.nuvio.app.readmode.FenrirSourcesHub.open() }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.Download, null, tint = MugiMode.WATCH.accent, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            if (pluginUpdates == 1) "1 plugin update" else "$pluginUpdates plugin updates",
+                            color = MugiPalette.Ivory, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                        )
+                        Text("Tap to open Sources", color = MugiPalette.Muted, fontSize = 11.sp, maxLines = 1)
+                    }
+                }
+            }
+            if (update == null && pluginUpdates <= 0) {
                 Text(
                     "You're all caught up",
                     color = MugiPalette.Muted,
