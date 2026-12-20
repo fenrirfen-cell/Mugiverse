@@ -1,5 +1,15 @@
 # MugiVerse — current handoff (Dec 7, 2026)
 
+> **Dec 20 (Claude 4): big update on the main line (`feature/atlas-4` / tsundoku `friends-reading`), published as beta
+> r840 (run 50651148364: composeApp 2459 / 0, tsundoku 925 / 0).** In it: 7 picked Nuvio fixes (others wait for stable
+> Nuvio 1.1.0); a link stuck buffering 25 s switches source at the same spot; CloudStream/Aniyomi sources sorted into
+> Cinema / Anime / Asian Drama (`readmode/FenrirSourceSections.kt`) + header stays on Home with a picked source (stuck
+> fix); reading-extension notification shows a count only + "Update all"; backups verified before adding, broken ones
+> flagged and skipped; chapter-ending text fits in landscape. Not emulator-checked on this line (passed on the old
+> `feature/big-update` line, which must not be built from). Plan + open items: `docs/plans/SOURCE_SECTIONS.md` on
+> `feature/big-update`: "Read #N from…", scanlator preference, chapter map, source priority order, "Go back" after a
+> switch, Stremio rows by manifest idPrefixes. read-mode now records Nuvio beta.3 and follows stable Nuvio only.
+
 > **Dec 10 evening: final stabilization APK = build run 48668660497 (not published).** Results, emulator checks and known
 > issues: end of `docs/stabilization/MASTER_CHECKLIST.md`. KB PR #7 reviewed, awaits the owner.
 
