@@ -71,17 +71,20 @@ internal fun PlayerScreenRuntime.showErrorUnlessSourceFallback(message: String?)
 internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(
     message: String?,
     startupTimeout: Boolean = false,
+    /** MugiVerse: the link started but keeps buffering mid-play; switch and continue at the same spot. */
+    stalled: Boolean = false,
 ): Boolean {
     if (sourceFallbackJob?.isActive == true) return true
     val settings = playerSettingsUiState
     // MugiVerse: also falls back for links you picked, once the engine switch had its turn.
     val fenrir = FenrirSourceFallback.active(settings)
     if (!settings.streamAutoPlayFallbackActive && !fenrir) return false
+    if (stalled && !fenrir) return false
     if (!isIos && settings.autoSwitchPlaybackEngineOnError) {
         val engineSwitchTried = engineFailoverSourceIdentity == activePlaybackIdentity
-        if (!fenrir || !(startupTimeout || engineSwitchTried)) return false
+        if (!fenrir || !(startupTimeout || stalled || engineSwitchTried)) return false
     }
-    if (initialLoadCompleted) return false
+    if (initialLoadCompleted && !stalled) return false
     val failedUrl = activeSourceUrl
     if (failedUrl.isBlank() || (failedUrl != autoSelectedSourceUrl && !fenrir)) return false
     if (sourceFallbackAttempts >= settings.streamAutoPlayFallbackMaxSources) return false
@@ -139,7 +142,8 @@ internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(
                 if (fenrir) {
                     showGestureFeedback(
                         GestureFeedbackState(
-                            message = "${failedProviderName?.takeIf { it.isNotBlank() } ?: "That source"} didn't load",
+                            message = "${failedProviderName?.takeIf { it.isNotBlank() } ?: "That source"} " +
+                                if (stalled) "kept buffering" else "didn't load",
                             secondaryMessage = "Trying ${playable.addonName}… ($sourceFallbackAttempts of ${playerSettingsUiState.streamAutoPlayFallbackMaxSources})",
                         ),
                     )

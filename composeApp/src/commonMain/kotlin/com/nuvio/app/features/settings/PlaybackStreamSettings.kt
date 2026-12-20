@@ -95,7 +95,8 @@ internal fun PlaybackStreamSettings(
                     SettingsSwitchRow(
                         title = "Try the next source automatically",
                         description = "When a link fails or doesn't start in time, Fenrir plays the next source that has " +
-                            "the episode, in your add-on order. Works for links you pick too.",
+                            "the episode, in your add-on order. Works for links you pick too, and when a link keeps buffering " +
+                            "mid-play (it continues at the same spot).",
                         checked = fenrirFallback,
                         enabled = !settings.externalPlayerEnabled,
                         isTablet = isTablet,

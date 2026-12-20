@@ -240,6 +240,17 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         }
     }
 
+    // MugiVerse: a link that started but stays stuck buffering mid-play switches to the next source, continuing at
+    // the same spot (only with "Try the next source automatically" on; owner, Dec 20)
+    val stuckBuffering = initialLoadCompleted && playbackSnapshot.isLoading && !playbackSnapshot.isEnded
+    LaunchedEffect(stuckBuffering, activeSourceUrl) {
+        if (!stuckBuffering) return@LaunchedEffect
+        delay(FenrirSourceFallback.STALL_SECONDS * 1_000L)
+        if (initialLoadCompleted && playbackSnapshot.isLoading && errorMessage == null) {
+            tryFallbackToNextSourceAfterError("This link kept buffering.", stalled = true)
+        }
+    }
+
     LaunchedEffect(playbackSession.videoId) {
         subtitleDelayMs = PlayerTrackPreferenceStorage.loadSubtitleDelayMs(playbackSession.videoId) ?: 0
         subtitleAutoSyncState = SubtitleAutoSyncUiState()
