@@ -234,6 +234,7 @@ internal class AniyomiPluginHost(private val app: Application) : FenrirPluginHos
                 id = it.id,
                 name = it.name,
                 subtitle = listOf("Aniyomi", it.lang.uppercase()).filter { p -> p.isNotBlank() }.joinToString(" · "),
+                kinds = setOf("Anime"),
             )
         }
 

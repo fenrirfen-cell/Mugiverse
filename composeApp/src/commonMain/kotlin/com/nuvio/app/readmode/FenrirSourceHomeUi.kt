@@ -80,6 +80,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -124,6 +126,8 @@ fun FenrirWordmarkSourceButton(
     modifier: Modifier = Modifier,
     // MugiVerse: its own logo as the button (the arrow is left out; the logo is the cue)
     label: (@Composable (open: Boolean) -> Unit)? = null,
+    /** MugiVerse: the section the menu is opened in (sources of that section are listed; others behind a toggle). */
+    section: FenrirSourceSections.Section? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     val selected by FenrirSourceHome.selected.collectAsStateWithLifecycle()
@@ -149,6 +153,7 @@ fun FenrirWordmarkSourceButton(
     if (open) {
         FenrirSourcePickerPanel(
             selected = selected,
+            section = section,
             onPick = { id ->
                 open = false
                 FenrirSourceHome.select(id)
@@ -163,10 +168,11 @@ fun FenrirWordmarkSourceButton(
 
 /** Aether (Modern): the Sources button's compact sheet (For You, Nuvio Home, CloudStream, Aniyomi). */
 @Composable
-fun FenrirSourceSheet(onDismiss: () -> Unit, onPicked: () -> Unit) {
+fun FenrirSourceSheet(onDismiss: () -> Unit, onPicked: () -> Unit, section: FenrirSourceSections.Section? = null) {
     val selected by FenrirSourceHome.selected.collectAsStateWithLifecycle()
     FenrirSourcePickerPanel(
         selected = selected,
+        section = section,
         onPick = { id ->
             onDismiss()
             FenrirSourceHome.select(id)
@@ -246,7 +252,11 @@ private fun FenrirSourcePickerPanel(
     onDismiss: () -> Unit,
     // Aether (Modern): the same picker as a compact sheet from the bottom, titled "Sources"
     sheet: Boolean = false,
+    section: FenrirSourceSections.Section? = null,
 ) {
+    val sectionChoices by FenrirSourceSections.overrides.collectAsStateWithLifecycle()
+    // sources of other sections: behind "Show all sources" (the picked one always shows)
+    var showAllSections by remember { mutableStateOf(false) }
     val cs = FenrirPlugins.cloudStream
     val ay = FenrirPlugins.aniyomi
     val noPlugins = cs == null && ay == null
@@ -261,15 +271,17 @@ private fun FenrirSourcePickerPanel(
             val f = flags[key] ?: FenrirSourceFlags.get(key)
             // The picked one always shows, so it can be seen and switched off.
             val shown = f.home || src.id == selected
-            if (shown == hidden) null else PickerEntry(src, key, f.pinned, aniyomi)
+            val inSection = showAllSections || src.id == selected ||
+                FenrirSourceSections.matches(FenrirSourceSections.of(key, src, aniyomi), section)
+            if (shown == hidden || !inSection) null else PickerEntry(src, key, f.pinned, aniyomi)
         }.sortedWith(
             compareBy<PickerEntry>({ !it.pinned }, { pinOrder.indexOf(it.key).let { i -> if (i < 0) Int.MAX_VALUE else i } }, { it.source.name.lowercase() }),
         )
 
-    val csEntries = remember(csState, flags, pinOrder, selected) { entries(cs, false) }
-    val ayEntries = remember(ayState, flags, pinOrder, selected) { entries(ay, true) }
-    val csHidden = remember(csState, flags, selected) { entries(cs, false, hidden = true) }
-    val ayHidden = remember(ayState, flags, selected) { entries(ay, true, hidden = true) }
+    val csEntries = remember(csState, flags, pinOrder, selected, sectionChoices, showAllSections) { entries(cs, false) }
+    val ayEntries = remember(ayState, flags, pinOrder, selected, sectionChoices, showAllSections) { entries(ay, true) }
+    val csHidden = remember(csState, flags, selected, sectionChoices, showAllSections) { entries(cs, false, hidden = true) }
+    val ayHidden = remember(ayState, flags, selected, sectionChoices, showAllSections) { entries(ay, true, hidden = true) }
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val pc = pickerColors()
     val mugiMap: androidx.compose.ui.graphics.ImageBitmap? =
@@ -561,6 +573,22 @@ private fun FenrirSourcePickerPanel(
                             selected = selected == null,
                             onClick = { onPick(null) },
                         )
+                    }
+                    if (section != null) {
+                        item(key = "sections-toggle") {
+                            Text(
+                                if (showAllSections) "Showing all sources · Show only ${if (section == FenrirSourceSections.Section.CINEMA) "Cinema" else "Anime & Asian Drama"}"
+                                else "${if (section == FenrirSourceSections.Section.CINEMA) "Cinema" else "Anime & Asian Drama"} sources · Show all sources",
+                                color = pc.accent,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { showAllSections = !showAllSections }
+                                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                            )
+                        }
                     }
                     sourceGroup(
                         prefix = "cs",
@@ -1135,6 +1163,23 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sourceGroup(
             statusRight = true,
             info = FenrirSourceHealth.info(e.source.id, e.key),
             trailing = {
+                // MugiVerse: which section this source shows in; tap to change (Cinema → Anime → Asian Drama)
+                val choices by FenrirSourceSections.overrides.collectAsStateWithLifecycle()
+                val sec = choices[e.key] ?: FenrirSourceSections.auto(e.source.name, e.source.kinds, e.aniyomi)
+                Text(
+                    sec.label,
+                    color = if (choices.containsKey(e.key)) LocalPickerColors.current.accent else Color(0xFF8E8E99),
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable {
+                            val order = FenrirSourceSections.Section.entries
+                            FenrirSourceSections.set(e.key, order[(order.indexOf(sec) + 1) % order.size])
+                        }
+                        .semantics { contentDescription = "Shows in ${sec.label}. Tap to change" }
+                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                )
                 Icon(
                     Icons.Rounded.VisibilityOff,
                     contentDescription = "Hide from this menu",

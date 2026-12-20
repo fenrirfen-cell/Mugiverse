@@ -159,6 +159,14 @@ class NuvioReadApplication : App() {
             },
         )
 
+        // Which section each CloudStream / Aniyomi source shows in (owner's choices; automatic otherwise)
+        com.nuvio.app.readmode.FenrirSourceSections.install(
+            saved = aniDramaPrefs.getStringSet(KEY_SOURCE_SECTIONS, emptySet()).orEmpty()
+                .mapNotNull { e -> e.split('\u0001').takeIf { it.size == 2 }?.let { it[0] to it[1] } }.toMap(),
+        ) { map ->
+            aniDramaPrefs.edit().putStringSet(KEY_SOURCE_SECTIONS, map.map { (k, v) -> k + '\u0001' + v.name }.toSet()).apply()
+        }
+
         // Try the next source automatically when a link fails (on by default in Fenrir).
         com.nuvio.app.features.player.FenrirSourceFallback.install(
             enabled = aniDramaPrefs.getBoolean(KEY_SOURCE_FALLBACK, true),
@@ -370,6 +378,7 @@ class NuvioReadApplication : App() {
     private companion object {
         const val KEY_KEEP_ROWS_ON_HOME = "keep_rows_on_home"
         const val KEY_SOURCE_FALLBACK = "source_fallback"
+        const val KEY_SOURCE_SECTIONS = "source_sections"
         const val KEY_FENRIR_STYLE = "fenrir_style"
         const val KEY_HOME_SOURCE = "home_cloudstream_source"
         const val KEY_SOURCE_FLAGS = "fenrir_source_flags"
