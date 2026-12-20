@@ -1,5 +1,20 @@
 # MugiVerse — current handoff (Dec 7, 2026)
 
+> **Dec 20 (Claude 4): BIG UPDATE on `feature/big-update` (app + tsundoku), branched from `feature/chapter-ending`.
+> Not merged, publish=false.** Done: 7 Nuvio fixes ported (`git log feature/chapter-ending..feature/big-update`;
+> skipped as entangled with newer Nuvio code: resume-first-frame 770e68c, watched-resume aaceeca, RTL subtitles
+> c63cbe0/294e2e7, streams-before-badges eff8ea2, torrent wait 4a0dd83, debrid order 35cf0a2 — take them with the
+> stable Nuvio 1.1.0 merge); mid-play stall → next source (`FenrirSourceFallback.STALL_SECONDS`); source sections
+> (`readmode/FenrirSourceSections.kt`) + Sources sheet filter + header stays on Home with a picked source (stuck fix);
+> reading-extension notification: count only + "Update all" (tsundoku `ExtensionUpdateNotifier`, `NotificationReceiver`);
+> backups verified before adding, broken ones flagged/skipped (`MugiAltSources.firstVerified/recheckBackups`);
+> chapter-ending text shrinks to fit. **Left for the next session** (owner: leave what can't be finished):
+> Cinema plugin (CloudStream/Aniyomi) update notification — there's no background update check in androidApp yet;
+> one-tap "Read #N from …" (the owner's toast "The selected source does not have #42" is not in this branch's code —
+> find which build it came from); same-scanlator preference, chapter map, source priority order; Stremio add-on rows
+> by manifest idPrefixes; "Go back" on a switched link. Read-mode: Nuvio beta.3 recorded as merged and the build
+> follows stable Nuvio releases only (Dec 20).
+
 > **Dec 15: chapter ending — what's left (handed to the next session, owner's call).** The feature itself is done
 > and emulator-verified (phone, Fold cover, Fold inner: labels, Next cue, edge taps; see `docs/CHAPTER_ENDING.md` and
 > the checklist). Left: (1) **real character animation** — paused by the owner and needs real frame-sequence art;
