@@ -1,0 +1,19 @@
+PASS Details page has Story tools (Universe · Story Memory · Story Bridge · Plan)
+PASS Universe opens from details
+PASS Franchise opens from details
+PASS Complete Franchise shows its orderings
+PASS Story Memory opens from details
+PASS Captain's Log has Media DNA
+PASS Alerts menu lists Release Radar
+PASS Release Radar opens from Alerts
+PASS Release Radar opens from Calendar
+PASS Compass opens Atlas
+PASS Settings has Rediscover shelf, Media DNA and On-device AI switches
+PASS Reading Atlas tab Story Paths opened
+PASS Reading Atlas tab Expedition opened
+PASS Reading Atlas tab Companion opened
+PASS Reading Atlas tab Discovery opened
+PASS scroll test runs on the Cinema home (not the Library)
+PASS Back from Universe returns to the same details page
+PASS Reading Atlas keeps its tab through rotation
+PASS Compass tap in the Library opens Reading Atlas (not Cinema)
