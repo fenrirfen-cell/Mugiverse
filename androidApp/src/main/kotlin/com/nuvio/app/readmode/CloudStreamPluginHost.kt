@@ -808,6 +808,7 @@ internal class CloudStreamPluginHost(private val app: Application) : FenrirPlugi
                         provider.lang.uppercase(),
                     ).filterNotNull().joinToString(" · "),
                     iconUrl = entry.saved.iconUrl,
+                    kinds = runCatching { provider.supportedTypes.map { it.name }.toSet() }.getOrDefault(emptySet()),
                 )
             }
         }.distinctBy { it.id }.sortedBy { it.name.lowercase() }

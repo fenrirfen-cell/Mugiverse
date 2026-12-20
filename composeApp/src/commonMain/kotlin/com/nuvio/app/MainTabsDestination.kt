@@ -487,7 +487,10 @@ internal fun MainTabsDestination(
                         val mugiSource by com.nuvio.app.readmode.FenrirSourceHome.selected.collectAsStateWithLifecycle()
                         val showKind = selectedTab == AppScreenTab.Home && mugiSource == null
                         val showAniPicker = selectedTab == AppScreenTab.AniDrama
-                        androidx.compose.runtime.SideEffect { com.nuvio.app.mugi.MugiWatch.selectorShown.value = showKind || showAniPicker }
+                        androidx.compose.runtime.SideEffect {
+                            com.nuvio.app.mugi.MugiWatch.selectorShown.value = showKind || showAniPicker ||
+                                (selectedTab == AppScreenTab.Home && mugiSource != null && com.nuvio.app.mugi.MugiAether.on)
+                        }
                         // the full header comes back only at the very top (user's choice); the slim bar covers the rest
                         androidx.compose.runtime.SideEffect { com.nuvio.app.readmode.MugiHeaderScroll.quickReturn = { false } }
                         com.nuvio.app.mugi.MugiTopBar(
@@ -502,11 +505,21 @@ internal fun MainTabsDestination(
                                 .mugiHeaderShift(mugi).modeBarHideable(modeBarHiddenFraction(), modeBarHeight())
                                 .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 2.dp),
                         )
-                        if ((showKind || showAniPicker) && com.nuvio.app.mugi.MugiAether.on) {
+                        // MugiVerse: also on Home while a CloudStream/Aniyomi source is picked, so its Sources button (and the
+                        // categories) stay reachable — before, picking a source hid them and you couldn't get back to
+                        // the Stremio add-on home (owner, Dec 13)
+                        val sourceOnHome = selectedTab == AppScreenTab.Home && mugiSource != null
+                        if ((showKind || showAniPicker || sourceOnHome) && com.nuvio.app.mugi.MugiAether.on) {
                             // Aether (Modern): Cinema | Library, Movies · TV Shows · Anime · Asian Drama, then Calendar | Catalogs | Sources
                             val kindNow by com.nuvio.app.mugi.MugiWatch.kind.collectAsStateWithLifecycle()
                             val regionNow by com.nuvio.app.mugi.MugiAniState.region.collectAsStateWithLifecycle()
+                            val sectionChoices by com.nuvio.app.readmode.FenrirSourceSections.overrides.collectAsStateWithLifecycle()
+                            val sourceSection = remember(sourceOnHome, mugiSource, sectionChoices) {
+                                if (sourceOnHome) com.nuvio.app.readmode.FenrirSourceSections.ofId(mugiSource) else null
+                            }
                             val category = when {
+                                sourceSection == com.nuvio.app.readmode.FenrirSourceSections.Section.ANIME -> com.nuvio.app.mugi.MugiAether.Category.ANIME
+                                sourceSection == com.nuvio.app.readmode.FenrirSourceSections.Section.DRAMA -> com.nuvio.app.mugi.MugiAether.Category.DRAMA
                                 showAniPicker && regionNow == 0 -> com.nuvio.app.mugi.MugiAether.Category.ANIME
                                 showAniPicker -> com.nuvio.app.mugi.MugiAether.Category.DRAMA
                                 kindNow == com.nuvio.app.mugi.WatchKind.TV_SHOWS -> com.nuvio.app.mugi.MugiAether.Category.TV
@@ -531,6 +544,8 @@ internal fun MainTabsDestination(
                             }
                             if (aetherSources) {
                                 com.nuvio.app.readmode.FenrirSourceSheet(
+                                    section = if (category == com.nuvio.app.mugi.MugiAether.Category.ANIME || category == com.nuvio.app.mugi.MugiAether.Category.DRAMA)
+                                        com.nuvio.app.readmode.FenrirSourceSections.Section.ANIME else com.nuvio.app.readmode.FenrirSourceSections.Section.CINEMA,
                                     onDismiss = { aetherSources = false },
                                     onPicked = { if (selectedTab != AppScreenTab.Home) onTabSelected(AppScreenTab.Home) },
                                 )
@@ -551,6 +566,8 @@ internal fun MainTabsDestination(
                                         onSelect = { c ->
                                             when (c) {
                                                 com.nuvio.app.mugi.MugiAether.Category.MOVIES, com.nuvio.app.mugi.MugiAether.Category.TV -> {
+                                                    // Movies / TV Shows always means the Stremio add-on home again
+                                                    if (mugiSource != null) com.nuvio.app.readmode.FenrirSourceHome.select(null)
                                                     com.nuvio.app.mugi.MugiWatch.kind.value =
                                                         if (c == com.nuvio.app.mugi.MugiAether.Category.TV) com.nuvio.app.mugi.WatchKind.TV_SHOWS else com.nuvio.app.mugi.WatchKind.MOVIES
                                                     if (selectedTab != AppScreenTab.Home) onTabSelected(AppScreenTab.Home)

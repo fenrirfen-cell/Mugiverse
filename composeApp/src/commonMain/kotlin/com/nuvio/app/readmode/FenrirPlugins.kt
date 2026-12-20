@@ -97,6 +97,8 @@ data class FenrirHomeSource(
     val name: String,
     val subtitle: String,
     val iconUrl: String? = null,
+    /** What the source says it has (CloudStream TvType names: Anime, AsianDrama, Movie…); empty if unknown. */
+    val kinds: Set<String> = emptySet(),
 )
 
 /** One title in a source's home row. */
