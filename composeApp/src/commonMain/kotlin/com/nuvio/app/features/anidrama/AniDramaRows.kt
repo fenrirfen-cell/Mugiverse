@@ -29,6 +29,13 @@ object AniDramaRows {
         val type = section.target.contentType.lowercase()
         val text = " ${section.title} ${section.subtitle} ${section.addonName} ".lowercase()
         if (type == "anime" || animeWords.any { it in text }) return AniDramaRegion.Anime
+        // owner Dec 20: an add-on that declares itself anime-only (anime ids like kitsu:/mal:, no IMDb ids, or only
+        // the "anime" type) moves even when its name and row titles don't say "anime"
+        val manifest = runCatching {
+            com.nuvio.app.features.addons.AddonRepository.uiState.value.addons
+                .firstOrNull { it.displayTitle == section.addonName }?.manifest
+        }.getOrNull()
+        if (manifest != null && isAnimeManifest(manifest.types, manifest.idPrefixes)) return AniDramaRegion.Anime
         if (koreanWords.any { it in text }) return AniDramaRegion.KDrama
         if (chineseWords.any { it in text }) return AniDramaRegion.CDrama
         if (japaneseWords.any { it in text }) return AniDramaRegion.JDrama
@@ -37,6 +44,16 @@ object AniDramaRows {
         if (japaneseServices.any { it in text }) return AniDramaRegion.JDrama
         if (asianWords.any { it in text }) return AniDramaRegion.KDrama
         return null
+    }
+
+    private val animePrefixes = listOf("kitsu", "mal", "anilist", "anidb")
+
+    /** The add-on says it's anime-only: anime id prefixes and no IMDb ones, or the "anime" type and nothing else. */
+    fun isAnimeManifest(types: List<String>, idPrefixes: List<String>): Boolean {
+        val p = idPrefixes.map { it.lowercase() }
+        if (p.isNotEmpty() && p.none { it.startsWith("tt") } && p.any { pre -> animePrefixes.any { pre.startsWith(it) } }) return true
+        val t = types.map { it.lowercase() }
+        return t.isNotEmpty() && t.all { it == "anime" }
     }
 
     /** Home rows that belong to [region]. */
