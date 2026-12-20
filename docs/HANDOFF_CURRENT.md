@@ -13,7 +13,11 @@
 > one-tap "Read #N from …" (the owner's toast "The selected source does not have #42" is not in this branch's code —
 > find which build it came from); same-scanlator preference, chapter map, source priority order; Stremio add-on rows
 > by manifest idPrefixes; "Go back" on a switched link. Read-mode: Nuvio beta.3 recorded as merged and the build
-> follows stable Nuvio releases only (Dec 20).
+> follows stable Nuvio releases only (Dec 20). **Build 50642177315** (publish=false): composeApp 2360 / 0 failures,
+> tsundoku 876 / 0. Emulator (atlasx 50646822594, reader 50646833096): all Atlas checks pass on Fold cover, Fold inner,
+> tablet; phone all but "Story Memory opens from details" (passed in earlier runs, likely flaky); reader all pass on
+> phone / Fold cover / Fold inner (tablet harness still can't reach the Library). Not emulator-testable (no sources /
+> real links there): source sections + stuck fix, stall switching, extension "Update all", backup verification → owner's device.
 
 > **Dec 15: chapter ending — what's left (handed to the next session, owner's call).** The feature itself is done
 > and emulator-verified (phone, Fold cover, Fold inner: labels, Next cue, edge taps; see `docs/CHAPTER_ENDING.md` and
