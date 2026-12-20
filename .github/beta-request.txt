@@ -39,3 +39,5 @@ Backup search alternate names; Manage sources alignment. Requested Dec 19 2026, 
 Search bar and backup duplicates. Requested Dec 20 2026, 1st.
 
 Retry (previous build machine stuck). Dec 20 2026, 2nd.
+
+Chapter versions and backup improvements. Requested Dec 20 2026, 3rd.
