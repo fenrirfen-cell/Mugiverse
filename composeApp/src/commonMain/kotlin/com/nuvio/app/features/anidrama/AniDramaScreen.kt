@@ -440,6 +440,16 @@ private fun AnimeOverview(
         AnimeRepository.page(AniListClient.MediaQuery(sort = "POPULARITY_DESC", status = "RELEASING"), page)
     }
     val (schedule, _) = rememberAniDramaLoad("anime-overview-schedule") { AnimeRepository.weekSchedule() }
+    // owner Dec 20: the Anime section felt small (two rows): more AniList shelves, one small request each
+    val upcoming = rememberAniDramaPagedList(key = "anime-overview-upcoming") { page ->
+        AnimeRepository.page(AniListClient.MediaQuery(sort = "POPULARITY_DESC", status = "NOT_YET_RELEASED"), page)
+    }
+    val topRated = rememberAniDramaPagedList(key = "anime-overview-top") { page ->
+        AnimeRepository.page(AniListClient.MediaQuery(sort = "SCORE_DESC"), page)
+    }
+    val allTime = rememberAniDramaPagedList(key = "anime-overview-popular") { page ->
+        AnimeRepository.page(AniListClient.MediaQuery(sort = "POPULARITY_DESC"), page)
+    }
     val todayIndex = remember { AniDramaTime.weekdayOfIso(AniDramaTime.todayIso()) ?: 0 }
     val todayItems = remember(schedule.value, audio) {
         schedule.value.orEmpty()
@@ -486,6 +496,24 @@ private fun AnimeOverview(
                 onSeeAll = openList?.let { { it(AnimeChip.Calendar.ordinal) } },
                 onItemClick = onItemClick,
                 onItemLongClick = onItemLongClick,
+            )
+        }
+        item(key = "upcoming") {
+            AniDramaShelf(
+                title = "Coming soon", items = AnimeRepository.applyAudioFilter(upcoming.items, audio), loading = upcoming.loading,
+                showDubBadge = true, onSeeAll = null, onItemClick = onItemClick, onItemLongClick = onItemLongClick,
+            )
+        }
+        item(key = "top") {
+            AniDramaShelf(
+                title = "Top rated", items = AnimeRepository.applyAudioFilter(topRated.items, audio), loading = topRated.loading,
+                showDubBadge = true, onSeeAll = null, onItemClick = onItemClick, onItemLongClick = onItemLongClick,
+            )
+        }
+        item(key = "popular") {
+            AniDramaShelf(
+                title = "Most popular of all time", items = AnimeRepository.applyAudioFilter(allTime.items, audio), loading = allTime.loading,
+                showDubBadge = true, onSeeAll = null, onItemClick = onItemClick, onItemLongClick = onItemLongClick,
             )
         }
     }

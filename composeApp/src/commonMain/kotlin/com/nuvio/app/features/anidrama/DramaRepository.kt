@@ -214,8 +214,10 @@ internal object DramaRepository {
             (1..3).map { number -> async { fetch<DiscoverResponse>("discover/tv", query + ("page" to "$number")) } }.awaitAll()
         }
         if (pages.all { it == null }) return@withLock null
-        val ids = pages.flatMap { it?.results.orEmpty() }.map { it.id }.distinct()
-        val permits = Semaphore(6)
+        // owner Dec 20 (K-Drama slower than Anime): anime comes from one AniList request; dramas need a TMDB details
+        // call per show, so ask more at once (as the schedule does) and only for the 45 most popular
+        val ids = pages.flatMap { it?.results.orEmpty() }.map { it.id }.distinct().take(45)
+        val permits = Semaphore(14)
         val shows = coroutineScope {
             ids.map { id -> async { permits.withPermit { details(id) } } }.awaitAll()
         }.filterNotNull()
