@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -154,7 +156,8 @@ internal fun FriendsHome(controller: CommunityController, me: Me, config: Commun
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 840.dp
         val list: @Composable (Modifier) -> Unit = { modifier ->
-            Column(modifier) {
+            // owner Dec 20: the title sat under the status bar (clock, notifications); it starts below it now
+            Column(modifier.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars)) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = CommunityGlass.Text) }
                     Text("Friends", color = CommunityGlass.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -172,10 +175,9 @@ internal fun FriendsHome(controller: CommunityController, me: Me, config: Commun
                         GlassPill(if (badge > 0) "${t.label} · $badge" else t.label, t == tab) { tab = t }
                     }
                 }
-                InviteFriendCard(controller, me)
                 when (tab) {
-                    FriendsTab.Chats -> ChatsPane(controller, config, selected) { id -> if (wide) selected = id else open(Screen.Conversation(id)) }
-                    FriendsTab.People -> PeoplePane(controller, open)
+                    FriendsTab.Chats -> ChatsPane(controller, config, selected, me) { id -> if (wide) selected = id else open(Screen.Conversation(id)) }
+                    FriendsTab.People -> PeoplePane(controller, open, me)
                     FriendsTab.Parties -> PartiesPane(controller, open)
                 }
             }
@@ -199,7 +201,7 @@ internal fun FriendsHome(controller: CommunityController, me: Me, config: Commun
 }
 
 @Composable
-private fun ChatsPane(controller: CommunityController, config: CommunityConfig, selected: String?, onOpen: (String) -> Unit) {
+private fun ChatsPane(controller: CommunityController, config: CommunityConfig, selected: String?, me: Me, onOpen: (String) -> Unit) {
     var chats by remember { mutableStateOf<List<ConversationSummary>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var creating by remember { mutableStateOf(false) }
@@ -219,7 +221,11 @@ private fun ChatsPane(controller: CommunityController, config: CommunityConfig, 
         error?.let { Notice(it, warning = true) }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
             val list = chats
-            if (list != null && list.isEmpty()) item { Notice("No chats yet. Add a friend, then message them, start a group, a Story Room or Reading Together.") }
+            if (list != null && list.isEmpty()) {
+                item { Notice("No chats yet. Add a friend, then message them, start a group, a Story Room or Reading Together.") }
+                // while there are no chats: the small invite row (gone once you have chats)
+                item { InviteFriendCard(controller, me) }
+            }
             items(list.orEmpty(), key = { it.id }) { c ->
                 // No message previews here (nothing to leak past Spoiler Shield).
                 Row(
@@ -254,7 +260,7 @@ private fun ChatsPane(controller: CommunityController, config: CommunityConfig, 
 }
 
 @Composable
-private fun PeoplePane(controller: CommunityController, open: (Screen) -> Unit) {
+private fun PeoplePane(controller: CommunityController, open: (Screen) -> Unit, me: Me) {
     var data by remember { mutableStateOf<FriendsOverview?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var info by remember { mutableStateOf<String?>(null) }
@@ -293,6 +299,8 @@ private fun PeoplePane(controller: CommunityController, open: (Screen) -> Unit) 
     LaunchedEffect(Unit) { reload() }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+        // Friends tab only: a small invite row that scrolls away with the page (never covers the search box)
+        InviteFriendCard(controller, me)
         error?.let { Notice(it, warning = true) }
         info?.let { Notice(it) }
         val d = data
@@ -1085,11 +1093,31 @@ private fun InviteFriendCard(controller: CommunityController, me: Me) {
     var busy by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
     var qr by remember { mutableStateOf(false) }
+    // owner Dec 20: one small row; tap it for the full invite options
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    if (!expanded) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).smokedGlass(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClickLabel = "Show invite options") { expanded = true }
+                .heightIn(min = 48.dp).padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Invite a friend", color = CommunityGlass.Text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            Text("Share", color = CommunityGlass.IceBlue, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        }
+        return
+    }
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).smokedGlass(RoundedCornerShape(18.dp)).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text("Invite a friend", color = CommunityGlass.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Invite a friend", color = CommunityGlass.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(
+                "Close", color = CommunityGlass.TextMuted, fontSize = 13.sp,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { expanded = false; qr = false }.padding(6.dp),
+            )
+        }
         Text(
             if (owner) "Sends them the download link and a one-time invite code in one message."
             else "Send them the link to download MugiVerse. Invite codes come from the owner.",

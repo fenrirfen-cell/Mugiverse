@@ -2,7 +2,7 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build. Keep it to at most 4 short points (only the first 4 are shown).
 
-- Reading source: with several sources, one clean "Read from" menu
-- Backups that don't have your chapter are taken out of the picks automatically
-- A chapter your picked source doesn't have opens from another source instead of an error
-- Anime add-ons move to Anime even when their name doesn't say "anime"
+- Friends: the title no longer sits under the status bar
+- Friends: "Invite a friend" is a small row on the Friends tab that scrolls away
+- Captain's Log: Picked for you and Forgotten favourites are poster shelves now
+- Reading source: one clean "Read from" menu when a book has several sources

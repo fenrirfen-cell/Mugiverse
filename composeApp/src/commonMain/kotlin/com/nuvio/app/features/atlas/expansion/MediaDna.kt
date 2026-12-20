@@ -3,6 +3,8 @@ package com.nuvio.app.features.atlas.expansion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -386,16 +388,69 @@ private fun DnaPicksAndFavourites(inputs: VoyageInputs, showReading: Boolean, dn
             )
         }
         Text(
-            if (compact) "Unstarted titles from My List${if (showReading) " and Library" else ""}."
+            if (compact) "Saved, never started"
             else "From your My List${if (showReading) " and Library" else ""}, not started yet, ranked by your genre shares.",
-            color = X.Muted, fontSize = 11.sp,
+            color = X.Muted, fontSize = 12.sp,
         )
-        (if (compact && !seeAll) picks.take(3) else picks).forEach { row(it) }
+        // owner Dec 20: the Captain's Log shows these as a poster shelf (three across), not tall rows
+        if (compact) PosterShelf(if (!seeAll) picks.take(3) else picks, forgotten = false)
+        else picks.forEach { row(it) }
     }
     if (favourites.isNotEmpty()) Glass(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
         Text("Forgotten favourites", color = X.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        Text("Loved, then left for six months or more: your scores, rewatches and long runs. Finishing alone doesn't count.", color = X.Muted, fontSize = 11.sp)
-        favourites.forEach { row(it) }
+        Text(
+            if (compact) "Loved, then left for 6+ months"
+            else "Loved, then left for six months or more: your scores, rewatches and long runs. Finishing alone doesn't count.",
+            color = X.Muted, fontSize = if (compact) 12.sp else 11.sp,
+        )
+        if (compact) PosterShelf(favourites, forgotten = true) else favourites.forEach { row(it) }
+    }
+}
+
+/**
+ * The Captain's Log poster shelf (owner-approved mockup, Dec 20): three posters across, title and one short line
+ * under each; a forgotten favourite carries its count ("98 eps") on the poster. The whole tile opens the title.
+ */
+@Composable
+private fun PosterShelf(items: List<DnaPick>, forgotten: Boolean) {
+    Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        items.chunked(3).forEach { rowItems ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                rowItems.forEach { p -> PosterTile(p, forgotten, Modifier.weight(1f)) }
+                repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PosterTile(p: DnaPick, forgotten: Boolean, modifier: Modifier) {
+    val parts = p.why.split(" · ").map { it.trim() }.filter { it.isNotEmpty() }
+    // "98 episodes watched · Last seen 11 months ago" → badge "98 eps", line "Last seen 11 mo ago"
+    val badge = if (forgotten) parts.firstOrNull()?.let { b ->
+        Regex("""(\d+)\s+episodes?""").find(b)?.let { "${it.groupValues[1]} eps" } ?: b.takeIf { it.length <= 10 }
+    } else null
+    val line = (if (forgotten) parts.lastOrNull() else parts.lastOrNull { it.startsWith("Saved", true) || it.contains("ago") } ?: parts.firstOrNull())
+        ?.replace(" months", " mo")?.replace(" month", " mo")?.replaceFirstChar { it.uppercase() }
+    Column(
+        modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClickLabel = "Open ${p.title}") {
+            if (p.openId != null) AtlasXNav.pendingOpen.value = com.nuvio.app.features.home.MetaPreview(id = p.openId, type = p.openType ?: "movie", name = p.title, poster = p.poster)
+            else AtlasXHooks.findInLibrary?.invoke(p.title)
+        },
+    ) {
+        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(X.Border)) {
+            if (!p.poster.isNullOrBlank()) coil3.compose.AsyncImage(
+                model = p.poster, contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.matchParentSize(),
+            )
+            if (badge != null) Text(
+                badge, color = Color.White, fontSize = 11.sp,
+                modifier = Modifier.align(Alignment.BottomStart).padding(6.dp).clip(RoundedCornerShape(6.dp))
+                    .background(Color(0xBF0A0614)).padding(horizontal = 6.dp, vertical = 1.dp),
+            )
+        }
+        Text(p.title, color = X.Text, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+        line?.let { Text(it, color = X.Muted, fontSize = 11.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
     }
 }
 
