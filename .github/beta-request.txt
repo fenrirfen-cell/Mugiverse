@@ -57,3 +57,4 @@ Library tools: Books without a backup; new-source backup offer. Requested Dec 21
 Rebuild with the right tsundoku pin (ce23663). Requested Dec 21 2026, 6th.
 Friends: Your TVs → Send extensions (sends your extensions to a linked MugiVerse TV). Requested Dec 21 2026, 7th.
 Friends redesign: new ice-blue look, friends first with + to add, friend code hidden until Show, matching Chats and Watch Party tabs. Requested Dec 21 2026, 8th.
+Friends chat: new look, press and hold a message for reactions, + for extensions or a title; chats open and close faster, and the phone's Back leaves the chat instead of closing Friends. Requested Dec 21 2026, 9th.
