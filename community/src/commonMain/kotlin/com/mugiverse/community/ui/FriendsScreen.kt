@@ -27,6 +27,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.graphics.Color
+import com.mugiverse.community.model.PartyInfo
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.MoreVert
@@ -168,22 +179,46 @@ internal fun FriendsHome(controller: CommunityController, me: Me, config: Commun
         val wide = maxWidth >= 840.dp
         val list: @Composable (Modifier) -> Unit = { modifier ->
             // owner Dec 20: the title sat under the status bar (clock, notifications); it starts below it now
-            Column(modifier.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars)) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier.friendsPage().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars)) {
+                // Friends redesign (owner-approved mockup, Dec 21): MugiVerse wordmark, round icon buttons, segmented tabs
+                Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 12.dp, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = CommunityGlass.Text) }
-                    Text("Friends", color = CommunityGlass.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    Box(Modifier.clip(RoundedCornerShape(50)).clickable(role = Role.Button) { open(Screen.Account) }.padding(4.dp)) {
-                        PresetAvatar(me.avatar, 36.dp)
+                    Text(
+                        androidx.compose.ui.text.buildAnnotatedString {
+                            append("Mugi")
+                            pushStyle(androidx.compose.ui.text.SpanStyle(color = FriendsLook.Accent)); append("Verse"); pop()
+                        },
+                        color = CommunityGlass.Text, fontSize = 25.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
+                    )
+                    HeaderIcon(Icons.Rounded.IosShare, "Send my extensions") { open(Screen.ShareExtensions) }
+                    Spacer(Modifier.width(8.dp))
+                    Box(Modifier.clip(CircleShape).background(FriendsLook.RingOnline).padding(2.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Your Friends account") { open(Screen.Account) }) {
+                        PresetAvatar(me.avatar, 38.dp)
                     }
                 }
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(CommunityGlass.Pill).background(FriendsLook.CardFill)
+                        .border(1.dp, FriendsLook.CardRim, CommunityGlass.Pill).padding(5.dp),
+                ) {
                     FriendsTab.entries.forEach { t ->
                         val badge = when (t) {
                             FriendsTab.Chats -> unread.chats
                             FriendsTab.People -> unread.requests
                             FriendsTab.Parties -> 0
                         }
-                        GlassPill(if (badge > 0) "${t.label} · $badge" else t.label, t == tab) { tab = t }
+                        val on = t == tab
+                        Row(
+                            Modifier.weight(1f).heightIn(min = 42.dp).clip(CommunityGlass.Pill)
+                                .then(if (on) Modifier.background(FriendsLook.MainButton) else Modifier)
+                                .clickable(role = Role.Tab) { tab = t },
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+                        ) {
+                            Text(
+                                if (badge > 0) "${t.label} · $badge" else t.label, maxLines = 1,
+                                color = if (on) FriendsLook.Ink else Color(0xFF9DB2CC), fontSize = 14.sp,
+                                fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+                            )
+                        }
                     }
                 }
                 when (tab) {
@@ -212,6 +247,15 @@ internal fun FriendsHome(controller: CommunityController, me: Me, config: Commun
 }
 
 @Composable
+private fun HeaderIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(42.dp).clip(CircleShape).background(Color(0x0DFFFFFF)).border(1.dp, Color(0x1AFFFFFF), CircleShape)
+            .clickable(role = Role.Button, onClickLabel = description, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, contentDescription = description, tint = CommunityGlass.Text, modifier = Modifier.size(19.dp)) }
+}
+
+@Composable
 private fun ChatsPane(controller: CommunityController, config: CommunityConfig, selected: String?, me: Me, onOpen: (String) -> Unit) {
     var chats by remember { mutableStateOf<List<ConversationSummary>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -228,40 +272,63 @@ private fun ChatsPane(controller: CommunityController, config: CommunityConfig, 
         }
     }
     Column(Modifier.fillMaxSize()) {
-        SectionTitle("Chats", "New") { creating = true }
         error?.let { Notice(it, warning = true) }
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             val list = chats
-            if (list != null && list.isEmpty()) {
-                item { Notice("No chats yet. Add a friend, then message them, start a group, a Story Room or Reading Together.") }
-                // while there are no chats: the small invite row (gone once you have chats)
-                item { InviteFriendCard(controller, me) }
-            }
-            items(list.orEmpty(), key = { it.id }) { c ->
-                // No message previews here (nothing to leak past Spoiler Shield).
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
-                        .then(if (c.id == selected) Modifier.smokedGlass(RoundedCornerShape(16.dp)) else Modifier)
-                        .clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button) { onOpen(c.id) }.padding(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    PresetAvatar(c.with.firstOrNull()?.avatar ?: "avatar_01", 44.dp)
-                    Column(Modifier.weight(1f)) {
-                        Text(chatTitle(c), color = CommunityGlass.Text, fontWeight = if (c.unread && !c.muted) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            item {
+                // Friends redesign: the chats in one highlighted card (no message previews: nothing slips past Spoiler Shield)
+                Column(Modifier.fillMaxWidth().heroCard().padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 8.dp)) {
+                    val unreadCount = list.orEmpty().count { it.unread && !it.muted }
+                    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CardTitle("Chats", list?.size, Modifier.weight(1f))
+                        if (unreadCount > 0) StatusChip("$unreadCount unread", green = false)
+                        RoundAddButton("New chat") { creating = true }
+                    }
+                    if (list != null && list.isEmpty()) {
                         Text(
-                            buildString {
-                                append(kindLabel(c.kind))
-                                c.story?.let { append(" · ${formatLabel(it.format)}") }
-                                if (c.muted) append(" · muted")
-                                if (c.paused) append(" · paused for now")
-                            },
-                            color = CommunityGlass.TextMuted, fontSize = 13.sp,
+                            "No chats yet. Message a friend, or start a group, a Story Room or Reading Together.",
+                            color = FriendsLook.Muted, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 10.dp),
                         )
                     }
-                    if (c.unread && !c.muted) Box(Modifier.size(10.dp).clip(CircleShape).background(CommunityGlass.IceBlue))
+                    list.orEmpty().forEachIndexed { i, c ->
+                        if (i > 0) RowDivider(start = 68.dp)
+                        val fresh = c.unread && !c.muted
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                                .then(if (c.id == selected) Modifier.background(Color(0x14FFFFFF)) else Modifier)
+                                .clickable(role = Role.Button) { onOpen(c.id) }.padding(horizontal = 4.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            if (c.kind == "dm") FriendAvatar(c.with.firstOrNull()?.avatar ?: "avatar_01", active = false, dimmed = false)
+                            else IconTile(if (c.story != null) Icons.Rounded.AutoStories else Icons.Rounded.Groups, size = 52.dp)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(chatTitle(c), color = CommunityGlass.Text, fontSize = 16.sp, fontWeight = if (fresh) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    buildString {
+                                        append(kindLabel(c.kind))
+                                        c.story?.let { append(" · ${formatLabel(it.format)}") }
+                                        if (c.muted) append(" · muted")
+                                        if (c.paused) append(" · paused for now")
+                                    },
+                                    color = if (fresh) Color(0xFFD6E1EE) else FriendsLook.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (fresh) Box(Modifier.size(10.dp).clip(CircleShape).background(FriendsLook.MainButton))
+                        }
+                    }
                 }
             }
+            item {
+                Column(Modifier.fillMaxWidth().dashedCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Start something", color = CommunityGlass.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text("A group, a Story Room or Reading Together", color = FriendsLook.Muted, fontSize = 12.sp)
+                    }
+                    SoftButton("New chat or room", Modifier.fillMaxWidth()) { creating = true }
+                }
+            }
+            item { InviteFriendCard(controller, me) }
         }
     }
     if (creating) NewChatDialog(controller, preset = null, onDismiss = { creating = false }) { info ->
@@ -330,119 +397,150 @@ private fun PeoplePane(controller: CommunityController, open: (Screen) -> Unit, 
     }
     LaunchedEffect(Unit) { reload(); reloadDevices() }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-        // Friends tab only: a small invite row that scrolls away with the page (never covers the search box)
-        InviteFriendCard(controller, me)
-        error?.let { Notice(it, warning = true) }
-        info?.let { Notice(it) }
+    // Friends redesign (owner-approved mockup, Dec 21): Friends first (with requests, and "+" to add), an invite card
+    // while the list is short, then one "Settings & sharing" card: active status, TVs, and the friend code (hidden).
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var showCode by rememberSaveable { mutableStateOf(false) }
+    var tvsOpen by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        error?.let { Text(it, color = CommunityGlass.Warning, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 6.dp)) }
+        info?.let { Text(it, color = FriendsLook.AccentSoft, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 6.dp)) }
         val d = data
-        if (d != null) {
-            Column(Modifier.padding(16.dp).fillMaxWidth().frostedGlass().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Your friend code", color = CommunityGlass.TextMuted, fontSize = 13.sp)
-                Text(d.code, color = CommunityGlass.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text("Give it only to people you know. It works only inside MugiVerse.", color = CommunityGlass.TextMuted, fontSize = 13.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GlassPill(if (showQr) "Hide QR" else "Show QR", showQr) { showQr = !showQr }
-                    GlassPill("New code", false) {
-                        scope.launch {
-                            try {
-                                controller.call { it.rotateFriendCode() }
-                                info = "Your old code stopped working."
-                                reload()
-                            } catch (e: CommunityException) {
-                                error = e.message
-                            }
+
+        Column(Modifier.fillMaxWidth().heroCard().padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 8.dp)) {
+            val online = d?.friends.orEmpty().count { it.activeRecently }
+            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CardTitle("Friends", d?.friends?.size, Modifier.weight(1f))
+                if (online > 0) StatusChip("$online online", green = true)
+                RoundAddButton(if (adding) "Close add a friend" else "Add a friend") { adding = !adding }
+            }
+            if (adding) {
+                Column(Modifier.padding(horizontal = 4.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0x38000000)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = code, onValueChange = { code = it.take(40) }, singleLine = true, shape = CommunityGlass.Pill,
+                            placeholder = { Text("Friend's code") }, colors = glassFieldColors(), modifier = Modifier.weight(1f),
+                            trailingIcon = { IconButton(onClick = scan) { Icon(Icons.Rounded.QrCodeScanner, contentDescription = "Scan a QR code (asks for the camera)", tint = FriendsLook.AccentSoft) } },
+                        )
+                        MainButton("Find", enabled = code.isNotBlank()) { lookup(code) }
+                    }
+                }
+            }
+            if (d != null && d.incoming.isNotEmpty()) {
+                Text("REQUESTS", color = FriendsLook.Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp, modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp))
+                d.incoming.forEach { r ->
+                    CardPersonRow(r.from?.handle ?: "member", r.from?.avatar ?: "avatar_01", "Wants to be friends", active = false) {
+                        MainButton("Accept", compact = true) { scope.launch { runCatching { controller.call { it.answerFriendRequest(r.id, true) } }.onFailure { error = it.message }; reload() } }
+                        IconButton(onClick = { scope.launch { runCatching { controller.call { it.answerFriendRequest(r.id, false) } }; reload() } }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Decline", tint = FriendsLook.Muted)
                         }
                     }
                 }
-                if (showQr) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { FriendQrCode(d.code) }
+                RowDivider(start = 4.dp)
+            }
+            if (d != null && d.outgoing.isNotEmpty()) {
+                d.outgoing.forEach { r ->
+                    CardPersonRow(r.to?.handle ?: "member", r.to?.avatar ?: "avatar_01", "Request sent", active = false) {
+                        SoftButton("Cancel") { scope.launch { runCatching { controller.call { it.cancelFriendRequest(r.id) } }; reload() } }
+                    }
+                }
+                RowDivider(start = 4.dp)
+            }
+            if (d != null && d.friends.isEmpty()) {
+                Text("No friends yet. Press + to add one with their code or QR.", color = FriendsLook.Muted, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 10.dp))
+            }
+            // online first, then by name
+            d?.friends.orEmpty().sortedWith(compareByDescending<Friend> { it.activeRecently }.thenBy { it.handle.lowercase() }).forEachIndexed { i, f ->
+                if (i > 0) RowDivider(start = 68.dp)
+                FriendRow(controller, f, open, onChanged = { scope.launch { reload() } }, onError = { error = it })
             }
         }
-        // "Send my extensions" (owner decision, Dec 18): so a friend can use the same sources
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-            GlassPill("Send my extensions", false) { open(Screen.ShareExtensions) }
-        }
-        SectionTitle("Add a friend")
-        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = code, onValueChange = { code = it.take(40) }, singleLine = true,
-                placeholder = { Text("XXXXX-XXXXX-XXXXX") }, colors = glassFieldColors(), modifier = Modifier.weight(1f),
-            )
-            IconButton(onClick = scan) { Icon(Icons.Rounded.QrCodeScanner, contentDescription = "Scan a QR code (asks for the camera)", tint = CommunityGlass.IceBlue) }
-        }
-        GlassButton("Find", Modifier.padding(16.dp), enabled = code.isNotBlank()) { lookup(code) }
 
-        if (d != null && d.incoming.isNotEmpty()) {
-            SectionTitle("Requests")
-            d.incoming.forEach { r ->
-                PersonRow(r.from?.handle ?: "member", r.from?.avatar ?: "avatar_01", null) {
-                    TextButton(onClick = { scope.launch { runCatching { controller.call { it.answerFriendRequest(r.id, true) } }.onFailure { error = it.message }; reload() } }) { Text("Accept", color = CommunityGlass.IceBlue) }
-                    TextButton(onClick = { scope.launch { runCatching { controller.call { it.answerFriendRequest(r.id, false) } }; reload() } }) { Text("Decline", color = CommunityGlass.TextMuted) }
-                }
-            }
-        }
-        if (d != null && d.outgoing.isNotEmpty()) {
-            SectionTitle("Waiting")
-            d.outgoing.forEach { r ->
-                PersonRow(r.to?.handle ?: "member", r.to?.avatar ?: "avatar_01", "Request sent") {
-                    TextButton(onClick = { scope.launch { runCatching { controller.call { it.cancelFriendRequest(r.id) } }; reload() } }) { Text("Cancel", color = CommunityGlass.TextMuted) }
-                }
-            }
-        }
-        SectionTitle("Friends")
-        if (d != null && d.friends.isEmpty()) Notice("No friends yet. Share your code or scan a friend's QR code.")
-        d?.friends?.forEach { f -> FriendRow(controller, f, open, onChanged = { scope.launch { reload() } }, onError = { error = it }) }
-        if (d != null) {
-            Row(Modifier.padding(16.dp).fillMaxWidth().smokedGlass().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Show when I'm active", color = CommunityGlass.Text)
-                    Text("Friends would see only \"active recently\". Off by default.", color = CommunityGlass.TextMuted, fontSize = 13.sp)
-                }
+        // While the list is short: invite people (goes away from 3 friends on)
+        if (d != null && d.friends.size < 3) InviteFriendCard(controller, me, promo = true)
+
+        GroupLabel("Settings & sharing")
+        Column(Modifier.fillMaxWidth().groupCard()) {
+            SettingRow(
+                "Show when I'm active", "Friends see only \"active recently\"",
+                tile = { IconTile(Icons.Rounded.Shield) },
+            ) {
                 Switch(
-                    checked = d.showActivity,
+                    checked = d?.showActivity == true, enabled = d != null,
                     onCheckedChange = { on -> scope.launch { runCatching { controller.call { it.setPresence(on) } }; reload() } },
-                    colors = SwitchDefaults.colors(checkedTrackColor = CommunityGlass.IceBlue),
+                    colors = SwitchDefaults.colors(checkedTrackColor = Color(0xFF5CC4F5), checkedThumbColor = Color.White, uncheckedTrackColor = Color(0x1AFFFFFF), uncheckedBorderColor = Color(0x24FFFFFF)),
                 )
             }
-        }
-
-        // Link a TV: the TV shows a code and QR; confirming here signs the TV in to this account.
-        SectionTitle("Your TVs")
-        Text(
-            "On the TV: MugiVerse TV → Social → Link this TV. Scan its QR or type the code.",
-            color = CommunityGlass.TextMuted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp),
-        )
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = tvCode, onValueChange = { tvCode = it.take(20) }, singleLine = true,
-                placeholder = { Text("XXXX-XXXX") }, colors = glassFieldColors(), modifier = Modifier.weight(1f),
-            )
-            IconButton(onClick = scan) { Icon(Icons.Rounded.QrCodeScanner, contentDescription = "Scan the TV's QR code (asks for the camera)", tint = CommunityGlass.IceBlue) }
-        }
-        GlassButton("Link TV", Modifier.padding(horizontal = 16.dp), enabled = tvCode.isNotBlank()) { previewTv(tvCode) }
-        devices.forEach { tv ->
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().smokedGlass().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(tv.label, color = CommunityGlass.Text)
-                    Text("Linked ${agoLabel(tv.createdAt)} · last used ${agoLabel(tv.lastSeenAt)}", color = CommunityGlass.TextMuted, fontSize = 13.sp)
+            RowDivider()
+            SettingRow(
+                "Your TVs",
+                if (devices.isEmpty()) "Watch with friends on a TV" else devices.joinToString { it.label } + " · linked",
+                tile = { IconTile(Icons.Rounded.Tv) },
+            ) { SoftButton(if (tvsOpen) "Close" else "Link TV") { tvsOpen = !tvsOpen } }
+            if (tvsOpen) {
+                Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    devices.forEach { tv ->
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0x38000000)).padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(tv.label, color = CommunityGlass.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("Last used ${agoLabel(tv.lastSeenAt)}", color = FriendsLook.Muted, fontSize = 12.sp, maxLines = 1)
+                            }
+                            // "Send my extensions" to this TV: it shows them within a minute while MugiVerse TV is open.
+                            SoftButton("Send extensions") {
+                                scope.launch {
+                                    val pack = runCatching { controller.extensionsPack() }.getOrNull()
+                                    if (pack == null) { info = "This phone has no extensions to send yet."; return@launch }
+                                    runCatching { controller.call { it.sendExtensionsToDevice(tv.id, pack) } }
+                                        .onSuccess { info = "Sent to ${tv.label}. Open MugiVerse TV there: your extensions show up within a minute." }
+                                        .onFailure { error = it.message }
+                                }
+                            }
+                            TextButton(onClick = {
+                                scope.launch {
+                                    runCatching { controller.call { it.unlinkDevice(tv.id) } }.onFailure { error = it.message }
+                                    info = "${tv.label} was unlinked and signed out."
+                                    reloadDevices()
+                                }
+                            }) { Text("Unlink", color = FriendsLook.Muted, fontSize = 13.sp) }
+                        }
+                    }
+                    Text("On the TV: MugiVerse TV → Social → Link this TV. Scan its QR or type the code.", color = FriendsLook.Muted, fontSize = 12.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = tvCode, onValueChange = { tvCode = it.take(20) }, singleLine = true, shape = CommunityGlass.Pill,
+                            placeholder = { Text("TV code") }, colors = glassFieldColors(), modifier = Modifier.weight(1f),
+                            trailingIcon = { IconButton(onClick = scan) { Icon(Icons.Rounded.QrCodeScanner, contentDescription = "Scan the TV's QR code (asks for the camera)", tint = FriendsLook.AccentSoft) } },
+                        )
+                        MainButton("Link", enabled = tvCode.isNotBlank()) { previewTv(tvCode) }
+                    }
                 }
-                // "Send my extensions" to this TV: it shows them within a minute while MugiVerse TV is open.
-                TextButton(onClick = {
-                    scope.launch {
-                        val pack = runCatching { controller.extensionsPack() }.getOrNull()
-                        if (pack == null) { info = "This phone has no extensions to send yet."; return@launch }
-                        runCatching { controller.call { it.sendExtensionsToDevice(tv.id, pack) } }
-                            .onSuccess { info = "Sent to ${tv.label}. Open MugiVerse TV there: your extensions show up within a minute." }
-                            .onFailure { error = it.message }
+            }
+            RowDivider()
+            SettingRow(
+                "Your friend code", if (showCode) "Share it only with people you know" else "Hidden until you show it",
+                tile = { IconTile(letter = "M") },
+                onClick = { showCode = !showCode; if (!showCode) showQr = false },
+            ) { SoftButton(if (showCode) "Hide" else "Show") { showCode = !showCode; if (!showCode) showQr = false } }
+            if (showCode && d != null) {
+                Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp).fillMaxWidth().heroCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(d.code, color = CommunityGlass.Text, fontSize = 27.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, maxLines = 1)
+                    Text("Give it only to people you know. It works only inside MugiVerse.", color = FriendsLook.Muted, fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        MainButton(if (showQr) "Hide QR" else "Show QR", Modifier.weight(1f)) { showQr = !showQr }
+                        SoftButton("New code", Modifier.weight(1f).heightIn(min = 48.dp)) {
+                            scope.launch {
+                                try {
+                                    controller.call { it.rotateFriendCode() }
+                                    info = "Your old code stopped working."
+                                    reload()
+                                } catch (e: CommunityException) {
+                                    error = e.message
+                                }
+                            }
+                        }
                     }
-                }) { Text("Send extensions", color = CommunityGlass.IceBlue) }
-                TextButton(onClick = {
-                    scope.launch {
-                        runCatching { controller.call { it.unlinkDevice(tv.id) } }.onFailure { error = it.message }
-                        info = "${tv.label} was unlinked and signed out."
-                        reloadDevices()
-                    }
-                }) { Text("Unlink", color = CommunityGlass.TextMuted) }
+                    if (showQr) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { FriendQrCode(d.code) }
+                }
             }
         }
     }
@@ -522,13 +620,26 @@ private fun PersonRow(name: String, avatar: String, subtitle: String?, actions: 
     }
 }
 
+/** Friends redesign: a person in a card (ring + green dot while active, dimmed when offline). */
+@Composable
+private fun CardPersonRow(name: String, avatar: String, subtitle: String?, active: Boolean, subtitleGreen: Boolean = false, actions: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        FriendAvatar(avatar, active)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(name, color = if (active) CommunityGlass.Text else Color(0xFFD6E1EE), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            subtitle?.let { Text(it, color = if (subtitleGreen) FriendsLook.OnlineText else FriendsLook.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
+        actions()
+    }
+}
+
 @Composable
 private fun FriendRow(controller: CommunityController, f: Friend, open: (Screen) -> Unit, onChanged: () -> Unit, onError: (String) -> Unit) {
     var menu by remember { mutableStateOf(false) }
     var confirmBlock by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    PersonRow(f.handle, f.avatar, if (f.activeRecently) "Active recently" else null) {
-        TextButton(onClick = {
+    CardPersonRow(f.handle, f.avatar, if (f.activeRecently) "Active recently" else "Offline", active = f.activeRecently, subtitleGreen = f.activeRecently) {
+        SoftButton("Message", onClick = {
             scope.launch {
                 try {
                     val c = controller.call { it.createConversation(NewConversation(kind = "dm", with = f.id)) }
@@ -537,9 +648,9 @@ private fun FriendRow(controller: CommunityController, f: Friend, open: (Screen)
                     onError(e.message)
                 }
             }
-        }) { Text("Message", color = CommunityGlass.IceBlue) }
+        })
         Box {
-            IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = "More for ${f.handle}", tint = CommunityGlass.TextMuted) }
+            IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = "More for ${f.handle}", tint = FriendsLook.Muted) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text("Mute") }, onClick = {
                     menu = false
@@ -572,6 +683,8 @@ private fun FriendRow(controller: CommunityController, f: Friend, open: (Screen)
 @Composable
 private fun PartiesPane(controller: CommunityController, open: (Screen) -> Unit) {
     var invitations by remember { mutableStateOf<List<PartyInvitation>?>(null) }
+    var parties by remember { mutableStateOf<List<PartyInfo>?>(null) }
+    var code by rememberSaveable { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     suspend fun reload() {
@@ -581,22 +694,27 @@ private fun PartiesPane(controller: CommunityController, open: (Screen) -> Unit)
             error = e.message
             emptyList()
         }
+        parties = runCatching { controller.call { it.myParties() } }.getOrDefault(emptyList())
     }
     LaunchedEffect(Unit) { reload() }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-        error?.let { Notice(it, warning = true) }
-        SectionTitle("Invitations")
-        val list = invitations
-        if (list != null && list.isEmpty()) Notice("No invitations right now. Start a Watch Party from a title's page and invite friends.")
-        list?.forEach { inv ->
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().smokedGlass().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(inv.title, color = CommunityGlass.Text, fontWeight = FontWeight.SemiBold)
+    // Friends redesign: invitations as highlighted cards, your parties and the join code in one card, a tip at the end
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        error?.let { Text(it, color = CommunityGlass.Warning, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 6.dp)) }
+        invitations.orEmpty().forEach { inv ->
+            Column(Modifier.fillMaxWidth().heroCard().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(
-                    "${inv.host?.handle ?: "A friend"} invited you" + (inv.scheduledAt?.let { " · starts ${whenLabel(it)}" } ?: ""),
-                    color = CommunityGlass.TextMuted, fontSize = 13.sp,
+                    ("Invitation" + (inv.scheduledAt?.let { " · starts ${whenLabel(it)}" } ?: "")).uppercase(),
+                    color = FriendsLook.Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GlassButton("Join") {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+                    FriendAvatar(inv.host?.avatar ?: "avatar_01", active = false, dimmed = false)
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("${inv.host?.handle ?: "A friend"} invited you", color = CommunityGlass.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(inv.title, color = Color(0xFF9DB2CC), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MainButton("Join", Modifier.weight(1f)) {
                         scope.launch {
                             try {
                                 val party = controller.call { it.acceptPartyInvite(inv.partyId) }
@@ -608,12 +726,59 @@ private fun PartiesPane(controller: CommunityController, open: (Screen) -> Unit)
                             }
                         }
                     }
-                    TextButton(onClick = { scope.launch { runCatching { controller.call { it.declinePartyInvite(inv.partyId) } }; reload() } }) { Text("Decline", color = CommunityGlass.TextMuted) }
+                    SoftButton("Not now", Modifier.weight(1f).heightIn(min = 48.dp)) { scope.launch { runCatching { controller.call { it.declinePartyInvite(inv.partyId) } }; reload() } }
                 }
             }
         }
-        SectionTitle("Your parties")
-        WatchPartyTab(controller, open, nested = true)
+
+        GroupLabel("Your parties")
+        Column(Modifier.fillMaxWidth().groupCard()) {
+            val list = parties
+            if (list == null) Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = FriendsLook.Accent) }
+            if (list != null && list.isEmpty()) {
+                Text(
+                    if (invitations.isNullOrEmpty()) "No parties or invitations right now." else "No parties yet.",
+                    color = FriendsLook.Muted, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp),
+                )
+            }
+            list.orEmpty().forEach { p ->
+                SettingRow(
+                    p.title, "${p.members.size} of ${p.maxMembers}" + if (p.youAreHost) " · you host" else "",
+                    tile = { IconTile(Icons.Rounded.Star, size = 44.dp) }, onClick = { open(Screen.Party(p.id)) },
+                ) { SoftButton("Open") { open(Screen.Party(p.id)) } }
+                RowDivider(start = 71.dp)
+            }
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Have an invitation code?", color = FriendsLook.Muted, fontSize = 12.sp)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = code, onValueChange = { code = it.uppercase().take(24) }, singleLine = true, shape = CommunityGlass.Pill,
+                        placeholder = { Text("Invitation code") }, colors = glassFieldColors(), modifier = Modifier.weight(1f),
+                    )
+                    MainButton("Join", enabled = code.length >= 10) {
+                        scope.launch {
+                            try {
+                                val party = controller.call { it.joinParty(code.trim()) }
+                                open(Screen.Party(party.id))
+                            } catch (e: CommunityException) {
+                                error = e.message
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Row(Modifier.fillMaxWidth().dashedCard().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(Icons.Rounded.Shield, contentDescription = null, tint = FriendsLook.Accent, modifier = Modifier.size(20.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Start a party from any title", color = CommunityGlass.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Open a title and choose Watch together. Everyone uses their own source; only play, pause, position and chat are shared, never links, files or accounts.",
+                    color = FriendsLook.Muted, fontSize = 12.sp,
+                )
+            }
+        }
     }
 }
 
@@ -1184,7 +1349,7 @@ private const val MUGIVERSE_SITE = "https://fenrirfen-cell.github.io/Mugiverse/"
  * single-use invite code. Everyone else can copy the link only (invites are owner-made during testing).
  */
 @Composable
-private fun InviteFriendCard(controller: CommunityController, me: Me) {
+private fun InviteFriendCard(controller: CommunityController, me: Me, promo: Boolean = false) {
     val owner = me.role == "owner"
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
@@ -1193,19 +1358,35 @@ private fun InviteFriendCard(controller: CommunityController, me: Me) {
     // owner Dec 20: one small row; tap it for the full invite options
     var expanded by rememberSaveable { mutableStateOf(false) }
     if (!expanded) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).smokedGlass(RoundedCornerShape(14.dp))
-                .clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClickLabel = "Show invite options") { expanded = true }
-                .heightIn(min = 48.dp).padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Invite a friend", color = CommunityGlass.Text, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            Text("Share", color = CommunityGlass.IceBlue, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        if (promo) {
+            // Friends redesign: while the list is short, a soft "Watch together" invite card
+            Row(
+                Modifier.fillMaxWidth().dashedCard().clickable(role = Role.Button, onClickLabel = "Show invite options") { expanded = true }.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Box(Modifier.size(width = 58.dp, height = 34.dp)) {
+                    listOf(Color(0xFF3F8CFF), Color(0xFF2B5A7A), Color(0xFF1C3E6E)).forEachIndexed { i, c ->
+                        Box(Modifier.padding(start = (24 - i * 12).dp).size(34.dp).clip(CircleShape).background(Color(0xFF071226)).padding(2.dp).clip(CircleShape).background(c))
+                    }
+                    Icon(Icons.Rounded.Add, contentDescription = null, tint = CommunityGlass.Text, modifier = Modifier.padding(start = 9.dp, top = 9.dp).size(16.dp))
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Watch together", color = CommunityGlass.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text("Invite your friends", color = FriendsLook.Muted, fontSize = 12.sp, maxLines = 1)
+                }
+                MainButton("Invite", compact = true) { expanded = true }
+            }
+        } else {
+            Row(Modifier.fillMaxWidth().groupCard()) {
+                SettingRow("Invite a friend", "Send them MugiVerse through any app", tile = { IconTile(Icons.Rounded.Share) }, onClick = { expanded = true }) {
+                    MainButton("Invite", compact = true) { expanded = true }
+                }
+            }
         }
         return
     }
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).smokedGlass(RoundedCornerShape(18.dp)).padding(16.dp),
+        Modifier.fillMaxWidth().heroCard().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

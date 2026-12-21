@@ -8,6 +8,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
@@ -130,5 +143,188 @@ fun SectionTitle(text: String, action: String? = null, onAction: (() -> Unit)? =
 fun Notice(text: String, warning: Boolean = false, modifier: Modifier = Modifier) {
     Column(modifier.padding(horizontal = 16.dp, vertical = 6.dp).smokedGlass(RoundedCornerShape(14.dp)).padding(14.dp)) {
         Text(text, color = if (warning) CommunityGlass.Warning else CommunityGlass.TextMuted, fontSize = 14.sp)
+    }
+}
+
+// ------------------------------------------------------------------ Friends redesign (owner-approved mockup, Dec 21)
+// "MugiVerse phone: Friends redesign": deep navy, ice-blue glass cards with a bright rim, gradient main buttons,
+// soft pill buttons, small spaced section labels, one row pattern (icon tile · title + one line · one action).
+
+object FriendsLook {
+    val Page = Color(0xFF040A17)
+    val Accent = Color(0xFF7FDBFF)
+    val AccentSoft = Color(0xFFBFEFFF)
+    val Muted = Color(0xFF8EA4BF)
+    val Ink = Color(0xFF03203A)
+    val Online = Color(0xFF4ADE80)
+    val OnlineText = Color(0xFF86EFAC)
+    val Divider = Color(0x12FFFFFF)
+    val MainButton = Brush.verticalGradient(listOf(Color(0xFFA6EBFF), Color(0xFF5CC4F5)))
+    val HeroFill = Brush.linearGradient(listOf(Color(0xFF0F2648), Color(0xFF0A1A34), Color(0xFF071226)))
+    val HeroRim = Brush.linearGradient(listOf(Color(0x99A6EBFF), Color(0x0F6FDBFF), Color(0x663F8CFF)))
+    val CardFill = Color(0x0AFFFFFF)
+    val CardRim = Color(0x14FFFFFF)
+    val TileFill = Brush.linearGradient(listOf(Color(0xFF1A4378), Color(0xFF0B1C36)))
+    val TileRim = Color(0x4DA6EBFF)
+    val RingOnline = Brush.linearGradient(listOf(Color(0xFFA6EBFF), Color(0xFF3F8CFF)))
+    val Hero = RoundedCornerShape(26.dp)
+    val Group = RoundedCornerShape(24.dp)
+    val Tile = RoundedCornerShape(12.dp)
+}
+
+/** The page: navy with a soft blue light top right and a faint one lower left. */
+fun Modifier.friendsPage(): Modifier = this.background(FriendsLook.Page).drawBehind {
+    drawCircle(
+        Brush.radialGradient(listOf(Color(0x57409CFF), Color.Transparent), center = Offset(size.width * 1.05f, -size.width * 0.15f), radius = size.width * 0.95f),
+        radius = size.width * 0.95f, center = Offset(size.width * 1.05f, -size.width * 0.15f),
+    )
+    drawCircle(
+        Brush.radialGradient(listOf(Color(0x1A6FDBFF), Color.Transparent), center = Offset(-size.width * 0.1f, size.height * 0.7f), radius = size.width * 0.9f),
+        radius = size.width * 0.9f, center = Offset(-size.width * 0.1f, size.height * 0.7f),
+    )
+}
+
+/** The highlighted card (friends list, chats list, an invitation). */
+fun Modifier.heroCard(): Modifier = this.clip(FriendsLook.Hero).background(FriendsLook.HeroFill).border(1.dp, FriendsLook.HeroRim, FriendsLook.Hero)
+
+/** A plain grouped card. */
+fun Modifier.groupCard(): Modifier = this.clip(FriendsLook.Group).background(FriendsLook.CardFill).border(1.dp, FriendsLook.CardRim, FriendsLook.Group)
+
+/** A soft dashed card for invitations and tips. */
+fun Modifier.dashedCard(): Modifier = this.clip(FriendsLook.Group).background(Color(0x0A7FDBFF)).drawBehind {
+    val stroke = 1.5.dp.toPx()
+    drawRoundRect(
+        color = Color(0x4D7FDBFF), cornerRadius = CornerRadius(24.dp.toPx()),
+        topLeft = Offset(stroke / 2, stroke / 2), size = Size(size.width - stroke, size.height - stroke),
+        style = Stroke(width = stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))),
+    )
+}
+
+/** Main action: ice-blue gradient pill with dark text. */
+@Composable
+fun MainButton(label: String, modifier: Modifier = Modifier, compact: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(
+        modifier.heightIn(min = if (compact) 38.dp else 48.dp).clip(CommunityGlass.Pill)
+            .background(if (enabled) FriendsLook.MainButton else Brush.linearGradient(listOf(Color(0x337DD3FC), Color(0x337DD3FC))))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = if (compact) 16.dp else 20.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = FriendsLook.Ink, fontWeight = FontWeight.Bold, fontSize = if (compact) 14.sp else 15.sp, maxLines = 1)
+    }
+}
+
+/** Secondary action: a soft ice-blue pill. */
+@Composable
+fun SoftButton(label: String, modifier: Modifier = Modifier, danger: Boolean = false, onClick: () -> Unit) {
+    val color = if (danger) CommunityGlass.Danger else FriendsLook.AccentSoft
+    Box(
+        modifier.heightIn(min = 38.dp).clip(CommunityGlass.Pill).background(color.copy(alpha = 0.12f))
+            .border(1.dp, color.copy(alpha = 0.32f), CommunityGlass.Pill)
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = color, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1)
+    }
+}
+
+/** Round "+" button in a card's header. */
+@Composable
+fun RoundAddButton(description: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(40.dp).clip(CircleShape).background(FriendsLook.MainButton).clickable(role = Role.Button, onClickLabel = description, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Rounded.Add, contentDescription = description, tint = FriendsLook.Ink, modifier = Modifier.size(22.dp))
+    }
+}
+
+/** Small spaced label above a group card ("SETTINGS & SHARING"). */
+@Composable
+fun GroupLabel(text: String) {
+    Text(
+        text.uppercase(), color = FriendsLook.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp,
+        modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 6.dp, bottom = 2.dp),
+    )
+}
+
+/** Card title with an optional count ("Friends 2"). */
+@Composable
+fun CardTitle(title: String, count: Int?, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, color = CommunityGlass.Text, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+        count?.let { Text("$it", color = FriendsLook.Muted, fontSize = 14.sp, modifier = Modifier.padding(bottom = 2.dp)) }
+    }
+}
+
+/** Little status chip ("1 online", "2 unread"). */
+@Composable
+fun StatusChip(text: String, green: Boolean) {
+    val c = if (green) FriendsLook.Online else FriendsLook.Accent
+    Row(
+        Modifier.heightIn(min = 28.dp).clip(CommunityGlass.Pill).background(c.copy(alpha = 0.1f)).border(1.dp, c.copy(alpha = 0.3f), CommunityGlass.Pill)
+            .padding(horizontal = 11.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (green) Box(Modifier.size(7.dp).clip(CircleShape).background(FriendsLook.Online))
+        Text(text, color = if (green) FriendsLook.OnlineText else Color(0xFFA6EBFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** Icon tile at the start of a row. */
+@Composable
+fun IconTile(icon: ImageVector? = null, letter: String? = null, size: Dp = 38.dp) {
+    Box(
+        Modifier.size(size).clip(FriendsLook.Tile).background(FriendsLook.TileFill).border(1.dp, FriendsLook.TileRim, FriendsLook.Tile),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (icon != null) Icon(icon, contentDescription = null, tint = FriendsLook.AccentSoft, modifier = Modifier.size(size * 0.5f))
+        else Text(letter ?: "", color = CommunityGlass.Text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+    }
+}
+
+/** One row: tile · title + one line · one trailing action. */
+@Composable
+fun SettingRow(
+    title: String,
+    subtitle: String?,
+    tile: @Composable () -> Unit,
+    onClick: (() -> Unit)? = null,
+    trailing: @Composable () -> Unit = {},
+) {
+    Row(
+        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .heightIn(min = 62.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp),
+    ) {
+        tile()
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, color = CommunityGlass.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            subtitle?.let { Text(it, color = FriendsLook.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
+        trailing()
+    }
+}
+
+/** Thin inset divider between rows in a card. */
+@Composable
+fun RowDivider(start: Dp = 65.dp) {
+    Box(Modifier.padding(start = start, end = 14.dp).fillMaxWidth().height(1.dp).background(FriendsLook.Divider))
+}
+
+/** A person's avatar: a bright ring and a green dot while they're active, dimmed otherwise. */
+@Composable
+fun FriendAvatar(avatar: String, active: Boolean, size: Dp = 52.dp, dimmed: Boolean = !active) {
+    Box(Modifier.size(size)) {
+        Box(
+            Modifier.fillMaxSize().clip(CircleShape).background(if (!dimmed) FriendsLook.RingOnline else Brush.linearGradient(listOf(Color(0x24FFFFFF), Color(0x24FFFFFF))))
+                .padding(2.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.alpha(if (dimmed) 0.75f else 1f)) { PresetAvatar(avatar, size - 4.dp) }
+        }
+        if (active) {
+            Box(Modifier.align(Alignment.BottomEnd).size(14.dp).clip(CircleShape).background(Color(0xFF0B1A33)).padding(2.5.dp).clip(CircleShape).background(FriendsLook.Online))
+        }
     }
 }

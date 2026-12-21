@@ -1,9 +1,7 @@
-friends-beta-2
-Friends private beta 2.
-- Book page: Friends button (Share with friends, Read together, Send my extensions); never on Secret Library books
-- Cover badge is the library button: "✓ In library" / "+ Add to library", tap asks before removing
-- Book page background matched to the island (navy bar, teal-to-purple line and glow)
-- Send my extensions: share link, QR code, or a card in a Friends chat; your friend's app asks before adding
-- Shared books open your own Library search; Read in my app works
-
-- Settings › Advanced: Experimental Friends switch (off by default; turn it on to use Friends)
+friends-beta-4
+Friends redesign (owner-approved mockup, Dec 21): ice-blue glass look, MugiVerse header, segmented tabs.
+- Friends: your friends first (online first, ring and green dot), + to add a friend, requests in the same card
+- "Watch together" invite card while your list is short
+- Settings & sharing: Show when I am active, Your TVs (link, send extensions, unlink), your friend code (hidden until Show)
+- Chats: one card with unread count and + for a new chat (still no message previews)
+- Watch Party: invitations as cards, your parties and the join code in one card
