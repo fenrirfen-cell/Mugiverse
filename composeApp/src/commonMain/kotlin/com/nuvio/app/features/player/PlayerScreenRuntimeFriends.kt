@@ -25,10 +25,11 @@ import com.nuvio.app.friends.FriendsSourceFacts
 private suspend fun PlayerScreenRuntime.friendsCatalog(): Pair<String?, Boolean?> {
     val id = parentMetaId.trim()
     val type = parentMetaType
-    // anime trackers: a public id the server accepts; their adult flag isn't checked here yet (→ unverified)
+    // anime trackers: a public id the server accepts; adult from AniList / Kitsu (null if they can't be reached → unverified)
     listOf("anilist:", "mal:", "kitsu:").firstOrNull { id.startsWith(it) }?.let { prefix ->
         val n = id.removePrefix(prefix).substringBefore(':').takeIf { it.all(Char::isDigit) && it.isNotEmpty() }
-        return (n?.let { "$prefix$it" }) to null
+            ?: return null to null
+        return "$prefix$n" to com.nuvio.app.friends.AnimeAdultCheck.isAdult(prefix.removeSuffix(":"), n)
     }
     val checked = runCatching { com.nuvio.app.features.tmdb.TmdbService.publicCatalogCheck(id, type) }.getOrNull()
     if (checked != null) return checked.first to checked.second
