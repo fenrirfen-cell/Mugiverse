@@ -426,6 +426,16 @@ private fun PeoplePane(controller: CommunityController, open: (Screen) -> Unit, 
                     Text(tv.label, color = CommunityGlass.Text)
                     Text("Linked ${agoLabel(tv.createdAt)} · last used ${agoLabel(tv.lastSeenAt)}", color = CommunityGlass.TextMuted, fontSize = 13.sp)
                 }
+                // "Send my extensions" to this TV: it shows them within a minute while MugiVerse TV is open.
+                TextButton(onClick = {
+                    scope.launch {
+                        val pack = runCatching { controller.extensionsPack() }.getOrNull()
+                        if (pack == null) { info = "This phone has no extensions to send yet."; return@launch }
+                        runCatching { controller.call { it.sendExtensionsToDevice(tv.id, pack) } }
+                            .onSuccess { info = "Sent to ${tv.label}. Open MugiVerse TV there: your extensions show up within a minute." }
+                            .onFailure { error = it.message }
+                    }
+                }) { Text("Send extensions", color = CommunityGlass.IceBlue) }
                 TextButton(onClick = {
                     scope.launch {
                         runCatching { controller.call { it.unlinkDevice(tv.id) } }.onFailure { error = it.message }
