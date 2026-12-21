@@ -1,0 +1,3 @@
+50174673459
+test-visual-r762
+Category row: no empty gap before the star button, the visible tabs share the room evenly. Includes r761.

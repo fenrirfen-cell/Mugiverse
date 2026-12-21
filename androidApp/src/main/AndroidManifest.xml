@@ -1,0 +1,250 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+
+    <uses-feature
+        android:name="android.hardware.wifi"
+        android:required="false" />
+
+    <application
+        android:name="com.nuvio.app.readmode.NuvioReadApplication"
+        android:allowBackup="false"
+        android:enableOnBackInvokedCallback="false"
+        android:icon="@mipmap/ic_launcher_fenrir"
+        android:largeHeap="true"
+        android:label="MugiVerse"
+        android:usesCleartextTraffic="true"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:roundIcon="@mipmap/ic_launcher_fenrir_round"
+        android:localeConfig="@xml/locale_config"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Nuvio"
+        android:requestLegacyExternalStorage="true"
+        android:preserveLegacyExternalStorage="true"
+        tools:ignore="UnusedAttribute">
+        <meta-data
+            android:name="io.sentry.auto-init"
+            android:value="false" />
+
+        <activity
+            android:exported="true"
+            android:name="com.nuvio.app.MainActivity"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
+            android:supportsPictureInPicture="true"
+            android:theme="@style/Theme.Nuvio.Splash" />
+
+        <activity
+            android:name="com.nuvio.app.LinkActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:scheme="mugiverse"
+                    android:host="auth"
+                    android:path="/simkl" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:scheme="mugiverse"
+                    android:host="auth"
+                    android:path="/trakt" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="nuvio" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="stremio" />
+            </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:scheme="https"
+                    android:host="nuvio.tv"
+                    android:pathPrefix="/party/" />
+            </intent-filter>
+            <!-- MugiVerse Friends: a friend's "Send my extensions" link (the list rides after #; the app asks first) -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:scheme="https"
+                    android:host="mugiverse-friends.pages.dev"
+                    android:pathPrefix="/x" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:scheme="mugiverse"
+                    android:host="extensions" />
+            </intent-filter>
+        </activity>
+
+        <!-- MugiVerse's home-screen entry (new name, so launchers don't reuse Nuvio's cached icon). -->
+        <activity
+            android:name="com.nuvio.app.launcher.FenrirLauncher"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_fenrir"
+            android:roundIcon="@mipmap/ic_launcher_fenrir_round"
+            android:label="MugiVerse"
+            android:supportsPictureInPicture="true"
+            android:theme="@style/Theme.Nuvio.Splash">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name="com.nuvio.app.launcher.AppIconDefault"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_fenrir"
+            android:label="MugiVerse"
+            android:supportsPictureInPicture="true"
+            android:theme="@style/Theme.Nuvio.Splash">
+            </activity>
+
+        <activity
+            android:name="com.nuvio.app.launcher.AppIconArcticBlue"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_fenrir"
+            android:label="MugiVerse"
+            android:supportsPictureInPicture="true"
+            android:theme="@style/Theme.Nuvio.Splash.ArcticBlue">
+            </activity>
+
+        <activity
+            android:name="com.nuvio.app.launcher.AppIconEmerald"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_fenrir"
+            android:label="MugiVerse"
+            android:supportsPictureInPicture="true"
+            android:theme="@style/Theme.Nuvio.Splash.Emerald">
+            </activity>
+
+        <activity
+            android:name="com.nuvio.app.launcher.AppIconRoseGold"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_fenrir"
+            android:label="MugiVerse"
+            android:supportsPictureInPicture="true"
+            android:theme="@style/Theme.Nuvio.Splash.RoseGold">
+            </activity>
+
+        <activity
+            android:name="com.nuvio.app.launcher.AppIconCopper"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_fenrir"
+            android:label="MugiVerse"
+            android:supportsPictureInPicture="true"
+            android:theme="@style/Theme.Nuvio.Splash.Copper">
+            </activity>
+
+        <activity
+            android:name="com.nuvio.app.launcher.AppIconGraphite"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_fenrir"
+            android:label="MugiVerse"
+            android:supportsPictureInPicture="true"
+            android:theme="@style/Theme.Nuvio.Splash.Graphite">
+            </activity>
+
+        <service
+            android:name="com.nuvio.app.features.player.PlayerNowPlayingService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback"
+            android:stopWithTask="false" />
+
+        <receiver
+            android:name="com.nuvio.app.features.player.PlayerNowPlayingActionReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name="com.nuvio.app.features.downloads.DownloadsNotificationActionReceiver"
+            android:exported="false" />
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+        <!-- Fenrir: "Update" button on the update-available notification. -->
+        <receiver
+            android:name="com.nuvio.app.readmode.FenrirUpdateActionReceiver"
+            android:exported="false" />
+        <!-- Fenrir: "Snooze" on Ani-drama episode reminders. -->
+        <receiver
+            android:name="com.nuvio.app.features.anidrama.AniDramaReminderSnoozeReceiver"
+            android:exported="false" />
+
+        <!-- Read mode: both appcompat and Tsundoku declare this service; keep Tsundoku's setting. -->
+        <service
+            android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
+            android:enabled="false"
+            android:exported="false"
+            tools:node="replace">
+            <meta-data
+                android:name="autoStoreLocales"
+                android:value="true" />
+        </service>
+    </application>
+
+</manifest>

@@ -1,0 +1,322 @@
+name: MugiVerse build
+
+# Every day: check for a new official Nuvio or Tsundoku *release*. Only when there is one, merge it,
+# build MugiVerse and publish the APK (the app's own updater and Obtainium pick it up).
+# Can also be started by hand.
+# If an official update clashes with Fenrir's changes, it is skipped, the rest still builds, and an
+# issue is opened so the clash can be fixed by hand.
+on:
+  schedule:
+    - cron: "17 9 * * *"   # daily, 09:17 UTC (about 4 AM New York)
+  # A beta through the in-app updater, started by pushing .github/beta-request.txt on the main line (a Claude session
+  # can't press "Run workflow"). Always published as a beta, never to everyone.
+  push:
+    branches: ["feature/atlas-4"]
+    paths: [".github/beta-request.txt"]
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Build even if there is no new official Nuvio or Tsundoku update"
+        type: boolean
+        default: true
+      beta:
+        description: "Publish as a beta (only phones with 'Get beta builds' on get it; use 'Promote Fenrir release' to send it to everyone)"
+        type: boolean
+        default: true
+      publish:
+        description: "Publish a release (off: build and keep the APK with the run only, e.g. to check screenshots first)"
+        type: boolean
+        default: true
+      build_number:
+        description: "Optional build number for the APK (empty = this run's number), e.g. to install over a higher test build"
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  # feature branches build in their own queue: they never hold up or cancel the main builds
+  group: ${{ startsWith(github.ref_name, 'feature/') && format('fenrir-build-{0}', github.ref_name) || 'fenrir-build' }}
+  cancel-in-progress: false
+
+env:
+  UPSTREAM: https://github.com/NuvioMedia/NuvioMobile.git
+  TSUNDOKU_UPSTREAM: https://github.com/tsundoku-otaku/tsundoku.git
+  BRANCH: ${{ github.ref_name }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - name: Get Fenrir code
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ env.BRANCH }}
+          fetch-depth: 0
+          submodules: false
+
+      - name: Get Read side (Tsundoku)
+        run: git submodule update --init tsundoku
+
+      - name: Merge official Nuvio updates
+        id: merge
+        # feature branches never merge upstream or push to the shared Read-side branch (isolation)
+        if: ${{ !startsWith(github.ref_name, 'feature/') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "fenrir-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Follow official Nuvio *releases* (version tags), not every day's code changes.
+          UP_BRANCH=$(git ls-remote --tags "$UPSTREAM" | grep -v '\^{}' | awk '{sub("refs/tags/","",$2); print $2}' \
+            | grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+' \
+            | awk '{k=$0; sub(/^v/,"",k); sub(/-/,"~",k); print k" "$0}' | sort -V -k1,1 | tail -n1 | cut -d' ' -f2)
+          echo "Latest official Nuvio release: $UP_BRANCH"
+          git fetch --no-tags "$UPSTREAM" "refs/tags/$UP_BRANCH"
+          if git merge-base --is-ancestor FETCH_HEAD HEAD; then
+            echo "No new official Nuvio release."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          elif git merge --no-edit -m "Merge official Nuvio release $UP_BRANCH" FETCH_HEAD; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            FILES=$(git diff --name-only --diff-filter=U)
+            git merge --abort
+            echo "::warning::The official Nuvio update clashes with Fenrir's changes; building without it."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            TITLE="Official Nuvio update needs a manual merge"
+            if [ -z "$(gh issue list --state open --search "$TITLE in:title" --json number --jq '.[0].number')" ]; then
+              gh issue create --title "$TITLE" --body "$(printf 'The daily build could not merge the latest official Nuvio update (%s) because these files clash with Fenrir'"'"'s changes:\n\n%s\n\nMugiVerse keeps building without that update until the clash is fixed.' "$(git rev-parse --short FETCH_HEAD)" "$FILES")"
+            fi
+          fi
+
+      - name: Merge official Tsundoku updates
+        id: tsundoku
+        # feature branches never merge upstream or push to the shared Read-side branch (isolation)
+        if: ${{ !startsWith(github.ref_name, 'feature/') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TSUNDOKU_PUSH_TOKEN: ${{ secrets.TSUNDOKU_PUSH_TOKEN }}
+        run: |
+          cd tsundoku
+          git config user.name "fenrir-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B nuvio-embed
+          # Follow official Tsundoku *releases* (version tags), not every code change.
+          T_BRANCH=$(git ls-remote --tags "$TSUNDOKU_UPSTREAM" | grep -v '\^{}' | awk '{sub("refs/tags/","",$2); print $2}' \
+            | grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+' \
+            | awk '{k=$0; sub(/^v/,"",k); sub(/-/,"~",k); print k" "$0}' | sort -V -k1,1 | tail -n1 | cut -d' ' -f2)
+          echo "Latest official Tsundoku release: $T_BRANCH"
+          git fetch --no-tags "$TSUNDOKU_UPSTREAM" "refs/tags/$T_BRANCH"
+          if git merge-base --is-ancestor FETCH_HEAD HEAD; then
+            echo "No new official Tsundoku release."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          elif git merge --no-edit -m "Merge official Tsundoku release $T_BRANCH" FETCH_HEAD; then
+            # Only count it as new once: remember which official Tsundoku version was last built.
+            NEW=$(git rev-parse FETCH_HEAD)
+            OLD=$(cat ../.github/fenrir/tsundoku-upstream.txt 2>/dev/null || true)
+            if [ "$NEW" != "$OLD" ]; then
+              mkdir -p ../.github/fenrir && echo "$NEW" > ../.github/fenrir/tsundoku-upstream.txt
+              echo "changed=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "Official Tsundoku update was already built; merged again for this build."
+              echo "changed=false" >> "$GITHUB_OUTPUT"
+            fi
+            # Save the merge to the Read-side repository when a token for it is set up.
+            if [ -n "$TSUNDOKU_PUSH_TOKEN" ]; then
+              git push "https://x-access-token:${TSUNDOKU_PUSH_TOKEN}@github.com/fenrirfen-cell/tsundoku1.0.0.git" HEAD:nuvio-embed \
+                && echo "saved=true" >> "$GITHUB_OUTPUT" \
+                || echo "::warning::Couldn't save the Tsundoku merge; it is still used for this build."
+            else
+              echo "Merged for this build only (add a TSUNDOKU_PUSH_TOKEN secret to save it)."
+            fi
+          else
+            FILES=$(git diff --name-only --diff-filter=U)
+            git merge --abort
+            echo "::warning::The official Tsundoku update clashes with Fenrir's changes; building without it."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            cd ..
+            TITLE="Official Tsundoku update needs a manual merge"
+            if [ -z "$(gh issue list --state open --search "$TITLE in:title" --json number --jq '.[0].number')" ]; then
+              gh issue create --title "$TITLE" --body "$(printf 'The daily build could not merge the latest official Tsundoku update (%s) because these files clash with Fenrir'"'"'s Read-side changes:\n\n%s\n\nMugiVerse keeps building without that update until the clash is fixed.' "$(git -C tsundoku rev-parse --short FETCH_HEAD)" "$FILES")"
+            fi
+          fi
+
+      - name: Decide whether to build
+        id: go
+        run: |
+          if [ "${{ steps.merge.outputs.changed }}" = "true" ] || [ "${{ steps.tsundoku.outputs.changed }}" = "true" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "${{ github.event_name }}" = "push" ]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "Nothing new - skipping build."
+          fi
+
+      - name: Modern glass parity (Cinema and Library use one material)
+        if: steps.go.outputs.build == 'true'
+        run: python3 .github/scripts/glass_parity.py
+
+      - name: Set up Java 25
+        if: steps.go.outputs.build == 'true'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Set up Gradle
+        if: steps.go.outputs.build == 'true'
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Keys and signing key
+        if: steps.go.outputs.build == 'true'
+        env:
+          LOCAL_PROPERTIES: ${{ secrets.LOCAL_PROPERTIES }}
+          DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+          TRAKT_CLIENT_ID_VAR: ${{ vars.TRAKT_CLIENT_ID }}
+        run: |
+          if [ -z "$LOCAL_PROPERTIES" ] || [ -z "$DEBUG_KEYSTORE_B64" ]; then
+            echo "::error::Secrets LOCAL_PROPERTIES and DEBUG_KEYSTORE_B64 must be set (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          # Strip Windows line endings / stray spaces picked up when pasting
+          printf '%s\n' "$LOCAL_PROPERTIES" | tr -d '\r' | sed 's/^[[:space:]]*//' | grep -v '^sdk.dir' > local.properties
+          echo "sdk.dir=$ANDROID_HOME" >> local.properties
+          # Trakt PKCE app: its Client ID is public (no secret), kept as a repository VARIABLE. When set, it replaces
+          # any older Trakt id/secret pair so the two never mix.
+          if [ -n "$TRAKT_CLIENT_ID_VAR" ]; then
+            grep -v '^TRAKT_CLIENT_ID=\|^TRAKT_CLIENT_SECRET=' local.properties > /tmp/lp || true
+            mv /tmp/lp local.properties
+            echo "TRAKT_CLIENT_ID=$TRAKT_CLIENT_ID_VAR" >> local.properties
+            echo "Trakt Client ID from repository variable."
+          fi
+          # MugiVerse Friends: the server's public address. Friends stays off until switched on in
+          # Settings › Advanced › Experimental (no connection while off).
+          grep -v '^MUGI_FRIENDS_SERVER_URL=' local.properties > /tmp/lp || true
+          mv /tmp/lp local.properties
+          echo "MUGI_FRIENDS_SERVER_URL=https://mugiverse-community-test.mugiverse.workers.dev" >> local.properties
+          echo "Keys file has $(grep -c '=' local.properties) settings."
+          mkdir -p "$HOME/.android"
+          printf '%s' "$DEBUG_KEYSTORE_B64" | tr -d '\r\n\t \"' > /tmp/ks.b64
+          if ! base64 -d /tmp/ks.b64 > "$HOME/.android/debug.keystore" 2>/dev/null; then
+            echo "::error::DEBUG_KEYSTORE_B64 is not valid. It should be one long line of letters/numbers starting with something like MIIK or /u3+7Q. Re-copy it with the PowerShell command and paste it again."
+            echo "It starts with: $(head -c 6 /tmp/ks.b64)... and is $(wc -c < /tmp/ks.b64) characters long."
+            exit 1
+          fi
+          echo "Signing key OK ($(wc -c < "$HOME/.android/debug.keystore") bytes)."
+          echo "ANDROID_USER_HOME=$HOME/.android" >> "$GITHUB_ENV"
+
+      - name: Build MugiVerse
+        if: steps.go.outputs.build == 'true'
+        env:
+          # Optional: your own Sentry crash-report address. Empty = crash reports stay off.
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+          FENRIR_BUILD_NUMBER: ${{ inputs.build_number }}
+        run: |
+          chmod +x gradlew
+          ./gradlew :androidApp:assembleFullFast --stacktrace
+
+      - name: Run tests (a failing test stops the release)
+        if: steps.go.outputs.build == 'true'
+        timeout-minutes: 25
+        run: |
+          # Maven Central sometimes answers "429 Too Many Requests" while the test tools download;
+          # that isn't a failing test, so wait and try again (up to 3 times). Real test failures
+          # stop the release straight away.
+          for attempt in 1 2 3; do
+            set +e
+            ./gradlew :composeApp:testAndroidHostTest :tsundoku:embedded:testDebugUnitTest --stacktrace --continue 2>&1 | tee test-output.log
+            status=${PIPESTATUS[0]}
+            set -e
+            # how many tests really ran on each side (Watch app and Read side)
+            for d in composeApp/build/test-results tsundoku/embedded/build/test-results; do
+              if [ -d "$d" ]; then
+                n=$(grep -ho 'tests="[0-9]*"' -r "$d" | grep -o '[0-9]*' | paste -sd+ - | bc 2>/dev/null || echo 0)
+                f=$(grep -ho 'failures="[0-9]*"' -r "$d" | grep -o '[0-9]*' | paste -sd+ - | bc 2>/dev/null || echo 0)
+                echo "::notice::$d: ${n:-0} tests, ${f:-0} failures"
+              else
+                echo "::warning::$d: no test results (tests did not run)"
+              fi
+            done
+            [ "$status" -eq 0 ] && exit 0
+            if grep -qE "status code 429|Too Many Requests|Could not download|Could not GET|Could not resolve|Read timed out|Connection reset" test-output.log \
+              && ! grep -qE "tests completed, [0-9]+ failed" test-output.log; then
+              echo "::warning::Download problem while preparing the tests (attempt $attempt); retrying in $((attempt * 60)) s."
+              sleep $((attempt * 60))
+              continue
+            fi
+            exit "$status"
+          done
+          echo "::error::The test tools couldn't be downloaded after 3 tries."
+          exit 1
+
+      - name: Save merged code
+        if: steps.go.outputs.build == 'true' && (steps.merge.outputs.changed == 'true' || steps.tsundoku.outputs.changed == 'true')
+        # Can't save when the official update touches Nuvio's own workflow files (GitHub blocks
+        # that for this token). The APK is still published; tomorrow's run merges again.
+        continue-on-error: true
+        run: |
+          if [ "${{ steps.tsundoku.outputs.saved }}" = "true" ]; then
+            git add tsundoku
+          fi
+          git add .github/fenrir/tsundoku-upstream.txt 2>/dev/null || true
+          git diff --cached --quiet || git commit -m "Read side: official Tsundoku updates"
+          git push origin "HEAD:$BRANCH"
+
+      - name: Check app icon (Android's own tool)
+        if: steps.go.outputs.build == 'true'
+        continue-on-error: true
+        run: |
+          APK=$(ls androidApp/build/outputs/apk/full/fast/*arm64-v8a*.apk 2>/dev/null | head -n1); [ -z "$APK" ] && APK=$(ls androidApp/build/outputs/apk/full/fast/*.apk | head -n1)
+          AAPT2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -n1)
+          echo "== badging"; "$AAPT2" dump badging "$APK" | grep -iE "^package|icon|launchable" | head -40
+          echo "== launcher resources"; "$AAPT2" dump resources "$APK" | grep -iA12 "mipmap/ic_launcher_fenrir " | head -60
+
+      - name: Keep the APK with this run (installable even if publishing fails)
+        if: steps.go.outputs.build == 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: MugiVerse-apk
+          path: androidApp/build/outputs/apk/full/fast/*.apk
+          retention-days: 7
+
+      - name: Publish release
+        if: steps.go.outputs.build == 'true' && (github.event_name != 'workflow_dispatch' || inputs.publish)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(grep -m1 '^MARKETING_VERSION' iosApp/Configuration/Version.xcconfig | cut -d= -f2 | tr -d ' \r')
+          [ -z "$VER" ] && VER=build
+          TAG="fenrir-${VER}-r${GITHUB_RUN_NUMBER}"
+          APK=$(ls androidApp/build/outputs/apk/full/fast/*arm64-v8a*.apk 2>/dev/null | head -n1); [ -z "$APK" ] && APK=$(ls androidApp/build/outputs/apk/full/fast/*.apk | head -n1)
+          # 64-bit ARM first (named with its ABI so the in-app updater picks it), then the universal "just in case" APK
+          MAIN="MugiVerse-${VER}-r${GITHUB_RUN_NUMBER}-arm64-v8a.apk"
+          cp "$APK" "$MAIN"
+          FILES="$MAIN"
+          ALL=$(ls androidApp/build/outputs/apk/full/fast/*universal*.apk 2>/dev/null | head -n1)
+          if [ -n "$ALL" ]; then cp "$ALL" "MugiVerse-${VER}-r${GITHUB_RUN_NUMBER}-universal.apk"; FILES="$FILES MugiVerse-${VER}-r${GITHUB_RUN_NUMBER}-universal.apk"; fi
+          NOTES="MugiVerse built from official Nuvio ${VER} and Tsundoku $(git -C tsundoku rev-parse --short HEAD). Commit: $(git rev-parse --short HEAD)"
+          # "What's new" (shown in the app after updating): whats-new.md, only when it changed since the last release.
+          PREV=$(gh release list --limit 20 --json tagName --jq '.[].tagName' | grep '^fenrir-' | head -n1 || true)
+          if [ -f whats-new.md ] && { [ -z "$PREV" ] || ! git diff --quiet "$PREV" HEAD -- whats-new.md 2>/dev/null; }; then
+            NOTES="$(printf "## What's new\n%s\n\n%s" "$(grep -E '^[-*] ' whats-new.md | head -4)" "$NOTES")"
+          fi
+          # Daily (scheduled) builds are always betas; by hand, the "beta" switch decides.
+          BETA="${{ github.event_name == 'schedule' || github.event_name == 'push' || inputs.beta != false }}"
+          if [ "$BETA" = "true" ]; then
+            NOTES="$(printf '**Beta:** only phones with Settings → App updates → Get beta builds get this. Run "Promote Fenrir release" to send it to everyone.\n\n%s' "$NOTES")"
+            gh release create "$TAG" $FILES --prerelease \
+              --title "MugiVerse ${VER} (build ${GITHUB_RUN_NUMBER}) beta" --notes "$NOTES" --target "$(git rev-parse HEAD)"
+          else
+            gh release create "$TAG" $FILES --latest \
+              --title "MugiVerse ${VER} (build ${GITHUB_RUN_NUMBER})" --notes "$NOTES" --target "$(git rev-parse HEAD)"
+          fi
+          # keep the 5 newest Fenrir releases, and always the one everyone is on (latest non-beta)
+          STABLE=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name 2>/dev/null || true)
+          gh release list --limit 100 --json tagName --jq '.[].tagName' | grep '^fenrir-' | tail -n +6 | \
+            while read -r old; do
+              [ "$old" = "$STABLE" ] && continue
+              gh release delete "$old" --yes --cleanup-tag
+            done

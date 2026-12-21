@@ -1,0 +1,31 @@
+{
+  "source": "IMDb user list ls4101322471 'Beyblade Complete Watch Order (2001–Present) – Series, Movies, Specials' by Zypheris (supplied by the owner, Dec 10 2026)",
+  "url": "https://www.imdb.com/list/ls4101322471/",
+  "kind": "community",
+  "note": "User-made community order, not a verified story order. Several entries are typed 'Video Game' on IMDb although they are seasons/films (IMDb data quality); match by IMDb id + title, never by IMDb type.",
+  "generations": ["Original Series", "Metal Saga", "Burst Series", "Beyblade X"],
+  "entries": [
+    {"n": 1,  "imdb": "tt0328733",  "title": "Beyblade", "years": "2001–2005", "imdbType": "TV Series", "generation": "Original Series"},
+    {"n": 2,  "imdb": "tt0459080",  "title": "Beyblade: The Movie - Fierce Battle", "years": "2002", "imdbType": "Movie", "generation": "Original Series"},
+    {"n": 3,  "imdb": "tt15332686", "title": "Beyblade G-Revolution", "years": "2004", "imdbType": "Video Game (sic)", "generation": "Original Series"},
+    {"n": 4,  "imdb": "tt0389777",  "title": "Beyblade V-Force: Super Tournament Battle", "years": "2002", "imdbType": "Video Game", "generation": "Original Series"},
+    {"n": 5,  "imdb": "tt15332778", "title": "Beyblade VForce: Ultimate Blader Jam", "years": "2003", "imdbType": "Video Game", "generation": "Original Series"},
+    {"n": 6,  "imdb": "tt1674928",  "title": "Beyblade: Metal Fusion", "years": "2009–2013", "imdbType": "TV Series", "generation": "Metal Saga"},
+    {"n": 7,  "imdb": "tt27586195", "title": "Beyblade Metal Fusion: Cyber Pegasus", "years": "2009", "imdbType": "Video Game (sic)", "generation": "Metal Saga"},
+    {"n": 8,  "imdb": "tt27586192", "title": "Beyblade: Metal Fusion - Battle Fortress", "years": "2009", "imdbType": "Video Game (sic)", "generation": "Metal Saga"},
+    {"n": 9,  "imdb": "tt27586204", "title": "Beyblade: Metal Masters", "years": "2010", "imdbType": "Video Game (sic)", "generation": "Metal Saga"},
+    {"n": 10, "imdb": "tt27586203", "title": "Beyblade: Metal Fusion (2010 entry)", "years": "2010", "imdbType": "Video Game (sic)", "generation": "Metal Saga"},
+    {"n": 11, "imdb": "tt6419640",  "title": "Metal Fight Beyblade VS the Sun: Sol Blaze, the Scorching Hot Invader (film)", "years": "2010", "imdbType": "Movie", "generation": "Metal Saga"},
+    {"n": 12, "imdb": "tt3021606",  "title": "Beyblade: Shogun Steel", "years": "2012–2013", "imdbType": "TV Series", "generation": "Metal Saga"},
+    {"n": 13, "imdb": "tt6348126",  "title": "Beyblade Burst", "years": "2016–2023", "imdbType": "TV Series", "generation": "Burst Series"},
+    {"n": 14, "imdb": "tt27586224", "title": "Beyblade: Burst God", "years": "2017", "imdbType": "Video Game (sic)", "generation": "Burst Series"},
+    {"n": 15, "imdb": "tt27586228", "title": "Beyblade Burst: Battle Zero", "years": "2018", "imdbType": "Video Game (sic)", "generation": "Burst Series"},
+    {"n": 16, "imdb": "tt11916718", "title": "Beyblade Burst Rise", "years": "2020", "imdbType": "TV Series", "generation": "Burst Series"},
+    {"n": 17, "imdb": "tt18554728", "title": "Beyblade Burst Surge", "years": "2020–2021", "imdbType": "TV Series", "generation": "Burst Series"},
+    {"n": 18, "imdb": "tt16344002", "title": "Beyblade Burst QuadDrive", "years": "2021–2022", "imdbType": "TV Series", "generation": "Burst Series"},
+    {"n": 19, "imdb": "tt27452735", "title": "Beyblade Burst QuadStrike", "years": "2023", "imdbType": "TV Series", "generation": "Burst Series"},
+    {"n": 20, "imdb": "tt27865962", "title": "Beyblade X", "years": "2023–", "imdbType": "TV Series", "generation": "Beyblade X"},
+    {"n": 21, "imdb": "tt32376768", "title": "Beyblade X: XONE", "years": "2024", "imdbType": "Video Game", "generation": "Beyblade X"},
+    {"n": 22, "imdb": "tt36997839", "title": "Beyblade X: Evobattle", "years": "2025", "imdbType": "Video Game", "generation": "Beyblade X"}
+  ]
+}
