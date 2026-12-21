@@ -144,6 +144,12 @@ async function route(request: Request, backend: Backend): Promise<Response> {
   if (method === "POST" && at("link", "preview")) return json(await backend.dir("previewLink", session, (await readBody(request)).code));
   if (method === "POST" && at("link", "approve")) return json(await backend.dir("approveLink", session, (await readBody(request)).code));
   if (method === "GET" && at("devices")) return json(await backend.dir("devices", session));
+  // "Send my extensions" to your own TV: the phone leaves a pack, the TV picks it up.
+  if (method === "GET" && at("devices", "inbox")) return json(await backend.dir("deviceInbox", session));
+  if (method === "DELETE" && at("devices", "inbox")) return json(await backend.dir("clearDeviceInbox", session));
+  if (method === "POST" && at("devices", "*", "extensions")) {
+    return json(await backend.dir("sendToDevice", session, path[1], (await readBody(request)).pack));
+  }
   if (method === "DELETE" && at("devices", "*")) return json(await backend.dir("unlinkDevice", session, path[1]));
   if (method === "PATCH" && at("me")) {
     const body = await readBody(request);

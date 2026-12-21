@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <color name="ic_launcher_fenrir_background">#000A29</color>
-    <!-- Launch screens on both sides: black, like the opening animation. -->
-    <color name="splash">#090F17</color>
-</resources>

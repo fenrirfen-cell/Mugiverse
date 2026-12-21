@@ -217,6 +217,9 @@ export const DIRECTORY_SCHEMA: string[] = [
   `create index if not exists party_members_account on party_members(account_id)`,
   `create table if not exists room_stats(room_id text primary key, bytes integer not null, live integer not null, updated_at integer not null)`,
   `create table if not exists rate(key text primary key, window_start integer not null, count integer not null)`,
+  // "Send my extensions" phone → own TV: one waiting pack per linked TV (opaque to the server: repository addresses
+  // and plugin names, packed by the phone). Removed when the TV takes it, after 7 days, or when the TV is unlinked.
+  `create table if not exists device_inbox(key_hash text primary key, pack text not null, sent_at integer not null)`,
 ];
 
 export const ROOM_SCHEMA: string[] = [

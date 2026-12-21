@@ -127,3 +127,45 @@ test("unlinking: phone unlinks any TV, a TV only itself; sign out everywhere and
 function num(row: unknown): number {
   return Number((row as Record<string, unknown>).n);
 }
+
+test("send my extensions to my own TV: the phone leaves one pack per TV, only that TV reads and clears it", async () => {
+  const w = await makeWorld({ privateOnly: true });
+  const jose = await register(w, "Jose");
+  const linkTv = async (label: string) => {
+    const { tv, res } = await startLink(w, label);
+    assert.equal((await w.call("POST", "/v1/link/approve", { code: res.data.code }, jose.token)).status, 200);
+    return { tv, token: (await tvLogin(w, tv)).data.token as string };
+  };
+  const living = await linkTv("Living room");
+  const bedroom = await linkTv("Bedroom");
+  const ids = (await w.call("GET", "/v1/devices", undefined, jose.token)).data.devices.map((d: any) => d.id);
+
+  // Nothing waiting yet.
+  assert.deepEqual((await w.call("GET", "/v1/devices/inbox", undefined, living.token)).data, { pack: null, sentAt: null });
+  // The phone sends to the living room TV; bad packs and unknown TVs are refused; a TV can't send.
+  assert.equal((await w.call("POST", `/v1/devices/${ids[0]}/extensions`, { pack: "not base64!" }, jose.token)).status, 400);
+  assert.equal((await w.call("POST", `/v1/devices/${ids[0]}/extensions`, { pack: "a".repeat(12_001) }, jose.token)).status, 400);
+  assert.equal((await w.call("POST", `/v1/devices/nope/extensions`, { pack: "eJwLAQ" }, jose.token)).status, 404);
+  assert.equal((await w.call("POST", `/v1/devices/${ids[1]}/extensions`, { pack: "eJwLAQ" }, living.token)).status, 403);
+  assert.equal((await w.call("POST", `/v1/devices/${ids[0]}/extensions`, { pack: "eJwLAQ" }, jose.token)).status, 200);
+  // A newer pack replaces the waiting one.
+  assert.equal((await w.call("POST", `/v1/devices/${ids[0]}/extensions`, { pack: "eJwLAg" }, jose.token)).status, 200);
+
+  // Only the living room TV sees it; the phone has no inbox.
+  assert.equal((await w.call("GET", "/v1/devices/inbox", undefined, living.token)).data.pack, "eJwLAg");
+  assert.equal((await w.call("GET", "/v1/devices/inbox", undefined, bedroom.token)).data.pack, null);
+  assert.equal((await w.call("GET", "/v1/devices/inbox", undefined, jose.token)).status, 403);
+  // Taking it clears it.
+  assert.equal((await w.call("DELETE", "/v1/devices/inbox", undefined, living.token)).status, 200);
+  assert.equal((await w.call("GET", "/v1/devices/inbox", undefined, living.token)).data.pack, null);
+
+  // Packs expire after 7 days, and unlinking drops a waiting pack.
+  await w.call("POST", `/v1/devices/${ids[0]}/extensions`, { pack: "eJwLAw" }, jose.token);
+  w.clock.advance(8 * 24 * HOUR);
+  const livingAgain = (await tvLogin(w, living.tv)).data.token as string;
+  assert.equal((await w.call("GET", "/v1/devices/inbox", undefined, livingAgain)).data.pack, null);
+  const phone = (await (async () => { const p = await signed(w, jose.device, "login"); return w.call("POST", "/v1/auth/login", { ...p, deviceKey: jose.device.spki }); })()).data.token;
+  assert.equal((await w.call("POST", `/v1/devices/${ids[1]}/extensions`, { pack: "eJwLBA" }, phone)).status, 200);
+  assert.equal((await w.call("DELETE", `/v1/devices/${ids[1]}`, undefined, phone)).status, 200);
+  assert.equal(num(w.directory.sql.exec(`select count(*) as n from device_inbox`)[0]), 0);
+});

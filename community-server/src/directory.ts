@@ -500,6 +500,7 @@ export class Directory {
     for (const t of tokens) this.sql.exec(`delete from sessions where token_hash = ?`, t);
     this.sql.exec(`delete from device_sessions where key_hash = ?`, keyHash);
     this.sql.exec(`delete from linked_devices where key_hash = ?`, keyHash);
+    this.sql.exec(`delete from device_inbox where key_hash = ?`, keyHash);
   }
 
   /**
@@ -612,6 +613,47 @@ export class Directory {
     if (!row) throw new ApiError(404, "device", "That TV isn't linked.");
     this.unlinkKey(str(row, "key_hash"));
     return { ok: true };
+  }
+
+  /**
+   * "Send my extensions" to one of your own TVs (the phone only). The pack is the phone's own packed list
+   * (base64url, at most 12,000 characters); the server never reads it. A newer pack replaces a waiting one.
+   */
+  sendToDevice(session: Session, id: unknown, pack: unknown): { ok: true } {
+    if (session.device) throw new ApiError(403, "linked_device", "Send extensions from your phone.");
+    if (typeof id !== "string") throw new ApiError(400, "device", "Unknown device.");
+    if (typeof pack !== "string" || pack.length === 0 || pack.length > 12_000 || !/^[A-Za-z0-9_-]+$/.test(pack)) {
+      throw new ApiError(400, "pack", "That extension list can't be sent.");
+    }
+    const row = this.sql.exec<Row>(`select key_hash from linked_devices where account_id = ?`, session.accountId)
+      .find((r) => deviceId(str(r, "key_hash")) === id);
+    if (!row) throw new ApiError(404, "device", "That TV isn't linked.");
+    this.sql.exec(
+      `insert or replace into device_inbox(key_hash, pack, sent_at) values (?, ?, ?)`, str(row, "key_hash"), pack, this.clock.now(),
+    );
+    return { ok: true };
+  }
+
+  /** The TV's waiting pack, if any (the TV only). Packs older than 7 days are dropped. */
+  deviceInbox(session: Session): { pack: string | null; sentAt: number | null } {
+    const keyHash = this.deviceKeyHash(session);
+    this.sql.exec(`delete from device_inbox where sent_at < ?`, this.clock.now() - 7 * 24 * 3_600_000);
+    const row = this.sql.exec<Row>(`select pack, sent_at from device_inbox where key_hash = ?`, keyHash)[0];
+    return row ? { pack: str(row, "pack"), sentAt: num(row, "sent_at") } : { pack: null, sentAt: null };
+  }
+
+  /** The TV took (or declined) its waiting pack. */
+  clearDeviceInbox(session: Session): { ok: true } {
+    this.sql.exec(`delete from device_inbox where key_hash = ?`, this.deviceKeyHash(session));
+    return { ok: true };
+  }
+
+  private deviceKeyHash(session: Session): string {
+    if (!session.device) throw new ApiError(403, "not_device", "Only a linked TV has an inbox.");
+    const row = this.sql.exec<Row>(`select key_hash from linked_devices where account_id = ?`, session.accountId)
+      .find((r) => deviceId(str(r, "key_hash")) === session.device);
+    if (!row) throw new ApiError(404, "device", "This TV isn't linked.");
+    return str(row, "key_hash");
   }
 
   /** The signed-in person's own view of their account (never shown to anyone else). */
