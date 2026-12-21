@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -63,12 +67,20 @@ internal sealed interface Screen {
     data object ShareExtensions : Screen
 }
 
+/** The phone's Back gesture, given by the app: (enabled, what Back does). Used by the screen stack and by open menus. */
+internal val LocalPhoneBack = androidx.compose.runtime.staticCompositionLocalOf<@Composable (Boolean, () -> Unit) -> Unit> { { _, _ -> } }
+
 /**
  * The whole Community UI. The app shows this full-screen from its entry points; [onExit] returns
  * to wherever the user came from (the existing back route). Uses no island or compass of its own.
  */
 @Composable
-fun CommunityRoot(controller: CommunityController, entry: CommunityEntry, onExit: () -> Unit) {
+fun CommunityRoot(
+    controller: CommunityController,
+    entry: CommunityEntry,
+    onExit: () -> Unit,
+    phoneBack: @Composable (Boolean, () -> Unit) -> Unit = { _, _ -> },
+) {
     val state by controller.state.collectAsState()
     val stack = remember(entry) {
         mutableStateListOf<Screen>(
@@ -86,7 +98,12 @@ fun CommunityRoot(controller: CommunityController, entry: CommunityEntry, onExit
     val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) else onExit() }
     val open: (Screen) -> Unit = { stack.add(it) }
 
-    Box(Modifier.fillMaxSize().background(CommunityGlass.Background)) {
+    // Back steps out of a chat to the list first; only Back on the first screen closes Friends (the app handles that one).
+    phoneBack(stack.size > 1, back)
+    // Home keeps its tab (Chats, Friends, Watch Party) while a chat is open
+    val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+
+    CompositionLocalProvider(LocalPhoneBack provides phoneBack) { Box(Modifier.fillMaxSize().background(CommunityGlass.Background)) {
         when (val s = state) {
             is CommunityState.Hidden -> Message(
                 if (s.privateContext) "Community is hidden while private content is open." else "Community isn't available right now.",
@@ -102,9 +119,14 @@ fun CommunityRoot(controller: CommunityController, entry: CommunityEntry, onExit
                 if (p != null) {
                     RecoveryPhraseScreen(p) { controller.recoveryPhraseSaved() }
                 } else {
-                    when (val top = stack.last()) {
+                    val top = stack.last()
+                    // Home and the chats draw behind the status bar themselves; the other screens start below it
+                    val ownsBars = top == Screen.Home || top is Screen.Conversation || top is Screen.Room
+                    Box(if (ownsBars) Modifier.fillMaxSize() else Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) { when (top) {
                         // MugiVerse Friends (private-only): Friends replaces public Community.
-                        Screen.Home -> if (s.config.privateOnly) FriendsHome(controller, s.me, s.config, open, back) else HomeScreen(controller, s.me, s.config, open, back)
+                        Screen.Home -> saved.SaveableStateProvider("home") {
+                            if (s.config.privateOnly) FriendsHome(controller, s.me, s.config, open, back) else HomeScreen(controller, s.me, s.config, open, back)
+                        }
                         is Screen.Room -> RoomScreen(controller, top.room, s.me, s.config, open, back)
                         // Public story rooms are off: "Discuss with friends" opens sharing instead.
                         is Screen.OpenStory -> if (s.config.privateOnly) {
@@ -115,6 +137,7 @@ fun CommunityRoot(controller: CommunityController, entry: CommunityEntry, onExit
                         is Screen.Conversation -> ConversationScreen(controller, top.id, s.me, s.config, open, back)
                         is Screen.ConversationDetails -> ConversationDetails(controller, top.id, s.me, open, back, onGone = {
                             // Leaving or deleting: back past the chat itself.
+                            controller.chats.remove(top.id)
                             while (stack.size > 1 && (stack.last() is Screen.ConversationDetails || stack.last() is Screen.Conversation)) stack.removeAt(stack.lastIndex)
                         })
                         is Screen.ShareTitle -> ShareTitleScreen(controller, top.story, top.mediaType, open, back, top.startWith)
@@ -123,11 +146,11 @@ fun CommunityRoot(controller: CommunityController, entry: CommunityEntry, onExit
                         Screen.Moderation -> ModerationCenter(controller, s.me, back)
                         is Screen.Party -> WatchPartyScreen(controller, top.partyId, top.code, s.me, open, back)
                         is Screen.StartParty -> StartPartyScreen(controller, top.entry, s.me, onStarted = { id, code -> stack[stack.lastIndex] = Screen.Party(id, code) }, back = back)
-                    }
+                    } }
                 }
             }
         }
-    }
+    } }
 }
 
 @Composable

@@ -1,6 +1,16 @@
 package com.mugiverse.community.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import com.mugiverse.community.model.TitleCard
+import com.mugiverse.community.state.CHAT_PAGE
+import com.mugiverse.community.state.connects
+import com.mugiverse.community.state.mergeNewest
+import com.mugiverse.community.state.placeOf
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,29 +19,20 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
@@ -51,7 +52,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -73,10 +73,8 @@ import com.mugiverse.community.spoiler.SpoilerShield
 import com.mugiverse.community.state.CommunityController
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.put
-import kotlin.time.Clock
-import kotlin.time.ExperimentalTime
 
-private val REACTION_EMOJI = mapOf(
+internal val REACTION_EMOJI = mapOf(
     "like" to "👍", "love" to "❤️", "laugh" to "😂", "wow" to "😮", "sad" to "😢", "fire" to "🔥", "clap" to "👏", "think" to "🤔",
 )
 
@@ -91,16 +89,21 @@ internal fun RoomScreen(
     /** Private chats (DMs, groups, Story Rooms, Reading Together): members only; no staff tools. */
     conversation: ConversationInfo? = null,
     onConversationChanged: (ConversationInfo) -> Unit = {},
+    /** Something went wrong while opening the chat around these messages. */
+    openError: String? = null,
 ) {
-    val posts = remember(room.id) { mutableStateListOf<Post>() }
-    val authors = remember(room.id) { mutableStateMapOf<String, PublicProfile>() }
+    val cached = remember(room.id) { if (conversation != null) controller.chats.chat(room.id) else null }
+    val posts = remember(room.id) { mutableStateListOf<Post>().apply { cached?.posts?.let { addAll(it) } } }
+    val authors = remember(room.id) { mutableStateMapOf<String, PublicProfile>().apply { cached?.authors?.let { putAll(it) } } }
     val revealed = remember(room.id) { mutableStateMapOf<String, Boolean>() }
-    var loading by remember { mutableStateOf(true) }
-    var reachedEnd by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var replyTo by remember { mutableStateOf<Post?>(null) }
-    var reporting by remember { mutableStateOf<Post?>(null) }
-    var progress by remember { mutableStateOf<ConfirmedProgress?>(null) }
+    var loading by remember(room.id) { mutableStateOf(true) }
+    var loadingOlder by remember(room.id) { mutableStateOf(false) }
+    // Nothing older than what's shown: a page that isn't full is the whole chat.
+    var reachedEnd by remember(room.id) { mutableStateOf((cached?.posts?.size ?: 0) < CHAT_PAGE) }
+    var error by remember(room.id) { mutableStateOf<String?>(null) }
+    var replyTo by remember(room.id) { mutableStateOf<Post?>(null) }
+    var reporting by remember(room.id) { mutableStateOf<Post?>(null) }
+    var progress by remember(room.id) { mutableStateOf<ConfirmedProgress?>(null) }
     var pickingProgress by remember { mutableStateOf(false) }
     var following by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -111,22 +114,57 @@ internal fun RoomScreen(
     var pinsOpen by remember { mutableStateOf(false) }
     var selecting by remember { mutableStateOf(false) }
     val selected = remember(room.id) { mutableStateListOf<String>() }
+    // press and hold: the message and where its top edge was on this screen
+    var held by remember(room.id) { mutableStateOf<Pair<String, Float>?>(null) }
+    var sendingExtensions by remember { mutableStateOf(false) }
+    var sendingTitle by remember { mutableStateOf(false) }
+    var watching by remember { mutableStateOf(false) }
+    // refreshes can overlap (opening, live pings): an older answer never replaces a newer one
+    val order = remember(room.id) { longArrayOf(0L, 0L) }
+
+    fun remember50() {
+        if (conversation != null) controller.chats.update(room.id) { it.copy(posts = posts.take(CHAT_PAGE), authors = authors.toMap()) }
+    }
+
+    fun show(next: List<Post>) {
+        if (posts.toList() != next) {
+            posts.clear()
+            posts.addAll(next)
+        }
+        remember50()
+    }
 
     fun merge(page: List<Post>, people: List<PublicProfile>) {
         people.forEach { authors[it.id] = it }
         val byId = posts.associateBy { it.id }.toMutableMap()
         page.forEach { byId[it.id] = it }
-        posts.clear()
-        posts.addAll(byId.values.sortedByDescending { it.seq })
+        show(byId.values.sortedByDescending { it.seq })
     }
 
-    suspend fun load(older: Boolean) {
+    fun markRead() {
+        if (conversation == null) return
+        controller.chats.markRead(room.id)
+        scope.launch {
+            runCatching { controller.call { it.markRead(room.id) } }
+            controller.refreshUnread()
+        }
+    }
+
+    suspend fun loadNewest() {
+        val ticket = ++order[0]
+        val newestBefore = posts.firstOrNull()?.seq ?: -1L
         try {
-            val page = controller.call { it.posts(room.id, before = if (older) posts.lastOrNull()?.seq else null) }
-            if (older && page.posts.isEmpty()) reachedEnd = true
-            merge(page.posts, page.authors)
+            val page = controller.call { it.posts(room.id, limit = CHAT_PAGE) }
+            if (ticket < order[1]) return
+            val replaceAll = order[1] == 0L
+            order[1] = ticket
+            page.authors.forEach { authors[it.id] = it }
+            if (page.posts.size < CHAT_PAGE) reachedEnd = true
+            else if (replaceAll || !connects(posts, page.posts)) reachedEnd = false
+            val changed = page.posts.firstOrNull()?.seq != newestBefore
+            show(mergeNewest(posts.toList(), page.posts, newestBefore, replaceAll))
             error = null
-            if (conversation != null && !older) runCatching { controller.call { it.markRead(room.id) } }
+            if (replaceAll || changed) markRead()
         } catch (e: CommunityException) {
             error = e.message
         } finally {
@@ -134,173 +172,253 @@ internal fun RoomScreen(
         }
     }
 
-    LaunchedEffect(room.id) {
-        if (mediaKey != null) progress = controller.progressFor(mediaKey)
-        load(older = false)
+    suspend fun loadOlder() {
+        if (loadingOlder) return
+        loadingOlder = true
+        try {
+            val page = controller.call { it.posts(room.id, before = posts.lastOrNull()?.seq, limit = CHAT_PAGE) }
+            merge(page.posts, page.authors)
+            if (page.posts.size < CHAT_PAGE) reachedEnd = true
+        } catch (e: CommunityException) {
+            error = e.message
+        } finally {
+            loadingOlder = false
+        }
     }
+
+    fun act(block: suspend () -> Unit) {
+        scope.launch {
+            try {
+                block()
+            } catch (e: CommunityException) {
+                error = e.message
+            }
+        }
+    }
+
+    fun sendCard(card: TitleCard) = act {
+        val page = controller.call { it.post(room.id, NewPost(body = "", card = card, spoiler = if (story) SpoilerScope.None else null)) }
+        merge(page.posts, page.authors)
+        error = null
+    }
+
+    LaunchedEffect(room.id, mediaKey) { if (mediaKey != null) progress = controller.progressFor(mediaKey) }
+    LaunchedEffect(room.id) { loadNewest() }
 
     // Live updates: each ping (and each reconnect) re-reads the newest messages through the API.
     LaunchedEffect(room.id) {
         // At most one refresh every 3 seconds, however busy the room is (free-plan requests).
         controller.roomUpdates(room.id).collect {
-            load(older = false)
+            loadNewest()
             kotlinx.coroutines.delay(3_000)
         }
     }
 
-    Column(Modifier.fillMaxSize().imePadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = CommunityGlass.Text) }
-            Column(Modifier.weight(1f).then(if (conversation != null) Modifier.clickable(role = Role.Button) { open(Screen.ConversationDetails(room.id)) } else Modifier)) {
-                Text(room.title, color = CommunityGlass.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    if (conversation != null) (if (conversation.kind == "dm") "Private chat" else "${conversation.members.size} people · tap for details") else "${room.followers} following",
-                    color = CommunityGlass.TextMuted, fontSize = 13.sp,
-                )
+    val dm = conversation?.kind == "dm"
+    val friend = if (dm) conversation?.members?.firstOrNull { it.id != me.id } else null
+    // Active status comes from the friends list; asked for only when what we have is old.
+    var active by remember(friend?.id) { mutableStateOf(controller.chats.friendsFresh() && controller.chats.friends?.friends?.firstOrNull { it.id == friend?.id }?.activeRecently == true) }
+    LaunchedEffect(friend?.id) {
+        if (friend != null && !controller.chats.friendsFresh()) {
+            runCatching { controller.call { it.friends() } }.onSuccess { o ->
+                controller.chats.friends = o
+                active = o.friends.firstOrNull { it.id == friend.id }?.activeRecently == true
             }
-            IconButton(onClick = { scope.launch { load(older = false) } }) { Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", tint = CommunityGlass.Text) }
-            if (conversation == null) {
-                GlassPill(if (following) "Following" else "Follow", following) {
-                    scope.launch {
-                        runCatching { controller.call { it.follow(room.id, !following) } }.onSuccess { following = !following }
+        }
+    }
+
+    fun verdictOf(post: Post): SpoilerShield.Verdict =
+        if (strict && post.author != me.id && revealed[post.id] != true && post.removed == null) SpoilerShield.Verdict.Hide("Strict spoiler protection")
+        else SpoilerShield.decide(post.spoiler, progress, revealed[post.id] == true)
+
+    fun quoteOf(post: Post, length: Int): Quote =
+        Quote(if (post.author == me.id) "You" else authors[post.author]?.handle ?: "member", if (post.card?.kind == "extensions" && post.body.isNullOrEmpty()) "Extensions" else SpoilerShield.safePreview(post, progress, length))
+
+    val root = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val keyboard = LocalSoftwareKeyboardController.current
+    Box(Modifier.fillMaxSize().friendsPage().onGloballyPositioned { root[0] = it }) {
+        Column(Modifier.fillMaxSize().imePadding()) {
+            ChatHeader(
+                title = room.title,
+                subtitle = when {
+                    conversation == null -> "${room.followers} following"
+                    dm -> if (active) "Active recently" else "Private chat"
+                    else -> "${conversation.members.size} people"
+                },
+                active = active,
+                avatar = if (dm) friend?.avatar ?: "avatar_01" else null,
+                story = story,
+                back = back,
+                onDetails = if (conversation != null) ({ open(Screen.ConversationDetails(room.id)) }) else null,
+                onRefresh = { scope.launch { loadNewest() } },
+                onWatch = if (friend != null) ({ watching = true }) else null,
+            ) {
+                if (conversation == null) {
+                    GlassPill(if (following) "Following" else "Follow", following) {
+                        scope.launch {
+                            runCatching { controller.call { it.follow(room.id, !following) } }.onSuccess { following = !following }
+                        }
                     }
                 }
             }
-        }
-        if (conversation != null && conversation.pins.isNotEmpty()) {
-            Text(
-                "📌 ${conversation.pins.size} pinned",
-                color = CommunityGlass.IceBlue,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp).clip(RoundedCornerShape(50)).clickable(role = Role.Button) { pinsOpen = true }.padding(8.dp),
+            if (conversation != null && conversation.pins.isNotEmpty()) {
+                Text(
+                    "📌 ${conversation.pins.size} pinned",
+                    color = FriendsLook.Accent, fontSize = 14.sp,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp).clip(RoundedCornerShape(50)).clickable(role = Role.Button) { pinsOpen = true }.padding(8.dp),
+                )
+            }
+            if (conversation != null && (conversation.kind == "story" || conversation.kind == "reading")) {
+                ReadingBar(controller, conversation, me, onChanged = onConversationChanged, onError = { error = it })
+            }
+            if (selecting) {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().smokedGlass(RoundedCornerShape(14.dp)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${selected.size} extra selected (up to 9)", color = CommunityGlass.Text, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { selecting = false }) { Text("Done", color = CommunityGlass.IceBlue) }
+                }
+            }
+            if (story) {
+                Row(
+                    Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().smokedGlass(RoundedCornerShape(14.dp))
+                        .clickable(role = Role.Button) { pickingProgress = true }.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(Icons.Rounded.Shield, contentDescription = null, tint = CommunityGlass.IceBlue)
+                    Column(Modifier.weight(1f)) {
+                        Text("Spoiler Shield: ON", color = CommunityGlass.IceBlue, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            progress?.let { "Showing spoilers up to ${progressLabel(it)}. Tap to change (stays on this phone)." }
+                                ?: "Spoilers are hidden. Tap to set how far you are (stays on this phone).",
+                            color = CommunityGlass.TextMuted,
+                            fontSize = 13.sp,
+                        )
+                    }
+                }
+            }
+            if (room.locked) Notice("This room is locked by the moderators.", warning = true)
+            (error ?: openError)?.let { Notice(it, warning = true) }
+
+            val listState = rememberLazyListState()
+            // A new message is shown right away unless you scrolled up to read (your own always is).
+            LaunchedEffect(posts.firstOrNull()?.id) {
+                if (posts.isNotEmpty() && (posts.first().author == me.id || listState.firstVisibleItemIndex <= 2)) listState.animateScrollToItem(0)
+            }
+            val now = nowMs()
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, reverseLayout = true, contentPadding = PaddingValues(top = 8.dp, bottom = 10.dp)) {
+                if (posts.isEmpty() && (loading || (error == null && openError == null))) item(key = "empty") { EmptyChat(room.title, if (dm) friend?.avatar ?: "avatar_01" else null, loading, Modifier.fillParentMaxSize()) }
+                itemsIndexed(posts, key = { _, p -> p.id }) { index, post ->
+                    val place = placeOf(posts, index, ::localDay)
+                    Column(Modifier.fillMaxWidth()) {
+                        if (place.newDay) DayPill(dayLabel(post.createdAt, now))
+                        MessageRow(
+                            controller = controller,
+                            post = post,
+                            place = place,
+                            author = authors[post.author],
+                            mine = post.author == me.id,
+                            showName = !dm,
+                            quote = post.replyTo?.let { id -> posts.firstOrNull { it.id == id } }?.let { quoteOf(it, 80) },
+                            verdict = verdictOf(post),
+                            pinned = conversation?.pins?.contains(post.id) == true,
+                            selectable = selecting && reporting != null && post.id != reporting?.id,
+                            selected = post.id in selected,
+                            open = open,
+                            onSelect = { if (post.id in selected) selected.remove(post.id) else if (selected.size < 9) selected.add(post.id) },
+                            onReveal = { revealed[post.id] = true },
+                            onReact = { reaction, on -> act { merge(listOf(controller.call { it.react(room.id, post.id, reaction, on) }), emptyList()) } },
+                            onHold = { at ->
+                                keyboard?.hide()
+                                val r = root[0]
+                                val y = if (r != null && at != null && r.isAttached && at.isAttached) r.localPositionOf(at, Offset.Zero).y else 0f
+                                held = post.id to y
+                            },
+                        )
+                    }
+                }
+                if (posts.isNotEmpty() && !reachedEnd) {
+                    item(key = "older") {
+                        Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
+                            SoftButton(if (loadingOlder) "Loading…" else "Load earlier messages") { scope.launch { loadOlder() } }
+                        }
+                    }
+                }
+            }
+
+            ChatComposer(
+                room = room,
+                config = config,
+                replyTo = replyTo?.let { quoteOf(it, 60) },
+                onCancelReply = { replyTo = null },
+                onSendExtensions = if (conversation?.kind == "dm" || conversation?.kind == "group") ({ sendingExtensions = true }) else null,
+                onSendTitle = if (conversation != null) ({ sendingTitle = true }) else null,
+                onSend = { body, tags, spoiler, done ->
+                    scope.launch {
+                        try {
+                            val page = controller.call { it.post(room.id, NewPost(body = body, replyTo = replyTo?.id, tags = tags, spoiler = spoiler)) }
+                            merge(page.posts, page.authors)
+                            replyTo = null
+                            error = if (page.posts.firstOrNull()?.pendingReview == true) "Your message is waiting for a moderator to review it." else null
+                            done(true)
+                        } catch (e: CommunityException) {
+                            // Blocked slurs: only the sender is told; the text stays in the box to edit.
+                            error = e.message
+                            done(false)
+                        }
+                    }
+                },
             )
         }
-        if (conversation != null && (conversation.kind == "story" || conversation.kind == "reading")) {
-            ReadingBar(controller, conversation, me, onChanged = onConversationChanged, onError = { error = it })
-        }
-        if (selecting) {
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().smokedGlass(RoundedCornerShape(14.dp)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${selected.size} extra selected (up to 9)", color = CommunityGlass.Text, modifier = Modifier.weight(1f))
-                TextButton(onClick = { selecting = false }) { Text("Done", color = CommunityGlass.IceBlue) }
+
+        val hold = held
+        val post = hold?.let { h -> posts.firstOrNull { it.id == h.first } }
+        if (hold != null && post != null && post.removed == null) {
+            val mine = post.author == me.id
+            val pinned = conversation?.pins?.contains(post.id) == true
+            fun relation(kind: String) = act {
+                controller.call { it.setRelation(post.author, kind, true) }
+                show(posts.filter { it.author != post.author })
             }
-        }
-        if (story) {
-            Row(
-                Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().smokedGlass(RoundedCornerShape(14.dp))
-                    .clickable(role = Role.Button) { pickingProgress = true }.padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            fun close(then: () -> Unit): () -> Unit = { held = null; then() }
+            HoldMenu(
+                anchorY = hold.second,
+                mine = mine,
+                reactions = config.reactions,
+                yours = post.mine,
+                actions = holdActions(
+                    mine = mine, name = authors[post.author]?.handle ?: "member", pinned = pinned,
+                    canPin = conversation != null && (conversation.isAdmin || dm),
+                    onReply = close { replyTo = post },
+                    onPin = close {
+                        act {
+                            val pins = controller.call { it.pin(room.id, post.id, !pinned) }
+                            conversation?.let { onConversationChanged(it.copy(pins = pins)) }
+                        }
+                    },
+                    onMute = close { relation("mute") },
+                    onReport = close { reporting = post },
+                    onBlock = close { relation("block") },
+                    onDelete = close {
+                        act {
+                            controller.call { it.deletePost(room.id, post.id) }
+                            loadNewest()
+                        }
+                    },
+                ),
+                onReact = { reaction, on ->
+                    held = null
+                    act { merge(listOf(controller.call { it.react(room.id, post.id, reaction, on) }), emptyList()) }
+                },
+                onDismiss = { held = null },
             ) {
-                Icon(Icons.Rounded.Shield, contentDescription = null, tint = CommunityGlass.IceBlue)
-                Column(Modifier.weight(1f)) {
-                    Text("Spoiler Shield: ON", color = CommunityGlass.IceBlue, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        progress?.let { "Showing spoilers up to ${progressLabel(it)}. Tap to change (stays on this phone)." }
-                            ?: "Spoilers are hidden. Tap to set how far you are (stays on this phone).",
-                        color = CommunityGlass.TextMuted,
-                        fontSize = 13.sp,
-                    )
-                }
+                MessageBubble(controller, post, mine, last = true, quote = null, verdict = verdictOf(post), open = open)
             }
         }
-        if (room.locked) Notice("This room is locked by the moderators.", warning = true)
-        error?.let { Notice(it, warning = true) }
-
-        val listState = rememberLazyListState()
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, reverseLayout = true, contentPadding = PaddingValues(vertical = 8.dp)) {
-            if (posts.isEmpty() && !loading) item { Notice("No messages yet. Say hello!") }
-            items(posts, key = { it.id }) { post ->
-                val parent = post.replyTo?.let { id -> posts.firstOrNull { it.id == id } }
-                PostItem(
-                    post = post,
-                    author = authors[post.author],
-                    parentPreview = parent?.let { "@${authors[it.author]?.handle ?: "member"}: " + SpoilerShield.safePreview(it, progress, 80) },
-                    mine = post.author == me.id,
-                    reactions = config.reactions,
-                    verdict = if (strict && post.author != me.id && revealed[post.id] != true && post.removed == null) SpoilerShield.Verdict.Hide("Strict spoiler protection")
-                    else SpoilerShield.decide(post.spoiler, progress, revealed[post.id] == true),
-                    card = post.card?.let { c -> { TitleCardView(controller, c, post.id, post.author == me.id, open) } },
-                    pinned = conversation?.pins?.contains(post.id) == true,
-                    canPin = conversation != null && (conversation.isAdmin || conversation.kind == "dm"),
-                    onPin = { on ->
-                        scope.launch {
-                            try {
-                                val pins = controller.call { it.pin(room.id, post.id, on) }
-                                conversation?.let { onConversationChanged(it.copy(pins = pins)) }
-                            } catch (e: CommunityException) {
-                                error = e.message
-                            }
-                        }
-                    },
-                    selectable = selecting && reporting != null && post.id != reporting?.id,
-                    selected = post.id in selected,
-                    onSelect = { if (post.id in selected) selected.remove(post.id) else if (selected.size < 9) selected.add(post.id) },
-                    onReveal = { revealed[post.id] = true },
-                    onReply = { replyTo = post },
-                    onReact = { reaction, on ->
-                        scope.launch {
-                            try {
-                                val updated = controller.call { it.react(room.id, post.id, reaction, on) }
-                                merge(listOf(updated), emptyList())
-                            } catch (e: CommunityException) {
-                                error = e.message
-                            }
-                        }
-                    },
-                    onReport = { reporting = post },
-                    onRelation = { kind ->
-                        scope.launch {
-                            try {
-                                controller.call { it.setRelation(post.author, kind, true) }
-                                posts.removeAll { it.author == post.author }
-                            } catch (e: CommunityException) {
-                                error = e.message
-                            }
-                        }
-                    },
-                    onDelete = {
-                        scope.launch {
-                            try {
-                                controller.call { it.deletePost(room.id, post.id) }
-                                load(older = false)
-                            } catch (e: CommunityException) {
-                                error = e.message
-                            }
-                        }
-                    },
-                )
-            }
-            if (posts.isNotEmpty() && !reachedEnd) {
-                item {
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        TextButton(onClick = { scope.launch { load(older = true) } }) { Text("Load earlier messages", color = CommunityGlass.IceBlue) }
-                    }
-                }
-            }
-        }
-
-        Composer(
-            room = room,
-            config = config,
-            replyTo = replyTo,
-            replyPreview = replyTo?.let { SpoilerShield.safePreview(it, progress, 60) },
-            onCancelReply = { replyTo = null },
-            onSend = { body, tags, spoiler, done ->
-                scope.launch {
-                    try {
-                        val page = controller.call { it.post(room.id, NewPost(body = body, replyTo = replyTo?.id, tags = tags, spoiler = spoiler)) }
-                        merge(page.posts, page.authors)
-                        replyTo = null
-                        error = if (page.posts.firstOrNull()?.pendingReview == true) "Your message is waiting for a moderator to review it." else null
-                        done(true)
-                    } catch (e: CommunityException) {
-                        // Blocked slurs: only the sender is told; the text stays in the box to edit.
-                        error = e.message
-                        done(false)
-                    }
-                }
-            },
-        )
     }
+
+    if (sendingExtensions) SendExtensionsDialog(controller, room.title, onDismiss = { sendingExtensions = false }) { sendingExtensions = false; sendCard(it) }
+    if (sendingTitle) SendTitleDialog(onDismiss = { sendingTitle = false }) { sendingTitle = false; sendCard(it) }
+    if (watching && friend != null) WatchTogetherDialog(controller, PublicProfile(friend.id, friend.handle, friend.avatar), open) { watching = false }
 
     reporting?.let { target ->
         if (conversation != null) {
@@ -336,17 +454,6 @@ internal fun RoomScreen(
     }
 }
 
-@OptIn(ExperimentalTime::class)
-private fun ago(at: Long): String {
-    val minutes = (Clock.System.now().toEpochMilliseconds() - at) / 60_000
-    return when {
-        minutes < 1 -> "now"
-        minutes < 60 -> "${minutes}m ago"
-        minutes < 24 * 60 -> "${minutes / 60}h ago"
-        else -> "${minutes / (24 * 60)}d ago"
-    }
-}
-
 private fun progressLabel(p: ConfirmedProgress): String = when {
     p.finished -> "the end"
     p.episode != null -> "S${p.season ?: 1} E${p.episode}"
@@ -354,182 +461,12 @@ private fun progressLabel(p: ConfirmedProgress): String = when {
     else -> "where you are"
 }
 
-@Composable
-private fun PostItem(
-    post: Post,
-    author: PublicProfile?,
-    parentPreview: String?,
-    mine: Boolean,
-    reactions: List<String>,
-    verdict: SpoilerShield.Verdict,
-    onReveal: () -> Unit,
-    onReply: () -> Unit,
-    onReact: (String, Boolean) -> Unit,
-    onReport: () -> Unit,
-    onRelation: (String) -> Unit,
-    onDelete: () -> Unit,
-    card: (@Composable () -> Unit)? = null,
-    pinned: Boolean = false,
-    canPin: Boolean = false,
-    onPin: (Boolean) -> Unit = {},
-    selectable: Boolean = false,
-    selected: Boolean = false,
-    onSelect: () -> Unit = {},
-) {
-    var menu by remember { mutableStateOf(false) }
-    var reacting by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        PresetAvatar(author?.avatar ?: "avatar_01", 36.dp)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(author?.handle ?: "member", color = CommunityGlass.Text, fontWeight = FontWeight.SemiBold)
-                Text("  ${ago(post.createdAt)}", color = CommunityGlass.TextMuted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                Box {
-                    IconButton(onClick = { menu = true }, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.Rounded.MoreVert, contentDescription = "More options", tint = CommunityGlass.TextMuted)
-                    }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        if (canPin && post.removed == null) {
-                            DropdownMenuItem(text = { Text(if (pinned) "Unpin" else "Pin") }, onClick = { menu = false; onPin(!pinned) })
-                        }
-                        if (mine) {
-                            DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; onDelete() })
-                        } else {
-                            DropdownMenuItem(text = { Text("Report") }, onClick = { menu = false; onReport() })
-                            DropdownMenuItem(text = { Text("Mute this member") }, onClick = { menu = false; onRelation("mute") })
-                            DropdownMenuItem(text = { Text("Block this member") }, onClick = { menu = false; onRelation("block") })
-                        }
-                    }
-                }
-            }
-            parentPreview?.let {
-                Text("↪ $it", color = CommunityGlass.TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            val bubble = Modifier.smokedGlass(RoundedCornerShape(16.dp)).padding(12.dp)
-            when {
-                post.removed != null -> Text("Message removed", color = CommunityGlass.TextMuted, modifier = bubble)
-                verdict is SpoilerShield.Verdict.Hide -> Column(
-                    // The hidden text is not composed at all (no blur), so it can't leak to screen readers.
-                    Modifier.smokedGlass(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onReveal).padding(12.dp)
-                        .semantics { contentDescription = "${SpoilerShield.PLACEHOLDER}. ${verdict.reason}. Double tap to reveal." },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text("🔒 ${SpoilerShield.PLACEHOLDER}", color = CommunityGlass.Text, fontWeight = FontWeight.SemiBold)
-                    Text("${verdict.reason} · Tap to reveal", color = CommunityGlass.TextMuted, fontSize = 13.sp)
-                }
-                else -> Column(bubble, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!post.body.isNullOrEmpty()) Text(post.body, color = CommunityGlass.Text)
-                    card?.invoke()
-                    if (post.spoiler.kind != "none") Text(SpoilerShield.label(post.spoiler), color = CommunityGlass.TextMuted, fontSize = 12.sp)
-                }
-            }
-            if (pinned) Text("📌 Pinned", color = CommunityGlass.IceBlue, fontSize = 12.sp)
-            if (selectable) {
-                GlassPill(if (selected) "Included in report" else "Include in report", selected, onClick = onSelect)
-            }
-            if (post.pendingReview) Text("Waiting for moderator review", color = CommunityGlass.Warning, fontSize = 12.sp)
-            if (post.tags.isNotEmpty()) Text(post.tags.joinToString("  ") { "#$it" }, color = CommunityGlass.IceBlue, fontSize = 12.sp)
-            if (post.removed == null) {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = onReply) {
-                        Icon(Icons.AutoMirrored.Rounded.Reply, contentDescription = null, tint = CommunityGlass.TextMuted, modifier = Modifier.size(18.dp))
-                        Text(" Reply", color = CommunityGlass.TextMuted)
-                    }
-                    post.reactions.forEach { (reaction, count) ->
-                        val on = reaction in post.mine
-                        GlassPill("${REACTION_EMOJI[reaction] ?: reaction} $count", on) { onReact(reaction, !on) }
-                    }
-                    TextButton(onClick = { reacting = !reacting }) { Text(if (reacting) "Close" else "React", color = CommunityGlass.TextMuted) }
-                }
-                if (reacting) {
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        reactions.forEach { reaction ->
-                            Text(
-                                REACTION_EMOJI[reaction] ?: reaction,
-                                fontSize = 22.sp,
-                                modifier = Modifier.clip(RoundedCornerShape(50)).clickable { reacting = false; onReact(reaction, true) }.padding(8.dp)
-                                    .semantics { contentDescription = "React $reaction" },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Composer(
-    room: RoomInfo,
-    config: CommunityConfig,
-    replyTo: Post?,
-    replyPreview: String?,
-    onCancelReply: () -> Unit,
-    onSend: (String, List<String>, SpoilerScope?, (Boolean) -> Unit) -> Unit,
-) {
-    var text by remember(room.id) { mutableStateOf("") }
-    var tags by remember(room.id) { mutableStateOf(setOf<String>()) }
-    var spoiler by remember(room.id) { mutableStateOf<SpoilerScope?>(null) }
-    var picking by remember { mutableStateOf(false) }
-    var sending by remember { mutableStateOf(false) }
-    val story = room.kind == "story"
-    val roomTags = config.tags[room.kind].orEmpty()
-    Column(Modifier.fillMaxWidth().padding(8.dp).smokedGlass(RoundedCornerShape(20.dp)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (replyTo != null) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Replying: ${replyPreview.orEmpty()}", color = CommunityGlass.TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                IconButton(onClick = onCancelReply, modifier = Modifier.size(40.dp)) { Icon(Icons.Rounded.Close, contentDescription = "Cancel reply", tint = CommunityGlass.TextMuted) }
-            }
-        }
-        if (roomTags.isNotEmpty()) {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                roomTags.forEach { tag ->
-                    GlassPill("#$tag", tag in tags) { tags = if (tag in tags) tags - tag else if (tags.size < 3) tags + tag else tags }
-                }
-            }
-        }
-        if (story) {
-            GlassPill(spoiler?.let { SpoilerShield.label(it) } ?: "Mark spoilers (required)", spoiler != null) { picking = true }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it.take(config.limits.postChars) },
-                placeholder = { Text("Message ${room.title}…", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                colors = glassFieldColors(),
-                maxLines = 5,
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-            )
-            val canSend = text.isNotBlank() && !sending && (!story || spoiler != null)
-            IconButton(
-                enabled = canSend,
-                onClick = {
-                    sending = true
-                    onSend(text.trim(), tags.toList(), if (story) spoiler else null) { ok ->
-                        sending = false
-                        if (ok) {
-                            text = ""
-                            tags = emptySet()
-                            spoiler = null
-                        }
-                    }
-                },
-            ) { Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send", tint = if (canSend) CommunityGlass.IceBlue else CommunityGlass.TextMuted) }
-        }
-    }
-    if (picking) {
-        SpoilerScopePicker(room.mediaType, onDismiss = { picking = false }) { scope ->
-            spoiler = scope
-            picking = false
-        }
-    }
-}
 
 private fun isReading(mediaType: String?) = mediaType in setOf("manga", "manhwa", "manhua", "webtoon", "light_novel", "web_novel", "novel", "comic")
 
 /** Where does this post's spoiler stop? Required in story rooms. */
 @Composable
-private fun SpoilerScopePicker(mediaType: String?, onDismiss: () -> Unit, onPick: (SpoilerScope) -> Unit) {
+internal fun SpoilerScopePicker(mediaType: String?, onDismiss: () -> Unit, onPick: (SpoilerScope) -> Unit) {
     var kind by remember { mutableStateOf("none") }
     var a by remember { mutableStateOf("") }
     var b by remember { mutableStateOf("") }

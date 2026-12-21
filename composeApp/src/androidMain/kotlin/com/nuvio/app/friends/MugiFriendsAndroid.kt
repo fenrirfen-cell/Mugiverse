@@ -363,6 +363,8 @@ fun FriendsScreenHost() {
                     FriendsBridge.returnToLibrary?.invoke()
                 }
             },
+            // the phone's Back inside Friends: out of a chat first, then out of Friends
+            phoneBack = { enabled, onBack -> BackHandler(enabled = enabled, onBack = onBack) },
         )
     }
 }

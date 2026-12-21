@@ -70,6 +70,9 @@ class CommunityController(
     private val authLock = Mutex()
     private var watcher: Job? = null
 
+    /** What Friends last showed (memory only), so opening and leaving chats is instant. */
+    internal val chats = ChatCache()
+
     /** The recovery phrase from sign-up or recovery, shown once and then cleared. */
     private val _pendingPhrase = MutableStateFlow<String?>(null)
     val pendingRecoveryPhrase: StateFlow<String?> = _pendingPhrase.asStateFlow()
@@ -92,6 +95,7 @@ class CommunityController(
 
     private fun switchProfile(profile: String) {
         profileKey = profile
+        chats.clear()
         api = host.serverUrl?.let { CommunityApi(it, http) }
         keys = keysFactory.forProfile(profile)
         config = null
@@ -201,12 +205,14 @@ class CommunityController(
     suspend fun signOut(everywhere: Boolean) {
         runCatching { call { if (everywhere) it.revokeAll() else it.logout() } }
         api?.token = null
+        chats.clear()
         config?.let { _state.value = CommunityState.SignedOut(it) }
     }
 
     suspend fun deleteAccount() {
         call { it.deleteAccount() }
         api?.token = null
+        chats.clear()
         keys?.reset()
         config?.let { _state.value = CommunityState.SignedOut(it) }
     }

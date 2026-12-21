@@ -247,7 +247,7 @@ internal fun FriendsHome(controller: CommunityController, me: Me, config: Commun
 }
 
 @Composable
-private fun HeaderIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
+internal fun HeaderIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
     Box(
         Modifier.size(42.dp).clip(CircleShape).background(Color(0x0DFFFFFF)).border(1.dp, Color(0x1AFFFFFF), CircleShape)
             .clickable(role = Role.Button, onClickLabel = description, onClick = onClick),
@@ -257,13 +257,15 @@ private fun HeaderIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, de
 
 @Composable
 private fun ChatsPane(controller: CommunityController, config: CommunityConfig, selected: String?, me: Me, onOpen: (String) -> Unit) {
-    var chats by remember { mutableStateOf<List<ConversationSummary>?>(null) }
+    // what was last seen shows at once (coming back from a chat), then it refreshes
+    var chats by remember { mutableStateOf(controller.chats.conversations) }
     var error by remember { mutableStateOf<String?>(null) }
     var creating by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         while (true) {
             try {
                 chats = controller.call { it.conversations() }
+                controller.chats.conversations = chats
                 error = null
             } catch (e: CommunityException) {
                 error = e.message
@@ -333,13 +335,14 @@ private fun ChatsPane(controller: CommunityController, config: CommunityConfig, 
     }
     if (creating) NewChatDialog(controller, preset = null, onDismiss = { creating = false }) { info ->
         creating = false
+        controller.chats.update(info.id) { it.copy(info = info) }
         onOpen(info.id)
     }
 }
 
 @Composable
 private fun PeoplePane(controller: CommunityController, open: (Screen) -> Unit, me: Me) {
-    var data by remember { mutableStateOf<FriendsOverview?>(null) }
+    var data by remember { mutableStateOf(controller.chats.friends) }
     var error by remember { mutableStateOf<String?>(null) }
     var info by remember { mutableStateOf<String?>(null) }
     var code by rememberSaveable { mutableStateOf("") }
@@ -350,6 +353,7 @@ private fun PeoplePane(controller: CommunityController, open: (Screen) -> Unit, 
     suspend fun reload() {
         try {
             data = controller.call { it.friends() }
+            controller.chats.friends = data
             error = null
             controller.refreshUnread()
         } catch (e: CommunityException) {
@@ -643,6 +647,7 @@ private fun FriendRow(controller: CommunityController, f: Friend, open: (Screen)
             scope.launch {
                 try {
                     val c = controller.call { it.createConversation(NewConversation(kind = "dm", with = f.id)) }
+                    controller.chats.update(c.id) { it.copy(info = c) }
                     open(Screen.Conversation(c.id))
                 } catch (e: CommunityException) {
                     onError(e.message)
@@ -927,39 +932,84 @@ internal fun NewChatDialog(controller: CommunityController, preset: Pair<String,
     )
 }
 
-/** Opens a private chat: loads its details, then the message list (shared with rooms). */
+/**
+ * Opens a private chat. It shows at once from what the phone already knows (the chat list, or the last visit), while
+ * its details, its room and its messages load side by side. Groups and Story Rooms wait for their details the first
+ * time, so Spoiler Shield always knows its settings before any message shows.
+ */
 @Composable
 internal fun ConversationScreen(controller: CommunityController, conversationId: String, me: Me, config: CommunityConfig, open: (Screen) -> Unit, back: () -> Unit) {
-    var info by remember(conversationId) { mutableStateOf<ConversationInfo?>(null) }
-    var room by remember(conversationId) { mutableStateOf<com.mugiverse.community.model.RoomInfo?>(null) }
+    val known = remember(conversationId) { controller.chats.chat(conversationId) }
+    var info by remember(conversationId) {
+        mutableStateOf(known?.info ?: controller.chats.conversations?.firstOrNull { it.id == conversationId }?.takeIf { it.kind == "dm" }?.let { provisional(it, me) })
+    }
+    var room by remember(conversationId) { mutableStateOf(known?.room) }
     var error by remember(conversationId) { mutableStateOf<String?>(null) }
+    var gone by remember(conversationId) { mutableStateOf(false) }
+    fun failed(e: CommunityException) {
+        error = e.message
+        if (e.status == 403 || e.status == 404) {
+            gone = true
+            controller.chats.remove(conversationId)
+        }
+    }
     LaunchedEffect(conversationId) {
-        try {
-            info = controller.call { it.conversation(conversationId) }
-            room = controller.call { it.room(conversationId) }
-            controller.call { it.markRead(conversationId) }
-            controller.refreshUnread()
-        } catch (e: CommunityException) {
-            error = e.message
+        launch {
+            try {
+                val fresh = controller.call { it.conversation(conversationId) }
+                info = fresh
+                controller.chats.update(conversationId) { it.copy(info = fresh) }
+            } catch (e: CommunityException) {
+                failed(e)
+            }
+        }
+        launch {
+            try {
+                val fresh = controller.call { it.room(conversationId) }
+                room = fresh
+                controller.chats.update(conversationId) { it.copy(room = fresh) }
+            } catch (e: CommunityException) {
+                failed(e)
+            }
         }
     }
     val i = info
-    val r = room
-    if (i == null || r == null) {
-        Message(error ?: "Opening…", back)
+    val r = room ?: i?.takeIf { it.kind == "dm" || it.kind == "group" }?.let {
+        com.mugiverse.community.model.RoomInfo(id = conversationId, kind = it.kind, area = "general", title = "")
+    }
+    if (gone || i == null || r == null) {
+        Box(Modifier.fillMaxSize().friendsPage()) {
+            if (error != null) Message(error ?: "", back)
+            else Column(Modifier.fillMaxSize()) {
+                Row(Modifier.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars).padding(8.dp)) {
+                    IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = CommunityGlass.Text) }
+                }
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = FriendsLook.Accent) }
+            }
+        }
         return
     }
     RoomScreen(
         controller, r.copy(title = chatTitle(i, me)), me, config, open, back,
         conversation = i,
-        onConversationChanged = { info = it },
+        onConversationChanged = { changed ->
+            info = changed
+            controller.chats.update(conversationId) { it.copy(info = changed) }
+        },
+        openError = error,
     )
 }
+
+/** A chat as the list knows it, until its details arrive a moment later. */
+private fun provisional(c: ConversationSummary, me: Me) = ConversationInfo(
+    id = c.id, kind = c.kind, title = c.title, story = c.story, myRole = c.myRole, muted = c.muted, lastActivity = c.lastActivity,
+    members = c.with.map { com.mugiverse.community.model.ConversationMember(it.id, it.handle, it.avatar) } + com.mugiverse.community.model.ConversationMember(me.id, me.handle, me.avatar, c.myRole),
+)
 
 /** Members, roles, pins, goals, spoiler mode, mute, leave and delete. */
 @Composable
 internal fun ConversationDetails(controller: CommunityController, conversationId: String, me: Me, open: (Screen) -> Unit, back: () -> Unit, onGone: () -> Unit) {
-    var info by remember { mutableStateOf<ConversationInfo?>(null) }
+    var info by remember { mutableStateOf(controller.chats.chat(conversationId)?.info) }
     var error by remember { mutableStateOf<String?>(null) }
     var adding by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -982,6 +1032,7 @@ internal fun ConversationDetails(controller: CommunityController, conversationId
         }
     }
     LaunchedEffect(conversationId) { reload() }
+    LaunchedEffect(info) { info?.let { i -> controller.chats.update(conversationId) { it.copy(info = i) } } }
     val c = info
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
