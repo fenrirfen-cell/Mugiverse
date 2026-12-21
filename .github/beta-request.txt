@@ -54,3 +54,4 @@ Book page: action row fix; Sources card backup status and Search now. Requested 
 Library: novels find backups by their other names. Requested Dec 21 2026, 4th.
 
 Library tools: Books without a backup; new-source backup offer. Requested Dec 21 2026, 5th.
+Rebuild with the right tsundoku pin (ce23663). Requested Dec 21 2026, 6th.
