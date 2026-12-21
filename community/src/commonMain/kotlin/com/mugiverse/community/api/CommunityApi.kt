@@ -46,6 +46,14 @@ class CommunityException(
 private val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true }
 
 @Serializable private data class Ok(val ok: Boolean = true)
+
+/** Linked devices: a TV signed in to this account (never the key itself). */
+@Serializable data class LinkedDevice(val id: String, val label: String, val createdAt: Long, val lastSeenAt: Long, val current: Boolean = false)
+@Serializable data class LinkedDevices(val devices: List<LinkedDevice>, val thisDevice: String? = null)
+@Serializable data class LinkPreview(val label: String)
+@Serializable data class LinkApproved(val label: String, val devices: List<LinkedDevice>)
+@Serializable data class LinkStart(val linkId: String, val code: String, val expiresAt: Long)
+@Serializable data class LinkState(val status: String)
 @Serializable private data class ActionList(val actions: List<MyAction>)
 @Serializable private data class ReportList(val reports: List<ReportSummary>)
 @Serializable private data class MemberList(val members: List<MemberSummary>)
@@ -123,6 +131,15 @@ class CommunityApi(baseUrl: String, private val http: HttpClient) {
     suspend fun cancelFriendRequest(id: String) { call(HttpMethod.Delete, "/v1/friends/requests/${seg(id)}", out = Ok.serializer()) }
     suspend fun removeFriend(publicId: String) { call(HttpMethod.Delete, "/v1/friends/${seg(publicId)}", out = Ok.serializer()) }
     suspend fun setPresence(visible: Boolean): Boolean = call(HttpMethod.Put, "/v1/me/presence", obj { put("visible", visible) }, Presence.serializer()).showActivity
+    // Linked devices (TVs). The phone confirms a TV's code; the TV then signs in with its own key.
+    suspend fun previewLink(code: String): LinkPreview = call(HttpMethod.Post, "/v1/link/preview", obj { put("code", code) }, LinkPreview.serializer())
+    suspend fun approveLink(code: String): LinkApproved = call(HttpMethod.Post, "/v1/link/approve", obj { put("code", code) }, LinkApproved.serializer())
+    suspend fun devices(): LinkedDevices = call(HttpMethod.Get, "/v1/devices", out = LinkedDevices.serializer())
+    suspend fun unlinkDevice(id: String) { call(HttpMethod.Delete, "/v1/devices/${seg(id)}", out = Ok.serializer()) }
+    suspend fun startLink(challengeId: String, deviceKey: String, signature: String, label: String): LinkStart =
+        call(HttpMethod.Post, "/v1/link/start", obj { put("challengeId", challengeId); put("deviceKey", deviceKey); put("signature", signature); put("label", label) }, LinkStart.serializer())
+    suspend fun linkStatus(linkId: String): LinkState = call(HttpMethod.Get, "/v1/link/status?id=${seg(linkId)}", out = LinkState.serializer())
+
     suspend fun unread(): SocialUnread = call(HttpMethod.Get, "/v1/unread", out = SocialUnread.serializer())
 
     // -------------------------------------------------------------- private conversations
