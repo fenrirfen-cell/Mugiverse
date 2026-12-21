@@ -61,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mugiverse.community.api.LinkedDevice
 import com.mugiverse.community.api.CommunityException
 import com.mugiverse.community.model.CommunityConfig
 import com.mugiverse.community.model.ConversationInfo
@@ -103,6 +104,16 @@ internal fun formatLabel(format: String) = STORY_FORMATS.firstOrNull { it.first 
 
 @OptIn(ExperimentalTime::class)
 internal fun nowMs(): Long = Clock.System.now().toEpochMilliseconds()
+
+/** "today", "yesterday", "5 days ago" for past times. */
+internal fun agoLabel(at: Long): String {
+    val days = (nowMs() - at) / 86_400_000L
+    return when {
+        days < 1 -> "today"
+        days < 2 -> "yesterday"
+        else -> "$days days ago"
+    }
+}
 
 internal fun whenLabel(at: Long): String {
     val minutes = (at - nowMs()) / 60_000
@@ -295,8 +306,29 @@ private fun PeoplePane(controller: CommunityController, open: (Screen) -> Unit, 
         }
     }
 
-    val scan = rememberQrScanner { scanned -> if (scanned != null) lookup(scanned) }
-    LaunchedEffect(Unit) { reload() }
+    // Linked TVs
+    var devices by remember { mutableStateOf<List<LinkedDevice>>(emptyList()) }
+    var tvCode by rememberSaveable { mutableStateOf("") }
+    var linkConfirm by remember { mutableStateOf<Pair<String, String>?>(null) } // code to label
+    suspend fun reloadDevices() { runCatching { devices = controller.call { it.devices() }.devices } }
+    fun previewTv(raw: String) {
+        scope.launch {
+            try {
+                linkConfirm = raw to controller.call { it.previewLink(raw) }.label
+                error = null
+            } catch (e: CommunityException) {
+                error = e.message
+            }
+        }
+    }
+    val scan = rememberQrScanner { scanned ->
+        when {
+            scanned == null -> Unit
+            scanned.trim().uppercase().startsWith("MUGILINK:") -> previewTv(scanned.trim())
+            else -> lookup(scanned)
+        }
+    }
+    LaunchedEffect(Unit) { reload(); reloadDevices() }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         // Friends tab only: a small invite row that scrolls away with the page (never covers the search box)
@@ -373,6 +405,61 @@ private fun PeoplePane(controller: CommunityController, open: (Screen) -> Unit, 
                 )
             }
         }
+
+        // Link a TV: the TV shows a code and QR; confirming here signs the TV in to this account.
+        SectionTitle("Your TVs")
+        Text(
+            "On the TV: MugiVerse TV → Social → Link this TV. Scan its QR or type the code.",
+            color = CommunityGlass.TextMuted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp),
+        )
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = tvCode, onValueChange = { tvCode = it.take(20) }, singleLine = true,
+                placeholder = { Text("XXXX-XXXX") }, colors = glassFieldColors(), modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = scan) { Icon(Icons.Rounded.QrCodeScanner, contentDescription = "Scan the TV's QR code (asks for the camera)", tint = CommunityGlass.IceBlue) }
+        }
+        GlassButton("Link TV", Modifier.padding(horizontal = 16.dp), enabled = tvCode.isNotBlank()) { previewTv(tvCode) }
+        devices.forEach { tv ->
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().smokedGlass().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(tv.label, color = CommunityGlass.Text)
+                    Text("Linked ${agoLabel(tv.createdAt)} · last used ${agoLabel(tv.lastSeenAt)}", color = CommunityGlass.TextMuted, fontSize = 13.sp)
+                }
+                TextButton(onClick = {
+                    scope.launch {
+                        runCatching { controller.call { it.unlinkDevice(tv.id) } }.onFailure { error = it.message }
+                        info = "${tv.label} was unlinked and signed out."
+                        reloadDevices()
+                    }
+                }) { Text("Unlink", color = CommunityGlass.TextMuted) }
+            }
+        }
+    }
+
+    linkConfirm?.let { (rawCode, label) ->
+        AlertDialog(
+            onDismissRequest = { linkConfirm = null },
+            title = { Text("Link \"$label\"?") },
+            text = { Text("This TV will sign in as you: your friends, chats and Watch Together. You can unlink it here any time.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        try {
+                            val done = controller.call { it.approveLink(rawCode) }
+                            devices = done.devices
+                            info = "${done.label} is linked. It signs in by itself in a few seconds."
+                            tvCode = ""
+                            error = null
+                        } catch (e: CommunityException) {
+                            error = e.message
+                        }
+                        linkConfirm = null
+                    }
+                }) { Text("Link", color = CommunityGlass.IceBlue) }
+            },
+            dismissButton = { TextButton(onClick = { linkConfirm = null }) { Text("Cancel", color = CommunityGlass.TextMuted) } },
+        )
     }
 
     confirm?.let { (normalized, found) ->
