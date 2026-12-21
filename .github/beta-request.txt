@@ -44,3 +44,5 @@ Chapter versions and backup improvements. Requested Dec 20 2026, 3rd.
 Retry after compile fixes.
 Extension and plugin updates in Alerts. Requested Dec 20 2026.
 Retry after import fix.
+
+Friends on by default (still under Experimental) + Link a TV. Requested Dec 21 2026, 1st.

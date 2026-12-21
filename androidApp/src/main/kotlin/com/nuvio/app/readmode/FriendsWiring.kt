@@ -30,9 +30,10 @@ internal object FriendsWiring {
 
     fun install(app: Application, modes: ReadModeController) {
         if (FriendsConfig.SERVER_URL.isBlank()) return
-        // Settings › Advanced › Experimental › Friends: off by default (one switch for the whole app)
+        // Settings › Advanced › Experimental › Friends: on by default (owner decision, Dec 21: joining still needs
+        // the owner's invite). Anyone who switched it off keeps it off.
         val prefs = app.getSharedPreferences("mugi_friends", android.content.Context.MODE_PRIVATE)
-        com.nuvio.app.friends.FriendsSwitch.enabled.value = prefs.getBoolean("experimental_on", false)
+        com.nuvio.app.friends.FriendsSwitch.enabled.value = prefs.getBoolean("experimental_on", true)
         com.nuvio.app.friends.FriendsSwitch.onChange = { on ->
             prefs.edit().putBoolean("experimental_on", on).apply()
             if (on) com.nuvio.app.friends.MugiFriendsAndroid.activity()?.let { runCatching { com.nuvio.app.friends.MugiFriendsAndroid.install(it) } }
