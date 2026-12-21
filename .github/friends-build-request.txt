@@ -1,9 +1,4 @@
-friends-beta-2
-Friends private beta 2.
-- Book page: Friends button (Share with friends, Read together, Send my extensions); never on Secret Library books
-- Cover badge is the library button: "✓ In library" / "+ Add to library", tap asks before removing
-- Book page background matched to the island (navy bar, teal-to-purple line and glow)
-- Send my extensions: share link, QR code, or a card in a Friends chat; your friend's app asks before adding
-- Shared books open your own Library search; Read in my app works
-
-- Settings › Advanced: Experimental Friends switch (off by default; turn it on to use Friends)
+friends-beta-4
+Friends private beta 4 (main line + Link a TV).
+- Everything from the main line (beta r840+), including the small Invite row on the Friends tab
+- Friends > Your TVs: link MugiVerse TV by scanning its QR or typing its code; list and unlink TVs
