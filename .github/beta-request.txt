@@ -50,3 +50,5 @@ Friends on by default (still under Experimental) + Link a TV. Requested Dec 21 2
 Library: automatic backups retry books, more sources, Wi-Fi only. Requested Dec 21 2026, 2nd.
 
 Book page: action row fix; Sources card backup status and Search now. Requested Dec 21 2026, 3rd.
+
+Library: novels find backups by their other names. Requested Dec 21 2026, 4th.
