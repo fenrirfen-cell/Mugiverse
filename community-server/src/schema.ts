@@ -44,6 +44,30 @@ export const DIRECTORY_SCHEMA: string[] = [
     created_at integer not null
   )`,
   `create index if not exists sessions_account on sessions(account_id)`,
+  // Linked devices (a TV signed in to the same account as the phone). Only key hashes and the
+  // public key are kept, plus a name the member chose ("Living room TV"); no device identifiers.
+  `create table if not exists linked_devices(
+    key_hash text primary key,
+    account_id text not null,
+    device_key text not null,
+    label text not null,
+    created_at integer not null,
+    last_seen_at integer not null
+  )`,
+  `create index if not exists linked_devices_account on linked_devices(account_id)`,
+  `create table if not exists link_requests(
+    id text primary key,
+    code_hash text not null unique,
+    key_hash text not null,
+    device_key text not null,
+    label text not null,
+    account_id text,
+    status text not null default 'pending',
+    expires_at integer not null,
+    created_at integer not null
+  )`,
+  // Which sessions belong to a linked device, so unlinking signs that device out.
+  `create table if not exists device_sessions(token_hash text primary key, key_hash text not null)`,
   `create table if not exists challenges(id text primary key, nonce text not null, purpose text not null, account_id text, expires_at integer not null)`,
   `create table if not exists age_locks(key_hash text primary key, until integer not null)`,
   `create table if not exists handle_reservations(handle_key text primary key, account_id text not null, until integer not null)`,

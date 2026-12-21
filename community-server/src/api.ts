@@ -115,6 +115,9 @@ async function route(request: Request, backend: Backend): Promise<Response> {
     if (!(await backend.verifyTurnstile(body.turnstile))) throw new ApiError(403, "turnstile", "Please complete the check and try again.");
     return json(await backend.dir("recover", body));
   }
+  // Linked devices, TV side (not signed in yet): show a code, wait for the phone, then sign in.
+  if (method === "POST" && at("link", "start")) return json(await backend.dir("startLink", await readBody(request)), 201);
+  if (method === "GET" && at("link", "status")) return json(await backend.dir("linkStatus", url.searchParams.get("id") ?? ""));
   if (method === "GET" && at("handles", "available")) {
     return json(await backend.dir("handleAvailable", url.searchParams.get("handle") ?? ""));
   }
@@ -137,6 +140,11 @@ async function route(request: Request, backend: Backend): Promise<Response> {
     return json({ ok: true });
   }
   if (method === "GET" && at("me")) return json(await backend.dir("me", session.accountId));
+  // Linked devices, phone side: confirm and link a TV's code; list and unlink TVs.
+  if (method === "POST" && at("link", "preview")) return json(await backend.dir("previewLink", session, (await readBody(request)).code));
+  if (method === "POST" && at("link", "approve")) return json(await backend.dir("approveLink", session, (await readBody(request)).code));
+  if (method === "GET" && at("devices")) return json(await backend.dir("devices", session));
+  if (method === "DELETE" && at("devices", "*")) return json(await backend.dir("unlinkDevice", session, path[1]));
   if (method === "PATCH" && at("me")) {
     const body = await readBody(request);
     if (body.handle !== undefined) await backend.dir("rename", session, body.handle);
