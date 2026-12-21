@@ -5,6 +5,15 @@ import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -39,6 +48,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -76,6 +86,14 @@ object MugiFriendsAndroid {
      */
     private fun watchForNews(context: Context) {
         val seen = context.getSharedPreferences("mugi_friends_seen", Context.MODE_PRIVATE)
+        // reading a chat recounts right away: the next message in it is news again, also for the background check
+        scope.launch {
+            controller.unread.drop(1).collect { u ->
+                if (controller.state.value !is com.mugiverse.community.state.CommunityState.Ready) return@collect
+                FriendsBridge.badge.value = FriendsBridge.badge.value.copy(requests = u.requests, chats = u.chats)
+                MugiFriendsNews.onCounted(context, "p${com.nuvio.app.features.profiles.ProfileRepository.activeProfileId}", FriendsBridge.badge.value)
+            }
+        }
         scope.launch {
             while (true) {
                 val foreground = androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentState
@@ -83,12 +101,14 @@ object MugiFriendsAndroid {
                 if (!FriendsSwitch.enabled.value) {
                     FriendsBridge.badge.value = FriendsBadge()
                     FriendsBridge.islandInvite.value = null
+                    MugiFriendsNews.stop(context, null)
                 } else if (foreground && controller.state.value is com.mugiverse.community.state.CommunityState.Ready) {
                     runCatching {
                         controller.refreshUnread()
                         val invites = controller.call { it.partyInvitations() }
                         val u = controller.unread.value
                         FriendsBridge.badge.value = FriendsBadge(requests = u.requests, chats = u.chats, invites = invites.size)
+                        MugiFriendsNews.onCounted(context, "p${com.nuvio.app.features.profiles.ProfileRepository.activeProfileId}", FriendsBridge.badge.value)
                         // each invitation shows on the island once per profile; the Friends row keeps counting it
                         val profile = "p${com.nuvio.app.features.profiles.ProfileRepository.activeProfileId}"
                         val fresh = invites.sortedByDescending { it.invitedAt }.firstOrNull { !seen.getBoolean("$profile:${it.partyId}", false) }
@@ -99,6 +119,9 @@ object MugiFriendsAndroid {
                     }
                 } else if (controller.state.value !is com.mugiverse.community.state.CommunityState.Ready) {
                     FriendsBridge.badge.value = FriendsBadge()
+                    if (controller.state.value is com.mugiverse.community.state.CommunityState.SignedOut) {
+                        MugiFriendsNews.stop(context, "p${com.nuvio.app.features.profiles.ProfileRepository.activeProfileId}")
+                    }
                 }
                 kotlinx.coroutines.delay(45_000)
             }
@@ -133,7 +156,33 @@ object MugiFriendsAndroid {
                 val invites = controller.call { it.partyInvitations() }
                 val u = controller.unread.value
                 FriendsBridge.badge.value = FriendsBadge(requests = u.requests, chats = u.chats, invites = invites.size)
+                activity()?.let {
+                    MugiFriendsNews.onCounted(it.applicationContext, "p${com.nuvio.app.features.profiles.ProfileRepository.activeProfileId}", FriendsBridge.badge.value)
+                }
             }
+        }
+    }
+
+    private var adding = false
+
+    /**
+     * Adds a friend's extensions after the yes. It runs on Friends' own scope: tied to the question box, closing the
+     * box cancelled it before anything was added (owner's report, Dec 21).
+     */
+    internal fun addExtensions(pack: String) {
+        val toast = com.nuvio.app.core.ui.NuvioToastController
+        if (adding) return toast.show("Still adding the last list. Try again in a moment.")
+        adding = true
+        toast.show("Adding extensions. This can take a few minutes, so keep MugiVerse open.", 6_000)
+        scope.launch {
+            val result = try {
+                FriendsBridge.applyExtensions?.invoke(pack) ?: "Extensions can't be added here."
+            } catch (e: Exception) {
+                "Couldn't add them: ${e.message ?: "unknown problem"}"
+            } finally {
+                adding = false
+            }
+            toast.show(result, 7_000)
         }
     }
 }
@@ -328,11 +377,21 @@ fun FriendsScreenHost() {
     }
     // asked from the Library (book page): open it now that Cinema is showing
     val asked by FriendsBridge.pendingOpen.collectAsState()
-    LaunchedEffect(asked) {
-        asked?.let { entry = it; FriendsBridge.pendingOpen.value = null }
+    val appShowing by FriendsBridge.appShowing.collectAsState()
+    LaunchedEffect(asked, appShowing) {
+        if (appShowing) asked?.let { entry = it; FriendsBridge.pendingOpen.value = null }
     }
     FriendsImportQuestion()
     val e = entry ?: return
+    // signed in for the first time on this phone: Android asks whether Friends may send notifications
+    val state by MugiFriendsAndroid.controller.state.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(state is com.mugiverse.community.state.CommunityState.Ready) {
+        MugiFriendsNews.clear(context)
+        if (state is com.mugiverse.community.state.CommunityState.Ready && MugiFriendsNews.shouldAsk(context)) {
+            runCatching { com.nuvio.app.features.notifications.EpisodeReleaseNotificationPlatform.requestAuthorization() }
+        }
+    }
     BackHandler {
         entry = null
         if (FriendsBridge.openedFromLibrary) {
@@ -366,7 +425,26 @@ fun FriendsScreenHost() {
             // the phone's Back inside Friends: out of a chat first, then out of Friends
             phoneBack = { enabled, onBack -> BackHandler(enabled = enabled, onBack = onBack) },
         )
+        FriendsToast(Modifier.align(androidx.compose.ui.Alignment.TopCenter))
     }
+}
+
+/** The app's short messages, drawn above Friends (the app's own ones show underneath this layer). */
+@Composable
+private fun FriendsToast(modifier: Modifier) {
+    val toast by com.nuvio.app.core.ui.NuvioToastController.currentToast.collectAsState()
+    val t = toast ?: return
+    LaunchedEffect(t.id) {
+        kotlinx.coroutines.delay(t.durationMillis)
+        com.nuvio.app.core.ui.NuvioToastController.dismiss(t.id)
+    }
+    val glass = com.mugiverse.community.ui.FriendsLook
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp)
+    androidx.compose.material3.Text(
+        t.message, color = com.mugiverse.community.ui.CommunityGlass.Text, fontSize = 14.sp,
+        modifier = modifier.windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 20.dp, vertical = 10.dp)
+            .clip(shape).background(glass.HeroFill).border(1.dp, glass.HeroRim, shape).padding(horizontal = 18.dp, vertical = 12.dp),
+    )
 }
 
 /** "Add these extensions?" for a friend's link or chat card: they run on this phone, so nothing is added without a yes. */
@@ -375,7 +453,6 @@ private fun FriendsImportQuestion() {
     val ask by FriendsBridge.pendingImport.collectAsState()
     val (pack, from) = ask ?: return
     val summary = androidx.compose.runtime.remember(pack) { FriendsBridge.describeExtensions?.invoke(pack) }
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
     androidx.compose.material3.AlertDialog(
         onDismissRequest = { FriendsBridge.pendingImport.value = null },
         title = { androidx.compose.material3.Text("Add these extensions?") },
@@ -389,10 +466,7 @@ private fun FriendsImportQuestion() {
         confirmButton = {
             if (summary != null) androidx.compose.material3.TextButton(onClick = {
                 FriendsBridge.pendingImport.value = null
-                scope.launch {
-                    val msg = FriendsBridge.applyExtensions?.invoke(pack) ?: "Extensions can't be added here."
-                    com.nuvio.app.core.ui.NuvioToastController.show(msg)
-                }
+                MugiFriendsAndroid.addExtensions(pack)
             }) { androidx.compose.material3.Text("Add all") }
         },
         dismissButton = {

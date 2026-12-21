@@ -267,6 +267,13 @@ open class MainActivity : AppCompatActivity() {
     }
 
     private fun handleIncomingAppIntent(intent: Intent?) {
+        // a Friends notification was tapped: Cinema, then Friends on top of it
+        if (intent?.getBooleanExtra(com.nuvio.app.friends.MugiFriendsNews.EXTRA_OPEN, false) == true) {
+            intent.removeExtra(com.nuvio.app.friends.MugiFriendsNews.EXTRA_OPEN)
+            com.nuvio.app.mugi.MugiModeRequest.request(com.nuvio.app.mugi.MugiMode.WATCH)
+            com.nuvio.app.friends.FriendsBridge.pendingOpen.value = com.nuvio.app.friends.FriendsEntry.Home
+            return
+        }
         val appUrl = (intent?.dataString ?: intent?.getStringExtra(LinkActivity.EXTRA_LINK))?.trim().orEmpty()
         if (appUrl.isBlank()) return
         // MugiVerse Friends (private beta): a friend's "Send my extensions" link asks before adding anything

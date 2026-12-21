@@ -149,6 +149,7 @@ internal fun AppGate(
     }
 
     var gateScreen by rememberSaveable { mutableStateOf(AppGateScreen.Loading.name) }
+    androidx.compose.runtime.SideEffect { com.nuvio.app.friends.FriendsBridge.appShowing.value = gateScreen == AppGateScreen.Main.name }
     var editingProfile by remember { mutableStateOf<NuvioProfile?>(null) }
     var autoSkipProfileSelection by rememberSaveable { mutableStateOf(false) }
     var profileSelectionLoading by rememberSaveable { mutableStateOf(false) }

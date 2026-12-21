@@ -49,6 +49,9 @@ object FriendsBridge {
     /** Friends asked from outside Cinema (the Library's book page): shown as soon as Cinema is up. */
     val pendingOpen = MutableStateFlow<FriendsEntry?>(null)
 
+    /** Past the profile chooser: Friends never opens over it (a notification can start the app there). */
+    val appShowing = MutableStateFlow(true)
+
     /** That request came from the Library: Back from Friends goes back there. */
     var openedFromLibrary: Boolean = false
     var returnToLibrary: (() -> Unit)? = null
@@ -85,6 +88,21 @@ object FriendsBridge {
 
 data class FriendsBadge(val requests: Int = 0, val chats: Int = 0, val invites: Int = 0) {
     val total: Int get() = requests + chats + invites
+
+    /** Only what grew since [seen]: reading one chat while another one waits isn't news. */
+    fun newSince(seen: FriendsBadge) = FriendsBadge(
+        requests = (requests - seen.requests).coerceAtLeast(0),
+        chats = (chats - seen.chats).coerceAtLeast(0),
+        invites = (invites - seen.invites).coerceAtLeast(0),
+    )
+
+    /** The phone notification: counts only, never a name, a title or a message. [chats] counts chats, not messages. */
+    val notificationText: String
+        get() = listOfNotNull(
+            chats.takeIf { it > 0 }?.let { if (it == 1) "New message" else "New messages in $it chats" },
+            requests.takeIf { it > 0 }?.let { if (it == 1) "New friend request" else "$it friend requests" },
+            invites.takeIf { it > 0 }?.let { if (it == 1) "Watch Party invitation" else "$it Watch Party invitations" },
+        ).joinToString(" · ")
 
     /** "1 invite · 2 new messages" (empty when nothing is new). */
     val summary: String

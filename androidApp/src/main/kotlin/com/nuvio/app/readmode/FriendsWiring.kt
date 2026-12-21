@@ -8,6 +8,7 @@ import com.nuvio.app.friends.FriendsBridge
 import com.nuvio.app.friends.FriendsConfig
 import com.nuvio.app.friends.FriendsEntry
 import eu.kanade.tachiyomi.EmbeddedHost
+import eu.kanade.tachiyomi.animeext.AniyomiExtensions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -146,14 +147,51 @@ internal object FriendsWiring {
         return repos + (if (watchPlugins > 0) ", plus $watchPlugins Cinema extension${if (watchPlugins == 1) "" else "s"}" else "")
     }
 
+    /** What a Cinema plugin kind has right now: its repositories and its in-app plugins (id to name). */
+    private class Have(val repos: Set<String>, val plugins: Map<String, String>)
+
+    private fun have(data: JSONObject?): Have {
+        val plugins = LinkedHashMap<String, String>()
+        data?.optJSONArray("installed")?.let { a ->
+            (0 until a.length()).mapNotNull { a.optJSONObject(it) }.forEach { p ->
+                p.optString("internalName").takeIf { it.isNotBlank() }?.let { id -> plugins[id] = p.optString("name", id) }
+            }
+        }
+        data?.optJSONArray("inApp")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.forEach { plugins[it] = it.substringAfterLast('.') } }
+        return Have(data?.strings("repos").orEmpty().toSet(), plugins)
+    }
+
+    private fun have(host: FenrirPluginHost): Have = have(host.backup()?.let { JSONObject(it) })
+
     private suspend fun apply(o: JSONObject): String {
-        var added = 0
+        var plugins = 0
+        var cinemaRepos = 0
+        val missing = mutableListOf<String>()
         // Cinema: the same repositories and in-app plugins (the hosts' own restore: adds what's missing, keeps yours)
         val cinema = o.optJSONObject("cinema")
-        listOfNotNull(FenrirPlugins.cloudStream, FenrirPlugins.aniyomi).forEach { host ->
-            val data = cinema?.optJSONObject(host.id) ?: return@forEach
+        listOf("cloudstream", "aniyomi").forEach { id ->
+            val data = cinema?.optJSONObject(id) ?: return@forEach
+            val wanted = have(data).plugins
+            val host = listOfNotNull(FenrirPlugins.cloudStream, FenrirPlugins.aniyomi).firstOrNull { it.id == id }
+            if (host == null) {
+                missing += wanted.values
+                return@forEach
+            }
             data.remove("showNsfw")
-            added += runCatching { host.restore(data.toString()) }.getOrDefault(0)
+            val before = have(host)
+            try {
+                host.restore(data.toString())
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("MugiFriends", "Adding $id extensions stopped", e) // what's missing is counted below
+            }
+            val after = have(host)
+            plugins += (after.plugins.keys - before.plugins.keys).size
+            cinemaRepos += (after.repos - before.repos).size
+            // ones installed as their own app are there too, just not "in-app"
+            val apart = if (id == "aniyomi") AniyomiExtensions.state.value.installed.map { it.pkg }.toSet() else emptySet()
+            missing += wanted.filterKeys { it !in after.plugins && it !in apart }.values
         }
         // Library: repositories only (each APK extension asks Android before installing, so you pick them)
         val lib = o.optJSONObject("library")
@@ -161,10 +199,18 @@ internal object FriendsWiring {
         if (lib != null) {
             libRepos = MugiFriendsLibrary.addMissing(MugiFriendsLibrary.Repos(lib.strings("manga"), lib.strings("novel"), lib.strings("js")))
         }
+        fun ies(n: Int) = if (n == 1) "repository" else "repositories"
         val parts = listOfNotNull(
-            added.takeIf { it > 0 }?.let { "$it Cinema extension${if (it == 1) "" else "s"}" },
-            libRepos.takeIf { it > 0 }?.let { "$it Library repositor${if (it == 1) "y" else "ies"} (pick extensions under Browse)" },
+            plugins.takeIf { it > 0 }?.let { "$it Cinema extension${if (it == 1) "" else "s"}" },
+            cinemaRepos.takeIf { it > 0 }?.let { "$it Cinema ${ies(it)}" },
+            libRepos.takeIf { it > 0 }?.let { "$it Library ${ies(it)} (pick extensions under Browse)" },
         )
-        return if (parts.isEmpty()) "You already had everything in that list." else "Added " + parts.joinToString(" and ") + "."
+        val done = when {
+            parts.isNotEmpty() -> "Added " + parts.joinToString(", ") + "."
+            missing.isEmpty() -> "You already had everything in that list."
+            else -> null
+        }
+        val failed = missing.takeIf { it.isNotEmpty() }?.let { "Couldn't add " + it.take(3).joinToString() + (if (it.size > 3) " and ${it.size - 3} more" else "") + ". Check your internet and try again." }
+        return listOfNotNull(done, failed).joinToString(" ")
     }
 }
