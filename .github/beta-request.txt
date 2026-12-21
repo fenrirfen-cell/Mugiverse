@@ -46,3 +46,5 @@ Extension and plugin updates in Alerts. Requested Dec 20 2026.
 Retry after import fix.
 
 Friends on by default (still under Experimental) + Link a TV. Requested Dec 21 2026, 1st.
+
+Library: automatic backups retry books, more sources, Wi-Fi only. Requested Dec 21 2026, 2nd.
