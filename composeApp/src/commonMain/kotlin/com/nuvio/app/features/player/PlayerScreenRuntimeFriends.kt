@@ -94,10 +94,41 @@ internal fun PlayerScreenRuntime.publishFriendsPlayback(positionMs: Long) {
     }
 }
 
+/**
+ * "Watching now" for the friends you chose (Friends › Privacy): 45 s after it starts, then every few minutes while it
+ * plays, and only when someone may see it. Never adult titles (or ones that can't be checked) or kids' profiles, and
+ * never the source.
+ */
+private suspend fun PlayerScreenRuntime.shareWatching(hook: com.nuvio.app.friends.FriendsWatchHook) {
+    var said = false
+    try {
+        while (true) {
+            kotlinx.coroutines.delay(if (said) 4 * 60_000L else 45_000L)
+            if (!playbackSnapshot.isPlaying || com.nuvio.app.mugi.MugiLocalProfiles.isKids) continue
+            val (key, adult) = friendsCatalog()
+            val name = title.trim()
+            if (key == null || adult != false || name.isEmpty()) continue
+            val type = if (key.startsWith("tmdb:movie:")) "movie" else "tv"
+            said = try {
+                hook.nowWatching(key, type, name.take(120))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                false
+            }
+            // nobody may see it, or the server said no: look again much later
+            if (!said) kotlinx.coroutines.delay(10 * 60_000L)
+        }
+    } finally {
+        if (said) hook.stoppedWatching()
+    }
+}
+
 /** Attaches the player to the party while the party's title / episode is the one playing. */
 @Composable
 internal fun PlayerScreenRuntime.BindFriendsEffects() {
     val hook = FriendsBridge.hook ?: return
+    LaunchedEffect(hook, parentMetaId, parentMetaType) { shareWatching(hook) }
     val inParty by hook.inParty.collectAsState()
     if (!inParty) return
     val catalog by produceState<Pair<String?, Boolean?>?>(null, parentMetaId, parentMetaType) { value = friendsCatalog() }

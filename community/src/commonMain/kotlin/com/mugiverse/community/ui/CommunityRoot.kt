@@ -58,6 +58,7 @@ internal sealed interface Screen {
     data class Room(val room: RoomInfo) : Screen
     data class OpenStory(val mediaKey: String, val mediaType: String, val title: String) : Screen
     data object Account : Screen
+    data object Privacy : Screen
     data object Moderation : Screen
     data class Party(val partyId: String, val code: String? = null) : Screen
     /** A party's chat, straight from the player. */
@@ -124,7 +125,7 @@ fun CommunityRoot(
                 } else {
                     val top = stack.last()
                     // Home and the chats draw behind the status bar themselves; the other screens start below it
-                    val ownsBars = top == Screen.Home || top is Screen.Conversation || top is Screen.Room
+                    val ownsBars = top == Screen.Home || top == Screen.Privacy || top is Screen.Conversation || top is Screen.Room
                     Box(if (ownsBars) Modifier.fillMaxSize() else Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) { when (top) {
                         // MugiVerse Friends (private-only): Friends replaces public Community.
                         Screen.Home -> saved.SaveableStateProvider("home") {
@@ -146,6 +147,7 @@ fun CommunityRoot(
                         is Screen.ShareTitle -> ShareTitleScreen(controller, top.story, top.mediaType, open, back, top.startWith)
                         Screen.ShareExtensions -> ShareExtensionsScreen(controller, back)
                         Screen.Account -> AccountScreen(controller, s.me, s.config, open, back)
+                        Screen.Privacy -> PrivacyScreen(controller, s.me, back)
                         Screen.Moderation -> ModerationCenter(controller, s.me, back)
                         is Screen.Party -> WatchPartyScreen(controller, top.partyId, top.code, s.me, open, back)
                         is Screen.PartyChat -> {

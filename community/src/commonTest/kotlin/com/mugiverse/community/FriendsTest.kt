@@ -80,4 +80,11 @@ class FriendsTest {
         assertTrue(report.contains("\"authorized\":true"))
         assertFalse(report.contains("\"text\""))
     }
+
+    @Test
+    fun privacyChosenMeansOnlyThoseFriends() {
+        val some = com.mugiverse.community.model.PrivacyWho("chosen", listOf("a"))
+        assertEquals(listOf(true, false, false), listOf(some.allows("a"), some.allows("b"), some.allows(null)))
+        assertEquals(listOf(false, true), listOf("nobody", "friends").map { com.mugiverse.community.model.PrivacyWho(it, listOf("a")).allows("a") })
+    }
 }

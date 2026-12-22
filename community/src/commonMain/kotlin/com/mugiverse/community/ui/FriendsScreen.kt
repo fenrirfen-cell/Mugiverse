@@ -39,6 +39,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.graphics.Color
 import com.mugiverse.community.model.PartyInfo
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.QrCode2
@@ -469,15 +471,9 @@ private fun PeoplePane(controller: CommunityController, open: (Screen) -> Unit, 
         GroupLabel("Settings & sharing")
         Column(Modifier.fillMaxWidth().groupCard()) {
             SettingRow(
-                "Show when I'm active", "Friends see only \"active recently\"",
-                tile = { IconTile(Icons.Rounded.Shield) },
-            ) {
-                Switch(
-                    checked = d?.showActivity == true, enabled = d != null,
-                    onCheckedChange = { on -> scope.launch { runCatching { controller.call { it.setPresence(on) } }; reload() } },
-                    colors = SwitchDefaults.colors(checkedTrackColor = Color(0xFF5CC4F5), checkedThumbColor = Color.White, uncheckedTrackColor = Color(0x1AFFFFFF), uncheckedBorderColor = Color(0x24FFFFFF)),
-                )
-            }
+                "Privacy", "Who sees what you watch",
+                tile = { IconTile(Icons.Rounded.Shield) }, onClick = { open(Screen.Privacy) },
+            ) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = FriendsLook.Muted) }
             RowDivider()
             SettingRow(
                 "Your TVs",
@@ -629,12 +625,13 @@ private fun PersonRow(name: String, avatar: String, subtitle: String?, actions: 
 
 /** Friends redesign: a person in a card (ring + green dot while active, dimmed when offline). */
 @Composable
-private fun CardPersonRow(name: String, avatar: String, subtitle: String?, active: Boolean, subtitleGreen: Boolean = false, actions: @Composable () -> Unit) {
+private fun CardPersonRow(name: String, avatar: String, subtitle: String?, active: Boolean, subtitleGreen: Boolean = false, extra: String? = null, actions: @Composable () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         FriendAvatar(avatar, active)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(name, color = if (active) CommunityGlass.Text else Color(0xFFD6E1EE), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             subtitle?.let { Text(it, color = if (subtitleGreen) FriendsLook.OnlineText else FriendsLook.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            extra?.let { Text(it, color = FriendsLook.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         actions()
     }
@@ -645,8 +642,14 @@ private fun FriendRow(controller: CommunityController, f: Friend, open: (Screen)
     var menu by remember { mutableStateOf(false) }
     var confirmBlock by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    CardPersonRow(f.handle, f.avatar, if (f.activeRecently) "Active recently" else "Offline", active = f.activeRecently, subtitleGreen = f.activeRecently) {
-        SoftButton("Message", onClick = {
+    val watching = f.watching
+    CardPersonRow(
+        f.handle, f.avatar,
+        when { watching != null -> "Watching ${watching.title}"; f.activeRecently -> "Active recently"; else -> "Offline" },
+        active = f.activeRecently || watching != null, subtitleGreen = f.activeRecently || watching != null,
+        extra = f.lately.takeIf { it.isNotEmpty() }?.joinToString(prefix = "Lately: ") { it.title },
+    ) {
+        HeaderIcon(Icons.Rounded.ChatBubbleOutline, "Message ${f.handle}", onClick = {
             scope.launch {
                 try {
                     val c = controller.call { it.createConversation(NewConversation(kind = "dm", with = f.id)) }

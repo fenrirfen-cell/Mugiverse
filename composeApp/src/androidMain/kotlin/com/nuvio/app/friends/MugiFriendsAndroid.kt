@@ -294,7 +294,7 @@ private class MugiCommunityHost(private val context: Context, private val activi
 }
 
 /** Joins the app's player to the active party (see FriendsBridge / PlayerScreenRuntimeFriends). */
-private class MugiWatchHook(private val controller: CommunityController, scope: CoroutineScope) : FriendsWatchHook {
+private class MugiWatchHook(private val controller: CommunityController, private val scope: CoroutineScope) : FriendsWatchHook {
     override val inParty: StateFlow<Boolean> = controller.activeParty.map { it != null }.stateIn(scope, SharingStarted.Eagerly, false)
     private var adapter: Adapter? = null
 
@@ -317,6 +317,13 @@ private class MugiWatchHook(private val controller: CommunityController, scope: 
         val a = adapter ?: return
         controller.activeParty.value?.updateSource(check(a, source))
     }
+
+    override suspend fun nowWatching(mediaKey: String, mediaType: String, title: String): Boolean {
+        if (!FriendsSwitch.enabled.value || controller.state.value !is com.mugiverse.community.state.CommunityState.Ready) return false
+        return controller.call { it.setWatching(mediaKey, mediaType, title) }
+    }
+
+    override fun stoppedWatching() { scope.launch { runCatching { controller.call { it.stopWatching() } } } }
 
     override fun onLocalPlay(positionMs: Long) { controller.activeParty.value?.onLocalPlay(positionMs) }
     override fun onLocalPause(positionMs: Long) { controller.activeParty.value?.onLocalPause(positionMs) }

@@ -177,6 +177,10 @@ interface FriendsWatchHook {
     fun onLocalPause(positionMs: Long)
     fun onLocalSeek(positionMs: Long)
 
+    /** What's playing, for the friends you share it with (Friends › Privacy). True when someone may see it. */
+    suspend fun nowWatching(mediaKey: String, mediaType: String, title: String): Boolean
+    fun stoppedWatching()
+
     /** The party's bar over the video; it comes and goes with the player's own controls. */
     @Composable
     fun Overlay(modifier: Modifier, controlsVisible: Boolean)
