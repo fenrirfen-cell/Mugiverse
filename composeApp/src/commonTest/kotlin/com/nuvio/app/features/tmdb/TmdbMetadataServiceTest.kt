@@ -434,4 +434,12 @@ class TmdbMetadataServiceTest {
         assertEquals("Chibi Maruko-chan", titles[57775])
         assertEquals("One Piece", titles[37854])
     }
+
+    @Test
+    fun `episodes made from tmdb are in order and use the show id`() {
+        fun e(title: String?) = TmdbEpisodeEnrichment(title = title, overview = null, thumbnail = null, airDate = "2021-12-07", runtimeMinutes = 22)
+        val videos = TmdbMetadataService.buildEpisodeVideos("tt14218830", mapOf((2 to 1) to e("Later"), (1 to 2) to e(null), (1 to 1) to e("Pilot")))
+        assertEquals(listOf("tt14218830:1:1", "tt14218830:1:2", "tt14218830:2:1"), videos.map { it.id })
+        assertEquals(listOf("Pilot", "Episode 2", "Later"), videos.map { it.title })
+    }
 }

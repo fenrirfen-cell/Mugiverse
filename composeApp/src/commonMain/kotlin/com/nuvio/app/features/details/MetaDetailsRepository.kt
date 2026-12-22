@@ -360,6 +360,8 @@ object MetaDetailsRepository {
     private const val FETCH_TIMEOUT_MS = 5_000L
     private const val METADATA_PROVIDER_READY_TIMEOUT_MS = 10_000L
     private const val TMDB_ENRICH_TIMEOUT_MS = 5_000L
+    /** The whole page and its episodes, not just extras. */
+    private const val TMDB_FALLBACK_TIMEOUT_MS = 12_000L
     private const val MDBLIST_ENRICH_TIMEOUT_MS = 5_000L
     private const val RELATED_TIMEOUT_MS = 8_000L
 
@@ -459,7 +461,7 @@ object MetaDetailsRepository {
     }
 
     private suspend fun tryFetchTmdbFallbackMeta(type: String, id: String): MetaDetails? =
-        withTimeoutOrNull(TMDB_ENRICH_TIMEOUT_MS) {
+        withTimeoutOrNull(TMDB_FALLBACK_TIMEOUT_MS) {
             TmdbMetadataService.fetchStandaloneMeta(
                 type = type,
                 id = id,

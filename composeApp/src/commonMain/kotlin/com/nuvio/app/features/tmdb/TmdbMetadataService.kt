@@ -745,13 +745,13 @@ object TmdbMetadataService {
         id: String,
         settings: TmdbSettings,
     ): MetaDetails? {
-        val tmdbId = id
-            .takeIf { it.startsWith("tmdb:", ignoreCase = true) }
-            ?.substringAfter(':')
-            ?.substringBefore(':')
-            ?.toIntOrNull()
-            ?: return null
         val tmdbType = normalizeMetaType(type)
+        // an IMDb id works too: shared titles and Watch Parties open with one, and a phone without a metadata
+        // add-on found nothing for them (owner's report, Dec 21)
+        val tmdbId = (
+            if (id.startsWith("tt", ignoreCase = true)) TmdbService.ensureTmdbId(id, tmdbType)
+            else id.takeIf { it.startsWith("tmdb:", ignoreCase = true) }?.substringAfter(':')?.substringBefore(':')
+        )?.toIntOrNull() ?: return null
         val enrichment = fetchEnrichment(
             tmdbId = tmdbId.toString(),
             mediaType = tmdbType,
@@ -759,13 +759,31 @@ object TmdbMetadataService {
             settings = settings,
         ) ?: return null
 
-        return buildStandaloneMeta(
+        val meta = buildStandaloneMeta(
             type = type,
             id = id,
             tmdbId = tmdbId,
             enrichment = enrichment,
         )
+        if (tmdbType != "tv") return meta
+        // without an add-on nobody else lists the episodes, and a show can't be played without them
+        val seasons = fetch<TmdbDetailsResponse>("tv/$tmdbId")?.numberOfSeasons?.coerceIn(0, 60) ?: 0
+        if (seasons == 0) return meta
+        val episodes = fetchEpisodeEnrichment(tmdbId.toString(), (1..seasons).toList(), settings.language)
+        // sources know episodes best by the show's IMDb id
+        val imdbId = id.takeIf { it.startsWith("tt", ignoreCase = true) }?.substringBefore(':') ?: TmdbService.tmdbToImdb(tmdbId, "tv")
+        return meta.copy(videos = buildEpisodeVideos(imdbId ?: "tmdb:$tmdbId", episodes))
     }
+
+    /** The episode list for a show page made from TMDB alone. Specials (season 0) are left out. */
+    internal fun buildEpisodeVideos(showId: String, episodes: Map<Pair<Int, Int>, TmdbEpisodeEnrichment>): List<com.nuvio.app.features.details.MetaVideo> =
+        episodes.entries.sortedWith(compareBy({ it.key.first }, { it.key.second })).map { (at, e) ->
+            val (season, episode) = at
+            com.nuvio.app.features.details.MetaVideo(
+                id = "$showId:$season:$episode", title = e.title ?: "Episode $episode", released = e.airDate, thumbnail = e.thumbnail,
+                seasonPoster = e.seasonPoster, season = season, episode = episode, overview = e.overview, runtime = e.runtimeMinutes,
+            )
+        }
 
     internal fun buildStandaloneMeta(
         type: String,

@@ -266,7 +266,11 @@ private class MugiCommunityHost(private val context: Context, private val activi
     override fun watchTogether(mediaKey: String, mediaType: String, title: String, episode: PartyEpisode?) {
         MugiFriendsAndroid.partyMedia.value = mediaKey to episode
         FriendsBridge.pendingWatch.value = FriendsWatchRequest(mediaKey, mediaType, title, episode?.season, episode?.episode)
-        scope.launch { FriendsNav.openTitle(mediaKey, mediaType) }
+        scope.launch {
+            FriendsNav.openTitle(mediaKey, mediaType)
+            // only the party's own episode syncs, so say which one to play
+            episode?.let { com.nuvio.app.core.ui.NuvioToastController.show("Play season ${it.season}, episode ${it.episode} to join the party.", 6_000) }
+        }
     }
 
     override suspend fun turnstileToken(siteKey: String): String? {
