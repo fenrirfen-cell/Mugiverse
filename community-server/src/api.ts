@@ -8,6 +8,8 @@ import { parseSpoilerScope } from "./lib/media.ts";
 import type { EvidenceItem, NewPost, PostView, Room } from "./room.ts";
 import type { PartyHub } from "./party.ts";
 import type { ShareHub } from "./share.ts";
+import { BUSY_LIMITS, type BusyHub, busyDevice, busyId, busyName, connectionOf } from "./busy.ts";
+import { sha256Hex } from "./lib/crypto.ts";
 
 type Methods<T> = { [K in keyof T]: T[K] extends (...args: infer A) => infer R ? (...args: A) => R : never };
 
@@ -19,6 +21,8 @@ export interface Backend {
   room<K extends keyof PartyHub & `party${string}`>(roomId: string, method: K, ...args: Parameters<Methods<PartyHub>[K]>): Promise<Awaited<ReturnType<Methods<PartyHub>[K]>>>;
   /** Screen sharing in private chats. */
   room<K extends keyof ShareHub & `share${"Now" | "Start" | "Posted" | "Stop"}`>(roomId: string, method: K, ...args: Parameters<Methods<ShareHub>[K]>): Promise<Awaited<ReturnType<Methods<ShareHub>[K]>>>;
+  /** Which of your own devices is using a debrid service ("busy:<fingerprint>" objects). */
+  room<K extends keyof BusyHub & `busy${string}`>(roomId: string, method: K, ...args: Parameters<Methods<BusyHub>[K]>): Promise<Awaited<ReturnType<Methods<BusyHub>[K]>>>;
   closeLive(roomId: string): Promise<void>;
   /** Closes one member's live connections in a room (account deleted or suspended). */
   closeLiveFor?(roomId: string, publicId: string): Promise<void>;
@@ -123,6 +127,23 @@ async function route(request: Request, backend: Backend): Promise<Response> {
   if (method === "GET" && at("link", "status")) return json(await backend.dir("linkStatus", url.searchParams.get("id") ?? ""));
   if (method === "GET" && at("handles", "available")) {
     return json(await backend.dir("handleAvailable", url.searchParams.get("handle") ?? ""));
+  }
+
+  // Your own devices sharing "this debrid service is in use". No account needed: the fingerprint is only known to them.
+  if (method === "POST" && path[0] === "debrid" && path.length === 2) {
+    const body = await readBody(request);
+    const device = busyDevice(body.device);
+    const ip = connectionOf(request.headers.get("cf-connecting-ip"));
+    // the address itself is never kept: only a short mark that differs per service
+    const net = async (id: string) => (await sha256Hex(`${id}|${ip}`)).slice(0, 16);
+    if (path[1] === "check") {
+      const ids = Array.isArray(body.ids) ? [...new Set(body.ids.map(busyId))] : [];
+      if (!ids.length || ids.length > BUSY_LIMITS.ids) throw new ApiError(400, "bad_id", "Bad request.");
+      return json({ services: Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await backend.room(`busy:${id}`, "busyCheck", device, await net(id))]))) });
+    }
+    const id = busyId(body.id);
+    if (path[1] === "playing") return json(await backend.room(`busy:${id}`, "busyPlaying", device, busyName(body.name), await net(id)));
+    if (path[1] === "stopped") return json(await backend.room(`busy:${id}`, "busyStopped", device));
   }
 
   // ---------------------------------------------------------------- room content (one Directory call)

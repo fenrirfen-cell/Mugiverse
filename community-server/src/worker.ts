@@ -8,6 +8,7 @@ import { Directory, type DirectorySecrets } from "./directory.ts";
 import { ApiError, DAY, DEFAULT_CONFIG, type Sql, systemClock } from "./lib/core.ts";
 import { Room } from "./room.ts";
 import { ShareHub, type ShareSocket } from "./share.ts";
+import { BUSY_LIMITS, BUSY_METHODS, BusyHub } from "./busy.ts";
 import { keepsMessages, SOCIAL_LIMITS } from "./social.ts";
 import { PartyHub, PartyRoom, type PartySocket, type SocketStore } from "./party.ts";
 import type { Presence } from "./party-session.ts";
@@ -190,6 +191,7 @@ interface ShareAttachment {
 export class CommunityRoom extends DurableObject<Env> {
   private room: Room;
   private shares: ShareHub;
+  private busy: BusyHub;
   private usage: Record<string, number> = {};
   private calls = 0;
   /** The room id (passed by the Worker with each call; kept for usage reports). */
@@ -202,6 +204,7 @@ export class CommunityRoom extends DurableObject<Env> {
       this.usage.rows_written = (this.usage.rows_written ?? 0) + written;
     });
     this.room = new Room(sql, systemClock);
+    this.busy = new BusyHub(sql, systemClock);
     this.shares = new ShareHub(sql, systemClock, () => ctx.getWebSockets("share").map((ws) => this.shareSocket(ws)));
     // Keep-alive pings are answered without waking the object (no billed duration).
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
@@ -238,6 +241,13 @@ export class CommunityRoom extends DurableObject<Env> {
       this.name = roomId;
       await this.ctx.storage.put("name", roomId);
     }
+    if (BUSY_METHODS.includes(method)) {
+      if (!roomId?.startsWith("busy:")) return { ok: false, error: { status: 404, code: "not_found", message: "Not found." } };
+      const result = await wrap(() => (this.busy as unknown as Record<string, (...a: unknown[]) => unknown>)[method].apply(this.busy, args));
+      // everything is deleted soon after the last player went quiet
+      if (method === "busyPlaying") await this.ctx.storage.setAlarm(Date.now() + BUSY_LIMITS.forMs + 60_000);
+      return result;
+    }
     if (["shareNow", "shareStart", "sharePosted", "shareStop"].includes(method)) {
       const share = (this.shares as unknown as Record<string, (...a: unknown[]) => unknown>)[method];
       const result = await wrap(() => share.apply(this.shares, args));
@@ -260,6 +270,11 @@ export class CommunityRoom extends DurableObject<Env> {
   async alarm(): Promise<void> {
     const now = Date.now();
     if (this.name === "unknown") this.name = (await this.ctx.storage.get<string>("name")) ?? "unknown";
+    if (this.name.startsWith("busy:")) {
+      await this.ctx.storage.deleteAll();
+      this.name = "unknown";
+      return;
+    }
     if (keepsMessages(this.name)) {
       // Story Rooms keep their messages while active; a year with no messages deletes them all
       // (the Directory gives members a month's notice and removes the room on the same schedule).

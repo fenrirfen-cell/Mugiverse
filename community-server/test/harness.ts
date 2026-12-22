@@ -11,6 +11,7 @@ import { ApiError, type Clock, type CommunityConfig, DEFAULT_CONFIG, type Sql } 
 import { b64urlEncode, challengeMessage, sha256, sha256Hex, utf8 } from "../src/lib/crypto.ts";
 import { Room } from "../src/room.ts";
 import { ShareHub, type ShareSocket } from "../src/share.ts";
+import { BUSY_METHODS, BusyHub } from "../src/busy.ts";
 
 export function memorySql(): Sql {
   const db = new DatabaseSync(":memory:");
@@ -40,7 +41,7 @@ export interface World {
   rooms: Map<string, Room>;
   /** Watch Party hubs with fake sockets (see FakeSocket). */
   parties: Map<string, { hub: PartyHub; sockets: FakeSocket[] }>;
-  call(method: string, path: string, body?: unknown, token?: string | null): Promise<{ status: number; data: any }>;
+  call(method: string, path: string, body?: unknown, token?: string | null, ip?: string): Promise<{ status: number; data: any }>;
   /** Screen sharing per chat, with fake sockets. */
   shares: Map<string, { hub: ShareHub; sockets: ShareSocket[] }>;
   turnstileOk: boolean;
@@ -93,6 +94,7 @@ export async function makeWorld(options: { inviteOnly?: boolean; privateOnly?: b
     }
     return r;
   };
+  const busy = new Map<string, BusyHub>();
   const shares = new Map<string, { hub: ShareHub; sockets: ShareSocket[] }>();
   const shareFor = (id: string) => {
     let s = shares.get(id);
@@ -112,9 +114,10 @@ export async function makeWorld(options: { inviteOnly?: boolean; privateOnly?: b
     turnstileOk: true,
     closedLive: [],
     inbox,
-    async call(method, path, body, token) {
+    async call(method, path, body, token, ip) {
       const headers: Record<string, string> = { "content-type": "application/json" };
       if (token) headers.authorization = `Bearer ${token}`;
+      if (ip) headers["cf-connecting-ip"] = ip;
       const response = await handleApi(
         new Request(`https://community.test${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }),
         backend,
@@ -134,6 +137,10 @@ export async function makeWorld(options: { inviteOnly?: boolean; privateOnly?: b
       }
     }) as Backend["dir"],
     room: (async (roomId: string, method: string, ...args: unknown[]) => {
+      if (BUSY_METHODS.includes(method)) {
+        if (!busy.has(roomId)) busy.set(roomId, new BusyHub(memorySql(), clock));
+        return wire((busy.get(roomId) as any)[method](...wire(args)));
+      }
       if (["shareNow", "shareStart", "sharePosted", "shareStop"].includes(method)) return wire(await (shareFor(roomId).hub as any)[method](...wire(args)));
       const target = roomId.startsWith("party:") && method.startsWith("party") ? partyFor(roomId).hub : roomFor(roomId);
       const result = wire(await (target as any)[method](...wire(args)));
