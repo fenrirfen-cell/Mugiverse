@@ -61,3 +61,4 @@ Friends chat: new look, press and hold a message for reactions, + for extensions
 Friends: Add all works again and says what it added; notifications for messages, friend requests and invitations while the app is closed (checked about every 15 minutes). Requested Dec 21 2026, 10th.
 Friends: new Watch Party tab (pick friends, pick a title, start), invite from a chat with a Join card, posters, Watch Party works for shows. Requested Dec 21 2026, 11th.
 Watch Party: joining opens the show on phones without a metadata add-on, with its episode list, and says which episode to play. Requested Dec 21 2026, 12th.
+Friends: pull down to refresh, refresh button in chats, chats keep up by themselves after the phone sleeps or changes networks. Requested Dec 21 2026, 13th.
