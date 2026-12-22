@@ -90,7 +90,8 @@ import org.json.JSONTokener
 
 /**
  * A drama site, playing inside MugiVerse. Pop-ups and jumps to other apps are stopped (with a short note and an
- * "Open it" for when you did want to go), and so are fake alert boxes inside the page ([ShortsGuard]). The site's own video ads still play.
+ * "Open it" for when you did want to go), and so are fake alert boxes inside the page ([ShortsGuard]). With "Block all ads"
+ * on, ad companies aren't loaded either; off, the site's own video ads still play.
  */
 class ShortsWatchActivity : ComponentActivity() {
     private class Note(val title: String, val text: String, val target: String?)
@@ -173,7 +174,9 @@ class ShortsWatchActivity : ComponentActivity() {
     private inner class Pages : WebViewClient() {
         /** Pop-up ad companies are never loaded (called off the main thread). */
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
-            if (!request.isForMainFrame && ShortsGuard.isPopupAdHost(request.url.host) && !ShortsRules.sameSite(request.url.host, host)) {
+            if (!request.isForMainFrame && !ShortsRules.sameSite(request.url.host, host) &&
+                (ShortsGuard.isPopupAdHost(request.url.host) || (ShortsStore.state.value.blocksAdsOn(host) && ShortsGuard.isAdHost(request.url.host)))
+            ) {
                 WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
             } else {
                 null
@@ -182,6 +185,7 @@ class ShortsWatchActivity : ComponentActivity() {
         override fun onPageCommitVisible(view: WebView, url: String?) {
             arriving = false
             view.evaluateJavascript(guardScript, null)
+            if (ShortsStore.state.value.blocksAdsOn(host)) view.evaluateJavascript(ShortsGuard.TIDY, null)
         }
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -400,6 +404,7 @@ class ShortsWatchActivity : ComponentActivity() {
     @Composable
     private fun TopRow(saved: Boolean, canSave: Boolean, onSave: () -> Unit, view: WebView) {
         var menu by remember { mutableStateOf(false) }
+        val data by ShortsStore.state.collectAsState()
         val shape = RoundedCornerShape(50)
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp).clip(shape).background(Color(0xFF2A1424)).border(1.dp, Color(0x33FFFFFF), shape).padding(horizontal = 4.dp),
@@ -425,6 +430,14 @@ class ShortsWatchActivity : ComponentActivity() {
                 BarIcon(Icons.Rounded.MoreVert, "More") { menu = true }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = ShortsColors.Panel) {
                     DropdownMenuItem(text = { Text("Reload", color = Color.White) }, onClick = { menu = false; view.reload() })
+                    if (data.blockAds) {
+                        val blocked = data.blocksAdsOn(host)
+                        DropdownMenuItem(text = { Text(if (blocked) "Video won't play? Allow ads here" else "Block ads here again", color = Color.White) }, onClick = {
+                            menu = false
+                            ShortsStore.allowAdsOn(host, blocked)
+                            view.reload()
+                        })
+                    }
                     DropdownMenuItem(text = { Text("Open in browser", color = Color.White) }, onClick = {
                         menu = false
                         view.url?.takeIf(ShortsRules::isWeb)?.let { u -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) } }

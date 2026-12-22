@@ -13,6 +13,6 @@ the household. Don't extend this to friends in other homes.
 - **Server** (live, branch `friends/debrid-in-use`, 117 tests): `community-server/src/busy.ts`, `POST /v1/debrid/check | playing | stopped`.
   Keeps a fingerprint, the device's name and a mark for its internet connection for 2.5 minutes, then deletes it. No sign-in, key or title.
 - **Same internet = no clash**: only a device on another connection counts. Only services switched on count (Real-Debrid by default).
-- **Off by default**: Settings > Debrid > Debrid at home > Avoid clashes, per profile and device. Nothing is sent while it's off.
+- **Off by default**: Settings > Library & Tracking > Integrations > Connected Services > Debrid at home > Avoid clashes, per profile and device. Nothing is sent while it's off.
 - **Limits**: links that don't say their service stay normal; other apps, downloads and external players aren't seen.
 - **Not built**: choosing services for another profile ("Who uses what" in the mockup). Each profile already has its own debrid page.

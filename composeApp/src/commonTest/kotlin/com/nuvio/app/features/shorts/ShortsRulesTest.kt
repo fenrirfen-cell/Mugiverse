@@ -109,6 +109,23 @@ class ShortsRulesTest {
         }
     }
 
+    @Test
+    fun blockAllAdsCanBeSwitchedBackAndAllowedPerSite() {
+        assertTrue(ShortsGuard.isAdHost("securepubads.g.doubleclick.net"))
+        assertTrue(ShortsGuard.isAdHost("imasdk.googleapis.com"))
+        assertFalse(ShortsGuard.isAdHost("fonts.googleapis.com"))
+        assertFalse(ShortsGuard.isAdHost("example.com"))
+        val data = ShortsData()
+        assertTrue(data.blocksAdsOn("www.example.com"))
+        val allowed = data.withAdsOn("www.example.com", ok = true)
+        assertFalse(allowed.blocksAdsOn("m.example.com"))
+        assertTrue(allowed.blocksAdsOn("other.com"))
+        assertTrue(allowed.withAdsOn("example.com", ok = false).blocksAdsOn("example.com"))
+        assertFalse(data.copy(blockAds = false).blocksAdsOn("other.com"))
+        // the switch off: pop-ups and scams are still stopped
+        assertTrue(ShortsGuard.isPopupAdHost("www.highcpmgate.com"))
+    }
+
     private fun drama(ep: Int, image: String? = null) = ShortDrama("https://example.com/w/$ep", "The Second Vow", "ReelHaven", "Episode $ep", image)
 
     @Test

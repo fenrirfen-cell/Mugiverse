@@ -25,6 +25,25 @@ object ShortsGuard {
         return base in networks || rotating.matches(base.substringBefore('.')) || list?.covers(host) == true
     }
 
+    /** "Block all ads": the big ad list, once loaded. */
+    @Volatile var ads: DomainList? = null
+
+    private val bigAds = setOf(
+        "doubleclick.net", "googlesyndication.com", "googleadservices.com", "amazon-adsystem.com", "adnxs.com", "taboola.com", "outbrain.com",
+        "criteo.com", "criteo.net", "pubmatic.com", "rubiconproject.com", "openx.net", "mgid.com", "revcontent.com", "smartadserver.com", "teads.tv",
+    )
+
+    /** Any ad company, banners and most video ads included. Only used while "Block all ads" is on. */
+    fun isAdHost(host: String?): Boolean {
+        val h = host?.lowercase() ?: return false
+        return h == "imasdk.googleapis.com" || ShortsRules.baseDomain(h) in bigAds || ads?.covers(h) == true
+    }
+
+    /** Takes away the empty frames that blocked ads leave behind. */
+    const val TIDY = "(function(){if(document.getElementById('mugi-tidy')||!document.documentElement)return;var s=document.createElement('style');s.id='mugi-tidy';" +
+        "s.textContent='ins.adsbygoogle,[id^=\"google_ads_\"],[id^=\"div-gpt-ad\"],iframe[src*=\"doubleclick.net\"],iframe[src*=\"googlesyndication.com\"],[id^=\"taboola-\"],.OUTBRAIN{display:none!important}';" +
+        "(document.head||document.documentElement).appendChild(s)})()"
+
     /** Runs in the page. Says [token] on the page's console each time it hides something. Plain text: no page data leaves the page. */
     fun script(token: String): String = SCRIPT.replace("@TOKEN@", token.filter { it.isLetterOrDigit() })
 

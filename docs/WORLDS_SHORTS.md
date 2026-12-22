@@ -26,6 +26,9 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
   flash for a moment), and the note shows once per visit. It runs in the main page only; when a new kind gets through, add its wording to `bait` or its host to `networks`.
 - **Ad and scam lists** (`ShortsLists`, `DomainList`): HaGeZi's pop-up ads and fake-site lists (GPL-3.0, like this app), loaded
   from jsDelivr when Shorts opens, renewed every 3 days. General ads aren't on them, so a site's own video ads still play.
+- **Block all ads** (owner, Dec 22): `ShortsData.blockAds`, on by default, switch at the bottom of Shorts; off = only pop-ups, scams
+  and fake boxes. On adds HaGeZi's Multi PRO mini list and hides empty ad frames. `adsOkOn` = sites where ads are let through
+  (three dots on the site), for players that won't start without them. Ads from the site's own address can't be blocked.
 - **Leaving a site**: even a tapped link to another website only gives the note with "Open it" (owner, Dec 22). Forwards are
   followed only while a page you opened yourself is still arriving.
 - **Pinned sites** (owner-approved mockup, page "Pinned sites"): `ShortSite.pinnedAt` (0 = not pinned; pins sort by it), shown

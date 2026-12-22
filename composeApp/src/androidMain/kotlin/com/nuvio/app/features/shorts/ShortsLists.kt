@@ -14,27 +14,36 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal object ShortsLists {
     private const val FROM = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/"
     /** File name to the fewest addresses a complete copy has. */
-    private val lists = listOf("popupads-onlydomains.txt" to 10_000, "fake-onlydomains.txt" to 1_000)
+    private val always = listOf("popupads-onlydomains.txt" to 10_000, "fake-onlydomains.txt" to 1_000)
+    /** "Block all ads": HaGeZi's Multi PRO mini, made for phones and browsers. Only fetched while the switch is on. */
+    private val allAds = "pro.mini-onlydomains.txt" to 20_000
     private const val FRESH_MS = 3L * 24 * 60 * 60 * 1000
     private const val RETRY_MS = 60L * 60 * 1000
     private const val MOST_BYTES = 12_000_000
     private val busy = AtomicBoolean(false)
     @Volatile private var tried = 0L
+    @Volatile private var triedAll = false
 
     fun prepare(context: Context) {
         val dir = File(context.applicationContext.filesDir, "shorts-lists")
+        val every = ShortsStore.state.value.blockAds
+        val lists = if (every) always + allAds else always
+        // switched on just now: don't wait for the next hour
+        if (every && !File(dir, allAds.first).exists() && triedAll != every) tried = 0
+        triedAll = every
         val now = System.currentTimeMillis()
         val old = lists.any { (name, _) -> File(dir, name).let { !it.exists() || now - it.lastModified() !in 0..FRESH_MS } } && now - tried !in 0..RETRY_MS
-        if (!old && ShortsGuard.list != null) return
+        val ready = ShortsGuard.list != null && (!every || ShortsGuard.ads != null)
+        if (!old && ready) return
         if (!busy.compareAndSet(false, true)) return
         Thread({
             try {
-                if (ShortsGuard.list == null) read(dir)
+                if (!ready) read(dir, every)
                 if (old) {
                     tried = now
                     dir.mkdirs()
                     val changed = lists.map { (name, least) -> runCatching { fetch(File(dir, name), least) }.getOrDefault(false) }
-                    if (changed.any { it }) read(dir)
+                    if (changed.any { it }) read(dir, every)
                 }
             } catch (_: Exception) {
                 // the built-in list stays in use
@@ -44,11 +53,20 @@ internal object ShortsLists {
         }, "shorts-lists").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }.start()
     }
 
-    private fun read(dir: File) {
-        val files = lists.map { File(dir, it.first) }.filter { it.exists() }
-        if (files.isEmpty()) return
-        val list = DomainList.of(files.asSequence().flatMap { it.readLines().asSequence() })
-        if (list.size > 0) ShortsGuard.list = list
+    private fun read(dir: File, every: Boolean) {
+        load(dir, always.map { it.first })?.let { ShortsGuard.list = it }
+        if (every) load(dir, listOf(allAds.first))?.let { ShortsGuard.ads = it }
+    }
+
+    private fun load(dir: File, names: List<String>): DomainList? {
+        val files = names.map { File(dir, it) }.filter { it.exists() }
+        if (files.isEmpty()) return null
+        val readers = files.map { it.bufferedReader() }
+        return try {
+            DomainList.of(readers.asSequence().flatMap { it.lineSequence() }).takeIf { it.size > 0 }
+        } finally {
+            readers.forEach { it.close() }
+        }
     }
 
     /** A half or wrong answer never replaces a good copy. */

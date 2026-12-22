@@ -30,7 +30,16 @@ data class ShortsData(
     val sites: List<ShortSite> = emptyList(),
     val saved: List<ShortDrama> = emptyList(),
     val last: ShortDrama? = null,
+    /** On: every ad company is blocked. Off: only pop-ups, scams and fake boxes. */
+    val blockAds: Boolean = true,
+    /** Sites (their base address) where you let the ads through, because the video needs them. */
+    val adsOkOn: Set<String> = emptySet(),
 ) {
+    fun blocksAdsOn(host: String?): Boolean = blockAds && (host == null || ShortsRules.baseDomain(host) !in adsOkOn)
+
+    fun withAdsOn(host: String, ok: Boolean): ShortsData =
+        ShortsRules.baseDomain(host).let { copy(adsOkOn = if (ok) adsOkOn + it else adsOkOn - it) }
+
     fun withSite(site: ShortSite): ShortsData {
         val host = ShortsRules.hostOf(site.url)
         val (same, others) = sites.partition { ShortsRules.sameSite(ShortsRules.hostOf(it.url), host) }
@@ -87,6 +96,8 @@ object ShortsStore {
     fun removeSite(site: ShortSite) = change { it.withoutSite(site) }
     fun opened(drama: ShortDrama) = change { it.opened(drama.copy(at = nowMs())) }
     fun toggleSaved(drama: ShortDrama) = change { it.toggled(drama) }
+    fun blockAds(on: Boolean) = change { it.copy(blockAds = on) }
+    fun allowAdsOn(host: String, ok: Boolean) = change { it.withAdsOn(host, ok) }
     fun forgetLast() = change { it.copy(last = null) }
 }
 

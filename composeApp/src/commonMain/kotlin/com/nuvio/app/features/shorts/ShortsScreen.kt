@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -47,6 +48,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -190,6 +193,7 @@ fun ShortsScreen(modifier: Modifier = Modifier) {
                     }
                 }
             }
+            item(key = "block-ads") { BlockAdsRow(data.blockAds) { ShortsStore.blockAds(it); ShortsBridge.prepare?.invoke() } }
         }
     }
 
@@ -421,6 +425,30 @@ private fun SiteRow(site: ShortSite, onOpen: () -> Unit, onHold: () -> Unit) {
     }
 }
 
+/** Block all ads, or go back to stopping only pop-ups and scams. */
+@Composable
+private fun BlockAdsRow(on: Boolean, onChange: (Boolean) -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 6.dp).clip(shape).background(Color(0x1AFF9DB4)).border(1.dp, MugiGlass.Edge, shape)
+            .toggleable(value = on, role = Role.Switch, onValueChange = onChange).padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(Icons.Outlined.Shield, null, tint = ShortsColors.Rose, modifier = Modifier.size(24.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Block all ads", color = MugiModern.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                if (on) "Banners and most video ads too. If a video won't play, turn this off." else "Off: only pop-ups, scams and fake alerts are stopped.",
+                color = Color(0xFFDDCBD5), fontSize = 13.sp, lineHeight = 18.sp,
+            )
+        }
+        Switch(
+            checked = on, onCheckedChange = null,
+            colors = SwitchDefaults.colors(checkedThumbColor = ShortsColors.Ink, checkedTrackColor = ShortsColors.Rose, uncheckedThumbColor = MugiModern.Muted, uncheckedTrackColor = Color(0x33FFFFFF), uncheckedBorderColor = Color(0x55FFFFFF)),
+        )
+    }
+}
+
 @Composable
 private fun FirstSiteCard(onAdd: () -> Unit) {
     val shape = RoundedCornerShape(18.dp)
@@ -442,6 +470,7 @@ private fun FirstSiteCard(onAdd: () -> Unit) {
 private fun AddSiteSheet(pin: Boolean, onDone: () -> Unit) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
+    val blockAds = ShortsStore.state.collectAsState().value.blockAds
     var link by rememberSaveable { mutableStateOf("") }
     var checking by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
@@ -511,7 +540,7 @@ private fun AddSiteSheet(pin: Boolean, onDone: () -> Unit) {
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Icon(Icons.Outlined.Shield, null, tint = ShortsColors.Rose, modifier = Modifier.size(22.dp))
-                Text("Pop-ups and jumps to other apps are stopped. The site's own video ads still play.", color = Color(0xFFE8D8E1), fontSize = 14.sp, lineHeight = 20.sp)
+                Text(if (blockAds) "Pop-ups, scams and most ads are stopped. If a video won't play, let the ads through on that site." else "Pop-ups and jumps to other apps are stopped. The site's own video ads still play.", color = Color(0xFFE8D8E1), fontSize = 14.sp, lineHeight = 20.sp)
             }
             if (checking) {
                 Box(Modifier.fillMaxWidth().height(50.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = ShortsColors.Rose, modifier = Modifier.size(28.dp)) }
