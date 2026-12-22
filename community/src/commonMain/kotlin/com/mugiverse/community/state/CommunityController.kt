@@ -451,11 +451,9 @@ class CommunityController(
      */
     fun sendInviteCards(partyId: String, episode: com.mugiverse.community.model.PartyEpisode?, friends: List<String>, chatId: String?) {
         scope.launch {
-            if (chatId != null) {
-                runCatching { postInviteCard(partyId, episode, chatId) }
-                // friends invited from outside this chat still get theirs
-            }
             val inChat = chatId?.let { id -> chats.chat(id)?.info?.members?.map { it.id } }.orEmpty().toSet()
+            // only when someone here is invited; friends from outside this chat get theirs in their own chat
+            if (chatId != null && friends.any { it in inChat }) runCatching { postInviteCard(partyId, episode, chatId) }
             friends.filter { it !in inChat }.forEach { friend ->
                 runCatching {
                     val dm = call { it.createConversation(com.mugiverse.community.model.NewConversation(kind = "dm", with = friend)) }

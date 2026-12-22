@@ -248,10 +248,12 @@ internal fun RoomScreen(
             kotlinx.coroutines.delay(30_000)
         }
     }
-    val partyCards = PartyCards(
-        states = partyStates, nameOf = { authors[it]?.handle ?: "A friend" }, friend = friend?.handle,
-        onAnswered = { id, state -> partyStates[id] = state },
-    )
+    val partyCards = remember(room.id, friend?.handle) {
+        PartyCards(
+            states = partyStates, nameOf = { authors[it]?.handle ?: "A friend" }, friend = friend?.handle,
+            onAnswered = { id, state -> partyStates[id] = state },
+        )
+    }
     val others = conversation?.members.orEmpty().filter { it.id != me.id }
 
     val root = remember { arrayOfNulls<LayoutCoordinates>(1) }
