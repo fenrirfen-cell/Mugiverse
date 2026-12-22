@@ -10,6 +10,7 @@ import type { Presence } from "../src/party-session.ts";
 import { ApiError, type Clock, type CommunityConfig, DEFAULT_CONFIG, type Sql } from "../src/lib/core.ts";
 import { b64urlEncode, challengeMessage, sha256, sha256Hex, utf8 } from "../src/lib/crypto.ts";
 import { Room } from "../src/room.ts";
+import { ShareHub, type ShareSocket } from "../src/share.ts";
 
 export function memorySql(): Sql {
   const db = new DatabaseSync(":memory:");
@@ -40,6 +41,8 @@ export interface World {
   /** Watch Party hubs with fake sockets (see FakeSocket). */
   parties: Map<string, { hub: PartyHub; sockets: FakeSocket[] }>;
   call(method: string, path: string, body?: unknown, token?: string | null): Promise<{ status: number; data: any }>;
+  /** Screen sharing per chat, with fake sockets. */
+  shares: Map<string, { hub: ShareHub; sockets: ShareSocket[] }>;
   turnstileOk: boolean;
   closedLive: string[];
   inbox: string[];
@@ -90,7 +93,18 @@ export async function makeWorld(options: { inviteOnly?: boolean; privateOnly?: b
     }
     return r;
   };
+  const shares = new Map<string, { hub: ShareHub; sockets: ShareSocket[] }>();
+  const shareFor = (id: string) => {
+    let s = shares.get(id);
+    if (!s) {
+      const sockets: ShareSocket[] = [];
+      s = { hub: new ShareHub(roomFor(id).sql, clock, () => sockets), sockets };
+      shares.set(id, s);
+    }
+    return s;
+  };
   const world: World = {
+    shares,
     clock,
     directory,
     rooms,
@@ -120,6 +134,7 @@ export async function makeWorld(options: { inviteOnly?: boolean; privateOnly?: b
       }
     }) as Backend["dir"],
     room: (async (roomId: string, method: string, ...args: unknown[]) => {
+      if (["shareNow", "shareStart", "sharePosted", "shareStop"].includes(method)) return wire(await (shareFor(roomId).hub as any)[method](...wire(args)));
       const target = roomId.startsWith("party:") && method.startsWith("party") ? partyFor(roomId).hub : roomFor(roomId);
       const result = wire(await (target as any)[method](...wire(args)));
       if (roomId.startsWith("party:") && ["create", "react", "deleteOwn", "remove", "approve", "holdForReview", "purgeAuthor"].includes(method)) partyFor(roomId).hub.chatChanged();

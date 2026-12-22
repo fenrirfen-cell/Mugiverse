@@ -40,10 +40,14 @@ export interface PostView {
 
 /** A shared or recommended title (or several). Artwork is looked up by each app from public catalogs. */
 export interface TitleCard {
-  kind: "share" | "recommend" | "extensions" | "party";
+  kind: "share" | "recommend" | "extensions" | "party" | "screen";
   titles: { format: string; title: string; author: string | null; year: number | null; mediaKey: string | null }[];
   /** kind "extensions" only: a friend's extension list, packed on their phone (repository addresses and plugin names). */
   pack?: string;
+  /** kind "screen" only: a screen share in this chat; [minutes] once it's over. */
+  shareId?: string;
+  sound?: boolean;
+  minutes?: number;
   /** kind "party" only: an invitation to the sender's Watch Party (the title is the party's). */
   partyId?: string;
   season?: number;
@@ -181,6 +185,14 @@ export class Room {
       this.clock.now(), post.review ? 1 : 0, post.card ? JSON.stringify(post.card) : null,
     );
     return this.view(this.get(id)!, viewer);
+  }
+
+  /** A screen share is over: its card says how long it ran. */
+  finishShare(postId: string, minutes: number): void {
+    const row = this.get(postId);
+    if (!row || row.card == null) return;
+    const card = JSON.parse(row.card as string) as TitleCard;
+    if (card.kind === "screen") this.sql.exec(`update posts set card = ? where id = ?`, JSON.stringify({ ...card, minutes }), postId);
   }
 
   react(viewer: Viewer, postId: string, reaction: string, on: boolean): PostView {

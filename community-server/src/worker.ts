@@ -7,6 +7,7 @@ import { auditKeysFromEnv, type Checkpoint, type CheckpointStore } from "./audit
 import { Directory, type DirectorySecrets } from "./directory.ts";
 import { ApiError, DAY, DEFAULT_CONFIG, type Sql, systemClock } from "./lib/core.ts";
 import { Room } from "./room.ts";
+import { ShareHub, type ShareSocket } from "./share.ts";
 import { keepsMessages, SOCIAL_LIMITS } from "./social.ts";
 import { PartyHub, PartyRoom, type PartySocket, type SocketStore } from "./party.ts";
 import type { Presence } from "./party-session.ts";
@@ -174,10 +175,21 @@ export class CommunityAuditCheckpoints extends DurableObject<Env> {
   }
 }
 
-const CHANGES = new Set(["create", "react", "deleteOwn", "remove", "approve", "holdForReview", "purgeAuthor"]);
+const CHANGES = new Set(["create", "react", "deleteOwn", "remove", "approve", "holdForReview", "purgeAuthor", "finishShare"]);
+
+interface ShareAttachment {
+  publicId: string;
+  conn: string;
+  host: boolean;
+  shareId: string;
+  joinedAt: number;
+  windowStart: number;
+  count: number;
+}
 
 export class CommunityRoom extends DurableObject<Env> {
   private room: Room;
+  private shares: ShareHub;
   private usage: Record<string, number> = {};
   private calls = 0;
   /** The room id (passed by the Worker with each call; kept for usage reports). */
@@ -185,16 +197,30 @@ export class CommunityRoom extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.room = new Room(sqlOf(ctx.storage, (read, written) => {
+    const sql = sqlOf(ctx.storage, (read, written) => {
       this.usage.rows_read = (this.usage.rows_read ?? 0) + read;
       this.usage.rows_written = (this.usage.rows_written ?? 0) + written;
-    }), systemClock);
+    });
+    this.room = new Room(sql, systemClock);
+    this.shares = new ShareHub(sql, systemClock, () => ctx.getWebSockets("share").map((ws) => this.shareSocket(ws)));
     // Keep-alive pings are answered without waking the object (no billed duration).
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
 
   private directory() {
     return this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory"));
+  }
+
+  private shareSocket(ws: WebSocket): ShareSocket {
+    const a = ws.deserializeAttachment() as ShareAttachment;
+    const socket: ShareSocket = {
+      ...a,
+      seenAt: Math.max(a.joinedAt, this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0),
+      send: (text) => ws.send(text),
+      close: (code, reason) => ws.close(code, reason),
+      save: () => ws.serializeAttachment({ ...a, windowStart: socket.windowStart, count: socket.count }),
+    };
+    return socket;
   }
 
   /** Usage is sent to the Directory every 50 calls (one extra request per 50). */
@@ -211,6 +237,12 @@ export class CommunityRoom extends DurableObject<Env> {
     if (roomId && this.name === "unknown") {
       this.name = roomId;
       await this.ctx.storage.put("name", roomId);
+    }
+    if (["shareNow", "shareStart", "sharePosted", "shareStop"].includes(method)) {
+      const share = (this.shares as unknown as Record<string, (...a: unknown[]) => unknown>)[method];
+      const result = await wrap(() => share.apply(this.shares, args));
+      await this.countCall();
+      return result;
     }
     const fn = (this.room as unknown as Record<string, unknown>)[method];
     if (typeof fn !== "function" || method === "constructor" || method === "prune") return { ok: false, error: { status: 404, code: "not_found", message: "Not found." } };
@@ -250,6 +282,18 @@ export class CommunityRoom extends DurableObject<Env> {
     if (request.headers.get("upgrade") !== "websocket") return new Response("Not found", { status: 404 });
     const member = request.headers.get("x-member") ?? "unknown";
     const pair = new WebSocketPair();
+    const shareId = request.headers.get("x-share");
+    if (shareId) {
+      const host = request.headers.get("x-share-host") === "1";
+      const allowed = await wrap(() => this.shares.shareAccess(member, shareId, host));
+      if (!allowed.ok) return new Response(null, { status: allowed.error.status });
+      // the member tag closes it too when they're signed out, suspended or removed
+      this.ctx.acceptWebSocket(pair[1], [`member:${member}`, "share"]);
+      const attachment: ShareAttachment = { publicId: member, conn: crypto.randomUUID(), host, shareId, joinedAt: Date.now(), windowStart: 0, count: 0 };
+      pair[1].serializeAttachment(attachment);
+      this.shares.connected(this.shareSocket(pair[1]));
+      return new Response(null, { status: 101, webSocket: pair[0] });
+    }
     // Tagged with the member's random public id so their connections can be closed on deletion or suspension.
     this.ctx.acceptWebSocket(pair[1], [`member:${member}`]);
     pair[1].send(JSON.stringify({ type: "hello" }));
@@ -260,6 +304,7 @@ export class CommunityRoom extends DurableObject<Env> {
   async notify(event: Record<string, unknown>): Promise<void> {
     const text = JSON.stringify(event);
     for (const socket of this.ctx.getWebSockets()) {
+      if (this.ctx.getTags(socket).includes("share")) continue; // connection messages only
       try {
         socket.send(text);
       } catch {
@@ -288,11 +333,13 @@ export class CommunityRoom extends DurableObject<Env> {
     }
   }
 
-  async webSocketMessage(): Promise<void> {
-    // Clients only send keep-alive pings (answered automatically); anything else is ignored.
+  async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    // Chat listeners only send keep-alive pings (answered automatically); anything else from them is ignored.
+    if (this.ctx.getTags(ws).includes("share")) this.shares.message(this.shareSocket(ws), message);
   }
 
   async webSocketClose(socket: WebSocket, code: number): Promise<void> {
+    if (this.ctx.getTags(socket).includes("share")) this.shares.disconnected(this.shareSocket(socket));
     try {
       socket.close(code, "bye");
     } catch {
@@ -498,6 +545,15 @@ async function upgrade(request: Request, env: Env, backend: Backend, url: URL): 
     // Members only for private chats (checked on the server), public rooms as before.
     const info = await backend.dir("openRoom", session, roomId);
     return env.ROOMS.get(env.ROOMS.idFromName(info.id)).fetch(new Request("https://room/live", { headers: { upgrade: "websocket", "x-member": session.publicId } }));
+  }
+  // Screen sharing: members of the chat only; the room checks that the share is on and who is sharing.
+  const share = url.pathname.match(/^\/v1\/rooms\/([^/]+)\/share\/live$/);
+  if (share) {
+    const session = await backend.dir("authenticate", token);
+    const info = await backend.dir("openRoom", session, decodeURIComponent(share[1]));
+    if (!info.id.startsWith("conv:")) return new Response("Not found", { status: 404 });
+    const headers = { upgrade: "websocket", "x-member": session.publicId, "x-share": url.searchParams.get("id") ?? "none", "x-share-host": url.searchParams.get("host") === "1" ? "1" : "0" };
+    return env.ROOMS.get(env.ROOMS.idFromName(info.id)).fetch(new Request("https://room/share", { headers }));
   }
   // Watch Party live connection: membership checked here, then handed to the party object.
   const party = url.pathname.match(/^\/v1\/parties\/([A-Za-z0-9_-]{1,64})\/live$/);

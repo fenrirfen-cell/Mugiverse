@@ -472,6 +472,29 @@ async function roomRoute(request: Request, backend: Backend, url: URL, path: str
     const posts = await backend.room(room.id, "list", viewer, { before: num("before"), after: num("after"), limit: num("limit") ?? config.limits.pageSize });
     return json(await withAuthors(backend, posts));
   }
+  // Screen sharing (private chats only): the server announces it and introduces the phones; it never carries the picture.
+  if (path.length === 3 && path[2] === "share") {
+    if (!room.id.startsWith("conv:")) throw new ApiError(404, "not_found", "Not found.");
+    if (method === "GET") return json({ share: await backend.room(room.id, "shareNow") });
+    if (method === "POST") {
+      const body = await readBody(request);
+      const sound = body.sound === true;
+      const spoiler = parseSpoilerScope({ kind: "none" }, room.kind === "story");
+      const prepared = await backend.dir("preparePost", session, room, "", true, []);
+      const started = await backend.room(room.id, "shareStart", session.publicId, sound);
+      if (started.replaced) await backend.room(room.id, "finishShare", started.replaced.postId, started.replaced.minutes);
+      const card = { kind: "screen" as const, titles: [], shareId: started.id, sound };
+      const post: NewPost = { author: session.publicId, body: "", replyTo: null, tags: [], spoiler, sticker: null, review: false, card };
+      const created = await backend.room(room.id, "create", viewer, post);
+      await backend.room(room.id, "sharePosted", started.id, created.id);
+      return json({ id: started.id, posts: [created], authors: [prepared.me] }, 201);
+    }
+    if (method === "DELETE") {
+      const over = await backend.room(room.id, "shareStop", session.publicId, url.searchParams.get("id") ?? "");
+      if (over) await backend.room(room.id, "finishShare", over.postId, over.minutes);
+      return json({ ok: true });
+    }
+  }
   if (method === "POST" && at("rooms", "*", "posts")) {
     const body = await readBody(request);
     const sticker = body.sticker ?? null;
