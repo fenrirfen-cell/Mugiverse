@@ -107,6 +107,7 @@ internal fun PlayerStreamList(
         }
 
         else -> {
+            LaunchedEffect(Unit) { com.nuvio.app.features.debrid.DebridTurns.watch() }
             val streamKeys = remember(streams) { streams.stablePlayerKeys() }
             val currentStreamIndex = remember(streams, currentStream) {
                 streams.currentPlayerStreamIndex(currentStream)

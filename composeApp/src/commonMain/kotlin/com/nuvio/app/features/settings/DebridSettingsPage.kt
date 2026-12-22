@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,6 +71,7 @@ import com.nuvio.app.features.debrid.DebridStreamSortCriterion
 import com.nuvio.app.features.debrid.DebridStreamSortDirection
 import com.nuvio.app.features.debrid.DebridStreamSortKey
 import com.nuvio.app.features.debrid.DebridStreamVisualTag
+import com.nuvio.app.features.debrid.DebridTurns
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
@@ -352,6 +354,8 @@ internal fun LazyListScope.debridSettingsContent(
             }
     }
 
+    debridAtHomeSection(isTablet, settings)
+
     if (!settings.canResolvePlayableLinks) {
         debridLearnMoreFooterItem(isTablet)
         return
@@ -547,6 +551,51 @@ internal fun LazyListScope.debridSettingsContent(
     }
 
     debridLearnMoreFooterItem(isTablet)
+}
+
+/** Debrid at home (owner-approved mockup, Dec 22). */
+private fun LazyListScope.debridAtHomeSection(isTablet: Boolean, settings: DebridSettings) {
+    if (!DebridTurns.available) return
+    item(key = "debrid-at-home") {
+        val inUse by DebridTurns.inUse.collectAsState()
+        val choice by DebridTurns.choice.collectAsState()
+        val known = remember(settings, inUse) { DebridTurns.known(settings) }
+        LaunchedEffect(Unit) { DebridTurns.watch() }
+        SettingsSection(title = "Debrid at home", isTablet = isTablet) {
+            SettingsGroup(isTablet = isTablet) {
+                SettingsSwitchRow(
+                    title = "Avoid clashes",
+                    description = "Greys out links of a service that's already playing on another of your devices. Only for you and the people you live with.",
+                    checked = choice.on,
+                    isTablet = isTablet,
+                    onCheckedChange = { DebridTurns.setChoice(choice.copy(on = it)) },
+                )
+                if (choice.on) {
+                    known.forEach { provider ->
+                        val now = inUse[provider.id]
+                        SettingsGroupDivider(isTablet = isTablet)
+                        SettingsSwitchRow(
+                            title = provider.displayName,
+                            description = when {
+                                now?.away != null -> "Playing on ${now.away}"
+                                now?.here != null -> "Playing on ${now.here}, on this same internet"
+                                else -> "Free"
+                            },
+                            checked = provider.id in choice.guarded,
+                            isTablet = isTablet,
+                            onCheckedChange = { on -> DebridTurns.setChoice(choice.copy(guarded = if (on) choice.guarded + provider.id else choice.guarded - provider.id)) },
+                        )
+                    }
+                    SettingsGroupDivider(isTablet = isTablet)
+                    DebridInfoRow(
+                        isTablet = isTablet,
+                        text = if (known.isEmpty()) "Your services show up here after you open a list of links once."
+                        else "On = one place at a time. Real-Debrid needs that; devices on the same internet are fine. Your keys are never sent.",
+                    )
+                }
+            }
+        }
+    }
 }
 
 private fun LazyListScope.debridLearnMoreFooterItem(isTablet: Boolean) {

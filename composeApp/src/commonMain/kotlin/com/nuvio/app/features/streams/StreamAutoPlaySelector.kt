@@ -80,6 +80,9 @@ object StreamAutoPlaySelector {
         debridEnabled: Boolean = true,
         activeResolverProviderId: String? = null,
     ): StreamAutoPlayEvaluation {
+        // Debrid at home: never picks a link whose service is playing on another of your devices
+        @Suppress("NAME_SHADOWING")
+        val streams = streams.filter { com.nuvio.app.features.debrid.DebridTurns.takenBy(it) == null }
         if (streams.isEmpty()) return StreamAutoPlayEvaluation()
 
         val sourceScopedStreams = when (source) {

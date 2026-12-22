@@ -41,6 +41,7 @@ object DebridSettingsRepository {
     }
 
     fun onProfileChanged() {
+        DebridTurns.onProfileChanged()
         loadFromDisk()
     }
 

@@ -727,6 +727,7 @@ internal fun StreamList(
         StreamBadgeSettingsRepository.uiState
     }.collectAsStateWithLifecycle()
 
+    LaunchedEffect(Unit) { com.nuvio.app.features.debrid.DebridTurns.watch() }
     val listState = rememberLazyListState()
     // As on TV, picking another addon filter starts at the top of its results. Only a change of
     // filter does it, so the position kept when coming back from the player stays.

@@ -162,7 +162,11 @@ object DirectDebridPlaybackResolver {
             return DirectDebridPlayableResult.Success(stream)
         }
         return when (val result = resolve(stream, season, episode, forceRefresh)) {
-            is DirectDebridResolveResult.Success -> DirectDebridPlayableResult.Success(stream.withResolvedDebridUrl(result))
+            is DirectDebridResolveResult.Success -> {
+                (DebridProviders.byId(stream.clientResolve?.service)?.id ?: DebridSettingsRepository.snapshot().activeResolverProviderId)
+                    ?.let { DebridTurns.resolvedWith(it, result.url) }
+                DirectDebridPlayableResult.Success(stream.withResolvedDebridUrl(result))
+            }
             DirectDebridResolveResult.MissingApiKey -> DirectDebridPlayableResult.MissingApiKey
             DirectDebridResolveResult.NotCached -> DirectDebridPlayableResult.NotCached
             DirectDebridResolveResult.Stale -> DirectDebridPlayableResult.Stale

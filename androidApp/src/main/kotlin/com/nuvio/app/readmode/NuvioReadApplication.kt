@@ -131,6 +131,11 @@ class NuvioReadApplication : App() {
         // Worlds (Dec 22): the round button on both sides opens Watch, Read and Shorts as cards
         EmbeddedHost.openWorlds = modes::openWorlds
         runCatching { com.nuvio.app.features.shorts.ShortsAndroid.install(this, modes::startFromCurrent) }
+        // Debrid at home: how this phone is called on your other devices
+        com.nuvio.app.features.debrid.DebridTurns.deviceName = {
+            runCatching { android.provider.Settings.Global.getString(contentResolver, android.provider.Settings.Global.DEVICE_NAME) }.getOrNull()
+                ?.takeIf { it.isNotBlank() } ?: android.os.Build.MODEL.orEmpty()
+        }
         // MugiVerse voyage screens: Continue, Captain's Log, Bounties, Offline Voyage, Surprise Me.
         runCatching { VoyageWiring.install(this, modes) }
         // Atlas expansion: its store and the Cinema ↔ Library hand-offs

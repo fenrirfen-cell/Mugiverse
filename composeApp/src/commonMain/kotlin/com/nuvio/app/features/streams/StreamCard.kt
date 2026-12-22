@@ -28,10 +28,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -69,9 +72,16 @@ internal fun StreamCard(
     outlined: Boolean = false,
 ) {
     val partyLabel = if (isCurrent) null else LocalStreamHighlight.current(stream)
+    // Debrid at home: a link whose service already plays on another device is greyed out and explains itself
+    val takenBy = if (isCurrent) null else com.nuvio.app.features.debrid.rememberTakenBy(stream)
+    var asking by remember(stream) { androidx.compose.runtime.mutableStateOf(false) }
+    if (asking) com.nuvio.app.features.debrid.DebridInUseDialog(
+        com.nuvio.app.features.debrid.DebridTurns.serviceOf(stream), takenBy, onPlayAnyway = onClick, onDismiss = { asking = false },
+    )
+    val press = if (takenBy == null) onClick else ({ asking = true })
     // owner design 39386: MugiVerse Modern cards spell out quality, video, audio and source, with a play button
     if (MugiStreamsLook.on) {
-        MugiStreamCard(stream, enabled, onClick, onLongClick, isCurrent, currentLabel, partyLabel, modifier)
+        MugiStreamCard(stream, enabled, press, onLongClick.takeIf { takenBy == null }, isCurrent, currentLabel, partyLabel, modifier, takenBy)
         return
     }
     val cardShape = RoundedCornerShape(12.dp)
@@ -108,9 +118,10 @@ internal fun StreamCard(
             )
             .combinedClickable(
                 enabled = enabled,
-                onClick = onClick,
-                onLongClick = onLongClick,
+                onClick = press,
+                onLongClick = onLongClick.takeIf { takenBy == null },
             )
+            .alpha(if (takenBy == null) 1f else 0.45f)
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

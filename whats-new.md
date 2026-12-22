@@ -2,7 +2,7 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build. Keep it to at most 4 short points (only the first 4 are shown).
 
-- Shorts now blocks pop-up ads and scam sites with the kind of list VPNs use (about 80,000 addresses, kept fresh)
-- Shorts: fake alert boxes inside a site ("VPN recommended") are stopped before you see them
-- Shorts: a tap can't take you to a different website by surprise. You get a note with "Open it" instead
+- New: Debrid at home. If Real-Debrid is playing on another of your devices, its links turn grey so you don't clash
+- Turn it on in Settings > Debrid > Avoid clashes, on each device
+- Shorts blocks pop-up ads, scam sites and fake alert boxes, and a tap can't jump to another website by surprise
 - Worlds: new pictures and colors for the Watch, Read and Shorts cards

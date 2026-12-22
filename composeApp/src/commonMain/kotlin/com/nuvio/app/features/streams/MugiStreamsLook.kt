@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Layers
@@ -44,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
@@ -207,6 +209,8 @@ internal fun MugiStreamCard(
     currentLabel: String?,
     partyLabel: String?,
     modifier: Modifier = Modifier,
+    /** Its debrid service is playing on this other device. */
+    takenBy: String? = null,
 ) {
     val facts = remember(stream) { mugiStreamFacts(stream) }
     var details by remember(stream) { mutableStateOf(false) }
@@ -214,12 +218,13 @@ internal fun MugiStreamCard(
     val headline = stream.streamLabel.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
     Column(
         modifier.fillMaxWidth().clip(shape)
-            .background(if (isCurrent) MugiStreamsLook.Coral.copy(alpha = 0.12f) else MugiStreamsLook.Glass)
-            .border(1.dp, if (isCurrent) MugiStreamsLook.Coral.copy(alpha = 0.6f) else MugiStreamsLook.Rim, shape)
+            .background(if (isCurrent) MugiStreamsLook.Coral.copy(alpha = 0.12f) else if (takenBy != null) Color.White.copy(alpha = 0.03f) else MugiStreamsLook.Glass)
+            .border(1.dp, if (isCurrent) MugiStreamsLook.Coral.copy(alpha = 0.6f) else if (takenBy != null) Color.White.copy(alpha = 0.10f) else MugiStreamsLook.Rim, shape)
             .combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick)
             .padding(start = 16.dp, end = 14.dp, top = 14.dp, bottom = 4.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        val dim = Modifier.alpha(if (takenBy == null) 1f else 0.42f)
+        Row(dim, verticalAlignment = Alignment.CenterVertically) {
             Text(headline, color = MugiStreamsLook.Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             facts.resolution?.takeIf { !headline.contains(it, ignoreCase = true) || it == "4K" }?.let { Spacer(Modifier.width(8.dp)); MugiTag(it, accent = it == "4K") }
             facts.tags.take(2).forEach { Spacer(Modifier.width(6.dp)); MugiTag(it) }
@@ -238,27 +243,34 @@ internal fun MugiStreamCard(
         }
         if (isCurrent && !currentLabel.isNullOrBlank()) Text(currentLabel, color = MugiStreamsLook.Coral, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         if (partyLabel != null) Text(partyLabel, color = MugiStreamsLook.Coral, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(dim.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 facts.video?.let { FactLine(Icons.Outlined.Movie, it) }
                 facts.audio?.let { FactLine(Icons.Outlined.VolumeUp, it) }
                 FactLine(Icons.Outlined.Layers, listOfNotNull(stream.addonName, stream.sourceName?.takeIf { it.isNotBlank() && it != stream.addonName }).joinToString(" · "))
             }
             Box(
-                Modifier.size(52.dp).clip(CircleShape).border(2.dp, MugiStreamsLook.Coral, CircleShape)
+                Modifier.size(52.dp).clip(CircleShape).border(2.dp, if (takenBy == null) MugiStreamsLook.Coral else MugiStreamsLook.Muted, CircleShape)
                     .clickable(enabled = enabled, onClick = onClick),
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Filled.PlayArrow, contentDescription = "Play", tint = MugiStreamsLook.Ink, modifier = Modifier.size(28.dp)) }
+            ) {
+                if (takenBy == null) Icon(Icons.Filled.PlayArrow, contentDescription = "Play", tint = MugiStreamsLook.Ink, modifier = Modifier.size(28.dp))
+                else Icon(Icons.Filled.Lock, contentDescription = "In use on $takenBy", tint = MugiStreamsLook.Ink, modifier = Modifier.size(23.dp))
+            }
         }
         Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.10f)))
-        Row(
+        if (takenBy != null) Row(Modifier.fillMaxWidth().heightIn(min = 42.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(InUse))
+            Spacer(Modifier.width(8.dp))
+            Text("In use on $takenBy", color = InUse, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        } else Row(
             Modifier.fillMaxWidth().heightIn(min = 40.dp).clickable { details = !details },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Details", color = MugiStreamsLook.Muted, fontSize = 13.sp)
             Icon(if (details) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, contentDescription = null, tint = MugiStreamsLook.Muted, modifier = Modifier.size(18.dp))
         }
-        if (details) {
+        if (details && takenBy == null) {
             Text(
                 listOfNotNull(stream.streamLabel, stream.streamSubtitle).joinToString("\n"),
                 color = MugiStreamsLook.Muted, fontSize = 12.sp, lineHeight = 17.sp,
@@ -267,6 +279,8 @@ internal fun MugiStreamCard(
         }
     }
 }
+
+private val InUse = Color(0xFFFFC774)
 
 @Composable
 private fun MugiTag(text: String, accent: Boolean = false) {

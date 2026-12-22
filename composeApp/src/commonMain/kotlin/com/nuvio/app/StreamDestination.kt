@@ -320,7 +320,12 @@ internal fun StreamDestination(
         )
         val maxAgeMs = playerSettings.streamReuseLastLinkCacheHours * 60L * 60L * 1000L
         val cached = StreamLinkCacheRepository.getValid(cacheKey, maxAgeMs)
-        if (cached != null) {
+        if (cached != null) com.nuvio.app.features.debrid.DebridTurns.freshen()
+        val taken = cached != null && com.nuvio.app.features.debrid.DebridTurns.takenBy(
+            StreamItem(name = cached.streamName, url = cached.url.ifBlank { null }, infoHash = cached.infoHash, addonName = cached.addonName, addonId = cached.addonId),
+        ) != null
+        // its service is playing on another device: the list opens instead, with those links greyed out
+        if (cached != null && !taken) {
             if (cached.url.isBlank() && !cached.infoHash.isNullOrBlank()) {
                 val cachedStream = StreamItem(
                     name = cached.streamName,

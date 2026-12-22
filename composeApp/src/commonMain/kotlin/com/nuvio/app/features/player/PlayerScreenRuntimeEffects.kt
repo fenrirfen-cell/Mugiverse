@@ -447,6 +447,7 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
     BindPlayerMetadataAndSkipEffects()
     BindPartyEffects()
     BindFriendsEffects()
+    BindDebridTurns()
 
     DisposableEffect(activeSourceUrl) {
         val effectSourceUrl = activeSourceUrl
