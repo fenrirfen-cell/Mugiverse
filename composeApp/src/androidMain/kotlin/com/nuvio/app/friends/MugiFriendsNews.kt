@@ -123,7 +123,17 @@ internal object MugiFriendsNews {
 
     private fun onScreen() = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
 
-    private fun show(context: Context, counts: FriendsBadge) {
+    /** A planned Watch Party is about to start. Android may show it a few minutes late while the phone sleeps. */
+    fun remind(context: Context, id: String, atMs: Long, text: String) {
+        val wait = (atMs - System.currentTimeMillis()).coerceAtLeast(0)
+        val request = androidx.work.OneTimeWorkRequestBuilder<MugiFriendsReminderWorker>()
+            .setInitialDelay(wait, TimeUnit.MILLISECONDS).setInputData(androidx.work.workDataOf("text" to text)).build()
+        runCatching { WorkManager.getInstance(context).enqueueUniqueWork("mugi_friends_$id", androidx.work.ExistingWorkPolicy.REPLACE, request) }
+    }
+
+    private fun show(context: Context, counts: FriendsBadge) = notify(context, NOTIF_ID, counts.notificationText)
+
+    fun notify(context: Context, notificationId: Int, text: String) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(
                 NotificationChannel(CHANNEL, "Friends", NotificationManager.IMPORTANCE_HIGH).apply {
@@ -137,13 +147,23 @@ internal object MugiFriendsNews {
             .setSmallIcon(com.nuvio.app.R.drawable.ic_notification_small)
             .setColor(0xFF5CC4F5.toInt())
             .setContentTitle("MugiVerse Friends")
-            .setContentText(counts.notificationText)
+            .setContentText(text)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
-            .setContentIntent(PendingIntent.getActivity(context, NOTIF_ID, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            .setContentIntent(PendingIntent.getActivity(context, notificationId, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             .build()
-        runCatching { NotificationManagerCompat.from(context).notify(NOTIF_ID, notification) }
+        runCatching { NotificationManagerCompat.from(context).notify(notificationId, notification) }
+    }
+}
+
+internal class MugiFriendsReminderWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val text = inputData.getString("text")
+        if (text != null && FriendsSwitch.enabled.value && NotificationManagerCompat.from(applicationContext).areNotificationsEnabled()) {
+            MugiFriendsNews.notify(applicationContext, 47_202, text)
+        }
+        return Result.success()
     }
 }
 

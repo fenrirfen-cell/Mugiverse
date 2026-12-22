@@ -80,6 +80,7 @@ fun CommunityRoot(
     entry: CommunityEntry,
     onExit: () -> Unit,
     phoneBack: @Composable (Boolean, () -> Unit) -> Unit = { _, _ -> },
+    artwork: @Composable (String, Modifier) -> Unit = { _, _ -> },
 ) {
     val state by controller.state.collectAsState()
     val stack = remember(entry) {
@@ -103,7 +104,7 @@ fun CommunityRoot(
     // Home keeps its tab (Chats, Friends, Watch Party) while a chat is open
     val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
 
-    CompositionLocalProvider(LocalPhoneBack provides phoneBack) { Box(Modifier.fillMaxSize().background(CommunityGlass.Background)) {
+    CompositionLocalProvider(LocalPhoneBack provides phoneBack, LocalArtwork provides artwork) { Box(Modifier.fillMaxSize().background(CommunityGlass.Background)) {
         when (val s = state) {
             is CommunityState.Hidden -> Message(
                 if (s.privateContext) "Community is hidden while private content is open." else "Community isn't available right now.",

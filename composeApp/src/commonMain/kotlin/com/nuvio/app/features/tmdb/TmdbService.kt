@@ -133,6 +133,22 @@ object TmdbService {
         return result
     }
 
+    @kotlinx.serialization.Serializable
+    private data class MugiPosterOnly(@kotlinx.serialization.SerialName("poster_path") val posterPath: String? = null)
+
+    private val posterCache = HashMap<String, String>()
+
+    /** MugiVerse Friends: the poster for a "movie" or "tv" TMDB id, for shared titles and Watch Party cards. */
+    suspend fun posterFor(type: String, tmdbId: String): String? {
+        val key = "$type:$tmdbId"
+        posterCache[key]?.let { return it }
+        val apiKey = TmdbSettingsRepository.effectiveApiKey()
+        if (apiKey.isBlank() || (type != "movie" && type != "tv") || !tmdbId.all(Char::isDigit)) return null
+        val url = fetch<MugiPosterOnly>(endpoint = "$type/$tmdbId", apiKey = apiKey)?.posterPath?.let { "https://image.tmdb.org/t/p/w342$it" } ?: return null
+        posterCache[key] = url
+        return url
+    }
+
     private val backdropCache = HashMap<String, String?>()
 
     /**

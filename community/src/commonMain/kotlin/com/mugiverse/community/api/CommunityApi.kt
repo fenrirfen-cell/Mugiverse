@@ -75,6 +75,8 @@ private val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encod
 @Serializable data class Filters(val general: FilterTerms, val mature: FilterTerms)
 @Serializable private data class ConversationList(val conversations: List<ConversationSummary>)
 @Serializable private data class Pins(val pins: List<String>)
+@Serializable private data class PartyStatus(val id: String, val state: String)
+@Serializable private data class PartyStatuses(val parties: List<PartyStatus>)
 @Serializable private data class Invitations(val invitations: List<PartyInvitation>)
 @Serializable private data class FeaturesResult(val features: FeatureSwitches)
 @Serializable private data class MemberInvitesResult(val memberInvites: Int)
@@ -178,6 +180,9 @@ class CommunityApi(baseUrl: String, private val http: HttpClient) {
     // -------------------------------------------------------------- Watch Party invitations
 
     suspend fun partyInvitations(): List<PartyInvitation> = call(HttpMethod.Get, "/v1/parties/invitations", out = Invitations.serializer()).invitations
+    /** Where invitation cards stand for you: "invited", "joined", "ended" or "closed". */
+    suspend fun partyStatuses(ids: List<String>): Map<String, String> =
+        call(HttpMethod.Get, "/v1/parties/status?ids=${ids.joinToString(",") { it.encodeURLParameter() }}", out = PartyStatuses.serializer()).parties.associate { it.id to it.state }
     suspend fun inviteToParty(partyId: String, members: List<String>): PartyInfo =
         call(HttpMethod.Post, "/v1/parties/${seg(partyId)}/invite", obj { put("members", kotlinx.serialization.json.JsonArray(members.map { kotlinx.serialization.json.JsonPrimitive(it) })) }, PartyJoined.serializer()).party
     suspend fun acceptPartyInvite(partyId: String): PartyInfo = call(HttpMethod.Post, "/v1/parties/${seg(partyId)}/accept", obj {}, PartyJoined.serializer()).party

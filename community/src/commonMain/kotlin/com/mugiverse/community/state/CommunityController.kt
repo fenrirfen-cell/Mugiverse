@@ -424,6 +424,46 @@ class CommunityController(
     fun extensionsLink(pack: String): String? = host.extensionsLink(pack)
     fun openTitle(mediaKey: String) = host.openTitle(mediaKey)
     suspend fun publicTitle(mediaKey: String) = host.publicTitle(mediaKey)
+    suspend fun recentTitles() = host.recentTitles()
+    suspend fun searchTitles(query: String) = host.searchTitles(query)
+
+    /** The invitation as a card in one chat. Waits once when the server asks for a slower pace. */
+    suspend fun postInviteCard(partyId: String, episode: com.mugiverse.community.model.PartyEpisode?, chatId: String) {
+        // Story Rooms need every message marked; an invitation spoils nothing
+        val story = chatId.startsWith("conv:") && chats.chat(chatId)?.room?.kind == "story"
+        val post = com.mugiverse.community.model.NewPost(
+            body = "", card = com.mugiverse.community.model.TitleCard("party", partyId = partyId, season = episode?.season, episode = episode?.episode),
+            spoiler = if (story) com.mugiverse.community.model.SpoilerScope.None else null,
+        )
+        try {
+            call { it.post(chatId, post) }
+        } catch (e: CommunityException) {
+            val wait = e.retryAfterMs
+            if (e.code != "slow_down" || wait == null || wait > 10_000) throw e
+            delay(wait + 200)
+            call { it.post(chatId, post) }
+        }
+    }
+
+    /**
+     * Puts the invitation where people see it: in [chatId], or in each friend's own chat with you. The invitation itself
+     * was already sent, so a card that can't be posted loses nothing (it's still on their Watch Party tab).
+     */
+    fun sendInviteCards(partyId: String, episode: com.mugiverse.community.model.PartyEpisode?, friends: List<String>, chatId: String?) {
+        scope.launch {
+            if (chatId != null) {
+                runCatching { postInviteCard(partyId, episode, chatId) }
+                // friends invited from outside this chat still get theirs
+            }
+            val inChat = chatId?.let { id -> chats.chat(id)?.info?.members?.map { it.id } }.orEmpty().toSet()
+            friends.filter { it !in inChat }.forEach { friend ->
+                runCatching {
+                    val dm = call { it.createConversation(com.mugiverse.community.model.NewConversation(kind = "dm", with = friend)) }
+                    postInviteCard(partyId, episode, dm.id)
+                }
+            }
+        }
+    }
 
     /** Staff inbox pings (no content). */
     fun staffUpdates(): Flow<Unit> = live("/v1/staff/live")

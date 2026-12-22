@@ -39,6 +39,7 @@ import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -232,11 +233,30 @@ internal fun RoomScreen(
         else SpoilerShield.decide(post.spoiler, progress, revealed[post.id] == true)
 
     fun quoteOf(post: Post, length: Int): Quote =
-        Quote(if (post.author == me.id) "You" else authors[post.author]?.handle ?: "member", if (post.card?.kind == "extensions" && post.body.isNullOrEmpty()) "Extensions" else SpoilerShield.safePreview(post, progress, length))
+        Quote(if (post.author == me.id) "You" else authors[post.author]?.handle ?: "member", if (post.body.isNullOrEmpty() && post.card != null && post.removed == null) when (post.card.kind) {
+            "extensions" -> "Extensions"
+            "party" -> "Watch Party invitation"
+            else -> "Shared title"
+        } else SpoilerShield.safePreview(post, progress, length))
+
+    // Invitation cards: where each party stands for you, checked again while one is still open
+    val partyStates = remember(room.id) { mutableStateMapOf<String, String>() }
+    val partyIds = posts.filter { it.removed == null && it.card?.kind == "party" }.mapNotNull { it.card?.partyId }.distinct().take(20)
+    LaunchedEffect(room.id, partyIds) {
+        while (partyIds.any { partyStates[it] != "ended" }) {
+            runCatching { controller.call { it.partyStatuses(partyIds.filter { id -> partyStates[id] != "ended" }) } }.onSuccess { partyStates.putAll(it) }
+            kotlinx.coroutines.delay(30_000)
+        }
+    }
+    val partyCards = PartyCards(
+        states = partyStates, nameOf = { authors[it]?.handle ?: "A friend" }, friend = friend?.handle,
+        onAnswered = { id, state -> partyStates[id] = state },
+    )
+    val others = conversation?.members.orEmpty().filter { it.id != me.id }
 
     val root = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val keyboard = LocalSoftwareKeyboardController.current
-    Box(Modifier.fillMaxSize().friendsPage().onGloballyPositioned { root[0] = it }) {
+    CompositionLocalProvider(LocalPartyCards provides partyCards) { Box(Modifier.fillMaxSize().friendsPage().onGloballyPositioned { root[0] = it }) {
         Column(Modifier.fillMaxSize().imePadding()) {
             ChatHeader(
                 title = room.title,
@@ -251,7 +271,7 @@ internal fun RoomScreen(
                 back = back,
                 onDetails = if (conversation != null) ({ open(Screen.ConversationDetails(room.id)) }) else null,
                 onRefresh = { scope.launch { loadNewest() } },
-                onWatch = if (friend != null) ({ watching = true }) else null,
+                onWatch = if (others.isNotEmpty()) ({ watching = true }) else null,
             ) {
                 if (conversation == null) {
                     GlassPill(if (following) "Following" else "Follow", following) {
@@ -352,6 +372,8 @@ internal fun RoomScreen(
                 onCancelReply = { replyTo = null },
                 onSendExtensions = if (conversation?.kind == "dm" || conversation?.kind == "group") ({ sendingExtensions = true }) else null,
                 onSendTitle = if (conversation != null) ({ sendingTitle = true }) else null,
+                onParty = if (others.isNotEmpty()) ({ watching = true }) else null,
+                partyHint = "Pick a title, invite ${friend?.handle ?: "this chat"}",
                 onSend = { body, tags, spoiler, done ->
                     scope.launch {
                         try {
@@ -414,11 +436,14 @@ internal fun RoomScreen(
                 MessageBubble(controller, post, mine, last = true, quote = null, verdict = verdictOf(post), open = open)
             }
         }
-    }
+    } }
 
     if (sendingExtensions) SendExtensionsDialog(controller, room.title, onDismiss = { sendingExtensions = false }) { sendingExtensions = false; sendCard(it) }
     if (sendingTitle) SendTitleDialog(onDismiss = { sendingTitle = false }) { sendingTitle = false; sendCard(it) }
-    if (watching && friend != null) WatchTogetherDialog(controller, PublicProfile(friend.id, friend.handle, friend.avatar), open) { watching = false }
+    if (watching) ChatPartySheet(
+        controller, room.id, others.map { PublicProfile(it.id, it.handle, it.avatar) }, group = !dm,
+        open = { watching = false; open(it) }, onSent = { watching = false; scope.launch { loadNewest() } }, onDismiss = { watching = false },
+    )
 
     reporting?.let { target ->
         if (conversation != null) {

@@ -125,6 +125,11 @@ data class TitleCard(
     val titles: List<StoryIdentity> = emptyList(),
     /** kind "extensions": a friend's extension list, packed by their app (only their app and yours can read it). */
     val pack: String? = null,
+    /** kind "party": an invitation to the sender's Watch Party; the server fills in the title and the time. */
+    val partyId: String? = null,
+    val season: Int? = null,
+    val episode: Int? = null,
+    val scheduledAt: Long? = null,
 )
 
 @Serializable

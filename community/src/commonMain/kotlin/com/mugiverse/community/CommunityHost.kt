@@ -41,6 +41,15 @@ interface CommunityHost {
     /** Public catalog details (title and artwork) for a public id; null if unknown. */
     suspend fun publicTitle(mediaKey: String): PublicTitle?
 
+    /**
+     * Titles to start a Watch Party with (owner-approved, Dec 21): what this profile is watching, public catalog titles
+     * only. Shown on this phone; nothing is sent until the person starts a party with one of them.
+     */
+    suspend fun recentTitles(): List<PartyTitle> = emptyList()
+
+    /** The public catalog's movies and shows for a search. */
+    suspend fun searchTitles(query: String): List<PartyTitle> = emptyList()
+
     /** Small key-value store, partitioned by local profile, for device-only settings (spoiler picker). */
     fun localStore(profileKey: String): LocalStore
 
@@ -125,6 +134,16 @@ data class PublicTitle(
     val mediaType: String,
     val title: String,
     val artworkUrl: String?,
+)
+
+/** A public title a Watch Party can play. [mediaType] is "movie" or "tv"; the episode is where this person is. */
+data class PartyTitle(
+    val mediaKey: String,
+    val mediaType: String,
+    val title: String,
+    val artworkUrl: String? = null,
+    val season: Int? = null,
+    val episode: Int? = null,
 )
 
 interface LocalStore {

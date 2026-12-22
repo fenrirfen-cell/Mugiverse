@@ -146,6 +146,7 @@ internal fun StartPartyScreen(
                     val at = if (laterHours == 0) null else nowMs() + laterHours * 3_600_000L
                     val created = controller.call { it.createParty(entry.mediaKey, entry.mediaType, entry.title, if (mature) "mature" else "general", episode, chosen.toList(), at) }
                     at?.let { controller.remindParty(created.party.id, it) }
+                    controller.sendInviteCards(created.party.id, episode, chosen.toList(), null)
                     onStarted(created.party.id, created.code)
                 } catch (e: CommunityException) {
                     error = e.message
@@ -332,27 +333,7 @@ internal fun WatchPartyScreen(controller: CommunityController, partyId: String, 
             }
         }
     }
-    if (inviting && p != null) {
-        var friends by remember { mutableStateOf<List<com.mugiverse.community.model.Friend>>(emptyList()) }
-        var chosen by remember { mutableStateOf(setOf<String>()) }
-        LaunchedEffect(Unit) {
-            val already = (p.members + p.invited.map { it.id }).toSet()
-            friends = runCatching { controller.call { it.friends() }.friends.filter { it.id !in already } }.getOrDefault(emptyList())
-        }
-        AlertDialog(
-            onDismissRequest = { inviting = false },
-            containerColor = CommunityGlass.Background,
-            title = { Text("Invite friends", color = CommunityGlass.Text) },
-            text = { Column(Modifier.verticalScroll(rememberScrollState())) { FriendPicker(friends, chosen, (p.maxMembers - p.members.size - p.invited.size).coerceAtLeast(0)) { chosen = it } } },
-            confirmButton = {
-                TextButton(onClick = {
-                    inviting = false
-                    act { party = controller.call { it.inviteToParty(partyId, chosen.toList()) } }
-                }) { Text("Invite", color = CommunityGlass.IceBlue) }
-            },
-            dismissButton = { TextButton(onClick = { inviting = false }) { Text("Cancel", color = CommunityGlass.TextMuted) } },
-        )
-    }
+    if (inviting && p != null) InviteToPartyDialog(controller, p, view.state?.episode, onDismiss = { inviting = false }) { inviting = false; party = it }
     if (confirmEnd) {
         AlertDialog(
             onDismissRequest = { confirmEnd = false },

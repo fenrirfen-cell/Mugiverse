@@ -224,7 +224,7 @@ internal fun FriendsHome(controller: CommunityController, me: Me, config: Commun
                 when (tab) {
                     FriendsTab.Chats -> ChatsPane(controller, config, selected, me) { id -> if (wide) selected = id else open(Screen.Conversation(id)) }
                     FriendsTab.People -> PeoplePane(controller, open, me)
-                    FriendsTab.Parties -> PartiesPane(controller, open)
+                    FriendsTab.Parties -> PartiesPane(controller, open, onAddFriend = { tab = FriendsTab.People })
                 }
             }
         }
@@ -682,108 +682,6 @@ private fun FriendRow(controller: CommunityController, f: Friend, open: (Screen)
             },
             dismissButton = { TextButton(onClick = { confirmBlock = false }) { Text("Cancel") } },
         )
-    }
-}
-
-@Composable
-private fun PartiesPane(controller: CommunityController, open: (Screen) -> Unit) {
-    var invitations by remember { mutableStateOf<List<PartyInvitation>?>(null) }
-    var parties by remember { mutableStateOf<List<PartyInfo>?>(null) }
-    var code by rememberSaveable { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
-    suspend fun reload() {
-        invitations = try {
-            controller.call { it.partyInvitations() }
-        } catch (e: CommunityException) {
-            error = e.message
-            emptyList()
-        }
-        parties = runCatching { controller.call { it.myParties() } }.getOrDefault(emptyList())
-    }
-    LaunchedEffect(Unit) { reload() }
-    // Friends redesign: invitations as highlighted cards, your parties and the join code in one card, a tip at the end
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        error?.let { Text(it, color = CommunityGlass.Warning, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 6.dp)) }
-        invitations.orEmpty().forEach { inv ->
-            Column(Modifier.fillMaxWidth().heroCard().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text(
-                    ("Invitation" + (inv.scheduledAt?.let { " · starts ${whenLabel(it)}" } ?: "")).uppercase(),
-                    color = FriendsLook.Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-                    FriendAvatar(inv.host?.avatar ?: "avatar_01", active = false, dimmed = false)
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("${inv.host?.handle ?: "A friend"} invited you", color = CommunityGlass.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(inv.title, color = Color(0xFF9DB2CC), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MainButton("Join", Modifier.weight(1f)) {
-                        scope.launch {
-                            try {
-                                val party = controller.call { it.acceptPartyInvite(inv.partyId) }
-                                inv.scheduledAt?.let { at -> if (at > nowMs()) controller.remindParty(party.id, at) }
-                                open(Screen.Party(party.id))
-                            } catch (e: CommunityException) {
-                                error = e.message
-                                reload()
-                            }
-                        }
-                    }
-                    SoftButton("Not now", Modifier.weight(1f).heightIn(min = 48.dp)) { scope.launch { runCatching { controller.call { it.declinePartyInvite(inv.partyId) } }; reload() } }
-                }
-            }
-        }
-
-        GroupLabel("Your parties")
-        Column(Modifier.fillMaxWidth().groupCard()) {
-            val list = parties
-            if (list == null) Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = FriendsLook.Accent) }
-            if (list != null && list.isEmpty()) {
-                Text(
-                    if (invitations.isNullOrEmpty()) "No parties or invitations right now." else "No parties yet.",
-                    color = FriendsLook.Muted, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp),
-                )
-            }
-            list.orEmpty().forEach { p ->
-                SettingRow(
-                    p.title, "${p.members.size} of ${p.maxMembers}" + if (p.youAreHost) " · you host" else "",
-                    tile = { IconTile(Icons.Rounded.Star, size = 44.dp) }, onClick = { open(Screen.Party(p.id)) },
-                ) { SoftButton("Open") { open(Screen.Party(p.id)) } }
-                RowDivider(start = 71.dp)
-            }
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Have an invitation code?", color = FriendsLook.Muted, fontSize = 12.sp)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = code, onValueChange = { code = it.uppercase().take(24) }, singleLine = true, shape = CommunityGlass.Pill,
-                        placeholder = { Text("Invitation code") }, colors = glassFieldColors(), modifier = Modifier.weight(1f),
-                    )
-                    MainButton("Join", enabled = code.length >= 10) {
-                        scope.launch {
-                            try {
-                                val party = controller.call { it.joinParty(code.trim()) }
-                                open(Screen.Party(party.id))
-                            } catch (e: CommunityException) {
-                                error = e.message
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        Row(Modifier.fillMaxWidth().dashedCard().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(Icons.Rounded.Shield, contentDescription = null, tint = FriendsLook.Accent, modifier = Modifier.size(20.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Start a party from any title", color = CommunityGlass.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    "Open a title and choose Watch together. Everyone uses their own source; only play, pause, position and chat are shared, never links, files or accounts.",
-                    color = FriendsLook.Muted, fontSize = 12.sp,
-                )
-            }
-        }
     }
 }
 
@@ -1247,10 +1145,7 @@ internal fun TitleCardView(controller: CommunityController, card: TitleCard, pos
         if (card.kind == "recommend") Text("Recommended", color = CommunityGlass.IceBlue, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         card.titles.forEach { t ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                // Placeholder cover (artwork is looked up by the app; originals keep the placeholder).
-                Box(Modifier.size(width = 48.dp, height = 68.dp).clearGlass(RoundedCornerShape(8.dp)).background(CommunityGlass.Smoke), contentAlignment = Alignment.Center) {
-                    Text(t.title.take(1).uppercase(), color = CommunityGlass.IceBlue, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                }
+                Poster(controller, t.title, t.mediaKey, 48.dp, 68.dp)
                 Column(Modifier.weight(1f)) {
                     Text(t.title, color = CommunityGlass.Text, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(listOfNotNull(formatLabel(t.format), t.year?.toString(), t.author).joinToString(" · "), color = CommunityGlass.TextMuted, fontSize = 13.sp)

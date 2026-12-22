@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.MoreVert
@@ -61,7 +62,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -84,10 +84,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.mugiverse.community.api.CommunityException
 import com.mugiverse.community.model.CommunityConfig
 import com.mugiverse.community.model.ConversationInfo
-import com.mugiverse.community.model.PartyInfo
 import com.mugiverse.community.model.Post
 import com.mugiverse.community.model.PublicProfile
 import com.mugiverse.community.model.RoomInfo
@@ -97,7 +95,6 @@ import com.mugiverse.community.model.TitleCard
 import com.mugiverse.community.spoiler.SpoilerShield
 import com.mugiverse.community.state.CommunityController
 import com.mugiverse.community.state.MessagePlace
-import kotlinx.coroutines.launch
 
 // The chat screen's pieces (owner-approved mockup, Dec 21: "Inside a chat" and "Press and hold a message").
 
@@ -222,7 +219,11 @@ internal fun MessageBubble(
             else -> {
                 if (!post.body.isNullOrEmpty()) Text(post.body, color = ink, fontSize = 16.sp, lineHeight = 22.sp)
                 if (card != null) {
-                    if (card.kind == "extensions") ExtensionsBubble(controller, card.pack, mine) else TitleCardView(controller, card, post.id, mine, open)
+                    when (card.kind) {
+                        "extensions" -> ExtensionsBubble(controller, card.pack, mine)
+                        "party" -> PartyCardView(controller, card, post.author, mine, open)
+                        else -> TitleCardView(controller, card, post.id, mine, open)
+                    }
                 }
                 if (post.spoiler.kind != "none") Text(SpoilerShield.label(post.spoiler), color = soft, fontSize = 12.sp)
             }
@@ -435,6 +436,9 @@ internal fun ChatComposer(
     /** "+": null hides it (public rooms). */
     onSendExtensions: (() -> Unit)?,
     onSendTitle: (() -> Unit)?,
+    /** Watch Party with the people in this chat; [partyHint] says who. */
+    onParty: (() -> Unit)?,
+    partyHint: String,
     onSend: (String, List<String>, SpoilerScope?, (Boolean) -> Unit) -> Unit,
 ) {
     var text by rememberSaveable(room.id) { mutableStateOf("") }
@@ -475,10 +479,14 @@ internal fun ChatComposer(
                         Modifier.size(48.dp).clip(CircleShape).background(Color(0x1F7FDBFF)).border(1.dp, Color(0x4D7FDBFF), CircleShape)
                             .clickable(role = Role.Button) { adding = true },
                         contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.Rounded.Add, contentDescription = "Send extensions or a title", tint = FriendsLook.AccentSoft, modifier = Modifier.size(24.dp)) }
-                    DropdownMenu(expanded = adding, onDismissRequest = { adding = false }) {
-                        if (onSendTitle != null) DropdownMenuItem(text = { Text("Share a title") }, onClick = { adding = false; onSendTitle() })
-                        if (onSendExtensions != null) DropdownMenuItem(text = { Text("Send my extensions") }, onClick = { adding = false; onSendExtensions() })
+                    ) { Icon(Icons.Rounded.Add, contentDescription = "Watch Party, share a title or send extensions", tint = FriendsLook.AccentSoft, modifier = Modifier.size(24.dp)) }
+                    DropdownMenu(
+                        expanded = adding, onDismissRequest = { adding = false }, shape = RoundedCornerShape(24.dp), containerColor = Color(0xFF10244A),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x4DA6EBFF)),
+                    ) {
+                        if (onParty != null) PlusItem("Watch Party", partyHint, Icons.Rounded.OndemandVideo, main = true) { adding = false; onParty() }
+                        if (onSendTitle != null) PlusItem("Share a title", "Recommend something", Icons.Rounded.FavoriteBorder) { adding = false; onSendTitle() }
+                        if (onSendExtensions != null) PlusItem("My extensions", "Send your list", Icons.Rounded.Download) { adding = false; onSendExtensions() }
                     }
                 }
                 val shape = RoundedCornerShape(24.dp)
@@ -527,7 +535,25 @@ internal fun ChatComposer(
     }
 }
 
-// ------------------------------------------------------------------ "+" and watch together
+// ------------------------------------------------------------------ "+"
+
+@Composable
+private fun PlusItem(label: String, hint: String, icon: ImageVector, main: Boolean = false, onClick: () -> Unit) {
+    DropdownMenuItem(
+        onClick = onClick,
+        leadingIcon = {
+            if (main) Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(FriendsLook.MainButton), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = FriendsLook.Ink, modifier = Modifier.size(21.dp))
+            } else IconTile(icon, size = 42.dp)
+        },
+        text = {
+            Column(Modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp)) {
+                Text(label, color = CommunityGlass.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(hint, color = Color(0xFF9DB2CC), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        },
+    )
+}
 
 /** Shows what's in your extension list, then sends it to this chat only. */
 @Composable
@@ -574,56 +600,6 @@ internal fun SendTitleDialog(onDismiss: () -> Unit, onSend: (TitleCard) -> Unit)
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = CommunityGlass.TextMuted) } },
-    )
-}
-
-/** Invites this friend to a Watch Party you host, or says how to start one. */
-@Composable
-internal fun WatchTogetherDialog(controller: CommunityController, friend: PublicProfile, open: (Screen) -> Unit, onDismiss: () -> Unit) {
-    var parties by remember { mutableStateOf<List<PartyInfo>?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) {
-        try {
-            parties = controller.call { it.myParties() }.filter { it.youAreHost }
-        } catch (e: CommunityException) {
-            error = e.message
-        }
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = CommunityGlass.Background,
-        title = { Text("Watch together", color = CommunityGlass.Text) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                val list = parties
-                when {
-                    list == null -> if (error == null) Text("Looking for your parties…", color = FriendsLook.Muted)
-                    list.isEmpty() -> Text("Open any title and choose Watch together to start a party, then invite ${friend.handle}.", color = CommunityGlass.Text)
-                    else -> list.forEach { p ->
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(p.title, color = CommunityGlass.Text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                            MainButton("Invite", compact = true, enabled = !busy) {
-                                busy = true
-                                scope.launch {
-                                    try {
-                                        controller.call { it.inviteToParty(p.id, listOf(friend.id)) }
-                                        onDismiss()
-                                        open(Screen.Party(p.id))
-                                    } catch (e: CommunityException) {
-                                        error = e.message
-                                    }
-                                    busy = false
-                                }
-                            }
-                        }
-                    }
-                }
-                error?.let { Text(it, color = CommunityGlass.Warning, fontSize = 13.sp) }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close", color = CommunityGlass.IceBlue) } },
     )
 }
 

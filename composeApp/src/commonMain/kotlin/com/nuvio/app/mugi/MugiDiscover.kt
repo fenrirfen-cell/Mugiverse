@@ -219,13 +219,13 @@ object MugiDiscover {
      * Browse from = TMDB (owner decision Dec 14): TMDB's own Movies / TV search results for Search.
      * Anime (genre 16) is left out of TV like the other TMDB lists. Empty without a TMDB key or on error.
      */
-    suspend fun tmdbSearch(kind: WatchKind, text: String): List<MetaPreview> = runCatching {
+    suspend fun tmdbSearch(kind: WatchKind, text: String, withAnime: Boolean = false): List<MetaPreview> = runCatching {
         val movies = kind == WatchKind.MOVIES
         val q = text.trim()
         if (q.isEmpty()) return emptyList()
         val encoded = q.encodeURLParameter()
         page(if (movies) "search/movie" else "search/tv", "&include_adult=false&query=$encoded&page=1")
-            .filter { r -> movies || 16 !in r.genreIds }
+            .filter { r -> movies || withAnime || 16 !in r.genreIds }
             .distinctBy { it.id }
             .mapNotNull { r ->
                 val name = r.title ?: r.name ?: return@mapNotNull null

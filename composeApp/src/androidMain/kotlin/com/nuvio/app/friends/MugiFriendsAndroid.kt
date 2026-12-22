@@ -201,7 +201,12 @@ private class MugiCommunityHost(private val context: Context, private val activi
     override val privateContextActive: StateFlow<Boolean> = MutableStateFlow(false)
 
     override suspend fun confirmedProgress(mediaKey: String): ConfirmedProgress? = null
-    override suspend fun publicTitle(mediaKey: String): PublicTitle? = null
+    override suspend fun publicTitle(mediaKey: String): PublicTitle? =
+        FriendsTitles.poster(mediaKey)?.let { PublicTitle(mediaKey, if (mediaKey.startsWith("tmdb:movie:")) "movie" else "tv", "", it) }
+    override suspend fun recentTitles() = FriendsTitles.recent().map { it.toPartyTitle() }
+    override suspend fun searchTitles(query: String) = FriendsTitles.search(query).map { it.toPartyTitle() }
+    private fun FriendsTitle.toPartyTitle() = com.mugiverse.community.PartyTitle(mediaKey, mediaType, title, poster, season, episode)
+    override fun scheduleReminder(id: String, atMs: Long, text: String) = MugiFriendsNews.remind(context, id, atMs, text)
 
     override fun localStore(profileKey: String): LocalStore = object : LocalStore {
         override fun get(key: String): String? = prefs.getString("$profileKey:$key", null)
@@ -424,6 +429,9 @@ fun FriendsScreenHost() {
             },
             // the phone's Back inside Friends: out of a chat first, then out of Friends
             phoneBack = { enabled, onBack -> BackHandler(enabled = enabled, onBack = onBack) },
+            artwork = { url, modifier ->
+                coil3.compose.AsyncImage(model = url, contentDescription = null, modifier = modifier, contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+            },
         )
         FriendsToast(Modifier.align(androidx.compose.ui.Alignment.TopCenter))
     }
