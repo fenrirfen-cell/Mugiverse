@@ -54,6 +54,39 @@ class PlaybackAvailabilityTest {
         ))
     }
 
+    @Test
+    fun `CloudStream or Aniyomi alone unlocks Play even while still loading`() {
+        assertFalse(hasPluginHostSource(emptyList(), "movie"))
+        assertFalse(hasPluginHostSource(listOf(PluginHost(ready = false, loading = false)), "movie"))
+        assertTrue(hasPluginHostSource(listOf(PluginHost(ready = true, loading = false)), "movie"))
+        assertTrue(hasPluginHostSource(listOf(PluginHost(ready = false, loading = true)), "series"))
+        assertFalse(hasPluginHostSource(listOf(PluginHost(ready = true, loading = false)), "channel"))
+    }
+
+    private class PluginHost(ready: Boolean, loading: Boolean) : com.nuvio.app.readmode.FenrirPluginHost {
+        override val id = "cloudstream"
+        override val title = ""
+        override val subtitle = ""
+        override val state = kotlinx.coroutines.flow.MutableStateFlow(com.nuvio.app.readmode.FenrirPluginState())
+        override val hasSources = ready
+        override val mayHaveSources = ready || loading
+        override fun refresh() = Unit
+        override fun addRepo(url: String) = Unit
+        override fun removeRepo(url: String) = Unit
+        override fun install(id: String) = Unit
+        override fun uninstall(id: String) = Unit
+        override fun trust(id: String) = Unit
+        override fun setShowNsfw(show: Boolean) = Unit
+        override fun clearMessage() = Unit
+        override suspend fun findStreams(
+            query: com.nuvio.app.readmode.FenrirStreamQuery,
+            onFound: suspend (sourceName: String, streams: List<com.nuvio.app.readmode.FenrirPluginStream>) -> Unit,
+        ) = Unit
+        override suspend fun search(query: String): List<com.nuvio.app.readmode.FenrirPluginHit> = emptyList()
+        override suspend fun episodes(hit: com.nuvio.app.readmode.FenrirPluginHit): List<com.nuvio.app.readmode.FenrirPluginEpisode> = emptyList()
+        override suspend fun streams(episode: com.nuvio.app.readmode.FenrirPluginEpisode): List<com.nuvio.app.readmode.FenrirPluginStream> = emptyList()
+    }
+
     private fun available(
         addons: List<ManagedAddon> = emptyList(),
         plugins: PluginsUiState = PluginsUiState(),

@@ -27,12 +27,20 @@ internal fun hasCompatiblePlaybackSource(
 ): Boolean = addons.any { it.enabled && it.manifest?.supportsStream(type, videoId) == true } ||
     (plugins.pluginsEnabled && plugins.scrapers.any { it.enabled && it.supportsType(type) })
 
+/**
+ * MugiVerse: CloudStream plugins and Aniyomi extensions find links too. They look titles up by name, so any id works.
+ * Without this, a phone with only those had its Play button locked ("Playback unavailable"; owner's report, Dec 21).
+ */
+internal fun hasPluginHostSource(hosts: List<com.nuvio.app.readmode.FenrirPluginHost>, type: String): Boolean =
+    type.lowercase() !in setOf("channel", "tv_channel", "live") && hosts.any { it.mayHaveSources }
+
 internal class PlaybackAvailability(
     private val addons: List<ManagedAddon>,
     private val plugins: PluginsUiState,
 ) {
     fun canStream(type: String, videoId: String): Boolean =
         hasCompatiblePlaybackSource(addons, plugins, type, videoId) ||
+            hasPluginHostSource(com.nuvio.app.readmode.FenrirPlugins.all, type) ||
             MetaDetailsRepository.findEmbeddedStreams(videoId).isNotEmpty() ||
             ServerStreams.canServe(type, videoId)
 
@@ -84,7 +92,9 @@ internal fun rememberPlaybackAvailability(): PlaybackAvailability {
         ServerRepository.ensureLoaded()
         ServerRepository.uiState
     }.collectAsStateWithLifecycle()
-    return remember(addons, plugins, downloads, servers.revision) {
+    // plugins finish loading a moment after the app opens: look again then
+    val hosts = com.nuvio.app.readmode.FenrirPlugins.all.map { it.state.collectAsStateWithLifecycle().value.installed.size to it.mayHaveSources }
+    return remember(addons, plugins, downloads, servers.revision, hosts) {
         PlaybackAvailability(addons.addons, plugins)
     }
 }
