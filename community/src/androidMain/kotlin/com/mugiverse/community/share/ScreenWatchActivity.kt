@@ -162,7 +162,7 @@ class ScreenWatchActivity : ComponentActivity() {
     private fun showApp() {
         val mine = ScreenWatchActivity::class.java.name
         runCatching {
-            getSystemService(ActivityManager::class.java).appTasks.firstOrNull { it.taskInfo.baseActivity?.className != mine }?.moveToFront()
+            getSystemService(ActivityManager::class.java).appTasks.firstOrNull { it.taskInfo?.baseActivity?.className != mine }?.moveToFront()
         }
     }
 
