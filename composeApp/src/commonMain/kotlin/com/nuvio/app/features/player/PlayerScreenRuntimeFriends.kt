@@ -106,8 +106,9 @@ private suspend fun PlayerScreenRuntime.shareWatching(hook: com.nuvio.app.friend
             kotlinx.coroutines.delay(if (said) 4 * 60_000L else 45_000L)
             if (!playbackSnapshot.isPlaying || com.nuvio.app.mugi.MugiLocalProfiles.isKids) continue
             val (key, adult) = friendsCatalog()
-            val name = title.trim()
-            if (key == null || adult != false || name.isEmpty()) continue
+            if (key == null || adult != false) continue
+            // the catalog's own name: the player's title can be a file or a source name
+            val name = com.nuvio.app.features.tmdb.TmdbService.publicCatalogName(key) ?: continue
             val type = if (key.startsWith("tmdb:movie:")) "movie" else "tv"
             said = try {
                 hook.nowWatching(key, type, name.take(120))

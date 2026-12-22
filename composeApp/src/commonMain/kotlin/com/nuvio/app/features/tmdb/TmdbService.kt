@@ -111,9 +111,13 @@ object TmdbService {
     }
 
     @kotlinx.serialization.Serializable
-    private data class MugiAdultOnly(val adult: Boolean? = null)
+    private data class MugiAdultOnly(val adult: Boolean? = null, val title: String? = null, val name: String? = null)
 
     private val catalogCheckCache = HashMap<String, Pair<String, Boolean?>?>()
+    private val catalogNames = HashMap<String, String>()
+
+    /** TMDB's own name for a title [publicCatalogCheck] already checked: what friends may see, never a file or source name. */
+    fun publicCatalogName(catalogId: String): String? = catalogNames[catalogId]
 
     /**
      * MugiVerse Friends: the public catalog id ("tmdb:movie:603" / "tmdb:tv:1399") and TMDB's adult flag for a title,
@@ -127,7 +131,10 @@ object TmdbService {
         if (catalogCheckCache.containsKey(key)) return catalogCheckCache[key]
         val tmdbId = ensureTmdbId(videoId, type) ?: return null.also { catalogCheckCache[key] = null }
         val apiKey = TmdbSettingsRepository.effectiveApiKey()
-        val adult = if (apiKey.isBlank()) null else fetch<MugiAdultOnly>(endpoint = "$type/$tmdbId", apiKey = apiKey)?.let { it.adult ?: false }
+        val adult = if (apiKey.isBlank()) null else fetch<MugiAdultOnly>(endpoint = "$type/$tmdbId", apiKey = apiKey)?.let {
+            (it.title ?: it.name)?.trim()?.takeIf(String::isNotEmpty)?.let { name -> catalogNames["tmdb:$type:$tmdbId"] = name }
+            it.adult ?: false
+        }
         val result = "tmdb:$type:$tmdbId" to adult
         if (adult != null) catalogCheckCache[key] = result
         return result
