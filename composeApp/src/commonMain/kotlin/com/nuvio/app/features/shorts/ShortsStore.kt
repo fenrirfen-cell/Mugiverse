@@ -9,7 +9,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 @Serializable
-data class ShortSite(val url: String, val name: String)
+data class ShortSite(val url: String, val name: String, /** When it was pinned to the top of Shorts; 0 = not pinned. */ val pinnedAt: Long = 0) {
+    val pinned: Boolean get() = pinnedAt > 0
+}
 
 @Serializable
 data class ShortDrama(
@@ -31,10 +33,19 @@ data class ShortsData(
 ) {
     fun withSite(site: ShortSite): ShortsData {
         val host = ShortsRules.hostOf(site.url)
-        return copy(sites = sites.filterNot { ShortsRules.sameSite(ShortsRules.hostOf(it.url), host) } + site)
+        val (same, others) = sites.partition { ShortsRules.sameSite(ShortsRules.hostOf(it.url), host) }
+        // adding a site again keeps its pin
+        val pin = if (site.pinned) site.pinnedAt else same.maxOfOrNull { it.pinnedAt } ?: 0
+        return copy(sites = others + site.copy(pinnedAt = pin))
     }
 
-    fun withoutSite(site: ShortSite): ShortsData = copy(sites = sites - site)
+    /** The buttons at the top of Shorts, in the order you pinned them. */
+    fun pins(): List<ShortSite> = sites.filter { it.pinned }.sortedBy { it.pinnedAt }
+
+    /** [at] = when it was pinned, 0 to take the pin off. It stays in Your sites either way. */
+    fun withPin(site: ShortSite, at: Long): ShortsData = copy(sites = sites.map { if (it.url == site.url) it.copy(pinnedAt = at) else it })
+
+    fun withoutSite(site: ShortSite): ShortsData = copy(sites = sites.filterNot { it.url == site.url })
 
     /** You're on [drama] now: it's what "Carry on" opens, and a saved drama remembers the newest episode. */
     fun opened(drama: ShortDrama): ShortsData {
@@ -71,7 +82,8 @@ object ShortsStore {
         runCatching { VoyageBridge.save(KEY, json.encodeToString(ShortsData.serializer(), next)) }
     }
 
-    fun addSite(url: String, name: String) = change { it.withSite(ShortSite(url, name.take(40))) }
+    fun addSite(url: String, name: String, pin: Boolean = false) = change { it.withSite(ShortSite(url, name.take(40), if (pin) nowMs() else 0)) }
+    fun pin(site: ShortSite, on: Boolean) = change { it.withPin(site, if (on) nowMs() else 0) }
     fun removeSite(site: ShortSite) = change { it.withoutSite(site) }
     fun opened(drama: ShortDrama) = change { it.opened(drama.copy(at = nowMs())) }
     fun toggleSaved(drama: ShortDrama) = change { it.toggled(drama) }

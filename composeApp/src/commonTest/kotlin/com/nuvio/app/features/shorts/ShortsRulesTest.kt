@@ -90,4 +90,31 @@ class ShortsRulesTest {
         val data = ShortsData().withSite(ShortSite("https://example.com", "One")).withSite(ShortSite("https://m.example.com/home", "Two"))
         assertEquals(listOf("Two"), data.sites.map { it.name })
     }
+
+    @Test
+    fun pinsKeepTheirOrderAndStayInYourSites() {
+        val a = ShortSite("https://one.example", "One")
+        val b = ShortSite("https://two.test", "Two")
+        val data = ShortsData().withSite(a).withSite(b).withPin(b, 5).withPin(a, 9)
+        assertEquals(listOf("Two", "One"), data.pins().map { it.name })
+        assertEquals(listOf("One", "Two"), data.sites.map { it.name })
+        assertEquals(listOf("One"), data.withPin(b, 0).pins().map { it.name })
+        // adding the same site again keeps the pin; removing it takes the button away too
+        assertTrue(data.withSite(ShortSite("https://one.example/home", "One again")).pins().any { it.name == "One again" })
+        assertEquals(listOf("Two"), data.withoutSite(a).pins().map { it.name })
+    }
+
+    @Test
+    fun sitesSavedBeforePinsStillLoad() {
+        val old = "{\"sites\":[{\"url\":\"https://one.example\",\"name\":\"One\"}]}"
+        val data = kotlinx.serialization.json.Json.decodeFromString(ShortsData.serializer(), old)
+        assertEquals(listOf("One"), data.sites.map { it.name })
+        assertTrue(data.pins().isEmpty())
+    }
+
+    @Test
+    fun iconsComeFromTheSiteItself() {
+        assertEquals("https://m.example.com/apple-touch-icon.png", ShortsRules.iconsOf("https://m.example.com/a?b=c").first())
+        assertTrue(ShortsRules.iconsOf("https://192.168.0.1/a").isEmpty())
+    }
 }
