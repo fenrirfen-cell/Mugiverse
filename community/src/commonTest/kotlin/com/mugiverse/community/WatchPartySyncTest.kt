@@ -101,4 +101,47 @@ class WatchPartySyncTest {
         assertNull(session.view.value.behindMs)
         session.handle("not json")
     }
+
+    @Test
+    fun theHostIsNeverMovedThePartyFollowsThem() {
+        val driver = SyncDriver()
+        driver.step(playing, PlayerSnapshot(60_000, true), 1_000_000, null, null, leads = true)
+        assertNull(driver.alignTo)
+        // four seconds lost to loading: before, the host jumped ahead and had to load again
+        assertTrue(driver.step(playing, PlayerSnapshot(66_000, true, isLoading = true), 1_010_000, 9_000, 9_000, leads = true).isEmpty())
+        assertNull(driver.alignTo)
+        assertTrue(driver.step(playing, PlayerSnapshot(66_000, true), 1_010_000, 9_000, 9_000, leads = true).isEmpty())
+        assertEquals(66_000, driver.alignTo)
+        // their own correction comes back: nothing to do
+        val moved = playing.copy(positionMs = 66_100, at = 1_010_100, seq = 6, by = "h")
+        assertTrue(driver.step(moved, PlayerSnapshot(66_600, true), 1_010_600, 9_000, 9_000, leads = true, mine = true).isEmpty())
+        assertTrue(driver.step(moved, PlayerSnapshot(67_100, true), 1_011_100, 9_000, 9_000, leads = true, mine = true).isEmpty())
+        assertNull(driver.alignTo)
+    }
+
+    @Test
+    fun aHostWhoJustJoinedGoesToThePartyInsteadOfDraggingItBack() {
+        val driver = SyncDriver()
+        val later = playing.copy(positionMs = 600_000)
+        assertEquals(PlayerCommand.SeekTo(600_000), driver.step(later, PlayerSnapshot(5_000, true), 1_000_000, null, null, leads = true, mine = true).last())
+        assertEquals(listOf<PlayerCommand>(PlayerCommand.SeekTo(604_000)), driver.step(later, PlayerSnapshot(6_000, true), 1_004_000, 4_000, 4_000, leads = true, mine = true))
+        assertNull(driver.alignTo)
+    }
+
+    @Test
+    fun othersJumpAheadByTheirOwnLoadingTime() {
+        val driver = SyncDriver()
+        driver.step(playing, PlayerSnapshot(60_000, true), 1_000_000, null, null)
+        assertEquals(listOf<PlayerCommand>(PlayerCommand.SeekTo(72_500)), driver.step(playing, PlayerSnapshot(60_000, true), 1_010_000, 9_000, 9_000, seekLeadMs = 2_500))
+    }
+
+    @Test
+    fun jumpsWhenChangingTheSpeedDoesNotHelp() {
+        val driver = SyncDriver()
+        driver.step(playing, PlayerSnapshot(60_000, true), 1_000_000, null, null)
+        assertEquals(listOf<PlayerCommand>(PlayerCommand.SetSpeed(1.05f)), driver.step(playing, PlayerSnapshot(59_000, true), 1_000_000, 9_000, 9_000))
+        val later = (1..PartySync.NUDGE_TRIES).map { driver.step(playing, PlayerSnapshot(59_000, true), 1_000_000, 9_000, 9_000) }
+        assertTrue(later.dropLast(1).all { it.isEmpty() })
+        assertEquals(listOf(PlayerCommand.SetSpeed(1f), PlayerCommand.SeekTo(60_000)), later.last())
+    }
 }

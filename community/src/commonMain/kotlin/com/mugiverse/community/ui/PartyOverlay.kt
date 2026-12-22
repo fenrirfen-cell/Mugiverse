@@ -99,6 +99,8 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
             now.episode != old.episode -> "$name changed the episode"
             old.playing && !now.playing -> "$name paused"
             !old.playing && now.playing -> "$name pressed play"
+            // the party's clock following the host after a pause to load isn't a skip
+            (now.positionMs - com.mugiverse.community.party.PartySync.expectedPositionMs(old, now.at)) in -8_000L..2_500L -> return@LaunchedEffect
             now.positionMs != old.positionMs -> "$name skipped to ${clockTime(now.positionMs)}"
             else -> return@LaunchedEffect
         }
@@ -114,6 +116,7 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
         view.ended -> "The party has ended"
         !view.connected -> "Reconnecting…"
         view.behindMs != null -> "You're ${view.behindMs!! / 1000} s behind"
+        view.waitingForHost -> "Waiting for ${hostName ?: "the host"}, their video is loading"
         state?.hostAway == true -> "The host is away, so it's paused"
         view.unsupported != null -> "This source can't be synced"
         view.syncStatus != SyncStatus.InSync -> view.syncStatus.label
@@ -130,7 +133,7 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
                 check != null && view.you !in check.ready && !view.ended -> TopNote(null, "Ready to watch?") { MainButton("I'm ready", compact = true) { session.answerReady(true) } }
                 view.behindMs != null && view.unsupported == null -> TopNote(null, problem ?: "") { MainButton("Catch up", compact = true) { session.rejoin() } }
                 note != null -> note?.let { (who, text) -> TopNote(who, text) }
-                !view.connected || view.ended -> TopNote(null, problem ?: "")
+                !view.connected || view.ended || view.waitingForHost -> TopNote(null, problem ?: "")
             }
         }
 
