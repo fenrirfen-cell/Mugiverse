@@ -7,6 +7,7 @@ import { ApiError, type CommunityConfig, DEFAULT_CONFIG, isPrivateChat } from ".
 import { parseSpoilerScope } from "./lib/media.ts";
 import type { EvidenceItem, NewPost, PostView, Room } from "./room.ts";
 import type { PartyHub } from "./party.ts";
+import type { ShareHub } from "./share.ts";
 
 type Methods<T> = { [K in keyof T]: T[K] extends (...args: infer A) => infer R ? (...args: A) => R : never };
 
@@ -16,6 +17,8 @@ export interface Backend {
   room<K extends keyof Room>(roomId: string, method: K, ...args: Parameters<Methods<Room>[K]>): Promise<Awaited<ReturnType<Methods<Room>[K]>>>;
   /** Party hub calls on "party:<id>" objects (playback state and live connections). */
   room<K extends keyof PartyHub & `party${string}`>(roomId: string, method: K, ...args: Parameters<Methods<PartyHub>[K]>): Promise<Awaited<ReturnType<Methods<PartyHub>[K]>>>;
+  /** Screen sharing in private chats. */
+  room<K extends keyof ShareHub & `share${"Now" | "Start" | "Posted" | "Stop"}`>(roomId: string, method: K, ...args: Parameters<Methods<ShareHub>[K]>): Promise<Awaited<ReturnType<Methods<ShareHub>[K]>>>;
   closeLive(roomId: string): Promise<void>;
   /** Closes one member's live connections in a room (account deleted or suspended). */
   closeLiveFor?(roomId: string, publicId: string): Promise<void>;

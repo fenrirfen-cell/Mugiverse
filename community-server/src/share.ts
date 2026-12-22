@@ -2,8 +2,10 @@
 // encrypted; the server only introduces the phones to each other (small connection messages, never stored) and
 // remembers that a share is on. One share at a time per chat, up to three watching.
 
-import { ApiError, type Clock, type Row, type Sql } from "./lib/core.ts";
+import { ApiError, type Clock, type Sql } from "./lib/core.ts";
 import { randomId } from "./lib/crypto.ts";
+
+type Row = Record<string, unknown>;
 
 export const SHARE_LIMITS = { viewers: 3, messageBytes: 32_768, perTenSeconds: 200, hostAwayMs: 45_000, silentMs: 75_000, maxMs: 6 * 3_600_000 };
 
