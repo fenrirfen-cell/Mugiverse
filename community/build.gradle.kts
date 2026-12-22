@@ -52,6 +52,8 @@ kotlin {
             implementation("com.google.zxing:core:3.5.3")
             implementation("com.journeyapps:zxing-android-embedded:4.3.0") { isTransitive = false }
             implementation(libs.androidx.activity.compose)
+            // Screen sharing in Friends chats: WebRTC (BSD), the build maintained for Android apps.
+            implementation("io.github.webrtc-sdk:android:150.7871.10")
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

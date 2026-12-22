@@ -374,6 +374,27 @@ class CommunityController(
         liveClient.webSocket(urlString = url, request = { api.token?.let { header("Authorization", "Bearer $it") } }) { block() }
     }
 
+    /** Screen sharing on this phone; the Android app sets it. */
+    var screenShare: com.mugiverse.community.share.ScreenShareDevice? = null
+
+    /** A share's connection: signs in like every other call. */
+    fun shareLink(
+        roomId: String, shareId: String, host: Boolean,
+        onMessage: (com.mugiverse.community.share.ShareMessage) -> Unit,
+        onGone: (com.mugiverse.community.share.ShareLink.Gone) -> Unit,
+    ) = com.mugiverse.community.share.ShareLink(
+        roomId, shareId, host, partyOpener,
+        // also signs in again when the session ran out
+        stillOn = {
+            try {
+                call { it.shareNow(roomId) }?.id == shareId
+            } catch (e: CommunityException) {
+                if (e.status == 404 || e.status == 403) false else null
+            }
+        },
+        scope, onMessage, onGone,
+    )
+
     private val parties = mutableMapOf<String, com.mugiverse.community.party.WatchPartySession>()
     private val _activeParty = MutableStateFlow<com.mugiverse.community.party.WatchPartySession?>(null)
 
@@ -434,6 +455,7 @@ class CommunityController(
     fun importExtensions(pack: String, from: String) = host.importExtensions(pack, from)
     fun shareExtensionsLink(pack: String) = host.shareExtensionsLink(pack)
     fun shareText(text: String, title: String) = host.shareText(text, title)
+    fun notice(text: String) = host.notice(text)
     fun copyText(text: String) = host.copyText(text)
     fun extensionsLink(pack: String): String? = host.extensionsLink(pack)
     fun openTitle(mediaKey: String) = host.openTitle(mediaKey)

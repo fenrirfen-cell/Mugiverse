@@ -41,6 +41,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -120,6 +121,7 @@ internal fun RoomScreen(
     var sendingExtensions by remember { mutableStateOf(false) }
     var sendingTitle by remember { mutableStateOf(false) }
     var watching by remember { mutableStateOf(false) }
+    var startingShare by remember { mutableStateOf(false) }
     // refreshes can overlap (opening, live pings): an older answer never replaces a newer one
     val order = remember(room.id) { longArrayOf(0L, 0L) }
 
@@ -244,6 +246,7 @@ internal fun RoomScreen(
         Quote(if (post.author == me.id) "You" else authors[post.author]?.handle ?: "member", if (post.body.isNullOrEmpty() && post.card != null && post.removed == null) when (post.card.kind) {
             "extensions" -> "Extensions"
             "party" -> "Watch Party invitation"
+            "screen" -> "Screen sharing"
             else -> "Shared title"
         } else SpoilerShield.safePreview(post, progress, length))
 
@@ -262,11 +265,24 @@ internal fun RoomScreen(
             onAnswered = { id, state -> partyStates[id] = state },
         )
     }
+    // Screen sharing: asked again while a card in view may still be live, and when a new one arrives
+    val myShare = controller.screenShare?.mine?.collectAsState()?.value
+    var liveShare by remember(room.id) { mutableStateOf<String?>(null) }
+    val openShare = posts.firstOrNull { it.removed == null && it.card?.kind == "screen" }?.takeIf { it.card?.minutes == null }?.card?.shareId
+    LaunchedEffect(room.id, openShare, myShare?.shareId) {
+        liveShare = null
+        while (openShare != null) {
+            runCatching { controller.call { it.shareNow(room.id) } }.onSuccess { liveShare = it?.id ?: "" }
+            if (liveShare == "") break
+            kotlinx.coroutines.delay(20_000)
+        }
+    }
+    val shareCards = remember(room.id, liveShare) { ShareCards(room.id, liveShare) { authors[it]?.handle ?: "A friend" } }
     val others = conversation?.members.orEmpty().filter { it.id != me.id }
 
     val root = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val keyboard = LocalSoftwareKeyboardController.current
-    CompositionLocalProvider(LocalPartyCards provides partyCards) { Box(Modifier.fillMaxSize().friendsPage().onGloballyPositioned { root[0] = it }) {
+    CompositionLocalProvider(LocalPartyCards provides partyCards, LocalShareCards provides shareCards) { Box(Modifier.fillMaxSize().friendsPage().onGloballyPositioned { root[0] = it }) {
         Column(Modifier.fillMaxSize().imePadding()) {
             ChatHeader(
                 title = room.title,
@@ -292,6 +308,7 @@ internal fun RoomScreen(
                     }
                 }
             }
+            if (myShare != null && myShare.roomId == room.id) ShareBanner(myShare, nameOf = { id -> others.firstOrNull { it.id == id }?.handle ?: "A friend" }) { controller.screenShare?.stop() }
             if (conversation != null && conversation.pins.isNotEmpty()) {
                 Text(
                     "📌 ${conversation.pins.size} pinned",
@@ -385,6 +402,7 @@ internal fun RoomScreen(
                 onSendTitle = if (conversation != null) ({ sendingTitle = true }) else null,
                 onParty = if (others.isNotEmpty()) ({ watching = true }) else null,
                 partyHint = "Pick a title, invite ${friend?.handle ?: "this chat"}",
+                onShareScreen = if (controller.screenShare != null && myShare == null && (dm || conversation?.kind == "group") && others.isNotEmpty()) ({ keyboard?.hide(); startingShare = true }) else null,
                 onSend = { body, tags, spoiler, done ->
                     scope.launch {
                         try {
@@ -451,6 +469,10 @@ internal fun RoomScreen(
 
     if (sendingExtensions) SendExtensionsDialog(controller, room.title, onDismiss = { sendingExtensions = false }) { sendingExtensions = false; sendCard(it) }
     if (sendingTitle) SendTitleDialog(onDismiss = { sendingTitle = false }) { sendingTitle = false; sendCard(it) }
+    if (startingShare) StartShareSheet(friend?.handle ?: room.title, controller.screenShare?.canShareSound == true, onDismiss = { startingShare = false }) { choice ->
+        startingShare = false
+        controller.screenShare?.start(room.id, friend?.handle ?: room.title, choice)
+    }
     if (watching) ChatPartySheet(
         controller, room.id, others.map { PublicProfile(it.id, it.handle, it.avatar) }, group = !dm,
         open = { watching = false; open(it) }, onSent = { watching = false; scope.launch { loadNewest() } }, onDismiss = { watching = false },

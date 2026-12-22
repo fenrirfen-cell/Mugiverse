@@ -74,6 +74,7 @@ object MugiFriendsAndroid {
         if (!FriendsSwitch.enabled.value) return
         val host = MugiCommunityHost(activity.applicationContext) { activityRef?.get() }
         controller = CommunityController(host, AndroidCommunityKeysFactory { activityRef?.get() }, HttpClient(OkHttp), scope)
+        controller.screenShare = com.mugiverse.community.share.AndroidScreenShare(activity.applicationContext, controller, { activityRef?.get() }, com.nuvio.app.R.drawable.ic_notification_small)
         controller.start()
         androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
             override fun onStart(owner: androidx.lifecycle.LifecycleOwner) = controller.appOnScreen()

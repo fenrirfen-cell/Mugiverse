@@ -183,6 +183,12 @@ class CommunityApi(baseUrl: String, private val http: HttpClient) {
     /** Where invitation cards stand for you: "invited", "joined", "ended" or "closed". */
     suspend fun partyStatuses(ids: List<String>): Map<String, String> =
         call(HttpMethod.Get, "/v1/parties/status?ids=${ids.joinToString(",") { it.encodeURLParameter() }}", out = PartyStatuses.serializer()).parties.associate { it.id to it.state }
+    /** The screen share that's on in this chat, or null. */
+    suspend fun shareNow(roomId: String): com.mugiverse.community.model.ShareNow? =
+        call(HttpMethod.Get, "/v1/rooms/${seg(roomId)}/share", out = com.mugiverse.community.model.ShareNowAnswer.serializer()).share
+    suspend fun startShare(roomId: String, sound: Boolean): com.mugiverse.community.model.ShareStarted =
+        call(HttpMethod.Post, "/v1/rooms/${seg(roomId)}/share", obj { put("sound", sound) }, com.mugiverse.community.model.ShareStarted.serializer())
+    suspend fun stopShare(roomId: String, shareId: String) { call(HttpMethod.Delete, "/v1/rooms/${seg(roomId)}/share?id=${seg(shareId)}", out = Ok.serializer()) }
     suspend fun inviteToParty(partyId: String, members: List<String>): PartyInfo =
         call(HttpMethod.Post, "/v1/parties/${seg(partyId)}/invite", obj { put("members", kotlinx.serialization.json.JsonArray(members.map { kotlinx.serialization.json.JsonPrimitive(it) })) }, PartyJoined.serializer()).party
     suspend fun acceptPartyInvite(partyId: String): PartyInfo = call(HttpMethod.Post, "/v1/parties/${seg(partyId)}/accept", obj {}, PartyJoined.serializer()).party

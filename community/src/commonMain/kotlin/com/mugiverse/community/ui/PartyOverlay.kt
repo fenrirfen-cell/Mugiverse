@@ -58,10 +58,10 @@ import com.mugiverse.community.party.WatchPartySession
 import com.mugiverse.community.state.CommunityController
 import kotlinx.coroutines.delay
 
-private val Glass = Color(0xD608142A)
-private val GlassRim = Color(0x42A6EBFF)
+internal val BarGlass = Color(0xD608142A)
+internal val BarRim = Color(0x42A6EBFF)
 
-private fun clockTime(ms: Long): String {
+internal fun clockTime(ms: Long): String {
     val s = ms / 1000
     val tail = "${(s / 60 % 60).toString().padStart(2, '0')}:${(s % 60).toString().padStart(2, '0')}"
     return if (s >= 3600) "${s / 3600}:$tail" else tail
@@ -137,7 +137,7 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
         AnimatedVisibility(show, Modifier.align(Alignment.CenterEnd).padding(end = 18.dp), enter = fadeIn(), exit = fadeOut()) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (panel) TimingPanel(session, view, problem, hostName, others.mapNotNull { people[it.id]?.handle }) { panel = false }
-                if (reacting) Row(Modifier.clip(CommunityGlass.Pill).background(Glass).border(1.dp, GlassRim, CommunityGlass.Pill).padding(5.dp)) {
+                if (reacting) Row(Modifier.clip(CommunityGlass.Pill).background(BarGlass).border(1.dp, BarRim, CommunityGlass.Pill).padding(5.dp)) {
                     listOf("laugh", "love", "wow", "fire").forEach { r ->
                         Box(
                             Modifier.size(46.dp).clip(CircleShape).clickable(role = Role.Button) { session.react(r); reacting = false }.semantics { contentDescription = "React $r" },
@@ -146,7 +146,7 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
                     }
                 }
                 val shape = RoundedCornerShape(30.dp)
-                Column(Modifier.clip(shape).background(Glass).border(1.dp, GlassRim, shape).padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.clip(shape).background(BarGlass).border(1.dp, BarRim, shape).padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Box(
                         Modifier.width(46.dp).clip(RoundedCornerShape(23.dp)).clickable(role = Role.Button) { panel = !panel; reacting = false }.padding(vertical = 5.dp)
                             .semantics { contentDescription = "Watching together: ${problem ?: "in sync"}. Timing" },
@@ -180,7 +180,7 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
 }
 
 @Composable
-private fun RailButton(icon: ImageVector, label: String, on: Boolean = false, onClick: () -> Unit) {
+internal fun RailButton(icon: ImageVector, label: String, on: Boolean = false, onClick: () -> Unit) {
     Box(
         Modifier.size(46.dp).clip(CircleShape).then(if (on) Modifier.background(FriendsLook.MainButton) else Modifier).clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -190,7 +190,7 @@ private fun RailButton(icon: ImageVector, label: String, on: Boolean = false, on
 @Composable
 private fun TopNote(who: PublicProfile?, text: String, action: (@Composable () -> Unit)? = null) {
     Row(
-        Modifier.heightIn(min = 44.dp).clip(CommunityGlass.Pill).background(Glass).border(1.dp, GlassRim, CommunityGlass.Pill)
+        Modifier.heightIn(min = 44.dp).clip(CommunityGlass.Pill).background(BarGlass).border(1.dp, BarRim, CommunityGlass.Pill)
             .padding(start = if (who != null) 6.dp else 18.dp, end = if (action != null) 6.dp else 18.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -210,7 +210,7 @@ private fun TimingPanel(session: WatchPartySession, view: WatchPartySession.View
         else -> "${others.size} friends"
     }
     Column(
-        Modifier.widthIn(max = 306.dp).clip(shape).background(Color(0xF008142A)).border(1.dp, GlassRim, shape).padding(16.dp),
+        Modifier.widthIn(max = 306.dp).clip(shape).background(Color(0xF008142A)).border(1.dp, BarRim, shape).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

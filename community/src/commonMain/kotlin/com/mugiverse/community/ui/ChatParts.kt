@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.OndemandVideo
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.ScreenShare
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -223,6 +224,7 @@ internal fun MessageBubble(
                     when (card.kind) {
                         "extensions" -> ExtensionsBubble(controller, card.pack, mine)
                         "party" -> PartyCardView(controller, card, post.author, mine, open)
+                        "screen" -> ScreenCardView(controller, card, post.author, mine)
                         else -> TitleCardView(controller, card, post.id, mine, open)
                     }
                 }
@@ -440,6 +442,8 @@ internal fun ChatComposer(
     /** Watch Party with the people in this chat; [partyHint] says who. */
     onParty: (() -> Unit)?,
     partyHint: String,
+    /** Screen sharing with the people in this chat; null where it isn't possible. */
+    onShareScreen: (() -> Unit)?,
     onSend: (String, List<String>, SpoilerScope?, (Boolean) -> Unit) -> Unit,
 ) {
     var text by rememberSaveable(room.id) { mutableStateOf("") }
@@ -480,12 +484,13 @@ internal fun ChatComposer(
                         Modifier.size(48.dp).clip(CircleShape).background(Color(0x1F7FDBFF)).border(1.dp, Color(0x4D7FDBFF), CircleShape)
                             .clickable(role = Role.Button) { adding = true },
                         contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.Rounded.Add, contentDescription = "Watch Party, share a title or send extensions", tint = FriendsLook.AccentSoft, modifier = Modifier.size(24.dp)) }
+                    ) { Icon(Icons.Rounded.Add, contentDescription = "Watch Party, share your screen, share a title or send extensions", tint = FriendsLook.AccentSoft, modifier = Modifier.size(24.dp)) }
                     DropdownMenu(
                         expanded = adding, onDismissRequest = { adding = false }, shape = RoundedCornerShape(24.dp), containerColor = Color(0xFF10244A),
                         border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x4DA6EBFF)),
                     ) {
                         if (onParty != null) PlusItem("Watch Party", partyHint, Icons.Rounded.OndemandVideo, main = true) { adding = false; onParty() }
+                        if (onShareScreen != null) PlusItem("Share my screen", "Show what's on your phone", Icons.Rounded.ScreenShare) { adding = false; onShareScreen() }
                         if (onSendTitle != null) PlusItem("Share a title", "Recommend something", Icons.Rounded.FavoriteBorder) { adding = false; onSendTitle() }
                         if (onSendExtensions != null) PlusItem("My extensions", "Send your list", Icons.Rounded.Download) { adding = false; onSendExtensions() }
                     }

@@ -350,6 +350,7 @@ private fun MugiBell(narrow: Boolean = false, compact: Boolean = false, width: a
     val pluginHosts = remember { com.nuvio.app.readmode.FenrirPlugins.all }
     val pluginStates = pluginHosts.map { it.state.collectAsStateWithLifecycle().value }
     val pluginUpdates = remember(pluginStates) { pluginHosts.sumOf { it.updates.size } }
+    val updating by com.nuvio.app.readmode.FenrirPluginUpdates.progress.collectAsStateWithLifecycle()
     Box {
         MugiHeaderTile("Alerts", narrow, compact = compact, width = width, onClick = { open = true }, badge = update != null || pluginUpdates > 0) {
             if (MugiAppStyle.modern) Icon(Icons.Outlined.Notifications, contentDescription = null, tint = MugiModern.Text, modifier = Modifier.size(24.dp))
@@ -357,7 +358,7 @@ private fun MugiBell(narrow: Boolean = false, compact: Boolean = false, width: a
         }
         DropdownMenu(
             expanded = open,
-            onDismissRequest = { open = false },
+            onDismissRequest = { open = false; com.nuvio.app.readmode.FenrirPluginUpdates.seen() },
             modifier = Modifier.width(240.dp).padding(horizontal = 6.dp),
             shape = RoundedCornerShape(18.dp),
             containerColor = if (MugiAppStyle.modern) MugiGlass.Panel else Color(0xFF0E1822),
@@ -402,12 +403,14 @@ private fun MugiBell(narrow: Boolean = false, compact: Boolean = false, width: a
                     }
                 }
             }
-            if (pluginUpdates > 0) {
+            // one tap updates everything here; it never leaves the page (owner, Dec 21)
+            val run = updating
+            if (pluginUpdates > 0 || run != null) {
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable { open = false; com.nuvio.app.readmode.FenrirSourcesHub.open() }
+                        .clickable(enabled = run?.running != true && pluginUpdates > 0) { com.nuvio.app.readmode.FenrirPluginUpdates.updateEverything() }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -415,14 +418,14 @@ private fun MugiBell(narrow: Boolean = false, compact: Boolean = false, width: a
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            if (pluginUpdates == 1) "1 plugin update" else "$pluginUpdates plugin updates",
-                            color = MugiPalette.Ivory, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                            run?.title ?: if (pluginUpdates == 1) "1 plugin update" else "$pluginUpdates plugin updates",
+                            color = MugiPalette.Ivory, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = if (run == null) 1 else 2,
                         )
-                        Text("Tap to open Sources", color = MugiPalette.Muted, fontSize = 11.sp, maxLines = 1)
+                        Text(run?.hint ?: "Tap to update now", color = MugiPalette.Muted, fontSize = 11.sp, maxLines = 3)
                     }
                 }
             }
-            if (update == null && pluginUpdates <= 0) {
+            if (update == null && pluginUpdates <= 0 && run == null) {
                 Text(
                     "You're all caught up",
                     color = MugiPalette.Muted,

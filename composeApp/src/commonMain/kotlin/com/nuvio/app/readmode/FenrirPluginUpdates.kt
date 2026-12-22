@@ -1,6 +1,12 @@
 package com.nuvio.app.readmode
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 
 /**
  * MugiVerse plugin updates (Round 16 later round): CloudStream plugins and Aniyomi extensions.
@@ -49,6 +55,61 @@ object FenrirPluginUpdates {
             }
         }
         return Summary(updated, waiting, failed)
+    }
+
+    /** "Update all" from Alerts: [done] of [total] handled so far; [failed] are the names that didn't update. */
+    data class Progress(val done: Int, val total: Int, val failed: List<String>, val running: Boolean) {
+        val title: String
+            get() = when {
+                running -> "Updating ${(done + 1).coerceAtMost(total)} of $total"
+                failed.isEmpty() -> if (total == 1) "Plugin updated" else "All plugins updated"
+                failed.size == 1 -> "Couldn't update ${failed[0]}"
+                else -> "Couldn't update ${failed.size} plugins"
+            }
+        val hint: String
+            get() = when {
+                running -> "You can keep using the app"
+                failed.isEmpty() -> "You're all caught up"
+                failed.size == 1 -> "Tap to try again"
+                else -> "${failed.joinToString(", ")} · tap to try again"
+            }
+    }
+
+    private val _progress = MutableStateFlow<Progress?>(null)
+    /** The last "Update all" from Alerts; null until one is started or after it was seen. */
+    val progress: StateFlow<Progress?> = _progress
+    // the app's own scope: closing the Alerts menu never stops an update halfway
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** One tap in Alerts (owner, Dec 21): updates every CloudStream plugin and Aniyomi extension, right there. */
+    fun updateEverything() {
+        if (_progress.value?.running == true) return
+        _progress.value = Progress(0, FenrirPlugins.all.sumOf { it.updates.size }.coerceAtLeast(1), emptyList(), running = true)
+        scope.launch { updateAll(FenrirPlugins.all) { _progress.value = it } }
+    }
+
+    /** Forgets a finished run, so Alerts goes back to normal. */
+    fun seen() {
+        if (_progress.value?.running == false) _progress.value = null
+    }
+
+    /** One after another; one that fails never stops the rest (unit-tested). */
+    internal suspend fun updateAll(hosts: List<FenrirPluginHost>, report: (Progress) -> Unit) {
+        val todo = hosts.flatMap { h -> h.updates.map { h to it } }
+        val failed = mutableListOf<String>()
+        report(Progress(0, todo.size, emptyList(), running = todo.isNotEmpty()))
+        todo.forEachIndexed { i, (host, plugin) ->
+            val ok = try {
+                host.updateNow(plugin.id, automatic = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                false
+            }
+            // the first try can say no although the new version is in (it was already being updated)
+            if (!ok && host.updates.any { it.id == plugin.id }) failed += plugin.name
+            report(Progress(i + 1, todo.size, failed.toList(), running = i + 1 < todo.size))
+        }
     }
 
     /** Pure (unit-tested): the notification's title and text, or null when there's nothing to say. */

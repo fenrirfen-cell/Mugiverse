@@ -130,7 +130,21 @@ data class TitleCard(
     val season: Int? = null,
     val episode: Int? = null,
     val scheduledAt: Long? = null,
+    /** kind "screen": a screen share in this chat; [minutes] once it's over. */
+    val shareId: String? = null,
+    val sound: Boolean = false,
+    val minutes: Int? = null,
 )
+
+/** A screen share that is on right now. */
+@Serializable
+data class ShareNow(val id: String, val by: String, val sound: Boolean = false, val startedAt: Long = 0)
+
+@Serializable
+data class ShareNowAnswer(val share: ShareNow? = null)
+
+@Serializable
+data class ShareStarted(val id: String, val posts: List<Post> = emptyList(), val authors: List<PublicProfile> = emptyList())
 
 @Serializable
 data class PartyInvitation(
