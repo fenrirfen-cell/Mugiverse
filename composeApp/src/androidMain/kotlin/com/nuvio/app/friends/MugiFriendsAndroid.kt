@@ -322,10 +322,10 @@ private class MugiWatchHook(private val controller: CommunityController, scope: 
     override fun onLocalSeek(positionMs: Long) { controller.activeParty.value?.onLocalSeek(positionMs) }
 
     @Composable
-    override fun Overlay(modifier: Modifier) {
+    override fun Overlay(modifier: Modifier, controlsVisible: Boolean) {
         val session = controller.activeParty.value ?: return
         Box(modifier) {
-            WatchPartyOverlay(session, onOpenChat = { FriendsBridge.open?.invoke(FriendsEntry.Home) })
+            WatchPartyOverlay(controller, session, controlsVisible, onOpenChat = { FriendsBridge.open?.invoke(FriendsEntry.Party(session.partyId, chat = true)) })
         }
     }
 
@@ -418,7 +418,7 @@ fun FriendsScreenHost() {
             when (e) {
                 FriendsEntry.Home -> CommunityEntry.Home
                 is FriendsEntry.WatchTogether -> CommunityEntry.StartWatchParty(e.mediaKey, e.mediaType, e.title, e.season, e.episode)
-                is FriendsEntry.Party -> CommunityEntry.OpenParty(e.partyId)
+                is FriendsEntry.Party -> CommunityEntry.OpenParty(e.partyId, e.chat)
                 is FriendsEntry.ShareBook -> CommunityEntry.ShareTitle(
                     com.mugiverse.community.model.StoryIdentity(format = e.format, title = e.title, author = e.author),
                     null,

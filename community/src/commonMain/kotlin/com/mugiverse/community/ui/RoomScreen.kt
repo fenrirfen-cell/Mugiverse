@@ -271,6 +271,7 @@ internal fun RoomScreen(
             ChatHeader(
                 title = room.title,
                 subtitle = when {
+                    room.kind == "party" -> "Watch Party chat"
                     conversation == null -> "${room.followers} following"
                     dm -> if (active) "Active recently" else "Private chat"
                     else -> "${conversation.members.size} people"
@@ -283,7 +284,7 @@ internal fun RoomScreen(
                 onRefresh = { scope.launch { loadNewest() } },
                 onWatch = if (others.isNotEmpty()) ({ watching = true }) else null,
             ) {
-                if (conversation == null) {
+                if (conversation == null && room.kind != "party") {
                     GlassPill(if (following) "Following" else "Follow", following) {
                         scope.launch {
                             runCatching { controller.call { it.follow(room.id, !following) } }.onSuccess { following = !following }

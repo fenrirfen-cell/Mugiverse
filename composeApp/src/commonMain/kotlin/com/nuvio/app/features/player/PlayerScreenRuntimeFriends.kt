@@ -114,10 +114,10 @@ internal fun PlayerScreenRuntime.BindFriendsEffects() {
     }
 }
 
-/** Status, ±60 s timing and Resync over the video, while in a party. */
+/** People, reactions, chat and timing over the video, while in a party. */
 @Composable
-internal fun BoxScope.RenderFriends() {
+internal fun BoxScope.RenderFriends(controlsVisible: Boolean) {
     val hook = FriendsBridge.hook ?: return
     val inParty by hook.inParty.collectAsState()
-    if (inParty) hook.Overlay(Modifier.fillMaxSize())
+    if (inParty) hook.Overlay(Modifier.fillMaxSize(), controlsVisible)
 }

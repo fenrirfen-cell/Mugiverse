@@ -2,7 +2,6 @@ package com.mugiverse.community.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -355,64 +354,7 @@ internal fun WatchPartyScreen(controller: CommunityController, partyId: String, 
     }
 }
 
-private val PARTY_EMOJI = mapOf("like" to "👍", "love" to "❤️", "laugh" to "😂", "wow" to "😮", "sad" to "😢", "fire" to "🔥", "clap" to "👏", "think" to "🤔")
-
-/**
- * For the app's player screen: a small status pill over the video (the six sync statuses, or
- * "Behind 10 s · Rejoin"), the ready-check prompt, floating reactions and a chat button. The main
- * app places it inside the player's Box when a party is active. On large screens the app can show
- * the party chat beside the video instead (see [WatchPartySideChat]); on phones chat is collapsible.
- */
-@Composable
-fun BoxScope.WatchPartyOverlay(session: WatchPartySession, onOpenChat: () -> Unit) {
-    val view by session.view.collectAsState()
-    var expanded by remember { mutableStateOf(true) }
-    Column(Modifier.align(Alignment.TopEnd).padding(12.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        val text = when {
-            view.ended -> "Party ended"
-            !view.connected -> "Reconnecting…"
-            view.behindMs != null -> "Behind ${view.behindMs!! / 1000}s"
-            view.state?.hostAway == true -> "Host disconnected"
-            view.state?.readyCheck != null -> "Ready check"
-            else -> view.syncStatus.label
-        }
-        GlassPill(text, false) { if (view.behindMs != null) session.rejoin() else expanded = !expanded }
-        if (expanded) {
-            if (view.behindMs != null) GlassPill("Rejoin", true) { session.rejoin() }
-            view.state?.readyCheck?.let { check ->
-                if (view.you !in check.ready) GlassPill("I'm ready", false) { session.answerReady(true) }
-            }
-            // Timing in the player (private beta): a fixed difference between two versions is set once with
-            // the offset (±60 s); different scenes or edits drift, so Resync is always one tap away.
-            val offsetS = view.offsetMs / 1000
-            Text(
-                if (view.offsetMs == 0L) "Timing: automatic" else "Timing: ${if (offsetS > 0) "+" else ""}${offsetS} s",
-                color = CommunityGlass.IceBlue, fontSize = 12.sp,
-                modifier = Modifier.semantics { contentDescription = "Timing offset ${offsetS} seconds" },
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                GlassPill("−5 s", false) { session.adjustTiming(view.offsetMs - 5_000) }
-                GlassPill("−1 s", false) { session.adjustTiming(view.offsetMs - 1_000) }
-                GlassPill("+1 s", false) { session.adjustTiming(view.offsetMs + 1_000) }
-                GlassPill("+5 s", false) { session.adjustTiming(view.offsetMs + 5_000) }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (view.offsetMs != 0L) GlassPill("Reset timing", false) { session.adjustTiming(0) }
-                GlassPill("Resync", view.syncStatus == com.mugiverse.community.party.SyncStatus.TimingUncertain || view.syncStatus == com.mugiverse.community.party.SyncStatus.DifferentVersion) { session.resync() }
-            }
-            GlassPill("Chat", false) { onOpenChat() }
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                listOf("laugh", "love", "wow", "fire").forEach { r ->
-                    Text(PARTY_EMOJI[r] ?: r, fontSize = 22.sp, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { session.react(r) }.padding(6.dp).semantics { contentDescription = "React $r" })
-                }
-            }
-        }
-    }
-    // Recent reactions float briefly at the bottom left (emoji only).
-    Row(Modifier.align(Alignment.BottomStart).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        view.reactions.takeLast(5).forEach { r -> Text(PARTY_EMOJI[r.emoji] ?: "", fontSize = 26.sp) }
-    }
-}
+internal val PARTY_EMOJI = mapOf("like" to "👍", "love" to "❤️", "laugh" to "😂", "wow" to "😮", "sad" to "😢", "fire" to "🔥", "clap" to "👏", "think" to "🤔")
 
 /**
  * Large screens (tablets, unfolded Folds, landscape): the party chat beside the video. The app

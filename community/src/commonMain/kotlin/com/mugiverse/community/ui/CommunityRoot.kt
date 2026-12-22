@@ -50,7 +50,7 @@ sealed interface CommunityEntry {
     data object ShareExtensions : CommunityEntry
 
     /** A party you just joined (Join on the island's invite): opens straight on the party. */
-    data class OpenParty(val partyId: String) : CommunityEntry
+    data class OpenParty(val partyId: String, val chat: Boolean = false) : CommunityEntry
 }
 
 internal sealed interface Screen {
@@ -60,6 +60,8 @@ internal sealed interface Screen {
     data object Account : Screen
     data object Moderation : Screen
     data class Party(val partyId: String, val code: String? = null) : Screen
+    /** A party's chat, straight from the player. */
+    data class PartyChat(val partyId: String) : Screen
     data class StartParty(val entry: CommunityEntry.StartWatchParty) : Screen
     data class Conversation(val id: String) : Screen
     data class ConversationDetails(val id: String) : Screen
@@ -91,7 +93,7 @@ fun CommunityRoot(
                 is CommunityEntry.StartWatchParty -> Screen.StartParty(entry)
                 is CommunityEntry.ShareTitle -> Screen.ShareTitle(entry.story, entry.mediaType, entry.startWith)
                 CommunityEntry.ShareExtensions -> Screen.ShareExtensions
-                is CommunityEntry.OpenParty -> Screen.Party(entry.partyId)
+                is CommunityEntry.OpenParty -> if (entry.chat) Screen.PartyChat(entry.partyId) else Screen.Party(entry.partyId)
             },
         )
     }
@@ -146,6 +148,13 @@ fun CommunityRoot(
                         Screen.Account -> AccountScreen(controller, s.me, s.config, open, back)
                         Screen.Moderation -> ModerationCenter(controller, s.me, back)
                         is Screen.Party -> WatchPartyScreen(controller, top.partyId, top.code, s.me, open, back)
+                        is Screen.PartyChat -> {
+                            LaunchedEffect(top) {
+                                val room = runCatching { controller.call { it.room("party:" + top.partyId) } }.getOrNull()
+                                stack[stack.lastIndex] = if (room != null) Screen.Room(room) else Screen.Party(top.partyId)
+                            }
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = FriendsLook.Accent) }
+                        }
                         is Screen.StartParty -> StartPartyScreen(controller, top.entry, s.me, onStarted = { id, code -> stack[stack.lastIndex] = Screen.Party(id, code) }, back = back)
                     } }
                 }

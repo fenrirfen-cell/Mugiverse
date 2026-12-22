@@ -118,7 +118,7 @@ data class FriendsInvite(val partyId: String, val hostName: String, val title: S
 
 sealed interface FriendsEntry {
     data object Home : FriendsEntry
-    data class Party(val partyId: String) : FriendsEntry
+    data class Party(val partyId: String, val chat: Boolean = false) : FriendsEntry
     /** A book from the Library's book page: share it, or [readTogether] to start Reading Together. */
     data class ShareBook(val format: String, val title: String, val author: String?, val readTogether: Boolean) : FriendsEntry
     data object ShareExtensions : FriendsEntry
@@ -177,9 +177,9 @@ interface FriendsWatchHook {
     fun onLocalPause(positionMs: Long)
     fun onLocalSeek(positionMs: Long)
 
-    /** Status, timing (±60 s) and Resync over the video. */
+    /** The party's bar over the video; it comes and goes with the player's own controls. */
     @Composable
-    fun Overlay(modifier: Modifier)
+    fun Overlay(modifier: Modifier, controlsVisible: Boolean)
 }
 
 /** Settings › Advanced › Experimental › Friends. Off by default; while off, Friends makes no network calls at all. */

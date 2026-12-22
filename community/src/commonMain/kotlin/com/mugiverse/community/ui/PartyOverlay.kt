@@ -1,0 +1,244 @@
+package com.mugiverse.community.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.SentimentSatisfied
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mugiverse.community.model.PublicProfile
+import com.mugiverse.community.party.SyncStatus
+import com.mugiverse.community.party.WatchPartySession
+import com.mugiverse.community.state.CommunityController
+import kotlinx.coroutines.delay
+
+private val Glass = Color(0xD608142A)
+private val GlassRim = Color(0x42A6EBFF)
+
+private fun clockTime(ms: Long): String {
+    val s = ms / 1000
+    val tail = "${(s / 60 % 60).toString().padStart(2, '0')}:${(s % 60).toString().padStart(2, '0')}"
+    return if (s >= 3600) "${s / 3600}:$tail" else tail
+}
+
+/**
+ * Watch Party over the video (owner-approved mockup, Dec 21): one slim bar at the right with the people and their sync
+ * dot, reactions and chat. It comes and goes with the player's own controls; while you just watch there are only short
+ * notes ("testluffy paused") and floating reactions. Tapping the people opens timing.
+ */
+@Composable
+fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPartySession, controlsVisible: Boolean, onOpenChat: () -> Unit) {
+    val view by session.view.collectAsState()
+    val chatSeen by session.chatSeen.collectAsState()
+    var people by remember(session) { mutableStateOf<Map<String, PublicProfile>>(emptyMap()) }
+    var panel by remember(session) { mutableStateOf(false) }
+    var reacting by remember(session) { mutableStateOf(false) }
+    var note by remember(session) { mutableStateOf<Pair<PublicProfile?, String>?>(null) }
+    val ids = view.presence.map { it.id }.toSet()
+    LaunchedEffect(session, ids) {
+        if (ids.any { it !in people }) runCatching { controller.call { it.party(session.partyId) } }.onSuccess { p -> people = p.profiles.associateBy { it.id } }
+    }
+
+    // What someone else just did, for three seconds
+    val state = view.state
+    var before by remember(session) { mutableStateOf<com.mugiverse.community.model.PartyState?>(null) }
+    LaunchedEffect(session, state?.seq) {
+        val now = state ?: return@LaunchedEffect
+        val old = before
+        before = now
+        if (old == null || now.by == null || now.by == view.you) return@LaunchedEffect
+        val who = people[now.by]
+        val name = who?.handle ?: "Your friend"
+        val said = when {
+            now.episode != old.episode -> "$name changed the episode"
+            old.playing && !now.playing -> "$name paused"
+            !old.playing && now.playing -> "$name pressed play"
+            now.positionMs != old.positionMs -> "$name skipped to ${clockTime(now.positionMs)}"
+            else -> return@LaunchedEffect
+        }
+        note = who to said
+        delay(3_000)
+        note = null
+    }
+
+    val others = view.presence.filter { it.id != view.you }
+    val hostName = state?.host?.let { people[it]?.handle }
+    val synced = view.connected && view.behindMs == null && view.syncStatus == SyncStatus.InSync
+    val problem = when {
+        view.ended -> "The party has ended"
+        !view.connected -> "Reconnecting…"
+        view.behindMs != null -> "You're ${view.behindMs!! / 1000} s behind"
+        state?.hostAway == true -> "The host is away, so it's paused"
+        view.unsupported != null -> "This source can't be synced"
+        view.syncStatus != SyncStatus.InSync -> view.syncStatus.label
+        else -> null
+    }
+    // the bar stays while its panel is open, so the player hiding its controls doesn't take it away
+    val show = (controlsVisible || panel || reacting) && !view.ended
+
+    Box(Modifier.matchParentSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        // top: something to decide, else what just happened
+        val check = state?.readyCheck
+        Column(Modifier.align(Alignment.TopCenter).padding(top = 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            when {
+                check != null && view.you !in check.ready && !view.ended -> TopNote(null, "Ready to watch?") { MainButton("I'm ready", compact = true) { session.answerReady(true) } }
+                view.behindMs != null && view.unsupported == null -> TopNote(null, problem ?: "") { MainButton("Catch up", compact = true) { session.rejoin() } }
+                note != null -> note?.let { (who, text) -> TopNote(who, text) }
+                !view.connected || view.ended -> TopNote(null, problem ?: "")
+            }
+        }
+
+        AnimatedVisibility(show, Modifier.align(Alignment.CenterEnd).padding(end = 18.dp), enter = fadeIn(), exit = fadeOut()) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (panel) TimingPanel(session, view, problem, hostName, others.mapNotNull { people[it.id]?.handle }) { panel = false }
+                if (reacting) Row(Modifier.clip(CommunityGlass.Pill).background(Glass).border(1.dp, GlassRim, CommunityGlass.Pill).padding(5.dp)) {
+                    listOf("laugh", "love", "wow", "fire").forEach { r ->
+                        Box(
+                            Modifier.size(46.dp).clip(CircleShape).clickable(role = Role.Button) { session.react(r); reacting = false }.semantics { contentDescription = "React $r" },
+                            contentAlignment = Alignment.Center,
+                        ) { Text(PARTY_EMOJI[r] ?: r, fontSize = 25.sp) }
+                    }
+                }
+                val shape = RoundedCornerShape(30.dp)
+                Column(Modifier.clip(shape).background(Glass).border(1.dp, GlassRim, shape).padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(
+                        Modifier.width(46.dp).clip(RoundedCornerShape(23.dp)).clickable(role = Role.Button) { panel = !panel; reacting = false }.padding(vertical = 5.dp)
+                            .semantics { contentDescription = "Watching together: ${problem ?: "in sync"}. Timing" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val faces = (others.map { it.id } + listOfNotNull(view.you)).distinct().take(3)
+                        Column(verticalArrangement = Arrangement.spacedBy((-9).dp)) { faces.forEach { PresetAvatar(people[it]?.avatar ?: "avatar_01", 32.dp) } }
+                        Box(
+                            Modifier.align(Alignment.BottomEnd).offset(x = (-3).dp, y = 2.dp).size(13.dp).clip(CircleShape).background(Color(0xFF0A1830)).padding(2.5.dp).clip(CircleShape)
+                                .background(if (synced) FriendsLook.Online else CommunityGlass.Warning),
+                        )
+                    }
+                    Box(Modifier.width(26.dp).height(1.dp).background(Color(0x29FFFFFF)))
+                    RailButton(Icons.Rounded.SentimentSatisfied, "React", on = reacting) { reacting = !reacting; panel = false }
+                    Box {
+                        RailButton(Icons.Rounded.ChatBubbleOutline, if (view.chatVersion > chatSeen) "Party chat, new messages" else "Party chat") { session.markChatSeen(); onOpenChat() }
+                        if (view.chatVersion > chatSeen) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(10.dp).clip(CircleShape).background(FriendsLook.Accent))
+                    }
+                }
+            }
+        }
+
+        // recent reactions float at the lower right, the newest at the bottom
+        Column(
+            Modifier.align(Alignment.BottomEnd).padding(end = if (show) 96.dp else 34.dp, bottom = 58.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            view.reactions.takeLast(4).forEachIndexed { i, r -> Text(PARTY_EMOJI[r.emoji] ?: "", fontSize = (24 + i * 3).sp, modifier = Modifier.offset(x = if (i % 2 == 0) (-8).dp else 8.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun RailButton(icon: ImageVector, label: String, on: Boolean = false, onClick: () -> Unit) {
+    Box(
+        Modifier.size(46.dp).clip(CircleShape).then(if (on) Modifier.background(FriendsLook.MainButton) else Modifier).clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, contentDescription = label, tint = if (on) FriendsLook.Ink else CommunityGlass.Text, modifier = Modifier.size(24.dp)) }
+}
+
+@Composable
+private fun TopNote(who: PublicProfile?, text: String, action: (@Composable () -> Unit)? = null) {
+    Row(
+        Modifier.heightIn(min = 44.dp).clip(CommunityGlass.Pill).background(Glass).border(1.dp, GlassRim, CommunityGlass.Pill)
+            .padding(start = if (who != null) 6.dp else 18.dp, end = if (action != null) 6.dp else 18.dp, top = 5.dp, bottom = 5.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (who != null) PresetAvatar(who.avatar, 32.dp)
+        Text(text, color = CommunityGlass.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        action?.invoke()
+    }
+}
+
+@Composable
+private fun TimingPanel(session: WatchPartySession, view: WatchPartySession.View, problem: String?, host: String?, others: List<String>, onClose: () -> Unit) {
+    val shape = RoundedCornerShape(24.dp)
+    val with = when (others.size) {
+        0 -> null
+        1 -> others[0]
+        2 -> "${others[0]} and ${others[1]}"
+        else -> "${others.size} friends"
+    }
+    Column(
+        Modifier.widthIn(max = 306.dp).clip(shape).background(Color(0xF008142A)).border(1.dp, GlassRim, shape).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Watching together", color = CommunityGlass.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(problem ?: with?.let { "In sync with $it" } ?: "Waiting for your friends", color = if (problem == null) FriendsLook.OnlineText else CommunityGlass.Warning, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color(0xFFA9BBD2)) }
+        }
+        val blocked = view.unsupported
+        if (blocked != null) {
+            Text(blocked.message + " You're still in the party and its chat.", color = Color(0xFFDCE8F7), fontSize = 13.sp)
+            return@Column
+        }
+        Text("If your video is ahead or behind", color = Color(0xFFA9BBD2), fontSize = 13.sp)
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(CommunityGlass.Pill).background(Color(0x12FFFFFF)),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            IconButton(onClick = { session.adjustTiming(view.offsetMs - 1_000) }) { Icon(Icons.Rounded.Remove, contentDescription = "1 second earlier", tint = FriendsLook.AccentSoft) }
+            val s = view.offsetMs / 1000
+            Text(
+                if (view.offsetMs == 0L) "Automatic" else "${if (s > 0) "+" else ""}$s s · Reset", color = CommunityGlass.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clip(CommunityGlass.Pill).clickable(enabled = view.offsetMs != 0L, role = Role.Button) { session.adjustTiming(0) }.padding(horizontal = 10.dp, vertical = 8.dp),
+            )
+            IconButton(onClick = { session.adjustTiming(view.offsetMs + 1_000) }) { Icon(Icons.Rounded.Add, contentDescription = "1 second later", tint = FriendsLook.AccentSoft) }
+        }
+        if (view.isHost) Text("You host, so everyone follows your video.", color = Color(0xFFA9BBD2), fontSize = 13.sp)
+        else MainButton("Match ${host ?: "the host"} now", Modifier.fillMaxWidth()) { session.resync(); onClose() }
+    }
+}

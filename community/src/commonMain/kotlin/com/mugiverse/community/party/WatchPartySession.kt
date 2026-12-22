@@ -77,6 +77,11 @@ class WatchPartySession(
     private val _view = MutableStateFlow(View())
     val view: StateFlow<View> = _view.asStateFlow()
 
+    /** The [View.chatVersion] this person has seen: anything newer shows a dot on the chat button. */
+    private val _chatSeen = MutableStateFlow(0)
+    val chatSeen: StateFlow<Int> = _chatSeen.asStateFlow()
+    fun markChatSeen() { _chatSeen.value = _view.value.chatVersion }
+
     private val clock = PartyClock(timeSource)
     private val driver = SyncDriver()
     private val sendQueue = Channel<String>(capacity = 32)
