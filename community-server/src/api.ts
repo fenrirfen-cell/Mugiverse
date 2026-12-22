@@ -282,6 +282,9 @@ async function route(request: Request, backend: Backend): Promise<Response> {
     await backend.dir("removeFriend", session, path[1]);
     return json({ ok: true });
   }
+  if (method === "GET" && at("me", "privacy")) return json(await backend.dir("privacySettings", session));
+  if (method === "PUT" && at("me", "privacy")) return json(await backend.dir("setPrivacy", session, await readBody(request)));
+  if (method === "PUT" && at("me", "watching")) return json(await backend.dir("setWatching", session, await readBody(request)));
   if (method === "PUT" && at("me", "presence")) return json(await backend.dir("setPresence", session, (await readBody(request)).visible));
   if (method === "GET" && at("unread")) return json(await backend.dir("socialUnread", session));
 

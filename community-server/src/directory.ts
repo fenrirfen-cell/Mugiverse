@@ -2809,7 +2809,7 @@ export class Directory {
       appeals: this.sql.exec<Row>(`select text, status, created_at, decided_at from appeals where account_id = ?`, id).map((r) => ({ text: r.text, status: r.status, at: r.created_at, decidedAt: r.decided_at ?? null })),
       roomsPostedIn: this.sql.exec<Row>(`select room_id from account_rooms where account_id = ?`, id).map((r) => str(r, "room_id")),
       ...this.socialExport(id),
-      notStored: "Community doesn't store your email, real name, birth date, IP address, location, contacts, viewing or reading history, or Spoiler Shield progress.",
+      notStored: "Community doesn't store your email, real name, birth date, IP address, location, contacts, reading history, or Spoiler Shield progress. What you watch is kept only while you share it with friends (Privacy), and only the titles listed here.",
     };
   }
 
