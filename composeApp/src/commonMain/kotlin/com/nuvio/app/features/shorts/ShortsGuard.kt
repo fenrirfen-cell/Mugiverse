@@ -29,7 +29,8 @@ var say=console.log.bind(console),MAX=2000000000;
 var bait=/\bvpn\b|anti-?virus|virus(es)?\b|malware|\bcleaner\b|your (phone|device|battery|browser|system) (is|has|may|might|needs)|update (your )?(video )?(player|browser|chrome|android)|(click|tap|press)( here)? (to download|to install|allow|continue to)|allow notifications|you('| ha)ve (won|been (selected|chosen))|congratulations/i;
 var act=/download|install|continue|allow|update|claim|scan|clean|protect|\bok\b|get it/i;
 var keep=/captcha|challenge|turnstile|consent|cookie|sign.?in|log.?in|paywall|checkout/i;
-function text(e){var t=(e.innerText||e.textContent||'');if(e.shadowRoot)t+=' '+(e.shadowRoot.textContent||'');
+var roots=new WeakMap(),watched=new WeakSet();
+function text(e){var t=(e.innerText||e.textContent||''),sr=roots.get(e)||e.shadowRoot;if(sr)t+=' '+(sr.textContent||'');
  var f=e.tagName==='IFRAME'?[e]:e.querySelectorAll('iframe');for(var i=0;i<f.length&&i<4;i++){try{var b=f[i].contentDocument&&f[i].contentDocument.body;if(b)t+=' '+(b.innerText||b.textContent||'')}catch(x){}}
  return t.replace(/\s+/g,' ').trim()}
 function own(e){try{return e.src&&/^https?:/.test(e.src)&&new URL(e.src).hostname.split('.').slice(-2).join('.')===location.hostname.split('.').slice(-2).join('.')}catch(x){return false}}
@@ -45,10 +46,10 @@ function bad(e){var s=floats(e);if(!s||spared(e))return false;var r=e.getBoundin
   var f=e.tagName==='IFRAME'?e:e.querySelector('iframe');return !!(f&&!own(f)&&r.width>40&&r.height>40)}
  return false}
 function top(e){var best=e;for(var p=e.parentElement;p&&p!==document.body&&p!==document.documentElement;p=p.parentElement){if(spared(p)||text(p).length>400||p.querySelector('main,nav'))break;best=p}return best}
-function scan(){var seen=new Set(),hit=0,W=innerWidth,H=innerHeight;
+function scan(fresh){var seen=new Set(),hit=0,W=innerWidth,H=innerHeight;
  function add(e){for(var n=0;e&&n<12&&e!==document.body&&e!==document.documentElement;n++){seen.add(e);e=e.parentElement||(e.getRootNode&&e.getRootNode().host)}}
- [[.5,.5],[.5,.35],[.5,.65],[.12,.08],[.88,.08],[.5,.06],[.12,.9],[.88,.9],[.5,.92],[.95,.8]].forEach(function(p){try{add(document.elementFromPoint(W*p[0],H*p[1]))}catch(x){}});
- [document.documentElement,document.body].forEach(function(r){if(r)for(var c=r.lastElementChild,n=0;c&&n<40;c=c.previousElementSibling,n++)if(c!==document.body&&c.tagName!=='HEAD')seen.add(c)});
+ if(fresh)fresh.forEach(add);else [[.5,.5],[.5,.35],[.5,.65],[.12,.08],[.88,.08],[.5,.06],[.12,.9],[.88,.9],[.5,.92],[.95,.8]].forEach(function(p){try{add(document.elementFromPoint(W*p[0],H*p[1]))}catch(x){}});
+ if(!fresh)[document.documentElement,document.body].forEach(function(r){if(r)for(var c=r.lastElementChild,n=0;c&&n<40;c=c.previousElementSibling,n++)if(c!==document.body&&c.tagName!=='HEAD')seen.add(c)});
  seen.forEach(function(e){if(e.isConnected&&bad(e)){hide(top(e));hit++}});
  if(hit){
   // the dark sheet behind the box, and the page it froze
@@ -57,7 +58,23 @@ function scan(){var seen=new Set(),hit=0,W=innerWidth,H=innerHeight;
   say('@TOKEN@')}
  return hit}
 var due=0;function soon(){if(!due)due=setTimeout(function(){due=0;try{scan()}catch(x){}},120)}
-new MutationObserver(soon).observe(document.documentElement,{childList:true,subtree:true});
-setInterval(function(){if(!document.hidden)soon()},1500);soon();
+// what was just added or changed is looked at before the screen is drawn, so a fake box never flashes up
+function now(list){try{scan(list)}catch(x){}}
+function outer(n){var r=n.getRootNode?n.getRootNode():n,w=r.defaultView;if(n.nodeType!==1)n=n.parentElement||(r.host||(w&&w!==window&&w.frameElement));
+ while(n&&n.ownerDocument!==document){w=n.ownerDocument.defaultView;n=w&&w.frameElement}return n}
+function inside(f){try{var d=f.contentDocument;if(d&&d.documentElement&&!watched.has(d)){watched.add(d);eye.observe(d,OPT)}}catch(x){}}
+var OPT={childList:true,subtree:true,attributes:true,attributeFilter:['style','class','hidden']};
+var eye=new MutationObserver(function(ms){var set=new Set();
+ for(var i=0;i<ms.length&&set.size<60;i++){var m=ms[i],t=outer(m.target);if(t)set.add(t);
+  for(var j=0;j<m.addedNodes.length&&j<20;j++){var n=m.addedNodes[j];if(n.nodeType!==1)continue;if(n.ownerDocument===document)set.add(n);
+   if(n.tagName==='IFRAME')inside(n);var q=n.querySelectorAll('*');for(var k=0;k<q.length&&k<60;k++){if(q[k].tagName==='IFRAME')inside(q[k]);if(n.ownerDocument===document)set.add(q[k])}}}
+ now(Array.from(set));soon()});
+eye.observe(document.documentElement,OPT);
+// boxes built in a closed part of the page
+var attach=Element.prototype.attachShadow;
+if(attach)Element.prototype.attachShadow=function(o){var r=attach.call(this,o);try{roots.set(this,r);eye.observe(r,OPT)}catch(x){}return r};
+document.addEventListener('load',function(e){var f=e.target;if(f&&f.tagName==='IFRAME'){inside(f);now([f])}},true);
+[].slice.call(document.querySelectorAll('iframe')).forEach(inside);
+setInterval(function(){if(!document.hidden)soon()},1500);now();
 })()"""
 }

@@ -164,6 +164,7 @@ class ShortsWatchActivity : ComponentActivity() {
 
     /** Only this screen knows the word the guard uses to say "stopped one". */
     private val guardWord = "mugi" + java.util.UUID.randomUUID().toString().filter { it.isLetterOrDigit() }
+    private var toldFake = false
     private val guardScript = ShortsGuard.script(guardWord)
 
     private inner class Pages : WebViewClient() {
@@ -224,7 +225,11 @@ class ShortsWatchActivity : ComponentActivity() {
     private inner class Chrome : WebChromeClient() {
         override fun onProgressChanged(view: WebView, progress: Int) { loading = progress }
         override fun onConsoleMessage(message: ConsoleMessage): Boolean {
-            if (message.message() == guardWord) stop("Fake message stopped", "This page tried to show you a pretend alert or ad box", null)
+            if (message.message() == guardWord) {
+                // said once; after that only the shield's number goes up (some pages try again every few seconds)
+                if (toldFake) stopped++ else stop("Fake message stopped", "This page tried to show you a pretend alert or ad box", null)
+                toldFake = true
+            }
             return true
         }
         override fun onReceivedTitle(view: WebView, title: String?) = noteDrama(view, 600)

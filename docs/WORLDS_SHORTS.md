@@ -22,7 +22,8 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
   (`drawable/worlds_*.webp`, the owner's art of Dec 22 with its text cleared; the app draws title and button). A locked Library only ever shows the drawn one.
 - **Fake boxes inside a page** (`ShortsGuard`): pop-up ad companies are never loaded (list + their name pattern), and a
   small script hides scam dialogs and foreign ad frames that sit on top. It leaves video, cookie, sign-in and captcha boxes
-  alone. It runs in the main page only; when a new kind gets through, add its wording to `bait` or its host to `networks`.
+  alone. New and changed parts are checked before the screen is drawn (r874 let the box
+  flash for a moment), and the note shows once per visit. It runs in the main page only; when a new kind gets through, add its wording to `bait` or its host to `networks`.
 - **Pinned sites** (owner-approved mockup, page "Pinned sites"): `ShortSite.pinnedAt` (0 = not pinned; pins sort by it), shown
   at the top of Shorts once there is a site. "Pin a site" or holding a site pins it; it stays in Your sites. Icons come from
   the site itself (`/apple-touch-icon.png`, then `/favicon.ico`), otherwise its letter.
