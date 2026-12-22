@@ -179,13 +179,13 @@ private fun FoldDockItem(
             Text(
                 label, modifier = Modifier.graphicsLayer { alpha = 1f - progress },
                 color = tint, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1,
-                fontWeight = if (tint == MugiFold.Cyan) FontWeight.SemiBold else FontWeight.Normal,
+                fontWeight = if (tint != Color.White) FontWeight.SemiBold else FontWeight.Normal,
             )
         }
     }
 }
 
-/** Cinema dock: [Library] circle + Home · Search · My List · Profile (no compass on Cinema, per the prototype). */
+/** Cinema dock: [Worlds] circle (owner, Dec 22; was Library) + Home · Search · My List · Profile (no compass on Cinema, per the prototype). */
 @Composable
 fun MugiFoldCinemaDock(
     items: List<MugiNavItem>,
@@ -193,6 +193,11 @@ fun MugiFoldCinemaDock(
     switchEnabled: Boolean,
     onSwitch: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The round button: "Worlds" (opens the cards), or "Library" when there's only the Library to switch to. */
+    switchLabel: String = "Library",
+    switchIcon: ImageVector = androidx.compose.material.icons.Icons.Rounded.AutoStories,
+    /** The colour of the tab you're on (each world has its own). */
+    accent: Color = MugiFold.Cyan,
 ) {
     // MugiVerse Friends (private beta only): a new party invitation takes over the island for 8 s, full size
     val invite by com.nuvio.app.friends.FriendsBridge.islandInvite.collectAsState()
@@ -211,7 +216,7 @@ fun MugiFoldCinemaDock(
         ) {
             val circleS = circleScale(progress)
             FoldDockItem(
-                "Library", androidx.compose.material.icons.Icons.Rounded.AutoStories, null, Color.White, progress,
+                switchLabel, switchIcon, null, Color.White, progress,
                 Modifier.size(DockHeight)
                     .graphicsLayer { if (!switchEnabled) alpha = 0.5f }
                     .foldGlass(circleS)
@@ -230,7 +235,7 @@ fun MugiFoldCinemaDock(
                     FoldIslandInvite(inv)
                 } else items.forEachIndexed { index, item ->
                     FoldDockItem(
-                        item.label, item.icon, item.painter, if (item.selected) Cyan else Color.White, progress,
+                        item.label, item.icon, item.painter, if (item.selected) accent else Color.White, progress,
                         Modifier.weight(1f).fillMaxHeight(),
                         visual = {
                             scaleX = islandS; scaleY = islandS

@@ -1,0 +1,443 @@
+package com.nuvio.app.features.shorts
+
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.Message
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.GeolocationPermissions
+import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import org.json.JSONTokener
+
+/**
+ * A drama site, playing inside MugiVerse. Pop-ups and jumps to other apps are stopped (with a short note and an
+ * "Open it" for when you did want to go). The page itself is left alone: the site's own video ads still play.
+ */
+class ShortsWatchActivity : ComponentActivity() {
+    private class Note(val title: String, val text: String, val target: String?)
+
+    private var web: WebView? = null
+    private var site = ""
+    private var name by mutableStateOf("")
+    private var host by mutableStateOf("")
+    private var stopped by mutableIntStateOf(0)
+    private var note by mutableStateOf<Note?>(null)
+    private var loading by mutableIntStateOf(0)
+    private var failed by mutableStateOf(false)
+    private var drama by mutableStateOf<ShortDrama?>(null)
+    private var fullscreen by mutableStateOf<View?>(null)
+    private var fullscreenDone: WebChromeClient.CustomViewCallback? = null
+    private val main = Handler(Looper.getMainLooper())
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val url = intent.getStringExtra(URL).orEmpty()
+        if (!ShortsBridge.available || ShortsRules.checkLink(url) !is ShortsRules.LinkCheck.Ok) { finish(); return }
+        enableEdgeToEdge()
+        WindowCompat.getInsetsController(window, window.decorView).apply { isAppearanceLightStatusBars = false; isAppearanceLightNavigationBars = false }
+        ShortsStore.ensureLoaded()
+        host = ShortsRules.hostOf(url).orEmpty()
+        site = intent.getStringExtra(SITE)?.takeIf { it.isNotBlank() } ?: ShortsRules.siteName(host)
+        name = site
+        val view = runCatching { newWeb() }.getOrNull()
+        if (view == null) {
+            Toast.makeText(this, "Android System WebView is missing or updating. Try again in a moment.", Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
+        web = view
+        if (savedInstanceState == null || view.restoreState(savedInstanceState) == null) view.loadUrl(url)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                val w = web
+                when {
+                    fullscreen != null -> leaveFullscreen()
+                    w != null && w.canGoBack() -> w.goBack()
+                    else -> finish()
+                }
+            }
+        })
+        setContent { Screen(view) }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun newWeb(): WebView = WebView(this).apply {
+        layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        setBackgroundColor(0xFF12040C.toInt())
+        keepScreenOn = true
+        settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            loadWithOverviewMode = true
+            useWideViewPort = true
+            // new windows are reported to us (and stopped) instead of replacing the page
+            setSupportMultipleWindows(true)
+            javaScriptCanOpenWindowsAutomatically = false
+            allowFileAccess = false
+            allowContentAccess = false
+            setGeolocationEnabled(false)
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        }
+        webViewClient = Pages()
+        webChromeClient = Chrome()
+        setDownloadListener { _, _, _, _, _ -> stop("Download stopped", "This site tried to save a file on your phone", null) }
+    }
+
+    private inner class Pages : WebViewClient() {
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            val to = request.url.toString()
+            if (!request.isForMainFrame) {
+                // frames (players, ads) load normally, but can't open other apps
+                val leaves = !ShortsRules.isWeb(to) && ShortsRules.move(null, to, tapped = false, forwarded = false) == ShortsRules.Move.LEAVES_APP
+                if (leaves) stop("Stayed in MugiVerse", "This site tried to open another app", null)
+                return leaves
+            }
+            when (ShortsRules.move(view.url, to, tapped = request.hasGesture(), forwarded = request.isRedirect)) {
+                ShortsRules.Move.LEAVES_APP -> stop("Stayed in MugiVerse", if (isStore(to)) "This site tried to open the Play Store" else "This site tried to open another app", to)
+                ShortsRules.Move.OTHER_SITE -> stop("Stayed on $name", "This page tried to send you to ${ShortsRules.hostOf(to)}", to)
+                ShortsRules.Move.STAY -> {
+                    if (!to.startsWith("http://", true)) return false
+                    view.loadUrl("https://" + to.substring(7))
+                }
+            }
+            return true
+        }
+
+        override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+            host = ShortsRules.hostOf(view.url.orEmpty()) ?: host
+            noteDrama(view, 1_500)
+        }
+
+        override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) { failed = false }
+        override fun onPageFinished(view: WebView, url: String?) = noteDrama(view, 600)
+
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+            if (request.isForMainFrame) failed = true
+        }
+
+        /** The page crashed on its own: close this screen, never the whole app. */
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            if (view === web) {
+                Toast.makeText(this@ShortsWatchActivity, "$name stopped working. Open it again to carry on.", Toast.LENGTH_LONG).show()
+                finish()
+            }
+            return true
+        }
+    }
+
+    private inner class Chrome : WebChromeClient() {
+        override fun onProgressChanged(view: WebView, progress: Int) { loading = progress }
+        override fun onReceivedTitle(view: WebView, title: String?) = noteDrama(view, 600)
+        override fun onPermissionRequest(request: PermissionRequest) = request.deny()
+        override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: GeolocationPermissions.Callback) = callback.invoke(origin, false, false)
+
+        override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
+            // a hidden page only learns where the new window wanted to go; nothing in it is ever shown
+            val from = view.url
+            val peek = WebView(this@ShortsWatchActivity)
+            var done = false
+            fun answer(to: String?) {
+                if (done) return
+                done = true
+                main.post { peek.stopLoading(); peek.destroy() }
+                if (isFinishing) return
+                if (to != null && ShortsRules.followsNewWindow(from, to, isUserGesture)) web?.loadUrl(to)
+                else if (to != null && ShortsRules.opensStoreOrApp(to)) stop("Stayed in MugiVerse", if (isStore(to)) "This site tried to open the Play Store" else "This site tried to open another app", to)
+                else stop("Pop-up stopped", to?.let(ShortsRules::hostOf)?.let { "It wanted to open $it" } ?: "This site tried to open a new window", to)
+            }
+            peek.webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean { answer(request.url.toString()); return true }
+                override fun onPageStarted(v: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                    if (!url.isNullOrBlank() && url != "about:blank") answer(url)
+                }
+                override fun onRenderProcessGone(v: WebView, detail: RenderProcessGoneDetail): Boolean { answer(null); return true }
+            }
+            val transport = resultMsg.obj as? WebView.WebViewTransport
+            if (transport == null) { peek.destroy(); return false }
+            transport.webView = peek
+            resultMsg.sendToTarget()
+            main.postDelayed({ answer(null) }, 4_000)
+            return true
+        }
+
+        override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+            if (fullscreen != null) { callback.onCustomViewHidden(); return }
+            fullscreen = view
+            fullscreenDone = callback
+            WindowCompat.getInsetsController(window, window.decorView).apply {
+                systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                hide(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+
+        override fun onHideCustomView() = leaveFullscreen()
+    }
+
+    private fun leaveFullscreen() {
+        if (fullscreen == null) return
+        fullscreen = null
+        val callback = fullscreenDone
+        fullscreenDone = null
+        WindowCompat.getInsetsController(window, window.decorView).show(WindowInsetsCompat.Type.systemBars())
+        runCatching { callback?.onCustomViewHidden() }
+    }
+
+    private fun isStore(url: String) = url.startsWith("market:", true) || "play.google.com" in url || "com.android.vending" in url
+
+    private fun stop(title: String, text: String, target: String?) {
+        stopped++
+        note = Note(title, text, target)
+    }
+
+    /** Only from your own tap on "Open it". */
+    private fun openStopped(target: String) {
+        note = null
+        val w = web
+        if (ShortsRules.isWeb(target) && !ShortsRules.opensStoreOrApp(target)) {
+            if (ShortsRules.checkLink(target) is ShortsRules.LinkCheck.Ok) w?.loadUrl("https://" + target.substringAfter("://"))
+            else Toast.makeText(this, "That link doesn't look safe", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val opened = runCatching {
+            val i = if (target.startsWith("intent:", true)) Intent.parseUri(target, Intent.URI_INTENT_SCHEME) else Intent(Intent.ACTION_VIEW, Uri.parse(target))
+            // a page may only reach screens that other apps offer to browsers
+            i.addCategory(Intent.CATEGORY_BROWSABLE)
+            i.component = null
+            i.selector = null
+            i.flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            startActivity(i)
+        }.isSuccess
+        if (!opened) Toast.makeText(this, "No app on this phone opens that", Toast.LENGTH_SHORT).show()
+    }
+
+    private var pending: Runnable? = null
+
+    /** Notes the drama you're on (its name, episode and picture) a moment after the page settles. */
+    private fun noteDrama(view: WebView, afterMs: Long) {
+        pending?.let(main::removeCallbacks)
+        val job = Runnable {
+            val url = view.url ?: return@Runnable
+            if (isFinishing || failed || view !== web || !ShortsRules.isDramaPage(url)) { drama = null; return@Runnable }
+            val title = view.title.orEmpty()
+            view.evaluateJavascript(PICTURE) { result ->
+                if (isFinishing || view.url != url) return@evaluateJavascript
+                val picture = runCatching { JSONTokener(result).nextValue() as? String }.getOrNull()?.takeIf { it.startsWith("https://") && it.length < 1_000 }
+                val d = ShortDrama(url = url, title = ShortsRules.cleanTitle(title, site), site = site, episode = ShortsRules.episodeOf(title), image = picture)
+                drama = d
+                ShortsStore.opened(d)
+            }
+        }
+        pending = job
+        main.postDelayed(job, afterMs)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        web?.saveState(outState)
+    }
+
+    override fun onPause() { web?.onPause(); super.onPause() }
+    override fun onResume() { super.onResume(); web?.onResume() }
+
+    override fun onDestroy() {
+        main.removeCallbacksAndMessages(null)
+        fullscreen = null
+        web?.let { w -> (w.parent as? ViewGroup)?.removeView(w); w.stopLoading(); w.destroy() }
+        web = null
+        super.onDestroy()
+    }
+
+    @Composable
+    private fun Screen(view: WebView) {
+        val data by ShortsStore.state.collectAsState()
+        val d = drama
+        Box(Modifier.fillMaxSize().background(Color(0xFF12040C))) {
+            Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
+                TopRow(saved = data.isSaved(d), canSave = d != null, onSave = { d?.let(ShortsStore::toggleSaved) }, view = view)
+                Box(Modifier.fillMaxWidth().height(2.dp)) {
+                    if (loading in 1..99) Box(Modifier.fillMaxWidth(loading / 100f).fillMaxHeight().background(ShortsColors.Rose))
+                }
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
+                    if (failed) Column(
+                        Modifier.fillMaxSize().background(Color(0xFF12040C)).padding(28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text("$name didn't load", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                        Spacer(Modifier.height(6.dp))
+                        Text("Check your connection, then try again.", color = Color(0xFFDDCBD5), fontSize = 15.sp, textAlign = TextAlign.Center)
+                        Spacer(Modifier.height(18.dp))
+                        RosePill("Try again", null, { failed = false; view.reload() })
+                    }
+                    StoppedNote(Modifier.align(Alignment.BottomCenter))
+                }
+            }
+            fullscreen?.let { v ->
+                AndroidView(
+                    factory = { v.also { (it.parent as? ViewGroup)?.removeView(it) } },
+                    modifier = Modifier.fillMaxSize().background(Color.Black),
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun TopRow(saved: Boolean, canSave: Boolean, onSave: () -> Unit, view: WebView) {
+        var menu by remember { mutableStateOf(false) }
+        val shape = RoundedCornerShape(50)
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp).clip(shape).background(Color(0xFF2A1424)).border(1.dp, Color(0x33FFFFFF), shape).padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BarIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Back to Shorts") { finish() }
+            Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                Text(name, color = Color.White, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(host, color = Color(0xFFCDBBC6), fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (stopped > 0) Row(
+                Modifier.heightIn(min = 40.dp).clip(shape).background(Color(0x2BFF9DB4))
+                    .clickable(role = Role.Button) { Toast.makeText(this@ShortsWatchActivity, "$stopped pop-ups and jumps stopped here", Toast.LENGTH_SHORT).show() }
+                    .padding(horizontal = 12.dp)
+                    .semantics { contentDescription = "$stopped pop-ups and jumps stopped" },
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Icon(Icons.Outlined.Shield, null, tint = ShortsColors.Rose, modifier = Modifier.size(18.dp))
+                Text("$stopped", color = ShortsColors.Rose, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            }
+            if (canSave) BarIcon(if (saved) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder, if (saved) "Remove from Saved" else "Save this drama", if (saved) ShortsColors.Rose else Color.White, onSave)
+            Box {
+                BarIcon(Icons.Rounded.MoreVert, "More") { menu = true }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = ShortsColors.Panel) {
+                    DropdownMenuItem(text = { Text("Reload", color = Color.White) }, onClick = { menu = false; view.reload() })
+                    DropdownMenuItem(text = { Text("Open in browser", color = Color.White) }, onClick = {
+                        menu = false
+                        view.url?.takeIf(ShortsRules::isWeb)?.let { u -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) } }
+                    })
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun BarIcon(icon: ImageVector, label: String, tint: Color = Color.White, onClick: () -> Unit) {
+        Box(
+            Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = label, onClick = onClick).semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, null, tint = tint, modifier = Modifier.size(23.dp)) }
+    }
+
+    @Composable
+    private fun StoppedNote(modifier: Modifier) {
+        val current = note
+        var last by remember { mutableStateOf<Note?>(null) }
+        if (current != null) last = current
+        LaunchedEffect(current) {
+            if (current != null) {
+                kotlinx.coroutines.delay(5_000)
+                if (note === current) note = null
+            }
+        }
+        AnimatedVisibility(visible = current != null, enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }, modifier = modifier) {
+            val n = last ?: return@AnimatedVisibility
+            val shape = RoundedCornerShape(24.dp)
+            Row(
+                Modifier.padding(12.dp).fillMaxWidth().heightIn(min = 68.dp).clip(shape).background(Color(0xFA3A1628)).border(1.dp, Color(0x55FF9DB4), shape)
+                    .padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp),
+            ) {
+                Icon(Icons.Outlined.Shield, null, tint = ShortsColors.Rose, modifier = Modifier.size(25.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(n.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text(n.text, color = Color(0xFFDDCBD5), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                if (n.target != null) Box(
+                    Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClickLabel = "Open it") { openStopped(n.target) }.padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text("Open it", color = ShortsColors.Rose, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+            }
+        }
+    }
+
+    companion object {
+        const val URL = "url"
+        const val SITE = "site"
+        private const val PICTURE = "(function(){var m=document.querySelector('meta[property=\"og:image\"],meta[name=\"og:image\"],meta[name=\"twitter:image\"]');return m?m.content:''})()"
+    }
+}

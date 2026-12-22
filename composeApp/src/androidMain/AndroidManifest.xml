@@ -7,6 +7,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <application>
+        <!-- MugiVerse Shorts: a drama site playing inside the app (not reachable from other apps) -->
+        <activity
+            android:name="com.nuvio.app.features.shorts.ShortsWatchActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode"
+            android:exported="false"
+            android:hardwareAccelerated="true"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
         <!-- MugiVerse: Personal Audio, timing test -->
         <activity
             android:name="com.nuvio.app.features.personalaudio.PersonalAudioTestActivity"

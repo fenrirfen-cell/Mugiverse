@@ -1,0 +1,93 @@
+package com.nuvio.app.features.shorts
+
+import com.nuvio.app.features.shorts.ShortsRules.LinkCheck
+import com.nuvio.app.features.shorts.ShortsRules.Move
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class ShortsRulesTest {
+    @Test
+    fun pastedLinksBecomeSecureOnes() {
+        assertEquals("https://dramas.example.com/home", assertIs<LinkCheck.Ok>(ShortsRules.checkLink(" dramas.example.com/home ")).url)
+        assertEquals("https://dramas.example.com", assertIs<LinkCheck.Ok>(ShortsRules.checkLink("http://dramas.example.com")).url)
+        assertEquals("Example", assertIs<LinkCheck.Ok>(ShortsRules.checkLink("https://m.example.co.kr/x")).name)
+        assertIs<LinkCheck.Ok>(ShortsRules.checkLink("https://www.youtube.com/@someone"))
+    }
+
+    @Test
+    fun trickLinksAreRefused() {
+        listOf(
+            "", "not a link", "ftp://example.com", "market://details?id=x", "intent://x#Intent;end", "javascript:alert(1)", "file:///sdcard/x",
+            "https://youtube.com@evil.example", "https://192.168.1.1", "localhost", "https://router.lan", "https://xn--yutube-wqf.com",
+            "https://y0utube.com", "https://netflix-login.com", "https://exämple.com", "https://[::1]/",
+        ).forEach { assertIs<LinkCheck.Stop>(ShortsRules.checkLink(it), it) }
+    }
+
+    @Test
+    fun appJumpsNeverHappenByThemselves() {
+        val here = "https://dramas.example.com/watch/1"
+        listOf("intent://x#Intent;scheme=app;end", "market://details?id=x", "https://play.google.com/store/apps/details?id=x", "someapp://open", "https://promo.onelink.me/abc")
+            .forEach { assertEquals(Move.LEAVES_APP, ShortsRules.move(here, it, tapped = true, forwarded = false), it) }
+    }
+
+    @Test
+    fun theSiteItselfAndTappedLinksWork() {
+        val here = "https://dramas.example.com/watch/1"
+        assertEquals(Move.STAY, ShortsRules.move(here, "https://www.example.com/watch/2", tapped = false, forwarded = false))
+        assertEquals(Move.STAY, ShortsRules.move(here, "https://login.other.com", tapped = true, forwarded = false))
+        assertEquals(Move.STAY, ShortsRules.move(here, "https://login.other.com", tapped = false, forwarded = true))
+        assertEquals(Move.OTHER_SITE, ShortsRules.move(here, "https://ads.other.com", tapped = false, forwarded = false))
+        assertEquals(Move.STAY, ShortsRules.move(null, "https://example.com", tapped = false, forwarded = false))
+        assertEquals(Move.STAY, ShortsRules.move(here, "about:blank", tapped = false, forwarded = false))
+    }
+
+    @Test
+    fun onlyTappedWindowsToTheSameSiteAreFollowed() {
+        val here = "https://example.com/a"
+        assertTrue(ShortsRules.followsNewWindow(here, "https://www.example.com/b", tapped = true))
+        assertFalse(ShortsRules.followsNewWindow(here, "https://www.example.com/b", tapped = false))
+        assertFalse(ShortsRules.followsNewWindow(here, "https://ads.other.com", tapped = true))
+        assertFalse(ShortsRules.followsNewWindow(here, "market://details?id=x", tapped = true))
+    }
+
+    @Test
+    fun titlesAndEpisodes() {
+        assertEquals("The Second Vow", ShortsRules.cleanTitle("The Second Vow Episode 14 - ReelHaven", "ReelHaven"))
+        assertEquals("The Second Vow", ShortsRules.cleanTitle("ReelHaven | The Second Vow | EP 3", "ReelHaven"))
+        assertEquals("ReelHaven", ShortsRules.cleanTitle("", "ReelHaven"))
+        assertEquals("Episode 14", ShortsRules.episodeOf("The Second Vow Episode 14 - ReelHaven"))
+        assertEquals("Episode 3", ShortsRules.episodeOf("Vow EP.03"))
+        assertNull(ShortsRules.episodeOf("The Second Vow"))
+    }
+
+    @Test
+    fun frontAndSearchPagesAreNotDramas() {
+        assertFalse(ShortsRules.isDramaPage("https://example.com/"))
+        assertFalse(ShortsRules.isDramaPage("https://example.com/en"))
+        assertFalse(ShortsRules.isDramaPage("https://example.com/search?q=x"))
+        assertTrue(ShortsRules.isDramaPage("https://example.com/watch/second-vow/14"))
+        assertTrue(ShortsRules.isDramaPage("https://example.com/?v=abc"))
+    }
+
+    private fun drama(ep: Int, image: String? = null) = ShortDrama("https://example.com/w/$ep", "The Second Vow", "ReelHaven", "Episode $ep", image)
+
+    @Test
+    fun carryOnAndSavedFollowTheNewestEpisode() {
+        val data = ShortsData().toggled(drama(1, "https://example.com/p.jpg")).opened(drama(2))
+        assertEquals("Episode 2", data.last?.episode)
+        assertEquals("https://example.com/p.jpg", data.last?.image)
+        assertEquals(listOf("Episode 2"), data.saved.map { it.episode })
+        assertTrue(data.isSaved(drama(9)))
+        assertTrue(data.toggled(drama(9)).saved.isEmpty())
+    }
+
+    @Test
+    fun aSiteIsListedOnce() {
+        val data = ShortsData().withSite(ShortSite("https://example.com", "One")).withSite(ShortSite("https://m.example.com/home", "Two"))
+        assertEquals(listOf("Two"), data.sites.map { it.name })
+    }
+}

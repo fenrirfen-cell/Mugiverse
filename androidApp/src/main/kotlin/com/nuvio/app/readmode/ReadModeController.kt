@@ -74,6 +74,17 @@ internal class ReadModeController(
         bringWatchToFront(activity)
     }
 
+    /** From the Library's round button: the worlds as cards, with Read in front (drawn by Cinema's screen). */
+    fun openWorlds(activity: Activity) {
+        com.nuvio.app.readmode.MugiQuietStart.requested = true
+        com.nuvio.app.mugi.MugiWorlds.openDeck(com.nuvio.app.mugi.MugiWorld.READ)
+        val intent = Intent()
+            .setComponent(watchComponent())
+            .putExtra(EXTRA_OPEN_WATCH, true)
+            .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+        activity.startActivity(intent, fade(activity))
+    }
+
     private fun bringWatchToFront(activity: Activity) {
         val intent = Intent()
             .setComponent(watchComponent())

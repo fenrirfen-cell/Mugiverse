@@ -128,6 +128,9 @@ class NuvioReadApplication : App() {
         EmbeddedHost.readLabel = ReadModeBridge.readLabel
         EmbeddedHost.openWatch = modes::openWatch
         EmbeddedHost.openAniDrama = modes::openAniDrama
+        // Worlds (Dec 22): the round button on both sides opens Watch, Read and Shorts as cards
+        EmbeddedHost.openWorlds = modes::openWorlds
+        runCatching { com.nuvio.app.features.shorts.ShortsAndroid.install(this, modes::startFromCurrent) }
         // MugiVerse voyage screens: Continue, Captain's Log, Bounties, Offline Voyage, Surprise Me.
         runCatching { VoyageWiring.install(this, modes) }
         // Atlas expansion: its store and the Cinema ↔ Library hand-offs

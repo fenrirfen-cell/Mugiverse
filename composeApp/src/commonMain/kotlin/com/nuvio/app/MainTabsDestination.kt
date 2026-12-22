@@ -118,6 +118,12 @@ internal fun MainTabsDestination(
         val mugi = fenrirBar && mugiStyleOn && ReadModeBridge.isAvailable
         var mugiMode by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(com.nuvio.app.mugi.MugiMode.WATCH) }
         val mugiLastTab = androidx.compose.runtime.remember { mutableMapOf<com.nuvio.app.mugi.MugiMode, AppScreenTab>() }
+        // Worlds (owner, Dec 22): Shorts takes the place of Cinema's Home while you're in it; Search, My List and
+        // Profile stay as they are. Cinema's own page is kept underneath, exactly where it was.
+        val world by com.nuvio.app.mugi.MugiWorlds.current.collectAsStateWithLifecycle()
+        androidx.compose.runtime.LaunchedEffect(Unit) { com.nuvio.app.mugi.MugiWorlds.restore() }
+        val shortsShown = mugi && com.nuvio.app.mugi.MugiAether.on && world == com.nuvio.app.mugi.MugiWorld.SHORTS &&
+            (selectedTab == AppScreenTab.Home || selectedTab == AppScreenTab.AniDrama)
         // switching modes keeps your place (no time limit): see mugiReturnTab
         androidx.compose.runtime.LaunchedEffect(selectedTab) {
             when (selectedTab) {
@@ -131,7 +137,7 @@ internal fun MainTabsDestination(
         androidx.compose.runtime.SideEffect {
             com.nuvio.app.mugi.MugiAniMode.on.value = mugi && mugiMode == com.nuvio.app.mugi.MugiMode.ANI_DRAMA
             com.nuvio.app.mugi.MugiModeRequest.handledByMugi = mugi
-            com.nuvio.app.readmode.SpotlightGate.homeShowing.value = selectedTab == AppScreenTab.Home || selectedTab == AppScreenTab.AniDrama
+            com.nuvio.app.readmode.SpotlightGate.homeShowing.value = !shortsShown && (selectedTab == AppScreenTab.Home || selectedTab == AppScreenTab.AniDrama)
         }
         // Read handed back to Watch or Ani-Drama: show exactly that mode, on the tab it was left on
         val mugiRequest by com.nuvio.app.mugi.MugiModeRequest.pending.collectAsStateWithLifecycle()
@@ -139,6 +145,7 @@ internal fun MainTabsDestination(
             val want = mugiRequest ?: return@LaunchedEffect
             com.nuvio.app.mugi.MugiModeRequest.pending.value = null
             if (want == com.nuvio.app.mugi.MugiMode.READ) return@LaunchedEffect
+            com.nuvio.app.mugi.MugiWorlds.show(com.nuvio.app.mugi.MugiWorld.WATCH)
             // back from the Library: the same mode keeps its tab and scroll untouched (re-selecting the
             // showing tab would scroll it to the top); another mode opens the tab it was last on
             val target = com.nuvio.app.mugi.mugiReturnTab(want, mugiMode, selectedTab, mugiLastTab[want])
@@ -788,8 +795,10 @@ internal fun MainTabsDestination(
                     )
                 }
 
+                if (shortsShown) com.nuvio.app.features.shorts.ShortsScreen()
+
                 if (mugi) {
-                    androidx.compose.runtime.LaunchedEffect(selectedTab) { com.nuvio.app.readmode.FenrirBarScroll.reset() }
+                    androidx.compose.runtime.LaunchedEffect(selectedTab, shortsShown) { com.nuvio.app.readmode.FenrirBarScroll.reset() }
                     val mugiArt = com.nuvio.app.mugi.rememberMugiArt()
                     val inAni = mugiMode == com.nuvio.app.mugi.MugiMode.ANI_DRAMA
                     val mugiListIcon = org.jetbrains.compose.resources.painterResource(Res.drawable.sidebar_library)
@@ -821,7 +830,11 @@ internal fun MainTabsDestination(
                                 com.nuvio.app.mugi.MugiNavItem(
                                     label = mugiHomeLabel,
                                     selected = here && (selectedTab == AppScreenTab.Home || selectedTab == AppScreenTab.AniDrama),
-                                    onClick = { onTabSelected(if (ani && aniDramaAvailable) AppScreenTab.AniDrama else AppScreenTab.Home) },
+                                    // Home is the home of the world you're in: in Shorts, the top of the Shorts page
+                                    onClick = {
+                                        if (shortsShown) com.nuvio.app.features.shorts.ShortsHome.toTop.value++
+                                        else onTabSelected(if (ani && aniDramaAvailable) AppScreenTab.AniDrama else AppScreenTab.Home)
+                                    },
                                     icon = Icons.Filled.Home,
                                 ),
                                 com.nuvio.app.mugi.MugiNavItem(
@@ -904,6 +917,19 @@ internal fun MainTabsDestination(
                     com.nuvio.app.features.atlas.AtlasScreen(
                         onDismiss = { com.nuvio.app.features.atlas.AtlasNav.closedByUser() },
                         onOpen = tabActions.onPosterClick,
+                    )
+                }
+                // Worlds: Watch, Read and Shorts as cards (above the page and the bottom bar)
+                if (mugi && com.nuvio.app.mugi.MugiAether.on) {
+                    com.nuvio.app.mugi.MugiWorldsHost(
+                        onContinue = tabActions.onContinueWatchingClick,
+                        onShow = { picked ->
+                            com.nuvio.app.mugi.MugiWorlds.show(picked)
+                            // from Search, My List or Profile: a picked world opens on its own home
+                            if (selectedTab != AppScreenTab.Home && selectedTab != AppScreenTab.AniDrama) {
+                                onTabSelected(if (mugiMode == com.nuvio.app.mugi.MugiMode.ANI_DRAMA && aniDramaAvailable) AppScreenTab.AniDrama else AppScreenTab.Home)
+                            }
+                        },
                     )
                 }
                 // Atlas expansion: Universe Explorer, Story Bridge, Story Memory, Catch-Up Planner, Release Radar

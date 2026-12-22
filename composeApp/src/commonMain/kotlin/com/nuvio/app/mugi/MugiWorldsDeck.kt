@@ -1,0 +1,362 @@
+package com.nuvio.app.mugi
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SmartDisplay
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import coil3.compose.AsyncImage
+import com.nuvio.app.features.shorts.ShortsBridge
+import com.nuvio.app.features.shorts.ShortsStore
+import com.nuvio.app.features.watchprogress.ContinueWatchingItem
+import com.nuvio.app.readmode.ReadModeBridge
+import com.nuvio.app.voyage.PrivacySurface
+import com.nuvio.app.voyage.ReadingPrivacy
+import com.nuvio.app.voyage.VoyageBridge
+import com.nuvio.app.voyage.VoyageData
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.roundToInt
+import kotlin.math.sign
+
+/** What one world's card shows. [carryOn] goes straight back to the thing on the card. */
+internal class WorldCard(
+    val world: MugiWorld,
+    val accent: Color,
+    val colors: List<Color>,
+    val icon: ImageVector,
+    val title: String,
+    val line: String?,
+    val progress: Float?,
+    val image: String?,
+    val action: String,
+    val carryOn: (() -> Unit)?,
+)
+
+private val Teal = Color(0xFF7DE3F0)
+private val Amber = Color(0xFFFFC774)
+private val Rose = Color(0xFFFF9DB4)
+private val Ink = Color(0xFF12081F)
+
+@Composable
+private fun worldCards(worlds: List<MugiWorld>, onContinue: ((ContinueWatchingItem) -> Unit)?): List<WorldCard> {
+    val watching by VoyageData.watchContinue.collectAsState()
+    val reading by VoyageData.readSnapshot.collectAsState()
+    val privacy by ReadingPrivacy.state.collectAsState()
+    val shorts by ShortsStore.state.collectAsState()
+    return worlds.map { w ->
+        when (w) {
+            MugiWorld.WATCH -> {
+                val item = watching.firstOrNull { !it.isReleaseAlert }
+                val ep = item?.let { if (it.seasonNumber != null && it.episodeNumber != null) "Season ${it.seasonNumber}, episode ${it.episodeNumber}" else null }
+                WorldCard(
+                    w, Teal, listOf(Color(0xFF1D6A7E), Color(0xFF0B2D44), Color(0xFF06131A)), Icons.Rounded.Movie,
+                    title = item?.title ?: "Movies, shows, anime", line = ep,
+                    progress = item?.let { it.resumeProgressFraction ?: it.progressFraction }?.takeIf { it.isFinite() && it > 0f && item?.isNextUp != true },
+                    image = item?.let { it.poster ?: it.imageUrl ?: it.background }, action = if (item == null) "Open" else "Carry on",
+                    carryOn = item?.let { i -> onContinue?.let { go -> { go(i) } } },
+                )
+            }
+            MugiWorld.READ -> {
+                // private books and a locked Library never reach this list; "keep reading private" hides the rest
+                val book = reading?.continueReading?.firstOrNull()
+                    ?.takeIf { privacy.canShowReading(PrivacySurface.WATCH) && !VoyageBridge.isPrivateBook(it.mangaId) }
+                val chapter = book?.chapterNumber?.takeIf { it >= 0 }?.let { n -> "Chapter " + if (n % 1.0 == 0.0) n.toLong().toString() else n.toString() }
+                WorldCard(
+                    w, Amber, listOf(Color(0xFFB4472F), Color(0xFF4B1A22), Color(0xFF1A0D06)), Icons.Rounded.AutoStories,
+                    title = book?.title ?: "Manga and novels", line = chapter,
+                    progress = book?.takeIf { it.totalChapters > 0 }?.let { it.readCount.toFloat() / it.totalChapters },
+                    image = book?.coverUrl, action = if (book == null) "Open" else "Keep reading",
+                    carryOn = book?.let { b -> VoyageBridge.resumeRead?.let { go -> { go(b.mangaId, b.chapterId) } } },
+                )
+            }
+            MugiWorld.SHORTS -> {
+                val d = shorts.last
+                WorldCard(
+                    w, Rose, listOf(Color(0xFFC2466B), Color(0xFF5E1732), Color(0xFF1A0612)), Icons.Rounded.SmartDisplay,
+                    title = d?.title ?: "Short dramas", line = d?.let { it.episode ?: it.site }, progress = null,
+                    image = d?.image, action = if (d == null) "Open" else "Carry on",
+                    carryOn = d?.let { x -> { ShortsBridge.open?.invoke(x.url, x.site); Unit } },
+                )
+            }
+        }
+    }
+}
+
+/** Draws the cards while they're open (above everything, the bottom bar included). */
+@Composable
+internal fun MugiWorldsHost(onContinue: ((ContinueWatchingItem) -> Unit)?, onShow: (MugiWorld) -> Unit) {
+    val front by MugiWorlds.deck.collectAsState()
+    // keeps the cards on screen for the short fade after a choice
+    var shown by remember { mutableStateOf<MugiWorld?>(null) }
+    LaunchedEffect(front) { if (front != null) shown = front }
+    val start = shown ?: return
+    WorldsDeck(start, closing = front == null, onContinue = onContinue, onShow = onShow, onGone = { shown = null })
+}
+
+@Composable
+private fun WorldsDeck(
+    start: MugiWorld,
+    closing: Boolean,
+    onContinue: ((ContinueWatchingItem) -> Unit)?,
+    onShow: (MugiWorld) -> Unit,
+    onGone: () -> Unit,
+) {
+    val worlds = remember { MugiWorlds.available(ReadModeBridge.isAvailable) }
+    val cards = worldCards(worlds, onContinue)
+    val n = cards.size
+    val scope = rememberCoroutineScope()
+    val still = remember { MugiStyle.reduceMotion() }
+    val position = remember { Animatable(worlds.indexOf(start).coerceAtLeast(0).toFloat()) }
+    // 1 = the front card fills the screen, 0 = it's a card
+    val grow = remember { Animatable(if (still) 0f else 1f) }
+    val fade = remember { Animatable(1f) }
+    var busy by remember { mutableStateOf(false) }
+    val pxPerDp = LocalDensity.current.density
+
+    LaunchedEffect(Unit) {
+        ShortsStore.ensureLoaded()
+        ReadingPrivacy.current()
+        VoyageData.refreshRead()
+        if (!still) grow.animateTo(0f, tween(420, easing = FastOutSlowInEasing))
+    }
+    LaunchedEffect(closing) {
+        if (closing) {
+            if (!still) fade.animateTo(0f, tween(180))
+            onGone()
+        } else {
+            fade.snapTo(1f)
+        }
+    }
+
+    fun turnTo(target: Float) {
+        scope.launch { if (still) position.snapTo(target) else position.animateTo(target, spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)) }
+    }
+    fun turn(by: Int) {
+        val to = position.targetValue.roundToInt() + by
+        turnTo((if (n < 3) to.coerceIn(0, n - 1) else to).toFloat())
+    }
+    fun enter(index: Int, carry: Boolean) {
+        if (busy) return
+        val card = cards.getOrNull(index) ?: return
+        busy = true
+        scope.launch {
+            if (!still) grow.animateTo(1f, tween(380, easing = FastOutSlowInEasing))
+            val go = card.carryOn.takeIf { carry }
+            if (card.world == MugiWorld.READ) {
+                if (go != null) go() else ReadModeBridge.openRead?.invoke()
+                delay(700) // the Library's own screen is in front by now
+            } else {
+                onShow(card.world)
+                go?.invoke()
+            }
+            MugiWorlds.closeDeck()
+            // the Library couldn't open (or came straight back): the cards are usable again if they're still up
+            busy = false
+        }
+    }
+    val close = { enter(worlds.indexOf(start).coerceAtLeast(0), carry = false) }
+    com.nuvio.app.core.ui.PlatformBackHandler(enabled = true) { close() }
+
+    BoxWithConstraints(
+        Modifier.fillMaxSize()
+            .graphicsLayer { alpha = fade.value }
+            .mugiAmethystPage()
+            .draggable(
+                state = rememberDraggableState { delta -> if (!busy) scope.launch { position.snapTo(dragged(position.value, delta / (pxPerDp * 208f), n)) } },
+                orientation = Orientation.Horizontal,
+                onDragStopped = { v ->
+                    if (busy) return@draggable
+                    val flick = if (abs(v) > 900f) -sign(v) * 0.5f else 0f
+                    val to = (position.value + flick).roundToInt()
+                    turnTo((if (n < 3) to.coerceIn(0, n - 1) else to).toFloat())
+                },
+            )
+            .semantics {
+                customActions = listOf(
+                    CustomAccessibilityAction("Next world") { turn(1); true },
+                    CustomAccessibilityAction("Previous world") { turn(-1); true },
+                )
+            },
+    ) {
+        val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val roomTop = top + 66.dp
+        val roomBottom = bottom + 112.dp
+        val cardH = minOf(maxHeight - roomTop - roomBottom, 600.dp).coerceAtLeast(180.dp)
+        val cardW = minOf(maxWidth * 0.68f, 320.dp, cardH * 1.1f)
+        val cardTop = roomTop + ((maxHeight - roomTop - roomBottom - cardH) / 2).coerceAtLeast(0.dp)
+        val fill = max(maxWidth / cardW, maxHeight / cardH) * 1.02f
+        val px = with(LocalDensity.current) { 1.dp.toPx() }
+        val step = cardW * 0.78f
+        val lift = (maxHeight / 2) - (cardTop + cardH / 2)
+
+        Text(
+            "Where to?", color = MugiModern.Text, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+            modifier = Modifier.padding(start = 20.dp, top = top + 18.dp).graphicsLayer { alpha = 1f - grow.value }.semantics { heading() },
+        )
+        cards.forEachIndexed { i, card ->
+            val depth by remember(i, n) { derivedStateOf { -(abs(MugiWorlds.offset(i, position.value, n)) * 10).roundToInt() } }
+            val inFront by remember(i, n) { derivedStateOf { MugiWorlds.front(position.value, n) == i } }
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .offset(y = cardTop)
+                    .zIndex(depth.toFloat())
+                    .size(cardW, cardH)
+                    .graphicsLayer {
+                        val d = MugiWorlds.offset(i, position.value, n)
+                        val a = abs(d)
+                        val g = grow.value
+                        val base = 1f - 0.16f * a.coerceAtMost(2f)
+                        val s = if (inFront) base + (fill - base) * g else base
+                        scaleX = s
+                        scaleY = s
+                        translationX = sign(d) * (if (a <= 1f) a * step.value else step.value + (a - 1f) * 52f) * px
+                        translationY = if (inFront) lift.value * px * g else 0f
+                        rotationY = -26f * d.coerceIn(-1f, 1f)
+                        cameraDistance = 14f
+                        alpha = MugiWorlds.visibility(d, n) * (if (inFront) 1f else 1f - g)
+                    },
+            ) {
+                WorldCardFace(
+                    card, inFront,
+                    calm = { (1f - abs(MugiWorlds.offset(i, position.value, n)) * 2f).coerceIn(0f, 1f) * (1f - grow.value * 2f).coerceIn(0f, 1f) },
+                    short = cardH < 330.dp,
+                    onOpen = { if (inFront) enter(i, carry = false) else turnTo(position.value + MugiWorlds.offset(i, position.value, n)) },
+                    onAction = { if (inFront) enter(i, carry = true) },
+                )
+            }
+        }
+        Column(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = bottom + 16.dp).zIndex(20f).graphicsLayer { alpha = 1f - grow.value },
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                val front by remember(n) { derivedStateOf { MugiWorlds.front(position.value, n) } }
+                cards.forEachIndexed { i, c ->
+                    Box(Modifier.size(width = if (i == front) 24.dp else 8.dp, height = 8.dp).clip(CircleShape).background(if (i == front) c.accent else Color(0x66FFFFFF)))
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Column(
+                Modifier.size(58.dp).clip(CircleShape).background(MugiAether.Accent).clickable(role = Role.Button, onClickLabel = "Close the worlds", onClick = { close() })
+                    .semantics { contentDescription = "Close" },
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(Icons.Rounded.Close, null, tint = Color(0xFF1A0A33), modifier = Modifier.size(24.dp))
+                Text("Close", color = Color(0xFF1A0A33), fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+        }
+    }
+}
+
+private fun dragged(position: Float, by: Float, count: Int): Float =
+    if (count < 3) (position - by).coerceIn(-0.25f, (count - 1) + 0.25f) else position - by
+
+@Composable
+private fun WorldCardFace(card: WorldCard, inFront: Boolean, calm: () -> Float, short: Boolean, onOpen: () -> Unit, onAction: () -> Unit) {
+    val shape = RoundedCornerShape(30.dp)
+    Box(
+        Modifier.fillMaxSize().clip(shape).background(Brush.verticalGradient(card.colors))
+            .border(if (inFront) 2.5.dp else 1.dp, if (inFront) card.accent else Color(0x40FFFFFF), shape)
+            .clickable(role = Role.Button, onClickLabel = if (inFront) "Open ${card.world.title}" else "Bring ${card.world.title} to the front", onClick = onOpen),
+    ) {
+        Box(
+            Modifier.fillMaxSize().background(Brush.radialGradient(listOf(card.accent.copy(alpha = 0.35f), Color.Transparent))),
+            contentAlignment = Alignment.TopCenter,
+        ) { Icon(card.icon, null, tint = card.accent.copy(alpha = 0.55f), modifier = Modifier.padding(top = if (short) 14.dp else 70.dp).size(if (short) 48.dp else 104.dp)) }
+        if (card.image != null) AsyncImage(model = card.image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        Box(Modifier.fillMaxWidth().fillMaxHeight().background(Brush.verticalGradient(0.32f to Color.Transparent, 0.72f to Color(0xE6080410), 1f to Color(0xF5080410))))
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(20.dp)) {
+            Text(card.world.title, color = card.accent, fontSize = if (short) 26.sp else 36.sp, lineHeight = if (short) 30.sp else 40.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Column(Modifier.graphicsLayer { alpha = calm() }) {
+                Spacer(Modifier.height(4.dp))
+                Text(card.title, color = MugiModern.Text, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = if (short) 1 else 2, overflow = TextOverflow.Ellipsis)
+                card.line?.let { Text(it, color = Color(0xFFDCD2E8), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                if (!short) card.progress?.let { p ->
+                    Spacer(Modifier.height(10.dp))
+                    Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(Color(0x40FFFFFF))) {
+                        Box(Modifier.fillMaxWidth(p.coerceIn(0.02f, 1f)).fillMaxHeight().clip(CircleShape).background(card.accent))
+                    }
+                }
+                Spacer(Modifier.height(if (short) 8.dp else 14.dp))
+                Row(
+                    Modifier.heightIn(min = 46.dp).clip(CircleShape).background(card.accent)
+                        .clickable(enabled = inFront, role = Role.Button, onClickLabel = card.action, onClick = onAction).padding(horizontal = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(if (card.world == MugiWorld.READ) Icons.Rounded.AutoStories else Icons.Rounded.PlayArrow, null, tint = Ink, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text(card.action, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+            }
+        }
+    }
+}

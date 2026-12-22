@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.History
@@ -399,12 +400,16 @@ fun ClearWaterBar(
     // design handoff (Modern Cinema): the Fold dock — Library circle + the four tabs, clear glass, compacts on scroll
     val foldDock = modern && MugiAether.on && shown != MugiMode.READ
     if (foldDock) {
-        val readTarget = MugiMode.READ.takeIf { canEnter(it) }
+        val world by MugiWorlds.current.collectAsStateWithLifecycle()
         MugiFoldCinemaDock(
             items = rowFor(shown).items,
             compact = !com.nuvio.app.readmode.FenrirBarScroll.visible,
-            switchEnabled = readTarget != null && !busy && !popoverOpen,
-            onSwitch = { if (readTarget != null && !busy && enter(readTarget)) commit(readTarget, 1) },
+            // owner Dec 22: the round button opens the worlds as cards (Watch, Read, Shorts). Home keeps its own job.
+            switchEnabled = !busy && !popoverOpen,
+            onSwitch = { if (!busy) MugiWorlds.openDeck(world) },
+            switchLabel = "Worlds",
+            switchIcon = Icons.Rounded.ViewCarousel,
+            accent = if (world == MugiWorld.SHORTS) Color(0xFFFF9DB4) else MugiFold.Cyan,
         )
     }
     if (!foldDock) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.Bottom) {
