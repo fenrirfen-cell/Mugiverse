@@ -86,6 +86,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import org.json.JSONTokener
 
 /**
@@ -160,6 +162,11 @@ class ShortsWatchActivity : ComponentActivity() {
             setGeolocationEnabled(false)
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         }
+        // in every part of the page, the video player included, before its own code runs (older WebViews: main page only)
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) runCatching {
+            WebViewCompat.addDocumentStartJavaScript(this, ShortsStandIns.popups(guardWord), setOf("*"))
+            WebViewCompat.addDocumentStartJavaScript(this, guardScript, setOf("*"))
+        }
         webViewClient = Pages()
         webChromeClient = Chrome()
         setDownloadListener { _, _, _, _, _ -> stop("Download stopped", "This site tried to save a file on your phone", null) }
@@ -178,7 +185,11 @@ class ShortsWatchActivity : ComponentActivity() {
             if (!request.isForMainFrame && !ShortsRules.sameSite(request.url.host, host) &&
                 (ShortsGuard.isPopupAdHost(request.url.host) || (ShortsStore.state.value.blocksAdsOn(host) && ShortsGuard.isAdHost(request.url.host)))
             ) {
-                WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
+                val a = ShortsStandIns.answerFor(request.url.toString(), request.requestHeaders.entries.firstOrNull { it.key.equals("Accept", true) }?.value)
+                // the page may look at the answer: an ordinary, allowed "OK"
+                val from = request.requestHeaders.entries.firstOrNull { it.key.equals("Origin", true) }?.value
+                val headers = if (from == null) mapOf("Access-Control-Allow-Origin" to "*") else mapOf("Access-Control-Allow-Origin" to from, "Access-Control-Allow-Credentials" to "true")
+                WebResourceResponse(a.mime, "utf-8", 200, "OK", headers, java.io.ByteArrayInputStream(a.text.encodeToByteArray()))
             } else {
                 null
             }
@@ -186,7 +197,20 @@ class ShortsWatchActivity : ComponentActivity() {
         override fun onPageCommitVisible(view: WebView, url: String?) {
             arriving = false
             view.evaluateJavascript(guardScript, null)
-            if (ShortsStore.state.value.blocksAdsOn(host)) view.evaluateJavascript(ShortsGuard.TIDY, null)
+            hideAds(view)
+        }
+
+        /** Banners and empty ad boxes. */
+        private fun hideAds(view: WebView) {
+            val at = ShortsRules.hostOf(view.url.orEmpty()) ?: host
+            if (!ShortsStore.state.value.blocksAdsOn(at)) return
+            view.evaluateJavascript(ShortsGuard.TIDY, null)
+            val rules = ShortsGuard.hiding ?: return
+            Thread({
+                val css = org.json.JSONObject.quote(rules.cssFor(at))
+                val js = "(function(){var i='mugi-hide';if(document.getElementById(i)||!document.documentElement)return;var s=document.createElement('style');s.id=i;s.textContent=$css;(document.head||document.documentElement).appendChild(s)})()"
+                main.post { if (!isFinishing && web === view && ShortsRules.hostOf(view.url.orEmpty()) == at) view.evaluateJavascript(js, null) }
+            }, "shorts-hide").start()
         }
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -217,6 +241,7 @@ class ShortsWatchActivity : ComponentActivity() {
         override fun onPageFinished(view: WebView, url: String?) {
             arriving = false
             view.evaluateJavascript(guardScript, null)
+            hideAds(view)
             noteDrama(view, 600)
         }
 
@@ -241,6 +266,11 @@ class ShortsWatchActivity : ComponentActivity() {
                 // said once; after that only the shield's number goes up (some pages try again every few seconds)
                 if (toldFake) stopped++ else stop("Fake message stopped", "This page tried to show you a pretend alert or ad box", null)
                 toldFake = true
+            }
+            // a pop-up the page thinks it opened
+            message.message().takeIf { it.startsWith("$guardWord|") }?.substringAfter('|')?.let { to ->
+                val url = to.takeIf { ShortsRules.isWeb(it) }
+                stop("Pop-up stopped", url?.let(ShortsRules::hostOf)?.let { "It wanted to open $it" } ?: "This site tried to open a new window", url)
             }
             return true
         }

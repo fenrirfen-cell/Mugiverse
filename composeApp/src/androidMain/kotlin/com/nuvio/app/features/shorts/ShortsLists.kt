@@ -17,6 +17,8 @@ internal object ShortsLists {
     private val always = listOf("popupads-onlydomains.txt" to 10_000, "fake-onlydomains.txt" to 1_000)
     /** "Block all ads": HaGeZi's Multi PRO mini, made for phones and browsers. Only fetched while the switch is on. */
     private val allAds = "pro.mini-onlydomains.txt" to 20_000
+    /** EasyList: which boxes on a page are ads (its own licence: GPL-3.0 or CC BY-SA 3.0). */
+    private val hiding = "easylist.txt" to 5_000
     private const val FRESH_MS = 3L * 24 * 60 * 60 * 1000
     private const val RETRY_MS = 60L * 60 * 1000
     private const val MOST_BYTES = 12_000_000
@@ -27,13 +29,13 @@ internal object ShortsLists {
     fun prepare(context: Context) {
         val dir = File(context.applicationContext.filesDir, "shorts-lists")
         val every = ShortsStore.state.value.blockAds
-        val lists = if (every) always + allAds else always
+        val lists = if (every) always + allAds + hiding else always
         // switched on just now: don't wait for the next hour
-        if (every && !File(dir, allAds.first).exists() && triedAll != every) tried = 0
+        if (every && (!File(dir, allAds.first).exists() || !File(dir, hiding.first).exists()) && triedAll != every) tried = 0
         triedAll = every
         val now = System.currentTimeMillis()
         val old = lists.any { (name, _) -> File(dir, name).let { !it.exists() || now - it.lastModified() !in 0..FRESH_MS } } && now - tried !in 0..RETRY_MS
-        val ready = ShortsGuard.list != null && (!every || ShortsGuard.ads != null)
+        val ready = ShortsGuard.list != null && (!every || (ShortsGuard.ads != null && ShortsGuard.hiding != null))
         if (!old && ready) return
         if (!busy.compareAndSet(false, true)) return
         Thread({
@@ -56,6 +58,7 @@ internal object ShortsLists {
     private fun read(dir: File, every: Boolean) {
         load(dir, always.map { it.first })?.let { ShortsGuard.list = it }
         if (every) load(dir, listOf(allAds.first))?.let { ShortsGuard.ads = it }
+        if (every) File(dir, hiding.first).takeIf { it.exists() }?.useLines { HidingRules.of(it) }?.takeIf { it.size > 0 }?.let { ShortsGuard.hiding = it }
     }
 
     private fun load(dir: File, names: List<String>): DomainList? {
@@ -72,7 +75,7 @@ internal object ShortsLists {
     /** A half or wrong answer never replaces a good copy. */
     private fun fetch(to: File, least: Int): Boolean {
         val part = File(to.path + ".part")
-        val c = URL(FROM + to.name).openConnection() as HttpURLConnection
+        val c = URL(if (to.name == hiding.first) "https://easylist.to/easylist/" + to.name else FROM + to.name).openConnection() as HttpURLConnection
         try {
             c.connectTimeout = 15_000
             c.readTimeout = 20_000
@@ -90,7 +93,8 @@ internal object ShortsLists {
                     }
                 }
             }
-            if (part.useLines { DomainList.of(it).size } < least) return false
+            val size = part.useLines { if (to.name == hiding.first) HidingRules.of(it).size else DomainList.of(it).size }
+            if (size < least) return false
             return part.renameTo(to)
         } finally {
             c.disconnect()

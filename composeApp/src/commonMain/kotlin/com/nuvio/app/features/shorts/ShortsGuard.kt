@@ -39,6 +39,9 @@ object ShortsGuard {
         return h == "imasdk.googleapis.com" || ShortsRules.baseDomain(h) in bigAds || ads?.covers(h) == true
     }
 
+    /** EasyList's hiding rules, once loaded. Used while "Block all ads" is on. */
+    @Volatile var hiding: HidingRules? = null
+
     /** Takes away the empty frames that blocked ads leave behind. */
     const val TIDY = "(function(){if(document.getElementById('mugi-tidy')||!document.documentElement)return;var s=document.createElement('style');s.id='mugi-tidy';" +
         "s.textContent='ins.adsbygoogle,[id^=\"google_ads_\"],[id^=\"div-gpt-ad\"],iframe[src*=\"doubleclick.net\"],iframe[src*=\"googlesyndication.com\"],[id^=\"taboola-\"],.OUTBRAIN{display:none!important}';" +
@@ -48,7 +51,9 @@ object ShortsGuard {
     fun script(token: String): String = SCRIPT.replace("@TOKEN@", token.filter { it.isLetterOrDigit() })
 
     private const val SCRIPT = """(function(){
-var KEY=Symbol.for('mugi.guard');if(window[KEY]||!document.documentElement)return;window[KEY]=1;
+var KEY=Symbol.for('mugi.guard');if(window[KEY])return;window[KEY]=1;
+if(window!==window.top&&/(^|\.)(google|gstatic|recaptcha|hcaptcha|cloudflare|facebook|apple|paypal)\.[a-z.]+$/.test(location.hostname))return;
+function begin(){
 var say=console.log.bind(console),MAX=2000000000;
 var bait=/\bvpn\b|anti-?virus|virus(es)?\b|malware|\bcleaner\b|your (phone|device|battery|browser|system) (is|has|may|might|needs)|update (your )?(video )?(player|browser|chrome|android)|(click|tap|press)( here)? (to download|to install|allow|continue to)|allow notifications|you('| ha)ve (won|been (selected|chosen))|congratulations/i;
 var act=/download|install|continue|allow|update|claim|scan|clean|protect|\bok\b|get it/i;
@@ -100,5 +105,8 @@ if(attach)Element.prototype.attachShadow=function(o){var r=attach.call(this,o);t
 document.addEventListener('load',function(e){var f=e.target;if(f&&f.tagName==='IFRAME'){inside(f);now([f])}},true);
 [].slice.call(document.querySelectorAll('iframe')).forEach(inside);
 setInterval(function(){if(!document.hidden)soon()},1500);now();
+}
+// started before the page itself: wait for its first part
+if(document.documentElement)begin();else new MutationObserver(function(_,o){if(document.documentElement){o.disconnect();begin()}}).observe(document,{childList:true});
 })()"""
 }

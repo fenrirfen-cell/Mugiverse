@@ -126,6 +126,37 @@ class ShortsRulesTest {
         assertTrue(ShortsGuard.isPopupAdHost("www.highcpmgate.com"))
     }
 
+    @Test
+    fun hidingRulesBecomePlainCss() {
+        val r = HidingRules.of(sequenceOf(
+            "[Adblock Plus 2.0]", "! Title: EasyList", "##.ad-banner", "###AD_300", "##div[id^=\"ad-\"]", "good.com#@#.ad-banner",
+            "~plain.com##.sponsor", "drama.com,other.com##.sidebar", "##.x:has-text(ad)", "##+js(aopr, x)", "##^script", "||ads.com^", "##.y{color:red}",
+            "@@||calm.com^\$elemhide", "@@||own.com^\$generichide", "@@||part.com/path\$elemhide",
+        ))
+        assertEquals(5, r.size)
+        val css = r.cssFor("www.anything.net")
+        assertTrue(".ad-banner" in css && "#AD_300" in css && "div[id^=\"ad-\"]{display:none!important}" in css)
+        assertFalse("sidebar" in css || "has-text" in css || "color" in css || "+js" in css)
+        assertFalse(".ad-banner" in r.cssFor("m.good.com"))
+        assertFalse(".sponsor" in r.cssFor("plain.com"))
+        assertTrue(".sidebar" in r.cssFor("www.drama.com"))
+        assertEquals("", r.cssFor("calm.com"))
+        assertEquals("", r.cssFor("own.com"))
+        assertTrue(".ad-banner" in r.cssFor("part.com"))
+    }
+
+    @Test
+    fun blockedAdsGetAStandIn() {
+        fun mime(url: String, accept: String? = null) = ShortsStandIns.answerFor(url, accept).mime
+        assertTrue("ALL_ADS_COMPLETED" in ShortsStandIns.answerFor("https://imasdk.googleapis.com/js/sdkloader/ima3.js", "*/*").text)
+        assertTrue("googletag" in ShortsStandIns.answerFor("https://securepubads.g.doubleclick.net/tag/js/gpt.js", null).text)
+        assertTrue("<VAST" in ShortsStandIns.answerFor("https://pubads.g.doubleclick.net/gampad/ads?iu=/1/x&output=xml_vast4", null).text)
+        assertEquals("text/html", mime("https://ads.example/frame", "text/html,application/xhtml+xml"))
+        assertEquals("image/svg+xml", mime("https://ads.example/p.gif?x=1", "image/avif,*/*"))
+        assertEquals("application/javascript", mime("https://ads.example/vast-client.js"))
+        assertTrue("say('abc1|'" in ShortsStandIns.popups("a'b)c1"))
+    }
+
     private fun drama(ep: Int, image: String? = null) = ShortDrama("https://example.com/w/$ep", "The Second Vow", "ReelHaven", "Episode $ep", image)
 
     @Test

@@ -31,6 +31,10 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
   (three dots on the site), for players that won't start without them. Ads from the site's own address can't be blocked.
 - **Quiet notes** (owner, Dec 22): the "stopped" note shows once ever (`knowsShield`); after that the shield counts and shows the last one,
   with "Open it", when tapped.
+- **Stronger blocker** (owner, Dec 22; ideas from uBlock Origin / Brave, code our own): the scripts run at document start in every frame
+  (`androidx.webkit`, older WebViews: main page only). `ShortsStandIns`: answers for blocked files (Google's video-ad player says "ad done",
+  empty VAST, banner slots) and a pretend window for `window.open` to other sites. `HidingRules`: EasyList's plain hiding rules as CSS, main
+  page only. Not done: EasyList's address rules with paths, scriptlets, or Brave's engine (a native library).
 - **Leaving a site**: even a tapped link to another website only gives the note with "Open it" (owner, Dec 22). Forwards are
   followed only while a page you opened yourself is still arriving.
 - **Pinned sites** (owner-approved mockup, page "Pinned sites"): `ShortSite.pinnedAt` (0 = not pinned; pins sort by it), shown
