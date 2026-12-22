@@ -9,12 +9,14 @@ import android.os.Looper
 import android.os.Message
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.ConsoleMessage
 import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -88,7 +90,7 @@ import org.json.JSONTokener
 
 /**
  * A drama site, playing inside MugiVerse. Pop-ups and jumps to other apps are stopped (with a short note and an
- * "Open it" for when you did want to go). The page itself is left alone: the site's own video ads still play.
+ * "Open it" for when you did want to go), and so are fake alert boxes inside the page ([ShortsGuard]). The site's own video ads still play.
  */
 class ShortsWatchActivity : ComponentActivity() {
     private class Note(val title: String, val text: String, val target: String?)
@@ -160,7 +162,21 @@ class ShortsWatchActivity : ComponentActivity() {
         setDownloadListener { _, _, _, _, _ -> stop("Download stopped", "This site tried to save a file on your phone", null) }
     }
 
+    /** Only this screen knows the word the guard uses to say "stopped one". */
+    private val guardWord = "mugi" + java.util.UUID.randomUUID().toString().filter { it.isLetterOrDigit() }
+    private val guardScript = ShortsGuard.script(guardWord)
+
     private inner class Pages : WebViewClient() {
+        /** Pop-up ad companies are never loaded (called off the main thread). */
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+            if (!request.isForMainFrame && ShortsGuard.isPopupAdHost(request.url.host)) {
+                WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
+            } else {
+                null
+            }
+
+        override fun onPageCommitVisible(view: WebView, url: String?) = view.evaluateJavascript(guardScript, null)
+
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val to = request.url.toString()
             if (!request.isForMainFrame) {
@@ -186,7 +202,10 @@ class ShortsWatchActivity : ComponentActivity() {
         }
 
         override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) { failed = false }
-        override fun onPageFinished(view: WebView, url: String?) = noteDrama(view, 600)
+        override fun onPageFinished(view: WebView, url: String?) {
+            view.evaluateJavascript(guardScript, null)
+            noteDrama(view, 600)
+        }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
             if (request.isForMainFrame) failed = true
@@ -204,6 +223,10 @@ class ShortsWatchActivity : ComponentActivity() {
 
     private inner class Chrome : WebChromeClient() {
         override fun onProgressChanged(view: WebView, progress: Int) { loading = progress }
+        override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+            if (message.message() == guardWord) stop("Fake message stopped", "This page tried to show you a pretend alert or ad box", null)
+            return true
+        }
         override fun onReceivedTitle(view: WebView, title: String?) = noteDrama(view, 600)
         override fun onPermissionRequest(request: PermissionRequest) = request.deny()
         override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: GeolocationPermissions.Callback) = callback.invoke(origin, false, false)

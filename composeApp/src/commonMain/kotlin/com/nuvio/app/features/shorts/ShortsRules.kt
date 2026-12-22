@@ -93,6 +93,8 @@ object ShortsRules {
         if (scheme == "about" || scheme == "blob" || scheme == "data" || scheme == "javascript") return Move.STAY
         if (opensStoreOrApp(to)) return Move.LEAVES_APP
         val here = from?.let(::hostOf) ?: return Move.STAY
+        // even when tapped: that's what a fake box's button does
+        if (!sameSite(here, hostOf(to)) && ShortsGuard.isPopupAdHost(hostOf(to))) return Move.OTHER_SITE
         return if (tapped || forwarded || sameSite(here, hostOf(to))) Move.STAY else Move.OTHER_SITE
     }
 

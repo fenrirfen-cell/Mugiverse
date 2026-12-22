@@ -73,6 +73,19 @@ class ShortsRulesTest {
         assertTrue(ShortsRules.isDramaPage("https://example.com/?v=abc"))
     }
 
+    @Test
+    fun popUpAdCompaniesAreStoppedEvenWhenTapped() {
+        val here = "https://example.com/watch/1"
+        assertTrue(ShortsGuard.isPopupAdHost("pl123.profitableratecpm.com"))
+        assertTrue(ShortsGuard.isPopupAdHost("www.highcpmgate.com"))
+        assertTrue(ShortsGuard.isPopupAdHost("a.magsrv.com"))
+        assertFalse(ShortsGuard.isPopupAdHost("example.com"))
+        assertFalse(ShortsGuard.isPopupAdHost("imasdk.googleapis.com")) // the site's own video ads
+        assertFalse(ShortsGuard.isPopupAdHost(null))
+        assertEquals(Move.OTHER_SITE, ShortsRules.move(here, "https://x.profitableratecpm.com/go", tapped = true, forwarded = false))
+        assertTrue("say('abc1')" in ShortsGuard.script("a'b)c1"))
+    }
+
     private fun drama(ep: Int, image: String? = null) = ShortDrama("https://example.com/w/$ep", "The Second Vow", "ReelHaven", "Episode $ep", image)
 
     @Test
