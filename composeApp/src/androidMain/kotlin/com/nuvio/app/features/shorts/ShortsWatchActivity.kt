@@ -102,6 +102,7 @@ class ShortsWatchActivity : ComponentActivity() {
     private var host by mutableStateOf("")
     private var stopped by mutableIntStateOf(0)
     private var note by mutableStateOf<Note?>(null)
+    private var lastStopped: Note? = null
     private var loading by mutableIntStateOf(0)
     private var failed by mutableStateOf(false)
     private var drama by mutableStateOf<ShortDrama?>(null)
@@ -302,8 +303,14 @@ class ShortsWatchActivity : ComponentActivity() {
 
     private fun stop(title: String, text: String, target: String?) {
         stopped++
+        // quiet (owner, Dec 22): one note ever, then only the number on the shield goes up
+        val first = !ShortsStore.state.value.knowsShield
         // no "Open it" for a known ad or scam address
-        note = Note(title, text, target?.takeUnless { ShortsRules.isWeb(it) && ShortsGuard.isPopupAdHost(ShortsRules.hostOf(it)) })
+        lastStopped = Note(title, if (first) "$text. From now on, tap the shield to see this." else text, target?.takeUnless { ShortsRules.isWeb(it) && ShortsGuard.isPopupAdHost(ShortsRules.hostOf(it)) })
+        if (first) {
+            note = lastStopped
+            ShortsStore.shieldExplained()
+        }
     }
 
     /** Only from your own tap on "Open it". */
@@ -417,9 +424,9 @@ class ShortsWatchActivity : ComponentActivity() {
             }
             if (stopped > 0) Row(
                 Modifier.heightIn(min = 40.dp).clip(shape).background(Color(0x2BFF9DB4))
-                    .clickable(role = Role.Button) { Toast.makeText(this@ShortsWatchActivity, "$stopped pop-ups and jumps stopped here", Toast.LENGTH_SHORT).show() }
+                    .clickable(role = Role.Button) { note = if (note == null) lastStopped else null }
                     .padding(horizontal = 12.dp)
-                    .semantics { contentDescription = "$stopped pop-ups and jumps stopped" },
+                    .semantics { contentDescription = "$stopped pop-ups and jumps stopped. Show the last one" },
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Icon(Icons.Outlined.Shield, null, tint = ShortsColors.Rose, modifier = Modifier.size(18.dp))

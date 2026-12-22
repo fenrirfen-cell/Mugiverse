@@ -29,6 +29,8 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
 - **Block all ads** (owner, Dec 22): `ShortsData.blockAds`, on by default, switch at the bottom of Shorts; off = only pop-ups, scams
   and fake boxes. On adds HaGeZi's Multi PRO mini list and hides empty ad frames. `adsOkOn` = sites where ads are let through
   (three dots on the site), for players that won't start without them. Ads from the site's own address can't be blocked.
+- **Quiet notes** (owner, Dec 22): the "stopped" note shows once ever (`knowsShield`); after that the shield counts and shows the last one,
+  with "Open it", when tapped.
 - **Leaving a site**: even a tapped link to another website only gives the note with "Open it" (owner, Dec 22). Forwards are
   followed only while a page you opened yourself is still arriving.
 - **Pinned sites** (owner-approved mockup, page "Pinned sites"): `ShortSite.pinnedAt` (0 = not pinned; pins sort by it), shown

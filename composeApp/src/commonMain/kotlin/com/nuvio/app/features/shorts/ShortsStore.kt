@@ -34,6 +34,8 @@ data class ShortsData(
     val blockAds: Boolean = true,
     /** Sites (their base address) where you let the ads through, because the video needs them. */
     val adsOkOn: Set<String> = emptySet(),
+    /** The "stopped" note was shown once; after that only the shield counts, and tapping it shows the last one. */
+    val knowsShield: Boolean = false,
 ) {
     fun blocksAdsOn(host: String?): Boolean = blockAds && (host == null || ShortsRules.baseDomain(host) !in adsOkOn)
 
@@ -98,6 +100,7 @@ object ShortsStore {
     fun toggleSaved(drama: ShortDrama) = change { it.toggled(drama) }
     fun blockAds(on: Boolean) = change { it.copy(blockAds = on) }
     fun allowAdsOn(host: String, ok: Boolean) = change { it.withAdsOn(host, ok) }
+    fun shieldExplained() = change { it.copy(knowsShield = true) }
     fun forgetLast() = change { it.copy(last = null) }
 }
 
