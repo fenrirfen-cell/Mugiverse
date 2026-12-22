@@ -412,6 +412,12 @@ class CommunityController(
         host.watchTogether(party.mediaKey, party.mediaType, party.title, episode)
     }
 
+    private val autoOpened = mutableSetOf<String>()
+
+    /** True once per party and episode: the player opens by itself when the host starts, but not again after you leave it. */
+    fun openByItself(partyId: String, episode: com.mugiverse.community.model.PartyEpisode?): Boolean =
+        autoOpened.add("$partyId:${episode?.season}:${episode?.episode}")
+
     fun closeParty(partyId: String) {
         parties.remove(partyId)?.stop()
         if (_activeParty.value?.partyId == partyId) _activeParty.value = null

@@ -179,6 +179,11 @@ internal fun WatchPartyScreen(controller: CommunityController, partyId: String, 
     DisposableEffect(partyId) { onDispose { if (view.ended || view.removed) controller.closeParty(partyId) } }
 
     val p = party
+    // joining a party that's playing: your phone finds your source by itself (owner-approved mockup, Dec 22)
+    val start = p != null && view.connected && !view.ended && !view.removed && !view.isHost && view.state?.playing == true && !session.hasPlayer
+    LaunchedEffect(start, view.state?.episode) {
+        if (start && p != null && controller.openByItself(partyId, view.state?.episode)) controller.watchTogether(p, view.state?.episode)
+    }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = CommunityGlass.Text) }
@@ -240,7 +245,7 @@ internal fun WatchPartyScreen(controller: CommunityController, partyId: String, 
             view.state?.episode?.let { e -> item { Text("Season ${e.season}, episode ${e.episode}", color = CommunityGlass.TextMuted) } }
             item {
                 GlassButton("Open the player", Modifier.fillMaxWidth(), enabled = !view.ended) { controller.watchTogether(p, view.state?.episode) }
-                Text("Uses your own source. The party only keeps play, pause and position in step.", color = CommunityGlass.TextMuted, fontSize = 12.sp)
+                Text(if (view.isHost) "Uses your own source. The party only keeps play, pause and position in step." else "Your phone finds your own best source. It opens by itself when the host starts.", color = CommunityGlass.TextMuted, fontSize = 12.sp)
             }
             view.state?.readyCheck?.let { check ->
                 item {

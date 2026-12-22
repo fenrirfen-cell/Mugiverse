@@ -88,6 +88,12 @@ internal fun StreamDestination(
         return
     }
     val pauseDescription = launch.pauseDescription
+    // MugiVerse Friends: joining a party picks your own source by itself, on its own screen
+    val partyHook = com.nuvio.app.friends.FriendsBridge.hook
+    val partyJoin = remember(route.launchId) {
+        com.nuvio.app.friends.FriendsBridge.partyJoin?.takeIf { partyHook != null && !launch.manualSelection && it.matches(launch.parentMetaId, launch.seasonNumber, launch.episodeNumber) }
+    }
+    var partyFound by remember(route.launchId) { mutableStateOf<StreamItem?>(null) }
     val streamRouteScope = rememberCoroutineScope()
     var autoPlayNavigationStarted by remember(route.launchId) { mutableStateOf(false) }
     var resolvingDebridStream by rememberSaveable(route.launchId) { mutableStateOf(false) }
@@ -300,7 +306,7 @@ internal fun StreamDestination(
         if (!hasResolvedVideoId) return@LaunchedEffect
         if (reuseHandled) return@LaunchedEffect
         reuseHandled = true
-        if (launch.manualSelection) return@LaunchedEffect
+        if (launch.manualSelection || partyJoin != null) return@LaunchedEffect
         if (!playerSettings.streamReuseLastLinkEnabled) return@LaunchedEffect
         val cacheKey = StreamLinkCacheRepository.contentKey(
             type = launch.type,
@@ -421,7 +427,7 @@ internal fun StreamDestination(
         settings = playerSettings,
         manualSelection = launch.manualSelection,
     )
-    val useLandscapeLoading = autoPlayNavigationStarted || streamsUiState.shouldUseLandscapeAutoPlayLoading(
+    val useLandscapeLoading = autoPlayNavigationStarted || partyJoin == null && streamsUiState.shouldUseLandscapeAutoPlayLoading(
         expectedRequestToken = expectedStreamsRequestToken,
         settings = playerSettings,
         manualSelection = launch.manualSelection,
@@ -529,6 +535,12 @@ internal fun StreamDestination(
             StreamsRepository.skipAutoPlayStream(selectedStream)
             return@LaunchedEffect
         }
+        if (partyJoin != null) {
+            partyJoin.picked = stream
+            partyJoin.next = com.nuvio.app.friends.PartyJoin.fallbacks(selectedStream, streamsUiState.autoPlayCandidates)
+            partyFound = stream
+            kotlinx.coroutines.delay(1_500)
+        }
         autoPlayHandled = true
         val serverResumeMs = serverResumePositionMs(stream)
         if (playerSettings.streamReuseLastLinkEnabled && stream.serverTarget == null) {
@@ -584,15 +596,16 @@ internal fun StreamDestination(
             videoId = effectiveVideoId,
             parentMetaId = launch.parentMetaId ?: effectiveVideoId,
             parentMetaType = launch.parentMetaType ?: launch.type,
-            initialPositionMs = serverResumeMs ?: launch.resumePositionMs ?: 0L,
-            initialProgressFraction = launch.resumeProgressFraction.takeIf { serverResumeMs == null },
+            initialPositionMs = partyJoin?.positionMs?.invoke() ?: serverResumeMs ?: launch.resumePositionMs ?: 0L,
+            initialProgressFraction = launch.resumeProgressFraction.takeIf { serverResumeMs == null && partyJoin == null },
             subtitleExtras = SubtitleRequestExtras.from(stream.behaviorHints, sourceUrl),
             contentLanguage = resolveLaunchContentLanguage(),
             sourceFilename = stream.behaviorHints.filename,
             stream = stream,
             sourceAutoSelected = true,
         )
-        if (playerSettings.externalPlayerEnabled && stream.serverTarget == null) {
+        // a party syncs only in the app's own player
+        if (playerSettings.externalPlayerEnabled && stream.serverTarget == null && partyJoin == null) {
             openExternalPlayback(playerLaunch)
             StreamsRepository.consumeAutoPlay()
             StreamsRepository.cancelLoading()
@@ -607,6 +620,25 @@ internal fun StreamDestination(
         }
     }
 
+    val partyArt: @Composable (Modifier) -> Unit = { m ->
+        coil3.compose.AsyncImage(
+            model = launch.background ?: launch.poster, contentDescription = null, modifier = m,
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+        )
+    }
+    val leaveParty: () -> Unit = {
+        com.nuvio.app.assistant.AssistantPlayback.disarm()
+        autoPlayHandled = true
+        onBack()
+    }
+    val pickForParty: () -> Unit = {
+        com.nuvio.app.assistant.AssistantPlayback.disarm()
+        onChooseSourceInstead?.invoke()
+    }
+    if (!hasResolvedVideoId && partyJoin != null && partyHook != null) {
+        partyHook.JoinScreen(partyJoin, com.nuvio.app.friends.PartyJoinView.Finding(0, 0f), partyArt, leaveParty, pickForParty)
+        return
+    }
     if (!hasResolvedVideoId) {
         if (showLoadingScreen) {
             StreamLoadingScreen(
@@ -914,7 +946,29 @@ internal fun StreamDestination(
                 },
             )
         }
-        if (showLoadingScreen) {
+        val searching = streamsUiState.takeIf { it.requestToken == expectedStreamsRequestToken } ?: StreamsUiState()
+        if (partyJoin != null && partyHook != null && (!autoPlayHandled || partyFound != null)) {
+            val found = partyFound
+            val nothing = found == null && searching.autoPlayDecided && !searching.isDirectAutoPlayFlow && !searching.showDirectAutoPlayOverlay &&
+                searching.autoPlayStream == null && !resolvingDebridStream && !preparingServerStream && pendingP2pStreamOpen == null
+            val step = when {
+                found != null -> com.nuvio.app.friends.PartyJoinView.Found(partyFacts(found, partyJoin.hostQuality(), partyJoin.host), partyJoin.positionMs())
+                nothing -> com.nuvio.app.friends.PartyJoinView.NoMatch(
+                    partyClosest(searching.groups.flatMap { it.streams }, launch.seasonNumber, launch.episodeNumber, partyJoin.hostQuality()).mapIndexed { i, s ->
+                        com.nuvio.app.friends.PartyJoinView.Source(
+                            name = com.nuvio.app.features.streams.mugiStreamFacts(s).resolution ?: s.streamLabel.lineSequence().first(),
+                            detail = if (i == 0) "Closest to ${partyJoin.host}'s video" else partyFacts(s, null, "", withQuality = false).joinToString(", ").ifBlank { s.addonName },
+                            onPick = { openSelectedStream(s, partyJoin.positionMs(), null, forceExternal = false, forceInternal = true, saveForReuse = false) },
+                        )
+                    },
+                )
+                else -> com.nuvio.app.friends.PartyJoinView.Finding(
+                    found = searching.groups.sumOf { it.streams.size },
+                    progress = if (searching.groups.isEmpty()) 0f else searching.groups.count { !it.isLoading } / searching.groups.size.toFloat(),
+                )
+            }
+            partyHook.JoinScreen(partyJoin, step, partyArt, leaveParty, pickForParty)
+        } else if (showLoadingScreen) {
             StreamLoadingScreen(
                 launch = launch,
                 state = streamsUiState.takeIf { it.requestToken == expectedStreamsRequestToken } ?: StreamsUiState(),
@@ -928,4 +982,28 @@ internal fun StreamDestination(
             )
         }
     }
+}
+
+/** The short facts on the "Found a match" card: only what the source itself says. */
+private fun partyFacts(stream: StreamItem, hostQuality: String?, host: String, withQuality: Boolean = true): List<String> {
+    val facts = com.nuvio.app.features.streams.mugiStreamFacts(stream)
+    val language = facts.audio?.substringBefore(" · ")?.takeIf { it.firstOrNull()?.isUpperCase() == true && it in PARTY_LANGUAGES }
+    val size = stream.behaviorHints.videoSize?.takeIf { it > 0 }?.let { b ->
+        val gb = b / 1_073_741_824.0
+        if (gb >= 1) "${(gb * 10).toLong() / 10.0} GB" else "${b / 1_048_576} MB"
+    }
+    val same = hostQuality != null && com.nuvio.app.friends.partyQuality(facts.resolution) == hostQuality
+    return listOfNotNull(facts.resolution.takeIf { withQuality }, if (same) "Same as $host" else null, language, size)
+}
+
+private val PARTY_LANGUAGES = setOf("English", "Multi", "Dual Audio", "Spanish", "French", "German", "Italian", "Japanese", "Korean", "Hindi")
+
+/** Nothing could start by itself: your three closest sources, without the usual must-haves (language, size, cached). */
+private fun partyClosest(streams: List<StreamItem>, season: Int?, episode: Int?, hostQuality: String?): List<StreamItem> {
+    val usual = com.nuvio.app.assistant.AssistantSettings.prefs.value
+    val open = usual.copy(
+        language = "any", cachedOnly = false, maxSizeGb = null, skipLowQuality = false, addonHint = null,
+        qualityOrder = (listOfNotNull(hostQuality) + usual.qualityOrder).distinct(),
+    )
+    return com.nuvio.app.assistant.AssistantStreamRanker.rank(streams, com.nuvio.app.assistant.AssistantStreamRequest(open, relaxLanguage = true, season = season, episode = episode)).take(3)
 }

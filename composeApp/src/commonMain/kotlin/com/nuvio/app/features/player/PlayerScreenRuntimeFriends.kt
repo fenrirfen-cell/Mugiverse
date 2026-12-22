@@ -75,6 +75,7 @@ private class RuntimeFriendsPlayer(private val runtime: PlayerScreenRuntime) : F
     override fun speed() = runtime.playbackSnapshot.playbackSpeed
     // opaque: which exact stream is playing (changes with another stream, quality, mirror or episode)
     override fun sourceKey(): String? = runtime.activeSourceIdentityKey?.let { "${it.hashCode()}:${runtime.activeSeasonNumber}:${runtime.activeEpisodeNumber}" }
+    override fun quality(): String? = runtime.activeStream?.let { com.nuvio.app.friends.partyQuality(com.nuvio.app.features.streams.mugiStreamFacts(it).resolution) }
     // party commands go straight to the engine (not through the person's own controls, so nothing echoes back)
     override fun play() { runtime.shouldPlay = true; runtime.playerController?.play() }
     override fun pause() { runtime.shouldPlay = false; runtime.playerController?.pause() }
@@ -125,6 +126,31 @@ private suspend fun PlayerScreenRuntime.shareWatching(hook: com.nuvio.app.friend
     }
 }
 
+/** Your source was picked by itself and turns out to be another cut than the host's: try the next best ones, then say so. */
+private suspend fun PlayerScreenRuntime.tryAnotherLength(hook: com.nuvio.app.friends.FriendsWatchHook) {
+    val join = FriendsBridge.partyJoin?.takeIf { it.matches(parentMetaId, activeSeasonNumber, activeEpisodeNumber) } ?: return
+    while (true) {
+        kotlinx.coroutines.delay(2_000)
+        val now = playbackSnapshot
+        if (now.isLoading || now.durationMs <= 0L || hook.versionMatch() != "different") continue
+        // the server hears about a new source a moment later: look twice
+        kotlinx.coroutines.delay(2_500)
+        if (hook.versionMatch() != "different" || playbackSnapshot.isLoading) continue
+        // you picked another source yourself: that one stays
+        if (!com.nuvio.app.friends.PartyJoin.same(activeStream, join.picked)) return
+        val another = join.next.firstOrNull()
+        if (another == null) {
+            com.nuvio.app.core.ui.NuvioToastController.show("No exact match for ${join.host}'s video. Timing may be a little off.", 6_000)
+            return
+        }
+        join.next = join.next.drop(1)
+        join.picked = another
+        com.nuvio.app.core.ui.NuvioToastController.show("That one has another length. Trying your next source.")
+        switchToSource(another, saveForReuse = false)
+        kotlinx.coroutines.delay(8_000)
+    }
+}
+
 /** Attaches the player to the party while the party's title / episode is the one playing. */
 @Composable
 internal fun PlayerScreenRuntime.BindFriendsEffects() {
@@ -140,6 +166,7 @@ internal fun PlayerScreenRuntime.BindFriendsEffects() {
         else hook.attach(null, null)
         onDispose { hook.attach(null, null) }
     }
+    LaunchedEffect(matches) { if (matches) tryAnotherLength(hook) }
     // another stream, quality, mirror or episode: checked again before it can sync
     LaunchedEffect(activeSourceIdentityKey, activeSeasonNumber, activeEpisodeNumber, p2pResolvedSourceUrl) {
         if (matches) hook.sourceChanged(friendsSourceFacts(c.first, c.second))

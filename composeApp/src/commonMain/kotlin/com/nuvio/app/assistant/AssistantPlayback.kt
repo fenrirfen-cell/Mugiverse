@@ -31,6 +31,8 @@ data class AssistantStreamRequest(
     /** The exact episode asked for (null for movies): streams labelled otherwise are dropped. */
     val season: Int? = null,
     val episode: Int? = null,
+    /** Joining a Watch Party: keep looking until every source answered before giving up. */
+    val party: Boolean = false,
 )
 
 /**
@@ -55,6 +57,8 @@ object AssistantPlayback {
     fun arm(launch: AssistantLaunch, request: AssistantStreamRequest) {
         armed = Armed(launch, request, TimeSource.Monotonic.markNow())
     }
+
+    fun disarm() { armed = null }
 
     fun claim(
         videoId: String,

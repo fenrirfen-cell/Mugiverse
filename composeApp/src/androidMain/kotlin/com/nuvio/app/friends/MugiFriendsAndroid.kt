@@ -267,11 +267,55 @@ private class MugiCommunityHost(private val context: Context, private val activi
         }
     }
 
+    /** Guests: straight to finding your own best source. False = open the title page as before (the host, or no episode known). */
+    private suspend fun joinWithOwnSource(mediaKey: String, mediaType: String, title: String, episode: PartyEpisode?): Boolean {
+        FriendsBridge.partyJoin = null
+        val controller = MugiFriendsAndroid.controller
+        val session = controller.activeParty.value ?: return false
+        val view = session.view.value
+        val hostId = view.state?.host
+        if (view.you == null || hostId == null || view.isHost) return false
+        val launcher = com.nuvio.app.assistant.AssistantPlayback.launcher ?: return false
+        val (type, id) = FriendsNav.metaFor(mediaKey, mediaType) ?: return false
+        val ep = view.state?.episode ?: episode
+        if (type != "movie" && ep == null) return false
+        val season = ep?.season.takeIf { type != "movie" }
+        val number = ep?.episode.takeIf { type != "movie" }
+        val host = runCatching { controller.call { it.party(session.partyId) }.profiles.firstOrNull { it.id == hostId } }.getOrNull()
+        val meta = kotlinx.coroutines.withTimeoutOrNull(8_000) {
+            runCatching { com.nuvio.app.features.details.MetaDetailsRepository.fetch(type, id) }.getOrNull()
+        }
+        val name = meta?.name?.takeIf { it.isNotBlank() } ?: title
+        val launch = com.nuvio.app.assistant.AssistantLaunch(
+            type = type, videoId = if (season == null) id else "$id:$season:$number", parentMetaId = id, parentMetaType = type,
+            title = name, logo = meta?.logo, poster = meta?.poster, background = meta?.background, season = season, episode = number,
+            resumePositionMs = session.positionNow(),
+        )
+        com.nuvio.app.assistant.AssistantSettings.ensureLoaded()
+        val usual = com.nuvio.app.assistant.AssistantSettings.prefs.value
+        val quality = session.hostQuality()
+        com.nuvio.app.assistant.AssistantPlayback.arm(
+            launch,
+            com.nuvio.app.assistant.AssistantStreamRequest(
+                // the host's quality first, then your usual order; what can't play right away is left out later anyway
+                prefs = usual.copy(qualityOrder = (listOfNotNull(quality) + usual.qualityOrder).distinct(), cachedOnly = false, addonHint = null),
+                relaxLanguage = false, season = season, episode = number, party = true,
+            ),
+        )
+        FriendsBridge.partyJoin = PartyJoin(
+            host = host?.handle ?: "your friend", hostAvatar = host?.avatar, title = name, metaId = id, season = season, episode = number,
+            hostQuality = { session.hostQuality() }, positionMs = { session.positionNow() },
+        )
+        launcher(launch)
+        return true
+    }
+
     /** "Play for the party": the person's own title page and source picker; the player then attaches. */
     override fun watchTogether(mediaKey: String, mediaType: String, title: String, episode: PartyEpisode?) {
         MugiFriendsAndroid.partyMedia.value = mediaKey to episode
         FriendsBridge.pendingWatch.value = FriendsWatchRequest(mediaKey, mediaType, title, episode?.season, episode?.episode)
         scope.launch {
+            if (joinWithOwnSource(mediaKey, mediaType, title, episode)) return@launch
             FriendsNav.openTitle(mediaKey, mediaType)
             // only the party's own episode syncs, so say which one to play
             episode?.let { com.nuvio.app.core.ui.NuvioToastController.show("Play season ${it.season}, episode ${it.episode} to join the party.", 6_000) }
@@ -323,6 +367,21 @@ private class MugiWatchHook(private val controller: CommunityController, private
         return controller.call { it.setWatching(mediaKey, mediaType, title) }
     }
 
+    override fun versionMatch(): String = controller.activeParty.value?.myVersion() ?: "unknown"
+
+    @Composable
+    override fun JoinScreen(join: PartyJoin, step: PartyJoinView, artwork: @Composable (Modifier) -> Unit, onClose: () -> Unit, onPickMyself: () -> Unit) {
+        com.mugiverse.community.ui.PartyJoinScreen(
+            host = join.host, hostAvatar = join.hostAvatar, title = join.title, season = join.season, episode = join.episode,
+            step = when (step) {
+                is PartyJoinView.Finding -> com.mugiverse.community.ui.PartyJoinStep.Finding(step.found, step.progress)
+                is PartyJoinView.Found -> com.mugiverse.community.ui.PartyJoinStep.Found(step.facts, step.positionMs)
+                is PartyJoinView.NoMatch -> com.mugiverse.community.ui.PartyJoinStep.NoMatch(step.sources.map { com.mugiverse.community.ui.PartyJoinSource(it.name, it.detail, it.onPick) })
+            },
+            artwork = artwork, onClose = onClose, onPickMyself = onPickMyself,
+        )
+    }
+
     override fun stoppedWatching() { scope.launch { runCatching { controller.call { it.stopWatching() } } } }
 
     override fun onLocalPlay(positionMs: Long) { controller.activeParty.value?.onLocalPlay(positionMs) }
@@ -367,7 +426,7 @@ private class MugiWatchHook(private val controller: CommunityController, private
     private class Adapter(val player: FriendsPlayer) : WatchPartyPlayer {
         override fun snapshot() = PlayerSnapshot(
             positionMs = player.positionMs(), isPlaying = player.isPlaying(), isLoading = player.isLoading(),
-            durationMs = player.durationMs(), speed = player.speed(), sourceKey = player.sourceKey(),
+            durationMs = player.durationMs(), speed = player.speed(), sourceKey = player.sourceKey(), quality = player.quality(),
         )
         override fun apply(command: PlayerCommand) = when (command) {
             PlayerCommand.Play -> player.play()

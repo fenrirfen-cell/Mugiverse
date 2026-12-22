@@ -472,7 +472,7 @@ object StreamsRepository {
                             val allStreams = _uiState.value.groups.flatMap { it.streams }
                             if (allStreams.isNotEmpty()) {
                                 val evaluation = evaluateAutoPlay()
-                                if (evaluation.stream != null || !evaluation.hasPendingDebridCandidate) {
+                                if (evaluation.stream != null || (!evaluation.hasPendingDebridCandidate && assistantRequest?.party != true)) {
                                     settleAutoPlay(evaluation)
                                 }
                             }

@@ -35,6 +35,9 @@ object FriendsBridge {
     /** The Friends screen asked the app to play a title for a Watch Together party. */
     val pendingWatch = MutableStateFlow<FriendsWatchRequest?>(null)
 
+    /** You're joining a party: your source is picked by itself for this title / episode. */
+    @kotlin.concurrent.Volatile var partyJoin: PartyJoin? = null
+
     /** New things in Friends (friend requests + unread chats + party invitations): the Profile dot and the Friends row. */
     val badge = MutableStateFlow(FriendsBadge())
 
@@ -141,6 +144,8 @@ interface FriendsPlayer {
     fun pause()
     fun seekTo(positionMs: Long)
     fun setSpeed(rate: Float)
+    /** "1080p" and so on, when the source says so. */
+    fun quality(): String?
 }
 
 /** Facts about the stream playing now, checked on the device by Friends' source rules (never sent). */
@@ -180,6 +185,13 @@ interface FriendsWatchHook {
     /** What's playing, for the friends you share it with (Friends › Privacy). True when someone may see it. */
     suspend fun nowWatching(mediaKey: String, mediaType: String, title: String): Boolean
     fun stoppedWatching()
+
+    /** This person's video against the host's length: "same", "different" or "unknown". */
+    fun versionMatch(): String
+
+    /** "Joining …" while your source is found (see [PartyJoin]). */
+    @Composable
+    fun JoinScreen(join: PartyJoin, step: PartyJoinView, artwork: @Composable (Modifier) -> Unit, onClose: () -> Unit, onPickMyself: () -> Unit)
 
     /** The party's bar over the video; it comes and goes with the player's own controls. */
     @Composable

@@ -144,4 +144,16 @@ class WatchPartySyncTest {
         assertTrue(later.dropLast(1).all { it.isEmpty() })
         assertEquals(listOf(PlayerCommand.SetSpeed(1f), PlayerCommand.SeekTo(60_000)), later.last())
     }
+
+    @Test
+    fun someoneJoiningKnowsWhereToStartAndWhatToLookFor() {
+        val session = WatchPartySession("p1", PartySocketOpener { _, _ -> }, TestScope())
+        assertNull(session.positionNow())
+        assertNull(session.hostQuality())
+        assertEquals("unknown", session.myVersion())
+        session.handle("""{"t":"hello","you":"me","state":{"playing":false,"positionMs":724000,"at":1,"seq":3,"host":"h"},"presence":[{"id":"h","status":"playing","behindS":0,"quality":"1080p"},{"id":"me","status":"playing","behindS":0,"version":"different"}],"serverMs":1}""")
+        assertEquals(724_000, session.positionNow())
+        assertEquals("1080p", session.hostQuality())
+        assertEquals("different", session.myVersion())
+    }
 }
