@@ -2,7 +2,7 @@
 // Node and used by the CommunityParty Durable Object.
 //
 // What is shared between participants: play/pause, a position in milliseconds, the episode
-// number (for series), readiness and a coarse "behind by about N seconds" status. Never stream
+// number (for series), readiness, a coarse "behind by about N seconds" status and the video's quality ("1080p"). Never stream
 // URLs, request headers, file names, torrent hashes, sources, accounts or profile data. Each
 // participant plays the title from their own authorized source.
 
@@ -32,6 +32,7 @@ export interface PlaybackState {
 }
 
 export type MemberStatus = "loading" | "buffering" | "ready" | "playing" | "paused" | "away" | "unsupported";
+export const QUALITIES = ["2160p", "1440p", "1080p", "720p", "480p"];
 const STATUSES: MemberStatus[] = ["loading", "buffering", "ready", "playing", "paused", "away", "unsupported"];
 
 export interface Presence {
@@ -43,6 +44,8 @@ export interface Presence {
    * to tell members "same version" / "different version" (e.g. an extended cut). Null = unknown.
    */
   runtimeS?: number | null;
+  /** Quality of the video ("1080p"), so someone joining can look for the same among their own sources. Nothing else about a source. */
+  quality?: string | null;
 }
 
 /** Emoji reactions during playback (the same set as chat reactions). */
@@ -178,7 +181,8 @@ export function apply(state: PlaybackState, from: string, msg: Record<string, un
       const gap = position === null ? 0 : Math.max(0, positionAt(state, now) - position);
       // Rounded to 5-second steps: enough for "behind" notices without sharing exact positions.
       const behindS = gap < 2_000 ? 0 : Math.max(BEHIND_STEP_S, Math.round(gap / 1000 / BEHIND_STEP_S) * BEHIND_STEP_S);
-      return { presence: { status, behindS, runtimeS } };
+      const quality = typeof msg.quality === "string" && QUALITIES.includes(msg.quality) ? msg.quality : null;
+      return { presence: { status, behindS, runtimeS, quality } };
     }
 
     case "react": {
