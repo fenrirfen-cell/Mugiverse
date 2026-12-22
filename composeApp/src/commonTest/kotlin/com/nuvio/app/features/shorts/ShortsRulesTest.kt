@@ -133,7 +133,7 @@ class ShortsRulesTest {
             "~plain.com##.sponsor", "drama.com,other.com##.sidebar", "##.x:has-text(ad)", "##+js(aopr, x)", "##^script", "||ads.com^", "##.y{color:red}",
             "@@||calm.com^\$elemhide", "@@||own.com^\$generichide", "@@||part.com/path\$elemhide",
         ))
-        assertEquals(5, r.size)
+        assertEquals(6, r.size) // 4 for every site, 1 rule for two sites
         val css = r.cssFor("www.anything.net")
         assertTrue(".ad-banner" in css && "#AD_300" in css && "div[id^=\"ad-\"]{display:none!important}" in css)
         assertFalse("sidebar" in css || "has-text" in css || "color" in css || "+js" in css)

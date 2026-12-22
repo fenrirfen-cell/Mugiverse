@@ -82,3 +82,4 @@ Watch Party in the player: one slim bar that hides with the controls, timing pan
 29: Shorts: Block all ads switch (2026-12-22)
 30: Shorts: no more note for every stopped pop-up (2026-12-22)
 31: Shorts: stronger ad blocker (inside players, stand-ins, EasyList hiding rules) (2026-12-22)
+31b: same, after fixing a wrong count in a test
