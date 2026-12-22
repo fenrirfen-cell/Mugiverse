@@ -77,3 +77,4 @@ Watch Party in the player: one slim bar that hides with the controls, timing pan
 24: Worlds: the owner's new card pictures and colors (2026-12-22)
 25: Shorts: fake alert boxes inside a page are stopped (2026-12-22)
 26: Shorts: fake boxes are hidden before they show, one note only (2026-12-22)
+27: Shorts: VPN-style ad and scam lists, taps never leave the site by surprise (2026-12-22)

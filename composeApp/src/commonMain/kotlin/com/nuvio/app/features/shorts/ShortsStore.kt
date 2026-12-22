@@ -95,6 +95,8 @@ data class ShortsProbe(val opens: Boolean, val name: String?, val url: String)
 /** Filled in by the Android app. Without it (iOS, desktop) Shorts isn't offered. */
 object ShortsBridge {
     var open: ((url: String, site: String) -> Unit)? = null
+    /** Shorts is on screen: load or renew the ad and scam lists. */
+    var prepare: (() -> Unit)? = null
     /** Opens the page quietly once to see that it works and what it calls itself. */
     var probe: (suspend (url: String) -> ShortsProbe)? = null
 

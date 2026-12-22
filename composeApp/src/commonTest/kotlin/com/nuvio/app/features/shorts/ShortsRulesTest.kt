@@ -31,18 +31,18 @@ class ShortsRulesTest {
     fun appJumpsNeverHappenByThemselves() {
         val here = "https://dramas.example.com/watch/1"
         listOf("intent://x#Intent;scheme=app;end", "market://details?id=x", "https://play.google.com/store/apps/details?id=x", "someapp://open", "https://promo.onelink.me/abc")
-            .forEach { assertEquals(Move.LEAVES_APP, ShortsRules.move(here, it, tapped = true, forwarded = false), it) }
+            .forEach { assertEquals(Move.LEAVES_APP, ShortsRules.move(here, it, arriving = false), it) }
     }
 
     @Test
     fun theSiteItselfAndTappedLinksWork() {
         val here = "https://dramas.example.com/watch/1"
-        assertEquals(Move.STAY, ShortsRules.move(here, "https://www.example.com/watch/2", tapped = false, forwarded = false))
-        assertEquals(Move.STAY, ShortsRules.move(here, "https://login.other.com", tapped = true, forwarded = false))
-        assertEquals(Move.STAY, ShortsRules.move(here, "https://login.other.com", tapped = false, forwarded = true))
-        assertEquals(Move.OTHER_SITE, ShortsRules.move(here, "https://ads.other.com", tapped = false, forwarded = false))
-        assertEquals(Move.STAY, ShortsRules.move(null, "https://example.com", tapped = false, forwarded = false))
-        assertEquals(Move.STAY, ShortsRules.move(here, "about:blank", tapped = false, forwarded = false))
+        assertEquals(Move.STAY, ShortsRules.move(here, "https://www.example.com/watch/2", arriving = false))
+        assertEquals(Move.OTHER_SITE, ShortsRules.move(here, "https://ads.other.com", arriving = false))
+        assertEquals(Move.STAY, ShortsRules.move(here, "https://newname.other.com", arriving = true))
+        assertEquals(Move.OTHER_SITE, ShortsRules.move(here, "https://x.profitableratecpm.com", arriving = true))
+        assertEquals(Move.STAY, ShortsRules.move(null, "https://example.com", arriving = false))
+        assertEquals(Move.STAY, ShortsRules.move(here, "about:blank", arriving = false))
     }
 
     @Test
@@ -82,8 +82,31 @@ class ShortsRulesTest {
         assertFalse(ShortsGuard.isPopupAdHost("example.com"))
         assertFalse(ShortsGuard.isPopupAdHost("imasdk.googleapis.com")) // the site's own video ads
         assertFalse(ShortsGuard.isPopupAdHost(null))
-        assertEquals(Move.OTHER_SITE, ShortsRules.move(here, "https://x.profitableratecpm.com/go", tapped = true, forwarded = false))
+        assertEquals(Move.OTHER_SITE, ShortsRules.move(here, "https://x.profitableratecpm.com/go", arriving = false))
         assertTrue("say('abc1')" in ShortsGuard.script("a'b)c1"))
+    }
+
+    @Test
+    fun theBigListCoversWhatIsUnderAnAddress() {
+        val list = DomainList.of(sequenceOf("# Title: x", "", "bad-ads.example", "s.half.example", "not a domain", "<html>.x"))
+        assertEquals(2, list.size)
+        assertTrue(list.covers("bad-ads.example"))
+        assertTrue(list.covers("A.B.bad-ads.example"))
+        assertTrue(list.covers("s.half.example"))
+        assertFalse(list.covers("half.example"))
+        assertFalse(list.covers("notbad-ads.example"))
+        assertFalse(list.covers("example"))
+        val many = DomainList.of((0 until 9_000).asSequence().map { "ads$it.example" })
+        assertEquals(9_000, many.size)
+        assertTrue(many.covers("x.ads8999.example"))
+        assertFalse(many.covers("ads9000.example"))
+        try {
+            ShortsGuard.list = list
+            assertTrue(ShortsGuard.isPopupAdHost("cdn.bad-ads.example"))
+            assertFalse(ShortsGuard.isPopupAdHost("example.com"))
+        } finally {
+            ShortsGuard.list = null
+        }
     }
 
     private fun drama(ep: Int, image: String? = null) = ShortDrama("https://example.com/w/$ep", "The Second Vow", "ReelHaven", "Episode $ep", image)

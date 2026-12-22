@@ -108,7 +108,7 @@ object ShortsHome {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ShortsScreen(modifier: Modifier = Modifier) {
-    LaunchedEffect(Unit) { ShortsStore.ensureLoaded() }
+    LaunchedEffect(Unit) { ShortsStore.ensureLoaded(); ShortsBridge.prepare?.invoke() }
     val data by ShortsStore.state.collectAsState()
     val list = rememberLazyListState()
     var adding by rememberSaveable { mutableStateOf(false) }

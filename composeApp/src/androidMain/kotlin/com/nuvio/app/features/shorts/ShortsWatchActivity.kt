@@ -115,6 +115,7 @@ class ShortsWatchActivity : ComponentActivity() {
         enableEdgeToEdge()
         WindowCompat.getInsetsController(window, window.decorView).apply { isAppearanceLightStatusBars = false; isAppearanceLightNavigationBars = false }
         ShortsStore.ensureLoaded()
+        ShortsLists.prepare(this)
         host = ShortsRules.hostOf(url).orEmpty()
         site = intent.getStringExtra(SITE)?.takeIf { it.isNotBlank() } ?: ShortsRules.siteName(host)
         name = site
@@ -165,28 +166,33 @@ class ShortsWatchActivity : ComponentActivity() {
     /** Only this screen knows the word the guard uses to say "stopped one". */
     private val guardWord = "mugi" + java.util.UUID.randomUUID().toString().filter { it.isLetterOrDigit() }
     private var toldFake = false
+    /** You opened this address yourself and the page isn't there yet: it may still forward to the site's real address. */
+    private var arriving = true
     private val guardScript = ShortsGuard.script(guardWord)
 
     private inner class Pages : WebViewClient() {
         /** Pop-up ad companies are never loaded (called off the main thread). */
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
-            if (!request.isForMainFrame && ShortsGuard.isPopupAdHost(request.url.host)) {
+            if (!request.isForMainFrame && ShortsGuard.isPopupAdHost(request.url.host) && !ShortsRules.sameSite(request.url.host, host)) {
                 WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
             } else {
                 null
             }
 
-        override fun onPageCommitVisible(view: WebView, url: String?) = view.evaluateJavascript(guardScript, null)
+        override fun onPageCommitVisible(view: WebView, url: String?) {
+            arriving = false
+            view.evaluateJavascript(guardScript, null)
+        }
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val to = request.url.toString()
             if (!request.isForMainFrame) {
                 // frames (players, ads) load normally, but can't open other apps
-                val leaves = !ShortsRules.isWeb(to) && ShortsRules.move(null, to, tapped = false, forwarded = false) == ShortsRules.Move.LEAVES_APP
+                val leaves = !ShortsRules.isWeb(to) && ShortsRules.move(null, to, arriving = false) == ShortsRules.Move.LEAVES_APP
                 if (leaves) stop("Stayed in MugiVerse", "This site tried to open another app", null)
                 return leaves
             }
-            when (ShortsRules.move(view.url, to, tapped = request.hasGesture(), forwarded = request.isRedirect)) {
+            when (ShortsRules.move(view.url, to, arriving = arriving && request.isRedirect)) {
                 ShortsRules.Move.LEAVES_APP -> stop("Stayed in MugiVerse", if (isStore(to)) "This site tried to open the Play Store" else "This site tried to open another app", to)
                 ShortsRules.Move.OTHER_SITE -> stop("Stayed on $name", "This page tried to send you to ${ShortsRules.hostOf(to)}", to)
                 ShortsRules.Move.STAY -> {
@@ -204,6 +210,7 @@ class ShortsWatchActivity : ComponentActivity() {
 
         override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) { failed = false }
         override fun onPageFinished(view: WebView, url: String?) {
+            arriving = false
             view.evaluateJavascript(guardScript, null)
             noteDrama(view, 600)
         }
@@ -291,7 +298,8 @@ class ShortsWatchActivity : ComponentActivity() {
 
     private fun stop(title: String, text: String, target: String?) {
         stopped++
-        note = Note(title, text, target)
+        // no "Open it" for a known ad or scam address
+        note = Note(title, text, target?.takeUnless { ShortsRules.isWeb(it) && ShortsGuard.isPopupAdHost(ShortsRules.hostOf(it)) })
     }
 
     /** Only from your own tap on "Open it". */
@@ -299,7 +307,10 @@ class ShortsWatchActivity : ComponentActivity() {
         note = null
         val w = web
         if (ShortsRules.isWeb(target) && !ShortsRules.opensStoreOrApp(target)) {
-            if (ShortsRules.checkLink(target) is ShortsRules.LinkCheck.Ok) w?.loadUrl("https://" + target.substringAfter("://"))
+            if (ShortsRules.checkLink(target) is ShortsRules.LinkCheck.Ok) {
+                arriving = true
+                w?.loadUrl("https://" + target.substringAfter("://"))
+            }
             else Toast.makeText(this, "That link doesn't look safe", Toast.LENGTH_SHORT).show()
             return
         }

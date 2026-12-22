@@ -85,17 +85,17 @@ object ShortsRules {
     }
 
     /**
-     * A page wants to move to [to]. Other apps and app stores never open by themselves. A jump to a different
-     * website is only followed when you tapped something or the server itself forwarded you.
+     * A page wants to move to [to]. Other apps and app stores never open by themselves. A different website isn't
+     * opened either, not even after a tap (pages lay see-through links over the video): you get "Open it" instead.
+     * [arriving]: you opened a site yourself and its server is still passing you on to its real address.
      */
-    fun move(from: String?, to: String, tapped: Boolean, forwarded: Boolean): Move {
+    fun move(from: String?, to: String, arriving: Boolean): Move {
         val scheme = to.substringBefore(':').lowercase()
         if (scheme == "about" || scheme == "blob" || scheme == "data" || scheme == "javascript") return Move.STAY
         if (opensStoreOrApp(to)) return Move.LEAVES_APP
         val here = from?.let(::hostOf) ?: return Move.STAY
-        // even when tapped: that's what a fake box's button does
-        if (!sameSite(here, hostOf(to)) && ShortsGuard.isPopupAdHost(hostOf(to))) return Move.OTHER_SITE
-        return if (tapped || forwarded || sameSite(here, hostOf(to))) Move.STAY else Move.OTHER_SITE
+        if (sameSite(here, hostOf(to))) return Move.STAY
+        return if (arriving && !ShortsGuard.isPopupAdHost(hostOf(to))) Move.STAY else Move.OTHER_SITE
     }
 
     /** New windows: only a tapped link to the same site is followed (in the same page). */

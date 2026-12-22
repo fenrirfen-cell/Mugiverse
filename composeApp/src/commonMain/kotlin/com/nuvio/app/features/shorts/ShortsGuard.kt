@@ -1,5 +1,7 @@
 package com.nuvio.app.features.shorts
 
+import kotlin.concurrent.Volatile
+
 /**
  * Stops fake boxes that a page draws inside itself ("VPN recommended, click to download", "your phone has a virus").
  * Two layers: the pop-up ad companies that serve them are never loaded ([isPopupAdHost]), and [script] hides what still
@@ -15,9 +17,12 @@ object ShortsGuard {
     /** These companies change address all the time but keep the same kind of name ("profitableratecpm", "highcpmgate"). */
     private val rotating = Regex("^(?=.*cpm)(?=.*(gate|rate|format|network|profitable|effective|creative|revenue))[a-z]+$")
 
+    /** The big list (pop-up ads and scam sites), once the app has loaded it. */
+    @Volatile var list: DomainList? = null
+
     fun isPopupAdHost(host: String?): Boolean {
         val base = ShortsRules.baseDomain(host ?: return false)
-        return base in networks || rotating.matches(base.substringBefore('.'))
+        return base in networks || rotating.matches(base.substringBefore('.')) || list?.covers(host) == true
     }
 
     /** Runs in the page. Says [token] on the page's console each time it hides something. Plain text: no page data leaves the page. */

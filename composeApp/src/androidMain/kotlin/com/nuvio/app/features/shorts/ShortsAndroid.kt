@@ -19,6 +19,7 @@ object ShortsAndroid {
                 start(Intent(app, ShortsWatchActivity::class.java).putExtra(ShortsWatchActivity.URL, url).putExtra(ShortsWatchActivity.SITE, site))
             }
         }
+        ShortsBridge.prepare = { ShortsLists.prepare(app) }
         ShortsBridge.probe = { url -> withContext(Dispatchers.IO) { probe(url) } }
     }
 
