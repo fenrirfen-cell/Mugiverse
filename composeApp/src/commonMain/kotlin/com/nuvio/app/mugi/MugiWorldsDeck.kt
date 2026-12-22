@@ -118,9 +118,10 @@ internal class WorldCard(
     val carryOn: (() -> Unit)?,
 )
 
-private val Teal = Color(0xFF7DE3F0)
-private val Amber = Color(0xFFFFC774)
-private val Rose = Color(0xFFFF9DB4)
+// the owner's card design (Dec 22): sky blue, gold and pink, each fading into its own dark
+private val Sky = Color(0xFF74DAFB)
+private val Gold = Color(0xFFFFD78C)
+private val Pink = Color(0xFFFE94D0)
 private val Ink = Color(0xFF12081F)
 
 @Composable
@@ -135,7 +136,7 @@ private fun worldCards(worlds: List<MugiWorld>, onContinue: ((ContinueWatchingIt
                 val item = watching.firstOrNull { !it.isReleaseAlert }
                 val ep = item?.let { if (it.seasonNumber != null && it.episodeNumber != null) "Season ${it.seasonNumber}, episode ${it.episodeNumber}" else null }
                 WorldCard(
-                    w, Teal, listOf(Color(0xFF1D6A7E), Color(0xFF0B2D44), Color(0xFF06131A)),
+                    w, Sky, listOf(Color(0xFF1565D8), Color(0xFF0A2F78), Color(0xFF001134)),
                     title = item?.title ?: "Movies, shows, anime", line = ep,
                     progress = item?.let { it.resumeProgressFraction ?: it.progressFraction }?.takeIf { it.isFinite() && it > 0f && item?.isNextUp != true },
                     image = item?.let { it.poster ?: it.imageUrl ?: it.background }, art = Res.drawable.worlds_watch, action = if (item == null) "Open" else "Carry on",
@@ -151,7 +152,7 @@ private fun worldCards(worlds: List<MugiWorld>, onContinue: ((ContinueWatchingIt
                     ?.filter { it.lastRead > 0 && it.coverUrl != null && !VoyageBridge.isPrivateBook(it.mangaId) }?.maxByOrNull { it.lastRead }?.coverUrl
                 val chapter = book?.chapterNumber?.takeIf { it >= 0 }?.let { n -> "Chapter " + if (n % 1.0 == 0.0) n.toLong().toString() else n.toString() }
                 WorldCard(
-                    w, Amber, listOf(Color(0xFFB4472F), Color(0xFF4B1A22), Color(0xFF1A0D06)),
+                    w, Gold, listOf(Color(0xFF8A6238), Color(0xFF3A2A2E), Color(0xFF150E19)),
                     title = book?.title ?: "Manga and novels", line = chapter,
                     progress = book?.takeIf { it.totalChapters > 0 }?.let { it.readCount.toFloat() / it.totalChapters },
                     image = cover, art = Res.drawable.worlds_read, action = if (book == null) "Open" else "Keep reading",
@@ -161,7 +162,7 @@ private fun worldCards(worlds: List<MugiWorld>, onContinue: ((ContinueWatchingIt
             MugiWorld.SHORTS -> {
                 val d = shorts.last
                 WorldCard(
-                    w, Rose, listOf(Color(0xFFC2466B), Color(0xFF5E1732), Color(0xFF1A0612)),
+                    w, Pink, listOf(Color(0xFF8E3FA8), Color(0xFF45186B), Color(0xFF180829)),
                     title = d?.title ?: "Short dramas", line = d?.let { it.episode ?: it.site }, progress = null,
                     image = if (d != null) d.image else shorts.saved.firstOrNull { it.image != null }?.image, art = Res.drawable.worlds_shorts, action = if (d == null) "Open" else "Carry on",
                     carryOn = d?.let { x -> { ShortsBridge.open?.invoke(x.url, x.site); Unit } },
@@ -382,9 +383,9 @@ private fun WorldCardFace(
         Modifier.fillMaxSize().background(Brush.verticalGradient(card.colors))
             .clickable(role = Role.Button, onClickLabel = if (inFront) "Open ${card.world.title}" else "Bring ${card.world.title} to the front", onClick = onOpen),
     ) {
-        Image(painterResource(card.art), null, contentScale = ContentScale.Crop, alignment = BiasAlignment(0f, -0.4f), modifier = Modifier.fillMaxSize())
+        Image(painterResource(card.art), null, contentScale = ContentScale.Crop, alignment = BiasAlignment(0f, -0.85f), modifier = Modifier.fillMaxSize())
         if (card.image != null) AsyncImage(model = card.image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        Box(Modifier.fillMaxWidth().fillMaxHeight().background(Brush.verticalGradient(0.32f to Color.Transparent, 0.72f to Color(0xE6080410), 1f to Color(0xF5080410))))
+        Box(Modifier.fillMaxWidth().fillMaxHeight().background(Brush.verticalGradient((if (short) 0.16f else 0.38f) to Color.Transparent, (if (short) 0.6f else 0.72f) to card.colors.last().copy(alpha = 0.9f), 1f to card.colors.last().copy(alpha = 0.97f))))
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(20.dp).graphicsLayer { alpha = 1f - MugiWorlds.between(open(), 0f, 0.35f) }) {
             Text(card.world.title, color = card.accent, fontSize = if (short) 26.sp else 36.sp, lineHeight = if (short) 30.sp else 40.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             Column(Modifier.graphicsLayer { alpha = calm() }) {
