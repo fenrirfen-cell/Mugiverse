@@ -215,6 +215,14 @@ internal fun RoomScreen(
         }
     }
 
+    // A quiet safety net for the live connection: read again every 25 s while the chat is open.
+    LaunchedEffect(room.id) {
+        while (true) {
+            kotlinx.coroutines.delay(25_000)
+            loadNewest()
+        }
+    }
+
     val dm = conversation?.kind == "dm"
     val friend = if (dm) conversation?.members?.firstOrNull { it.id != me.id } else null
     // Active status comes from the friends list; asked for only when what we have is old.
@@ -327,7 +335,7 @@ internal fun RoomScreen(
                 if (posts.isNotEmpty() && (posts.first().author == me.id || listState.firstVisibleItemIndex <= 2)) listState.animateScrollToItem(0)
             }
             val now = nowMs()
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, reverseLayout = true, contentPadding = PaddingValues(top = 8.dp, bottom = 10.dp)) {
+            Refreshable(controller, Modifier.weight(1f).fillMaxWidth(), onRefresh = { loadNewest() }) { LazyColumn(Modifier.fillMaxSize(), state = listState, reverseLayout = true, contentPadding = PaddingValues(top = 8.dp, bottom = 10.dp)) {
                 if (posts.isEmpty() && (loading || (error == null && openError == null))) item(key = "empty") { EmptyChat(room.title, if (dm) friend?.avatar ?: "avatar_01" else null, loading, Modifier.fillParentMaxSize()) }
                 itemsIndexed(posts, key = { _, p -> p.id }) { index, post ->
                     val place = placeOf(posts, index, ::localDay)
@@ -365,7 +373,7 @@ internal fun RoomScreen(
                         }
                     }
                 }
-            }
+            } }
 
             ChatComposer(
                 room = room,

@@ -15,6 +15,7 @@ import io.ktor.client.request.header
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -328,14 +329,22 @@ class CommunityController(
                     val ws = this
                     attempt = 0
                     out.send(Unit)
+                    var heard = kotlin.time.TimeSource.Monotonic.markNow()
                     val pinger = ws.launch {
                         while (isActive) {
-                            delay(45_000)
+                            delay(25_000)
+                            // The server answers every ping. Silence means the connection died without a word (the
+                            // phone slept or changed networks): drop it and connect again, or nothing new ever shows.
+                            if (heard.elapsedNow().inWholeMilliseconds > 60_000) {
+                                ws.cancel()
+                                break
+                            }
                             ws.send(Frame.Text("ping"))
                         }
                     }
                     try {
                         for (frame in ws.incoming) {
+                            heard = kotlin.time.TimeSource.Monotonic.markNow()
                             if (frame is Frame.Text && frame.readText() != "pong") out.send(Unit)
                         }
                     } finally {
@@ -343,7 +352,8 @@ class CommunityController(
                     }
                 }
             } catch (e: CancellationException) {
-                throw e
+                // only our own stop ends this; a connection dropped above just reconnects
+                if (!currentCoroutineContext().isActive) throw e
             } catch (_: Exception) {
                 // Dropped or refused: fall through to the reconnect delay.
             }
@@ -394,6 +404,10 @@ class CommunityController(
     fun privateOnly(): Boolean = config?.privateOnly ?: true
 
     fun currentConfig(): CommunityConfig? = config
+
+    /** Counts up each time the app comes back on screen: open lists and chats read again right away. */
+    val woke = MutableStateFlow(0)
+    fun appOnScreen() { woke.value += 1 }
 
     private val _unread = MutableStateFlow(com.mugiverse.community.model.SocialUnread())
 
@@ -453,13 +467,15 @@ class CommunityController(
         scope.launch {
             val inChat = chatId?.let { id -> chats.chat(id)?.info?.members?.map { it.id } }.orEmpty().toSet()
             // only when someone here is invited; friends from outside this chat get theirs in their own chat
-            if (chatId != null && friends.any { it in inChat }) runCatching { postInviteCard(partyId, episode, chatId) }
+            var failed = 0
+            if (chatId != null && friends.any { it in inChat }) runCatching { postInviteCard(partyId, episode, chatId) }.onFailure { failed++ }
             friends.filter { it !in inChat }.forEach { friend ->
                 runCatching {
                     val dm = call { it.createConversation(com.mugiverse.community.model.NewConversation(kind = "dm", with = friend)) }
                     postInviteCard(partyId, episode, dm.id)
-                }
+                }.onFailure { failed++ }
             }
+            if (failed > 0) host.notice("An invitation couldn't be posted in the chat. Your friend can still join from their Watch Party tab.")
         }
     }
 

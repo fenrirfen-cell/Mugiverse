@@ -169,7 +169,7 @@ internal fun PartiesPane(controller: CommunityController, open: (Screen) -> Unit
         }
         while (true) {
             reload()
-            delay(30_000)
+            delay(20_000)
         }
     }
     fun act(block: suspend () -> Unit) {
@@ -182,7 +182,7 @@ internal fun PartiesPane(controller: CommunityController, open: (Screen) -> Unit
             }
         }
     }
-    Column(
+    Refreshable(controller, Modifier.fillMaxSize(), onRefresh = { reload() }) { Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp).imePadding(),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -250,7 +250,7 @@ internal fun PartiesPane(controller: CommunityController, open: (Screen) -> Unit
             }
         }
         Text("Everyone uses their own source. Links, files and accounts are never shared.", color = FriendsLook.Muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 6.dp))
-    }
+    } }
     if (starting) StartPartySheet(controller, friends, chosen, chatId = null, hosting = parties.firstOrNull { it.youAreHost }, onDismiss = { starting = false }) { starting = false; open(it) }
     inviting?.let { p -> InviteToPartyDialog(controller, p, null, onDismiss = { inviting = null }) { inviting = null; scope.launch { reload() } } }
 }

@@ -75,6 +75,9 @@ object MugiFriendsAndroid {
         val host = MugiCommunityHost(activity.applicationContext) { activityRef?.get() }
         controller = CommunityController(host, AndroidCommunityKeysFactory { activityRef?.get() }, HttpClient(OkHttp), scope)
         controller.start()
+        androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
+            override fun onStart(owner: androidx.lifecycle.LifecycleOwner) = controller.appOnScreen()
+        })
         FriendsBridge.hook = MugiWatchHook(controller, scope)
         FriendsBridge.join = ::joinInvite
         watchForNews(activity.applicationContext)
@@ -254,6 +257,7 @@ private class MugiCommunityHost(private val context: Context, private val activi
             a.startActivity(android.content.Intent.createChooser(send, title))
         }
     }
+    override fun notice(text: String) = com.nuvio.app.core.ui.NuvioToastController.show(text, 6_000)
     override fun copyText(text: String) {
         val a = activity() ?: return
         runCatching {

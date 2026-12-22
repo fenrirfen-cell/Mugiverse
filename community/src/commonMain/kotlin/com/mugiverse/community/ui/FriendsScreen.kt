@@ -261,21 +261,24 @@ private fun ChatsPane(controller: CommunityController, config: CommunityConfig, 
     var chats by remember { mutableStateOf(controller.chats.conversations) }
     var error by remember { mutableStateOf<String?>(null) }
     var creating by remember { mutableStateOf(false) }
+    suspend fun reload() {
+        try {
+            chats = controller.call { it.conversations() }
+            controller.chats.conversations = chats
+            error = null
+        } catch (e: CommunityException) {
+            error = e.message
+        }
+    }
     LaunchedEffect(Unit) {
         while (true) {
-            try {
-                chats = controller.call { it.conversations() }
-                controller.chats.conversations = chats
-                error = null
-            } catch (e: CommunityException) {
-                error = e.message
-            }
-            delay(30_000)
+            reload()
+            delay(20_000)
         }
     }
     Column(Modifier.fillMaxSize()) {
         error?.let { Notice(it, warning = true) }
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Refreshable(controller, Modifier.weight(1f), onRefresh = { reload() }) { LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             val list = chats
             item {
                 // Friends redesign: the chats in one highlighted card (no message previews: nothing slips past Spoiler Shield)
@@ -331,7 +334,7 @@ private fun ChatsPane(controller: CommunityController, config: CommunityConfig, 
                 }
             }
             item { InviteFriendCard(controller, me) }
-        }
+        } }
     }
     if (creating) NewChatDialog(controller, preset = null, onDismiss = { creating = false }) { info ->
         creating = false
@@ -406,7 +409,7 @@ private fun PeoplePane(controller: CommunityController, open: (Screen) -> Unit, 
     var adding by rememberSaveable { mutableStateOf(false) }
     var showCode by rememberSaveable { mutableStateOf(false) }
     var tvsOpen by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Refreshable(controller, Modifier.fillMaxSize(), onRefresh = { reload(); reloadDevices() }) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         error?.let { Text(it, color = CommunityGlass.Warning, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 6.dp)) }
         info?.let { Text(it, color = FriendsLook.AccentSoft, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 6.dp)) }
         val d = data
@@ -547,7 +550,7 @@ private fun PeoplePane(controller: CommunityController, open: (Screen) -> Unit, 
                 }
             }
         }
-    }
+    } }
 
     linkConfirm?.let { (rawCode, label) ->
         AlertDialog(

@@ -49,6 +49,7 @@ import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.OndemandVideo
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -139,12 +140,12 @@ internal fun ChatHeader(
                 Spacer(Modifier.width(6.dp))
                 HeaderIcon(Icons.Rounded.OndemandVideo, "Watch together", onWatch)
             }
+            IconButton(onClick = onRefresh) { Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", tint = CommunityGlass.Text) }
             trailing()
-            Box {
+            if (onDetails != null) Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = "More", tint = CommunityGlass.Text) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    if (onDetails != null) DropdownMenuItem(text = { Text("Chat details") }, onClick = { menu = false; onDetails() })
-                    DropdownMenuItem(text = { Text("Refresh") }, onClick = { menu = false; onRefresh() })
+                    DropdownMenuItem(text = { Text("Chat details") }, onClick = { menu = false; onDetails() })
                 }
             }
         }

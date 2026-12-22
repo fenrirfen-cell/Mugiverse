@@ -104,6 +104,8 @@ interface CommunityHost {
     fun shareExtensionsLink(pack: String) {}
     /** Opens the phone's share menu with [text] (the Friends invite message). */
     fun shareText(text: String, title: String) {}
+    /** A short message over the app. */
+    fun notice(text: String) {}
     /** Copies [text] to the clipboard. */
     fun copyText(text: String) {}
 
