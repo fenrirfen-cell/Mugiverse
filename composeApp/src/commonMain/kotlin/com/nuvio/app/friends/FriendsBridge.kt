@@ -199,6 +199,11 @@ interface FriendsWatchHook {
 }
 
 /** Settings › Advanced › Experimental › Friends. Off by default; while off, Friends makes no network calls at all. */
+/** Personal Audio, timing test: opens its plain test page (set by the Android app; null = not on this device). */
+object PersonalAudioTest {
+    var open: (() -> Unit)? = null
+}
+
 object FriendsSwitch {
     /** This build can have Friends (it knows the server). */
     val supported: Boolean get() = FriendsConfig.SERVER_URL.isNotBlank()

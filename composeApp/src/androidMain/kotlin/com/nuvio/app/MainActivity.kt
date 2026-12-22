@@ -215,6 +215,7 @@ open class MainActivity : AppCompatActivity() {
 
         // MugiVerse Friends (private beta): only when this build has a Friends server; otherwise a no-op
         com.nuvio.app.friends.MugiFriendsAndroid.install(this)
+        com.nuvio.app.friends.PersonalAudioTest.open = { com.nuvio.app.features.personalaudio.PersonalAudioTestActivity.open(applicationContext) }
         setContent {
             App()
             com.nuvio.app.voyage.VoyagePhotoHost()

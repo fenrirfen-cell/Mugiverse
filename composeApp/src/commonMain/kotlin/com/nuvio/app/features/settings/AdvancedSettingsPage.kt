@@ -153,6 +153,15 @@ internal fun LazyListScope.advancedSettingsContent(
                     isTablet = isTablet,
                     onCheckedChange = { com.nuvio.app.friends.FriendsSwitch.set(it) },
                 )
+                com.nuvio.app.friends.PersonalAudioTest.open?.let { openTest ->
+                    SettingsGroupDivider(isTablet = isTablet)
+                    SettingsNavigationRow(
+                        title = "Experimental: Personal Audio test",
+                        description = "The TV plays the show, your headphones play it in another language. Needs the MugiVerse TV test build on the same Wi-Fi.",
+                        isTablet = isTablet,
+                        onClick = openTest,
+                    )
+                }
             }
         }
     }
@@ -207,6 +216,15 @@ internal fun MugiAdvancedInline(isTablet: Boolean) {
                 checked = friendsOn,
                 isTablet = isTablet,
                 onCheckedChange = { com.nuvio.app.friends.FriendsSwitch.set(it) },
+            )
+        }
+        com.nuvio.app.friends.PersonalAudioTest.open?.let { openTest ->
+            SettingsGroupDivider(isTablet = isTablet)
+            SettingsNavigationRow(
+                title = "Experimental: Personal Audio test",
+                description = "The TV plays the show, your headphones play it in another language. Needs the MugiVerse TV test build on the same Wi-Fi.",
+                isTablet = isTablet,
+                onClick = openTest,
             )
         }
         SettingsGroupDivider(isTablet = isTablet)
