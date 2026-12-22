@@ -42,8 +42,19 @@ class MugiWorldsTest {
     @Test
     fun theCardsOpenOnTheWorldYouLeft() {
         MugiWorlds.openDeck(MugiWorld.READ)
-        assertEquals(MugiWorld.READ, MugiWorlds.deck.value)
+        val first = MugiWorlds.deck.value
+        assertEquals(MugiWorld.READ, first?.front)
+        // opened again before the first set was cleared (the frozen "Read" page of Dec 22): it's a new set of cards
+        MugiWorlds.openDeck(MugiWorld.READ)
+        assertTrue(first?.id != MugiWorlds.deck.value?.id)
         MugiWorlds.closeDeck()
         assertEquals(null, MugiWorlds.deck.value)
+    }
+
+    @Test
+    fun crossFadesStartAndEndExactly() {
+        assertEquals(0f, MugiWorlds.between(0.1f, 0.2f, 0.75f))
+        assertEquals(1f, MugiWorlds.between(1f, 0.2f, 0.75f))
+        assertTrue(MugiWorlds.between(0.5f, 0.2f, 0.75f) in 0.4f..0.7f)
     }
 }

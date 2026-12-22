@@ -1,8 +1,9 @@
 package com.nuvio.app.mugi
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -25,7 +26,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -45,18 +45,26 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -66,9 +74,13 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.compose.AsyncImage
 import com.nuvio.app.features.shorts.ShortsBridge
 import com.nuvio.app.features.shorts.ShortsStore
@@ -79,9 +91,10 @@ import com.nuvio.app.voyage.ReadingPrivacy
 import com.nuvio.app.voyage.VoyageBridge
 import com.nuvio.app.voyage.VoyageData
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
-import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sign
 
@@ -149,54 +162,51 @@ private fun worldCards(worlds: List<MugiWorld>, onContinue: ((ContinueWatchingIt
     }
 }
 
-/** Draws the cards while they're open (above everything, the bottom bar included). */
+/** Draws the cards while they're open (above everything, the bottom bar included). [page] is the live page underneath. */
 @Composable
-internal fun MugiWorldsHost(onContinue: ((ContinueWatchingItem) -> Unit)?, onShow: (MugiWorld) -> Unit) {
-    val front by MugiWorlds.deck.collectAsState()
-    // keeps the cards on screen for the short fade after a choice
-    var shown by remember { mutableStateOf<MugiWorld?>(null) }
-    LaunchedEffect(front) { if (front != null) shown = front }
-    val start = shown ?: return
-    WorldsDeck(start, closing = front == null, onContinue = onContinue, onShow = onShow, onGone = { shown = null })
+internal fun MugiWorldsHost(page: GraphicsLayer, onContinue: ((ContinueWatchingItem) -> Unit)?, onShow: (MugiWorld) -> Unit) {
+    val deck by MugiWorlds.deck.collectAsState()
+    val open = deck ?: return
+    // a fresh set of cards for every opening: a deck left behind the Library can never come back half-open
+    key(open.id) { WorldsDeck(open.front, page, onContinue, onShow) }
 }
 
 @Composable
 private fun WorldsDeck(
     start: MugiWorld,
-    closing: Boolean,
+    page: GraphicsLayer,
     onContinue: ((ContinueWatchingItem) -> Unit)?,
     onShow: (MugiWorld) -> Unit,
-    onGone: () -> Unit,
 ) {
     val worlds = remember { MugiWorlds.available(ReadModeBridge.isAvailable) }
     val cards = worldCards(worlds, onContinue)
+    val current by MugiWorlds.current.collectAsState()
     val n = cards.size
     val scope = rememberCoroutineScope()
     val still = remember { MugiStyle.reduceMotion() }
+    // the Library is its own screen: coming from it the cards simply rise into view, there's no page here to shrink
+    val fromLibrary = start == MugiWorld.READ
     val position = remember { Animatable(worlds.indexOf(start).coerceAtLeast(0).toFloat()) }
-    // 1 = the front card fills the screen, 0 = it's a card
-    val grow = remember { Animatable(if (still) 0f else 1f) }
-    val fade = remember { Animatable(1f) }
+    // 1 = the front card is the whole screen (exactly the page), 0 = it's a card
+    val grow = remember { Animatable(if (still || fromLibrary) 0f else 1f) }
+    val rise = remember { Animatable(if (still || !fromLibrary) 1f else 0f) }
     var busy by remember { mutableStateOf(false) }
     val pxPerDp = LocalDensity.current.density
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
 
     LaunchedEffect(Unit) {
         ShortsStore.ensureLoaded()
         ReadingPrivacy.current()
         VoyageData.refreshRead()
-        if (!still) grow.animateTo(0f, tween(420, easing = FastOutSlowInEasing))
-    }
-    LaunchedEffect(closing) {
-        if (closing) {
-            if (!still) fade.animateTo(0f, tween(180))
-            onGone()
-        } else {
-            fade.snapTo(1f)
+        launch { if (rise.value < 1f) rise.animateTo(1f, tween(320, easing = Settle)) }
+        if (grow.value > 0f) {
+            withFrameNanos { } // the page is recorded before it starts to shrink
+            grow.animateTo(0f, tween(440, easing = Settle))
         }
     }
 
     fun turnTo(target: Float) {
-        scope.launch { if (still) position.snapTo(target) else position.animateTo(target, spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)) }
+        scope.launch { if (still) position.snapTo(target) else position.animateTo(target, spring(dampingRatio = 0.86f, stiffness = 320f)) }
     }
     fun turn(by: Int) {
         val to = position.targetValue.roundToInt() + by
@@ -207,33 +217,51 @@ private fun WorldsDeck(
         val card = cards.getOrNull(index) ?: return
         busy = true
         scope.launch {
-            if (!still) grow.animateTo(1f, tween(380, easing = FastOutSlowInEasing))
             val go = card.carryOn.takeIf { carry }
             if (card.world == MugiWorld.READ) {
+                // the card opens up and the Library fades in over it
+                if (!still) {
+                    launch { grow.animateTo(1f, tween(380, easing = Settle)) }
+                    delay(190)
+                }
                 if (go != null) go() else ReadModeBridge.openRead?.invoke()
-                delay(700) // the Library's own screen is in front by now
+                // the cards stay up until the Library covers them (it can take a moment the first time), then they're
+                // cleared behind it
+                withTimeoutOrNull(4000) { lifecycle.currentStateFlow.first { !it.isAtLeast(Lifecycle.State.STARTED) } }
             } else {
-                onShow(card.world)
-                go?.invoke()
+                // the page behind changes first, so the card grows into the real page
+                if (card.world != MugiWorlds.current.value) {
+                    onShow(card.world)
+                    if (!still) repeat(2) { withFrameNanos { } }
+                }
+                if (!still) grow.animateTo(1f, tween(420, easing = Settle))
             }
             MugiWorlds.closeDeck()
-            // the Library couldn't open (or came straight back): the cards are usable again if they're still up
-            busy = false
+            if (card.world != MugiWorld.READ) go?.invoke()
         }
     }
-    val close = { enter(worlds.indexOf(start).coerceAtLeast(0), carry = false) }
+    // Close and Back return to exactly where you were
+    val close = {
+        val at = worlds.indexOf(start).coerceAtLeast(0)
+        if (!busy) {
+            val away = abs(MugiWorlds.offset(at, position.value, n)) > 0.01f
+            if (away && !still) scope.launch {
+                position.animateTo(position.value + MugiWorlds.offset(at, position.value, n), tween(200, easing = FastOutSlowInEasing))
+                enter(at, carry = false)
+            } else enter(at, carry = false)
+        }
+    }
     com.nuvio.app.core.ui.PlatformBackHandler(enabled = true) { close() }
 
     BoxWithConstraints(
         Modifier.fillMaxSize()
-            .graphicsLayer { alpha = fade.value }
             .mugiAmethystPage()
             .draggable(
-                state = rememberDraggableState { delta -> if (!busy) scope.launch { position.snapTo(dragged(position.value, delta / (pxPerDp * 208f), n)) } },
+                state = rememberDraggableState { delta -> if (!busy && grow.value < 0.3f) scope.launch { position.snapTo(dragged(position.value, delta / (pxPerDp * 230f), n)) } },
                 orientation = Orientation.Horizontal,
                 onDragStopped = { v ->
                     if (busy) return@draggable
-                    val flick = if (abs(v) > 900f) -sign(v) * 0.5f else 0f
+                    val flick = if (abs(v) > 700f) -sign(v) * 0.5f else 0f
                     val to = (position.value + flick).roundToInt()
                     turnTo((if (n < 3) to.coerceIn(0, n - 1) else to).toFloat())
                 },
@@ -250,44 +278,55 @@ private fun WorldsDeck(
         val roomTop = top + 66.dp
         val roomBottom = bottom + 112.dp
         val cardH = minOf(maxHeight - roomTop - roomBottom, 600.dp).coerceAtLeast(180.dp)
-        val cardW = minOf(maxWidth * 0.68f, 320.dp, cardH * 1.1f)
+        val cardW = minOf(maxWidth * 0.68f, 340.dp, cardH * 1.1f)
         val cardTop = roomTop + ((maxHeight - roomTop - roomBottom - cardH) / 2).coerceAtLeast(0.dp)
-        val fill = max(maxWidth / cardW, maxHeight / cardH) * 1.02f
-        val px = with(LocalDensity.current) { 1.dp.toPx() }
+        val screenW = maxWidth
+        val screenH = maxHeight
         val step = cardW * 0.78f
-        val lift = (maxHeight / 2) - (cardTop + cardH / 2)
 
         Text(
             "Where to?", color = MugiModern.Text, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-            modifier = Modifier.padding(start = 20.dp, top = top + 18.dp).graphicsLayer { alpha = 1f - grow.value }.semantics { heading() },
+            modifier = Modifier.padding(start = 20.dp, top = top + 18.dp).graphicsLayer { alpha = (1f - MugiWorlds.between(grow.value, 0f, 0.4f)) * rise.value }.semantics { heading() },
         )
         cards.forEachIndexed { i, card ->
             val depth by remember(i, n) { derivedStateOf { -(abs(MugiWorlds.offset(i, position.value, n)) * 10).roundToInt() } }
             val inFront by remember(i, n) { derivedStateOf { MugiWorlds.front(position.value, n) == i } }
             Box(
                 Modifier
-                    .align(Alignment.TopCenter)
-                    .offset(y = cardTop)
                     .zIndex(depth.toFloat())
-                    .size(cardW, cardH)
+                    // the front card's own edges travel to the edges of the screen (nothing inside is stretched)
+                    .layout { measurable, constraints ->
+                        val g = if (inFront) grow.value else 0f
+                        val w = lerp(cardW, screenW, g).roundToPx()
+                        val h = lerp(cardH, screenH, g).roundToPx()
+                        val placeable = measurable.measure(Constraints.fixed(w, h))
+                        layout(constraints.maxWidth, constraints.maxHeight) {
+                            placeable.place(((screenW.toPx() - w) / 2f).roundToInt(), lerp(cardTop, 0.dp, g).roundToPx())
+                        }
+                    }
                     .graphicsLayer {
                         val d = MugiWorlds.offset(i, position.value, n)
                         val a = abs(d)
                         val g = grow.value
-                        val base = 1f - 0.16f * a.coerceAtMost(2f)
-                        val s = if (inFront) base + (fill - base) * g else base
+                        val front = inFront
+                        val s = (1f - 0.16f * a.coerceAtMost(2f)) * (0.92f + 0.08f * rise.value)
                         scaleX = s
                         scaleY = s
-                        translationX = sign(d) * (if (a <= 1f) a * step.value else step.value + (a - 1f) * 52f) * px
-                        translationY = if (inFront) lift.value * px * g else 0f
+                        // the others step aside as the front one opens
+                        translationX = sign(d) * ((if (a <= 1f) a * step.toPx() else step.toPx() + (a - 1f) * 52.dp.toPx()) + (if (front) 0f else g * 90.dp.toPx()))
                         rotationY = -26f * d.coerceIn(-1f, 1f)
                         cameraDistance = 14f
-                        alpha = MugiWorlds.visibility(d, n) * (if (inFront) 1f else 1f - g)
+                        alpha = MugiWorlds.visibility(d, n) * rise.value * (if (front) 1f else 1f - MugiWorlds.between(g, 0f, 0.6f))
+                        shape = RoundedCornerShape(30.dp * (if (front) 1f - g else 1f))
+                        clip = true
                     },
             ) {
                 WorldCardFace(
                     card, inFront,
-                    calm = { (1f - abs(MugiWorlds.offset(i, position.value, n)) * 2f).coerceIn(0f, 1f) * (1f - grow.value * 2f).coerceIn(0f, 1f) },
+                    calm = { (1f - abs(MugiWorlds.offset(i, position.value, n)) * 2f).coerceIn(0f, 1f) },
+                    open = { if (inFront) grow.value else 0f },
+                    // the real page fades in while its card opens (and out while it shrinks)
+                    page = page.takeIf { card.world == current },
                     short = cardH < 330.dp,
                     onOpen = { if (inFront) enter(i, carry = false) else turnTo(position.value + MugiWorlds.offset(i, position.value, n)) },
                     onAction = { if (inFront) enter(i, carry = true) },
@@ -295,13 +334,15 @@ private fun WorldsDeck(
             }
         }
         Column(
-            Modifier.align(Alignment.BottomCenter).padding(bottom = bottom + 16.dp).zIndex(20f).graphicsLayer { alpha = 1f - grow.value },
+            Modifier.align(Alignment.BottomCenter).padding(bottom = bottom + 16.dp).zIndex(-50f)
+                .graphicsLayer { alpha = (1f - MugiWorlds.between(grow.value, 0f, 0.4f)) * rise.value },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 val front by remember(n) { derivedStateOf { MugiWorlds.front(position.value, n) } }
                 cards.forEachIndexed { i, c ->
-                    Box(Modifier.size(width = if (i == front) 24.dp else 8.dp, height = 8.dp).clip(CircleShape).background(if (i == front) c.accent else Color(0x66FFFFFF)))
+                    val wide by animateDpAsState(if (i == front) 24.dp else 8.dp, tween(if (still) 0 else 220), label = "worldDot")
+                    Box(Modifier.size(width = wide, height = 8.dp).clip(CircleShape).background(if (i == front) c.accent else Color(0x66FFFFFF)))
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -317,15 +358,19 @@ private fun WorldsDeck(
     }
 }
 
+/** Leaves quickly and settles softly. */
+private val Settle = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
+
 private fun dragged(position: Float, by: Float, count: Int): Float =
     if (count < 3) (position - by).coerceIn(-0.25f, (count - 1) + 0.25f) else position - by
 
 @Composable
-private fun WorldCardFace(card: WorldCard, inFront: Boolean, calm: () -> Float, short: Boolean, onOpen: () -> Unit, onAction: () -> Unit) {
+private fun WorldCardFace(
+    card: WorldCard, inFront: Boolean, calm: () -> Float, open: () -> Float, page: GraphicsLayer?, short: Boolean, onOpen: () -> Unit, onAction: () -> Unit,
+) {
     val shape = RoundedCornerShape(30.dp)
     Box(
-        Modifier.fillMaxSize().clip(shape).background(Brush.verticalGradient(card.colors))
-            .border(if (inFront) 2.5.dp else 1.dp, if (inFront) card.accent else Color(0x40FFFFFF), shape)
+        Modifier.fillMaxSize().background(Brush.verticalGradient(card.colors))
             .clickable(role = Role.Button, onClickLabel = if (inFront) "Open ${card.world.title}" else "Bring ${card.world.title} to the front", onClick = onOpen),
     ) {
         Box(
@@ -334,7 +379,7 @@ private fun WorldCardFace(card: WorldCard, inFront: Boolean, calm: () -> Float, 
         ) { Icon(card.icon, null, tint = card.accent.copy(alpha = 0.55f), modifier = Modifier.padding(top = if (short) 14.dp else 70.dp).size(if (short) 48.dp else 104.dp)) }
         if (card.image != null) AsyncImage(model = card.image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         Box(Modifier.fillMaxWidth().fillMaxHeight().background(Brush.verticalGradient(0.32f to Color.Transparent, 0.72f to Color(0xE6080410), 1f to Color(0xF5080410))))
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(20.dp)) {
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(20.dp).graphicsLayer { alpha = 1f - MugiWorlds.between(open(), 0f, 0.35f) }) {
             Text(card.world.title, color = card.accent, fontSize = if (short) 26.sp else 36.sp, lineHeight = if (short) 30.sp else 40.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             Column(Modifier.graphicsLayer { alpha = calm() }) {
                 Spacer(Modifier.height(4.dp))
@@ -358,5 +403,20 @@ private fun WorldCardFace(card: WorldCard, inFront: Boolean, calm: () -> Float, 
                 }
             }
         }
+        if (page != null) Box(
+            Modifier.fillMaxSize().drawBehind {
+                val shown = MugiWorlds.between(open(), 0.2f, 0.75f)
+                val w = page.size.width
+                if (shown > 0f && w > 0) {
+                    page.alpha = shown
+                    scale(size.width / w, pivot = Offset.Zero) { drawLayer(page) }
+                }
+            },
+        )
+        // the card's rim, gone by the time it's the whole screen
+        Box(
+            Modifier.fillMaxSize().graphicsLayer { alpha = 1f - MugiWorlds.between(open(), 0f, 0.7f) }
+                .border(if (inFront) 2.5.dp else 1.dp, if (inFront) card.accent else Color(0x40FFFFFF), shape),
+        )
     }
 }

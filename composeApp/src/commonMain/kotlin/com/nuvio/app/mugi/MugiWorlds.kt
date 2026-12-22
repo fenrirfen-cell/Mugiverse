@@ -21,9 +21,13 @@ object MugiWorlds {
     private val _current = MutableStateFlow(MugiWorld.WATCH)
     val current: StateFlow<MugiWorld> = _current.asStateFlow()
 
-    /** The card in front while the cards are open; null = closed. */
-    private val _deck = MutableStateFlow<MugiWorld?>(null)
-    val deck: StateFlow<MugiWorld?> = _deck.asStateFlow()
+    /** The cards, opened from [front]. Each opening is its own [id], so nothing is left over from the one before. */
+    data class Deck(val id: Int, val front: MugiWorld)
+
+    /** null = closed. */
+    private val _deck = MutableStateFlow<Deck?>(null)
+    val deck: StateFlow<Deck?> = _deck.asStateFlow()
+    private var opened = 0
 
     private var restored = false
 
@@ -42,8 +46,14 @@ object MugiWorlds {
         runCatching { VoyageBridge.save(KEY, world.name) }
     }
 
-    fun openDeck(front: MugiWorld) { _deck.value = front }
+    fun openDeck(front: MugiWorld) { _deck.value = Deck(++opened, front) }
     fun closeDeck() { _deck.value = null }
+
+    /** 0..1 of the way from [from] to [to], eased at both ends (for cross-fades during the card's growth). */
+    fun between(value: Float, from: Float, to: Float): Float {
+        val t = ((value - from) / (to - from)).coerceIn(0f, 1f)
+        return t * t * (3f - 2f * t)
+    }
 
     fun available(readAvailable: Boolean): List<MugiWorld> = MugiWorld.entries.filter {
         when (it) {

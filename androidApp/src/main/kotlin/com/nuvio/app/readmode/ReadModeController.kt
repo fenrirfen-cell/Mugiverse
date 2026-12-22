@@ -37,7 +37,7 @@ internal class ReadModeController(
     /** Starts [intent] from whatever screen is showing (or as a new task if none). */
     fun startFromCurrent(intent: Intent) {
         val activity = currentActivity?.get()
-        if (activity != null) activity.startActivity(intent) else app.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        if (activity != null) activity.startActivity(intent, if (fromWorlds) fadeOver(activity) else null) else app.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     fun readActivityIntent(context: Context): Intent = Intent(context, ReadActivity::class.java)
@@ -47,7 +47,7 @@ internal class ReadModeController(
         val intent = Intent(activity, ReadActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
         // the page slides the way you swiped the island (Read can be reached either way round)
-        activity.startActivity(intent, if (com.nuvio.app.mugi.MugiPageSlide.lastDir == -1) slideFromRead(activity) else slideToRead(activity))
+        activity.startActivity(intent, if (fromWorlds) fadeOver(activity) else if (com.nuvio.app.mugi.MugiPageSlide.lastDir == -1) slideFromRead(activity) else slideToRead(activity))
     }
 
     /** From Settings → Sources on the Watch side: open the Read side on its extension list. */
@@ -82,7 +82,7 @@ internal class ReadModeController(
             .setComponent(watchComponent())
             .putExtra(EXTRA_OPEN_WATCH, true)
             .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-        activity.startActivity(intent, fade(activity))
+        activity.startActivity(intent, fadeOver(activity))
     }
 
     private fun bringWatchToFront(activity: Activity) {
@@ -140,6 +140,12 @@ internal class ReadModeController(
     private fun fade(activity: Activity): Bundle =
         ActivityOptions.makeCustomAnimation(activity, android.R.anim.fade_in, android.R.anim.fade_out)
             .toBundle()
+
+    /** A world's card is opening: the next screen fades in over it (no slide on top of the card's own movement). */
+    private val fromWorlds: Boolean get() = com.nuvio.app.mugi.MugiWorlds.deck.value != null
+
+    private fun fadeOver(activity: Activity): Bundle =
+        ActivityOptions.makeCustomAnimation(activity, com.nuvio.android.R.anim.mugi_fade_in, com.nuvio.android.R.anim.mugi_hold).toBundle()
 
     /** MugiVerse: Read sits to the right of Watch / Ani-Drama, so going there slides left, and back. */
     private fun slideToRead(activity: Activity): Bundle =

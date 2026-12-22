@@ -4,6 +4,11 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
 
 - **Worlds**: `mugi/MugiWorlds.kt` (which world, the cards' maths), `mugi/MugiWorldsDeck.kt` (the cards). The Modern
   dock's round button says "Worlds" and opens them; Home is always the home of the world you're in. Voyage is unchanged.
+- **Card transitions (r868 feedback)**: while the cards are open, `MainTabsDestination` records the live page into a
+  `GraphicsLayer` and the front card draws it, so the page really shrinks into its card and grows back out. The card's
+  edges move; its text is never stretched. Every opening has its own `Deck.id`: Cinema doesn't redraw while the Library is
+  in front, so close + open there looked like "no change" and the old, fully open Read card came back frozen. Opening Read
+  uses a fade (`mugi_fade_in` / `mugi_hold`) and the cards are cleared only once the Library covers them.
 - **Adding a world** (e.g. Pet): one more `MugiWorld` entry, its card in `worldCards`, and its page in
   `MainTabsDestination` (like `shortsShown`). The dock doesn't change.
 - **Library side** (tsundoku `friends-reading`): `EmbeddedHost.openWorlds` / `worldsOn` / `leaveToHost`. The Library tab's

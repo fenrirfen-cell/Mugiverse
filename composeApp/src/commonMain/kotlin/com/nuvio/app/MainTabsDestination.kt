@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -338,6 +339,17 @@ internal fun MainTabsDestination(
                         },
                     ),
             ) {
+                // Worlds: while the cards are open, the live page (header and bar included) is drawn inside its own card,
+                // so it really shrinks into the card and grows back out of it
+                val worldsPage = androidx.compose.ui.graphics.rememberGraphicsLayer()
+                // (read the same way as MugiWorldsHost does, so the page is never missing for a frame)
+                val worldsDeck by com.nuvio.app.mugi.MugiWorlds.deck.collectAsState()
+                val worldsOpen = worldsDeck != null && mugi && com.nuvio.app.mugi.MugiAether.on
+                Box(
+                    Modifier.fillMaxSize().drawWithContent {
+                        if (worldsOpen) worldsPage.record { this@drawWithContent.drawContent() } else drawContent()
+                    },
+                ) {
                 // MugiVerse: pages end above the island while it shows, and get the space back smoothly
                 // as it slides away (one shared hide state drives both the island and this space).
                 val islandHidden by androidx.compose.animation.core.animateFloatAsState(
@@ -911,6 +923,8 @@ internal fun MainTabsDestination(
                     }
                 }
 
+                }
+
                 // Atlas (opened by the compass in Cinema, Modern)
                 val atlasOpen by com.nuvio.app.features.atlas.AtlasNav.open.collectAsStateWithLifecycle()
                 if (atlasOpen) {
@@ -922,6 +936,7 @@ internal fun MainTabsDestination(
                 // Worlds: Watch, Read and Shorts as cards (above the page and the bottom bar)
                 if (mugi && com.nuvio.app.mugi.MugiAether.on) {
                     com.nuvio.app.mugi.MugiWorldsHost(
+                        page = worldsPage,
                         onContinue = tabActions.onContinueWatchingClick,
                         onShow = { picked ->
                             com.nuvio.app.mugi.MugiWorlds.show(picked)
