@@ -201,6 +201,7 @@ async function route(request: Request, backend: Backend): Promise<Response> {
   if (method === "POST" && at("parties", "join")) return json({ party: await backend.dir("joinParty", session, (await readBody(request)).code) });
   if (method === "GET" && at("parties")) return json({ parties: await backend.dir("myParties", session) });
   if (method === "GET" && at("parties", "invitations")) return json({ invitations: await backend.dir("partyInvitations", session) });
+  if (method === "GET" && at("parties", "status")) return json({ parties: await backend.dir("partyStatuses", session, (url.searchParams.get("ids") ?? "").split(",").filter(Boolean)) });
   if (method === "POST" && at("parties", "*", "invite")) return json({ party: await backend.dir("inviteToParty", session, path[1], (await readBody(request)).members) });
   if (method === "POST" && at("parties", "*", "accept")) return json({ party: await backend.dir("answerPartyInvite", session, path[1], true) });
   if (method === "POST" && at("parties", "*", "decline")) return json(await backend.dir("answerPartyInvite", session, path[1], false));
@@ -478,7 +479,7 @@ async function roomRoute(request: Request, backend: Backend, url: URL, path: str
     const spoiler = parseSpoilerScope(body.spoiler, room.kind === "story");
     // Title cards: private chats only, metadata only.
     const card = body.card !== undefined && body.card !== null
-      ? (isPrivateChat(room.id) ? await backend.dir("titleCard", body.card) : (() => { throw new ApiError(400, "card", "Titles can be shared in private chats."); })())
+      ? (isPrivateChat(room.id) ? await backend.dir("titleCard", session, body.card) : (() => { throw new ApiError(400, "card", "Titles can be shared in private chats."); })())
       : null;
     const prepared = await backend.dir("preparePost", session, room, body.body, sticker !== null || card !== null, body.tags ?? []);
     const post: NewPost = {

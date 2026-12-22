@@ -2021,7 +2021,8 @@ export class Directory {
     this.requireCapacity("conserve");
     if (session.status !== "active") throw new ApiError(403, "restricted", "You can't start a party while your account is restricted.");
     const mediaKey = typeof input.mediaKey === "string" ? input.mediaKey : "";
-    const mediaType = typeof input.mediaType === "string" ? input.mediaType : "";
+    // the apps call shows "series"; it was refused here, so parties only worked for movies
+    const mediaType = input.mediaType === "series" ? "tv" : typeof input.mediaType === "string" ? input.mediaType : "";
     if (!validMediaKey(mediaKey) || !(MEDIA_TYPES as readonly string[]).includes(mediaType)) throw new ApiError(400, "media", "Watch Parties are only for titles from the public catalog.");
     const area: Area = input.area === "mature" && !this.config.privateOnly ? "mature" : "general";
     // Scheduled parties: up to two weeks ahead. Invitations go to friends only.

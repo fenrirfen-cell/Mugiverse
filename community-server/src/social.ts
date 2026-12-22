@@ -86,9 +86,14 @@ export interface StoryIdentity {
 }
 
 export interface TitleCardInput {
-  kind: "share" | "recommend" | "extensions";
+  kind: "share" | "recommend" | "extensions" | "party";
   titles: StoryIdentity[];
   pack?: string;
+  /** kind "party" only: an invitation to the sender's own Watch Party. */
+  partyId?: string;
+  season?: number;
+  episode?: number;
+  scheduledAt?: number | null;
 }
 
 export interface Goal {
@@ -655,6 +660,25 @@ export const SOCIAL = {
     }));
   },
 
+  /**
+   * Where invitation cards in your chats stand, for you: invited (Join), joined (Open), ended, or closed (declined,
+   * removed or never invited). Says nothing else about a party you aren't in.
+   */
+  partyStatuses(this: Directory, session: Session, ids: string[]): { id: string; state: string }[] {
+    const now = this.clock.now();
+    return [...new Set(ids)].slice(0, 20).map((id) => {
+      const party = this.sql.exec<Row>(`select * from parties where id = ?`, id)[0];
+      // an idle party ends after 12 hours; anything a day past its start is over
+      const started = party ? num(party, party.scheduled_at == null ? "created_at" : "scheduled_at") : 0;
+      if (!party || party.ended_at != null || started < now - DAY) return { id, state: "ended" };
+      const member = this.sql.exec<Row>(`select kicked, left_at from party_members where party_id = ? and account_id = ?`, id, session.accountId)[0];
+      if (member && num(member, "kicked") === 1) return { id, state: "closed" };
+      if (member && member.left_at == null) return { id, state: "joined" };
+      const invited = this.sql.exec<Row>(`select 1 from party_invites where party_id = ? and account_id = ?`, id, session.accountId)[0];
+      return { id, state: invited ? "invited" : "closed" };
+    });
+  },
+
   /** Accept (join without a code) or decline an invitation. */
   answerPartyInvite(this: Directory, session: Session, partyId: string, accept: boolean): Record<string, unknown> {
     const invite = this.sql.exec<Row>(`select 1 from party_invites where party_id = ? and account_id = ?`, partyId, session.accountId)[0];
@@ -686,7 +710,7 @@ export const SOCIAL = {
    * A title card for a message: up to 10 titles, metadata only (format, title, optional author,
    * year and public catalog id). Links, files, sources and anything else are refused.
    */
-  titleCard(this: Directory, input: unknown): TitleCardInput | null {
+  titleCard(this: Directory, session: Session, input: unknown): TitleCardInput | null {
     if (input === undefined || input === null) return null;
     const c = input as Record<string, unknown>;
     // Owner decision (Dec 18): a friend can send their extension list (repository addresses and plugin names, packed on
@@ -695,6 +719,22 @@ export const SOCIAL = {
       if (Object.keys(c).some((k) => k !== "kind" && k !== "pack" && k !== "titles")) throw new ApiError(400, "card", "Only an extension list can be sent here.");
       if (typeof c.pack !== "string" || !/^[A-Za-z0-9_-]{16,12000}$/.test(c.pack)) throw new ApiError(400, "card", "That extension list can't be sent.");
       return { kind: "extensions", titles: [], pack: c.pack };
+    }
+    // Owner decision (Dec 21): a Watch Party invitation inside a chat. The title and time come from the party itself,
+    // and only its host can send it. The card alone lets nobody in: joining still needs the invitation.
+    if (c.kind === "party") {
+      if (Object.keys(c).some((k) => !["kind", "partyId", "season", "episode", "titles"].includes(k)) || typeof c.partyId !== "string") throw new ApiError(400, "card", "Only an invitation can be sent here.");
+      const party = this.partyRow(c.partyId);
+      if (str(party, "host_account_id") !== session.accountId) throw new ApiError(403, "not_host", "Only the host can invite people.");
+      const whole = (v: unknown, max: number) => (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= max ? v : null);
+      const season = whole(c.season, 200);
+      const episode = whole(c.episode, 5000);
+      return {
+        kind: "party", partyId: c.partyId,
+        titles: [{ format: str(party, "media_type"), title: str(party, "title"), author: null, year: null, mediaKey: str(party, "media_key") }],
+        ...(season !== null && episode !== null ? { season, episode } : {}),
+        scheduledAt: party.scheduled_at == null ? null : num(party, "scheduled_at"),
+      };
     }
     if (c.kind !== "share" && c.kind !== "recommend") throw new ApiError(400, "card", "Choose share or recommend.");
     if (!Array.isArray(c.titles) || c.titles.length < 1 || c.titles.length > 10) throw new ApiError(400, "card", "Share between 1 and 10 titles.");
