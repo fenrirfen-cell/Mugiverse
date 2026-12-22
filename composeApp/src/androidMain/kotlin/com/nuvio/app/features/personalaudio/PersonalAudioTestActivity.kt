@@ -67,7 +67,7 @@ import kotlin.math.abs
  * picture, this phone plays the same video's sound in the language you pick, through your own headphones.
  */
 @androidx.annotation.OptIn(UnstableApi::class)
-class PersonalAudioTestActivity : ComponentActivity(), ListenLink.Events {
+internal class PersonalAudioTestActivity : ComponentActivity(), ListenLink.Events {
     private class Tv(val name: String, val host: String, val port: Int)
     private class Voice(val label: String, val group: Tracks.Group, val index: Int, val on: Boolean)
 

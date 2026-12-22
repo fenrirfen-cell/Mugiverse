@@ -68,3 +68,4 @@ Watch Party in the player: one slim bar that hides with the controls, timing pan
 17: Watch Party host leads; Friends Privacy page (2026-12-22)
 18: joining a Watch Party picks your source by itself (2026-12-22)
 19: Personal Audio timing test under Advanced (2026-12-22)
+19b: Personal Audio timing test, build fix
