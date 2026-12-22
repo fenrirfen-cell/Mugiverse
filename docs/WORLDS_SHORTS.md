@@ -18,6 +18,8 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
 - **Shorts**: `features/shorts/` (rules + tests, store per profile through `VoyageBridge`, page), androidMain
   `ShortsWatchActivity` (WebView). Stops new windows, app / store links, downloads and untapped jumps to other sites. The
   site's own ads are left alone on purpose. Off for Kids profiles.
+- **Card pictures**: what you'd carry on with, else your last-read book / a saved drama, else the world's own drawn picture
+  (`drawable/worlds_*.webp`, our own art from the approved walkthrough). A locked Library only ever shows the drawn one.
 - **Pinned sites** (owner-approved mockup, page "Pinned sites"): `ShortSite.pinnedAt` (0 = not pinned; pins sort by it), shown
   at the top of Shorts once there is a site. "Pin a site" or holding a site pins it; it stays in Your sites. Icons come from
   the site itself (`/apple-touch-icon.png`, then `/favicon.ico`), otherwise its letter.

@@ -6,6 +6,7 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,9 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,6 +51,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -62,7 +62,6 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -94,6 +93,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.worlds_read
+import nuvio.composeapp.generated.resources.worlds_shorts
+import nuvio.composeapp.generated.resources.worlds_watch
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sign
@@ -103,11 +108,12 @@ internal class WorldCard(
     val world: MugiWorld,
     val accent: Color,
     val colors: List<Color>,
-    val icon: ImageVector,
     val title: String,
     val line: String?,
     val progress: Float?,
     val image: String?,
+    /** The world's own picture: there when there's nothing to carry on, the Library is locked, or [image] doesn't load. */
+    val art: DrawableResource,
     val action: String,
     val carryOn: (() -> Unit)?,
 )
@@ -129,32 +135,35 @@ private fun worldCards(worlds: List<MugiWorld>, onContinue: ((ContinueWatchingIt
                 val item = watching.firstOrNull { !it.isReleaseAlert }
                 val ep = item?.let { if (it.seasonNumber != null && it.episodeNumber != null) "Season ${it.seasonNumber}, episode ${it.episodeNumber}" else null }
                 WorldCard(
-                    w, Teal, listOf(Color(0xFF1D6A7E), Color(0xFF0B2D44), Color(0xFF06131A)), Icons.Rounded.Movie,
+                    w, Teal, listOf(Color(0xFF1D6A7E), Color(0xFF0B2D44), Color(0xFF06131A)),
                     title = item?.title ?: "Movies, shows, anime", line = ep,
                     progress = item?.let { it.resumeProgressFraction ?: it.progressFraction }?.takeIf { it.isFinite() && it > 0f && item?.isNextUp != true },
-                    image = item?.let { it.poster ?: it.imageUrl ?: it.background }, action = if (item == null) "Open" else "Carry on",
+                    image = item?.let { it.poster ?: it.imageUrl ?: it.background }, art = Res.drawable.worlds_watch, action = if (item == null) "Open" else "Carry on",
                     carryOn = item?.let { i -> onContinue?.let { go -> { go(i) } } },
                 )
             }
             MugiWorld.READ -> {
                 // private books and a locked Library never reach this list; "keep reading private" hides the rest
-                val book = reading?.continueReading?.firstOrNull()
-                    ?.takeIf { privacy.canShowReading(PrivacySurface.WATCH) && !VoyageBridge.isPrivateBook(it.mangaId) }
+                val mayShow = privacy.canShowReading(PrivacySurface.WATCH)
+                val book = reading?.continueReading?.firstOrNull()?.takeIf { mayShow && !VoyageBridge.isPrivateBook(it.mangaId) }
+                // nothing to carry on: the cover of the book you read last
+                val cover = book?.coverUrl ?: reading?.books?.takeIf { mayShow && book == null }
+                    ?.filter { it.lastRead > 0 && it.coverUrl != null && !VoyageBridge.isPrivateBook(it.mangaId) }?.maxByOrNull { it.lastRead }?.coverUrl
                 val chapter = book?.chapterNumber?.takeIf { it >= 0 }?.let { n -> "Chapter " + if (n % 1.0 == 0.0) n.toLong().toString() else n.toString() }
                 WorldCard(
-                    w, Amber, listOf(Color(0xFFB4472F), Color(0xFF4B1A22), Color(0xFF1A0D06)), Icons.Rounded.AutoStories,
+                    w, Amber, listOf(Color(0xFFB4472F), Color(0xFF4B1A22), Color(0xFF1A0D06)),
                     title = book?.title ?: "Manga and novels", line = chapter,
                     progress = book?.takeIf { it.totalChapters > 0 }?.let { it.readCount.toFloat() / it.totalChapters },
-                    image = book?.coverUrl, action = if (book == null) "Open" else "Keep reading",
+                    image = cover, art = Res.drawable.worlds_read, action = if (book == null) "Open" else "Keep reading",
                     carryOn = book?.let { b -> VoyageBridge.resumeRead?.let { go -> { go(b.mangaId, b.chapterId) } } },
                 )
             }
             MugiWorld.SHORTS -> {
                 val d = shorts.last
                 WorldCard(
-                    w, Rose, listOf(Color(0xFFC2466B), Color(0xFF5E1732), Color(0xFF1A0612)), Icons.Rounded.SmartDisplay,
+                    w, Rose, listOf(Color(0xFFC2466B), Color(0xFF5E1732), Color(0xFF1A0612)),
                     title = d?.title ?: "Short dramas", line = d?.let { it.episode ?: it.site }, progress = null,
-                    image = d?.image, action = if (d == null) "Open" else "Carry on",
+                    image = if (d != null) d.image else shorts.saved.firstOrNull { it.image != null }?.image, art = Res.drawable.worlds_shorts, action = if (d == null) "Open" else "Carry on",
                     carryOn = d?.let { x -> { ShortsBridge.open?.invoke(x.url, x.site); Unit } },
                 )
             }
@@ -373,10 +382,7 @@ private fun WorldCardFace(
         Modifier.fillMaxSize().background(Brush.verticalGradient(card.colors))
             .clickable(role = Role.Button, onClickLabel = if (inFront) "Open ${card.world.title}" else "Bring ${card.world.title} to the front", onClick = onOpen),
     ) {
-        Box(
-            Modifier.fillMaxSize().background(Brush.radialGradient(listOf(card.accent.copy(alpha = 0.35f), Color.Transparent))),
-            contentAlignment = Alignment.TopCenter,
-        ) { Icon(card.icon, null, tint = card.accent.copy(alpha = 0.55f), modifier = Modifier.padding(top = if (short) 14.dp else 70.dp).size(if (short) 48.dp else 104.dp)) }
+        Image(painterResource(card.art), null, contentScale = ContentScale.Crop, alignment = BiasAlignment(0f, -0.4f), modifier = Modifier.fillMaxSize())
         if (card.image != null) AsyncImage(model = card.image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         Box(Modifier.fillMaxWidth().fillMaxHeight().background(Brush.verticalGradient(0.32f to Color.Transparent, 0.72f to Color(0xE6080410), 1f to Color(0xF5080410))))
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(20.dp).graphicsLayer { alpha = 1f - MugiWorlds.between(open(), 0f, 0.35f) }) {
