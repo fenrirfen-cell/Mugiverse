@@ -66,3 +66,4 @@ Watch Party in the player: one slim bar that hides with the controls, timing pan
 2026-12-22 15th beta: one-tap plugin updates in Alerts; screen sharing in Friends chats (through the in-app updater)
 2026-12-22 16th beta: Play works with only CloudStream or Aniyomi installed (it was locked as "Playback unavailable")
 17: Watch Party host leads; Friends Privacy page (2026-12-22)
+18: joining a Watch Party picks your source by itself (2026-12-22)

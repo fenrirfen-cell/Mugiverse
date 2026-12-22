@@ -91,7 +91,10 @@ internal fun StreamDestination(
     // MugiVerse Friends: joining a party picks your own source by itself, on its own screen
     val partyHook = com.nuvio.app.friends.FriendsBridge.hook
     val partyJoin = remember(route.launchId) {
-        com.nuvio.app.friends.FriendsBridge.partyJoin?.takeIf { partyHook != null && !launch.manualSelection && it.matches(launch.parentMetaId, launch.seasonNumber, launch.episodeNumber) }
+        com.nuvio.app.friends.FriendsBridge.partyJoin?.takeIf {
+            partyHook?.inParty?.value == true && !launch.manualSelection && it.matches(launch.parentMetaId, launch.seasonNumber, launch.episodeNumber) &&
+                com.nuvio.app.assistant.AssistantPlayback.claim(launch.videoId, launch.parentMetaId, launch.seasonNumber, launch.episodeNumber)?.party == true
+        }
     }
     var partyFound by remember(route.launchId) { mutableStateOf<StreamItem?>(null) }
     val streamRouteScope = rememberCoroutineScope()
