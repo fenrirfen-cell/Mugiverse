@@ -163,7 +163,8 @@ export function apply(state: PlaybackState, from: string, msg: Record<string, un
       if (!isHost) return error("not_host", "Only the host can change party settings.");
       if (typeof msg.everyoneControls !== "boolean") return error("bad_settings", "Unknown setting.");
       const value = msg.everyoneControls;
-      return change("settings", () => { state.everyoneControls = value; });
+      // keep the place: the clock restarts with every change, so the position has to come along
+      return change("settings", () => { state.positionMs = positionAt(state, now); state.everyoneControls = value; });
     }
 
     case "status": {
@@ -205,6 +206,7 @@ export function hostAway(state: PlaybackState, away: boolean, now: number): Reco
 }
 
 export function transferHost(state: PlaybackState, to: string, now: number): Record<string, unknown> {
+  state.positionMs = positionAt(state, now);
   state.host = to;
   state.hostAway = false;
   state.seq += 1;
