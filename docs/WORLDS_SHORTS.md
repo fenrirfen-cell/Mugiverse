@@ -54,3 +54,7 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
   `MugiTimerAndroid`: exact alarm, quiet counting notification, ringing one at the end. In the app with a host on screen it only buzzes once
   (owner: must not distract while reading or watching). The reader shows it through tsundoku's `EmbeddedHost.readerTimer`. The button
   comes and goes with the menu; while a timer is on it stays at `seeThrough` (owner picked level 2). One place for reading, one for watching.
+- **Library cover** (owner's picture, approved Dec 23): tsundoku `presentation/vault/MugiLibraryCover.kt`; rules in `Vault` (`LibraryDoor` Off / Cover /
+  Lock, `LibraryCoverRule`). Not a lock: one tap opens it. Closes on a fresh start and after more than a minute away from MugiVerse (not when going to
+  Cinema or Shorts, not in the middle of a chapter). `Vault.readHidden()` keeps reading off Worlds and Cinema while it's closed. Drawn under
+  the opening animation and the profile picker. The picture is two files: `mugi_library_cover_sky` and `mugi_library_cover_book`.
