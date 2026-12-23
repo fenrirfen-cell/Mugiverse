@@ -351,13 +351,11 @@ class ShortsWatchActivity : ComponentActivity() {
         }
     }
 
-    /** The site's own front page. */
-    private fun goHome(view: WebView) {
-        val to = ShortsStore.state.value.homeOf(host) ?: return
-        failed = false
-        // it may forward to its real address, like when you open the site from Shorts
-        arriving = true
-        view.loadUrl(to)
+    /** Home: the top of your Shorts page (Pinned, Carry on, Your sites), which is right behind this screen. */
+    private fun goHome() {
+        com.nuvio.app.mugi.MugiWorlds.show(com.nuvio.app.mugi.MugiWorld.SHORTS)
+        ShortsHome.toTop.value++
+        finish()
     }
 
     /** Only from your own tap on "Open it". */
@@ -519,7 +517,7 @@ class ShortsWatchActivity : ComponentActivity() {
                 Text("$stopped", color = ShortsColors.Rose, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
             if (canSave) BarIcon(if (saved) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder, if (saved) "Remove from Saved" else "Save this drama", if (saved) ShortsColors.Rose else Color.White, onSave)
-            BarIcon(Icons.Rounded.Home, "Home page of $name") { goHome(view) }
+            BarIcon(Icons.Rounded.Home, "Shorts home") { goHome() }
             // while the page loads it's a stop button, like in a browser
             val busy = loading in 1..99
             BarIcon(if (busy) Icons.Rounded.Close else Icons.Rounded.Refresh, if (busy) "Stop loading" else "Refresh the page") {

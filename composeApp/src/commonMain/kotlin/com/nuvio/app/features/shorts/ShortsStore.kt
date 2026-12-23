@@ -48,12 +48,6 @@ data class ShortsData(
     fun withAdsOn(host: String, ok: Boolean): ShortsData =
         ShortsRules.baseDomain(host).let { copy(adsOkOn = if (ok) adsOkOn + it else adsOkOn - it) }
 
-    /** The front page of the site at [host]: the link you added it with, otherwise its bare address. */
-    fun homeOf(host: String): String? {
-        val mine = sites.firstOrNull { ShortsRules.hostOf(it.url) == host } ?: sites.firstOrNull { ShortsRules.sameSite(ShortsRules.hostOf(it.url), host) }
-        return (ShortsRules.checkLink(mine?.url ?: host) as? ShortsRules.LinkCheck.Ok)?.url
-    }
-
     fun withSite(site: ShortSite): ShortsData {
         val host = ShortsRules.hostOf(site.url)
         val (same, others) = sites.partition { ShortsRules.sameSite(ShortsRules.hostOf(it.url), host) }

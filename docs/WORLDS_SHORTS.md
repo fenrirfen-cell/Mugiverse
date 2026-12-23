@@ -74,8 +74,8 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
 
 ## Home button and background listening (owner, Dec 23)
 
-- **Home** in the top bar opens the site's front page: the link it was added with (`ShortsData.homeOf`), else its bare address. The arrow still
-  goes back to Shorts. Bar buttons are 43 dp wide now, so the name keeps some room.
+- **Home** in the top bar goes to the top of the Shorts page, not to the site's front page (owner, Dec 23, after r898). The arrow goes back to
+  Shorts too, where you left the page. Bar buttons are 43 dp wide now, so the name keeps some room.
 - **Background listening** (`ShortsListening.kt`, `ShortsData.listenAway`, on by default; switch at the bottom of Shorts and under the three dots).
   Only a video that is playing when you leave goes on. `ShortsWebView` doesn't tell the page that its window is gone; `ShortsListenService` (media
   playback, runs only while you're away) shows the player: back 10, play/pause, forward 10, stop. Paused for 10 minutes = it ends.

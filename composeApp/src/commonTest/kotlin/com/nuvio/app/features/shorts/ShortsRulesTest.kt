@@ -197,15 +197,6 @@ class ShortsRulesTest {
     }
 
     @Test
-    fun homeIsTheLinkYouAdded() {
-        val data = ShortsData().withSite(ShortSite("https://m.one.example/en", "One"))
-        assertEquals("https://m.one.example/en", data.homeOf("m.one.example"))
-        assertEquals("https://m.one.example/en", data.homeOf("play.one.example"))
-        assertEquals("https://two.test", data.homeOf("two.test"))
-        assertEquals(null, data.homeOf("192.168.0.1"))
-    }
-
-    @Test
     fun backgroundListeningIsOnForDataSavedBeforeIt() {
         val old = "{\"sites\":[],\"blockAds\":false}"
         assertTrue(kotlinx.serialization.json.Json.decodeFromString(ShortsData.serializer(), old).listenAway)
