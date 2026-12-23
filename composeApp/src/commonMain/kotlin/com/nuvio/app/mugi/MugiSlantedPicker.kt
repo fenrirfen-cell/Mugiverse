@@ -150,6 +150,8 @@ internal fun MugiSlantedPicker(
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF0A0614))) {
         val density = LocalDensity.current
+        val screenH = maxHeight
+        val photoW = max(maxHeight * 0.75f, maxWidth * 0.6f)
         val w = constraints.maxWidth.toFloat()
         val h = constraints.maxHeight.toFloat()
         val slant = minOf(h * 0.102f, w * 0.24f)
@@ -234,7 +236,7 @@ internal fun MugiSlantedPicker(
                             // your own photo fills the strip from top to bottom
                             AsyncImage(
                                 model = "file://$photo", contentDescription = null, contentScale = ContentScale.Crop,
-                                modifier = Modifier.height(maxHeight).width(max(maxHeight * 0.75f, maxWidth * 0.6f)).graphicsLayer {
+                                modifier = Modifier.height(screenH).width(photoW).graphicsLayer {
                                     val at = middle(edgesNow(), i, h * 0.5f)
                                     val g = if (i == open) grow.value else 0f
                                     translationX = at + (w / 2 - at) * g - size.width / 2
