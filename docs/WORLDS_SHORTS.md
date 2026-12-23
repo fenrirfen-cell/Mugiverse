@@ -60,11 +60,13 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
   the opening animation and the profile picker. The picture is two files: `mugi_library_cover_sky` and `mugi_library_cover_book`.
   Dec 23 (owner): `ClearWaterReadBar(cover = true)` is the only button (bubble glass, `coverBubbleGlass`: Worlds bubble + "Open Library" centered on the screen); no header title, no second button.
 
-## Speed bar in Shorts (approved Dec 23)
+## Play strip in Shorts (owner picked "B+", Dec 23)
 
-- `ShortsSpeed.kt` (common): speeds, the page script and the words it uses. The script runs in every frame at document start and finds the
-  real `<video>` (not live, not a small preview; open shadow roots too). It talks through a WebMessageListener under a random name.
-- `ShortsSpeedBar.kt` (android): `ShortsSpeedControl` (state) and `ShortsSpeedLayer` (bar and "2x" note), over the page and over full screen.
-- Tap the video: bar for 3.8 s (tap again or swipe down hides it). Hold the right 40%: 2x until you let go, also when the bar is hidden.
-- Three dots > "Hide speed bar" (`ShortsData.speedBar`); that also sets 1x again. The picked speed lasts until the app closes.
-- A player that puts the speed back 4 times, or doesn't move on a skip, is "locked": that button goes away; both locked = no bar.
+- `ShortsSpeed.kt` (common): speeds, the page script, the words it uses, and `ShortsStrip.drop` (which side / tucked). The script runs in every
+  frame at document start and finds the real `<video>` (not live, not a small preview; open shadow roots too). It talks through a
+  WebMessageListener under a random name.
+- `ShortsPlayStrip.kt` (android): `ShortsSpeedControl` (state) and `ShortsSpeedLayer`, over the page and over full screen. Glass 36 dp wide, touch
+  54 x 48 dp per button. Untucked it fades 4 s after the last touch while playing, stays while paused, and a tap on the video shows or hides it.
+- Side, height and tucked are kept in `ShortsData` (`stripLeft`, `stripDown`, `stripTucked`). Tucked = thin line, opens by tap only (edge swipe is Back).
+- Forward/back: tap 10 s, hold = `scan` (about 12 s per second, muted, one seek at a time). Hold either side of the video: 2x.
+- A player that puts the speed back 4 times, or doesn't move on a skip, is "locked": those buttons go away there.

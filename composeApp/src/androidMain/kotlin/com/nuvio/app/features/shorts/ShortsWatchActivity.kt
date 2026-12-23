@@ -430,7 +430,7 @@ class ShortsWatchActivity : ComponentActivity() {
                         Spacer(Modifier.height(18.dp))
                         RosePill("Try again", null, { failed = false; view.reload() })
                     }
-                    if (fullscreen == null && !failed) ShortsSpeedLayer(speed, wide = false, quiet = note != null)
+                    if (fullscreen == null && !failed) ShortsSpeedLayer(speed, wide = false)
                     StoppedNote(Modifier.align(Alignment.BottomCenter))
                     // only while a timer is on: this page has no menu that comes and goes
                     if (fullscreen == null) com.nuvio.app.mugi.timer.MugiTimerFloat(menuVisible = false, reading = false)
@@ -441,7 +441,7 @@ class ShortsWatchActivity : ComponentActivity() {
                     factory = { v.also { (it.parent as? ViewGroup)?.removeView(it) } },
                     modifier = Modifier.fillMaxSize().background(Color.Black),
                 )
-                ShortsSpeedLayer(speed, wide = true, quiet = false)
+                ShortsSpeedLayer(speed, wide = true)
             }
         }
     }
@@ -475,10 +475,6 @@ class ShortsWatchActivity : ComponentActivity() {
                 BarIcon(Icons.Rounded.MoreVert, "More") { menu = true }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = ShortsColors.Panel) {
                     DropdownMenuItem(text = { Text("Reload", color = Color.White) }, onClick = { menu = false; view.reload() })
-                    if (speed.works) DropdownMenuItem(text = { Text(if (data.speedBar) "Hide speed bar" else "Show speed bar", color = Color.White) }, onClick = {
-                        menu = false
-                        speed.keepHidden(data.speedBar)
-                    })
                     if (data.blockAds) {
                         val blocked = data.blocksAdsOn(host)
                         DropdownMenuItem(text = { Text(if (blocked) "Video won't play? Allow ads here" else "Block ads here again", color = Color.White) }, onClick = {

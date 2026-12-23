@@ -36,8 +36,10 @@ data class ShortsData(
     val adsOkOn: Set<String> = emptySet(),
     /** The "stopped" note was shown once; after that only the shield counts, and tapping it shows the last one. */
     val knowsShield: Boolean = false,
-    /** Tapping a video shows back 10, speed and forward 10. Off: only holding the right side still plays faster. */
-    val speedBar: Boolean = true,
+    /** Where you put the play strip: which side, how far down (0 = top, 1 = bottom), and whether it's tucked into the edge. */
+    val stripLeft: Boolean = false,
+    val stripDown: Float = 0.5f,
+    val stripTucked: Boolean = false,
 ) {
     fun blocksAdsOn(host: String?): Boolean = blockAds && (host == null || ShortsRules.baseDomain(host) !in adsOkOn)
 
@@ -103,7 +105,8 @@ object ShortsStore {
     fun blockAds(on: Boolean) = change { it.copy(blockAds = on) }
     fun allowAdsOn(host: String, ok: Boolean) = change { it.withAdsOn(host, ok) }
     fun shieldExplained() = change { it.copy(knowsShield = true) }
-    fun speedBar(on: Boolean) = change { it.copy(speedBar = on) }
+    fun placeStrip(spot: ShortsStrip.Spot) = change { it.copy(stripLeft = spot.left, stripDown = spot.down, stripTucked = spot.tucked) }
+    fun tuckStrip(tucked: Boolean) = change { it.copy(stripTucked = tucked) }
     fun forgetLast() = change { it.copy(last = null) }
 }
 

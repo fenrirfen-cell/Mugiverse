@@ -3,7 +3,7 @@ package com.nuvio.app.features.shorts
 /**
  * Speed and skipping for the videos in Shorts (owner, Dec 23). The players belong to the sites, so [script] runs in every
  * part of the page, finds the video, and talks with the app in short words. It says when you tapped the video, when you
- * hold its right side (2x), and what the player allows; the app answers with "rate:1.5" or "skip:10". Nothing else about
+ * hold its left or right side (2x), and what the player allows; the app answers with "rate:1.5" or "skip:10", "toggle:0" (play or pause) or "scan:1" (race forward until "scan:0"). Nothing else about
  * the page is passed on.
  */
 object ShortsSpeed {
@@ -21,6 +21,11 @@ object ShortsSpeed {
         /** The player turned out to refuse something. */
         data class Allows(val speed: Boolean, val skip: Boolean) : Said
         data class Holding(val on: Boolean) : Said
+        data class Playing(val on: Boolean) : Said
+        /** The video is on screen, or scrolled away or closed. */
+        data class Here(val on: Boolean) : Said
+        /** How far the race forward or back has come, in seconds. */
+        data class Moved(val seconds: Int) : Said
     }
 
     /** What the page said; anything unexpected is ignored (a site can talk here too). */
@@ -28,7 +33,11 @@ object ShortsSpeed {
         "hi" -> Said.Hello
         "hold:1" -> Said.Holding(true)
         "hold:0" -> Said.Holding(false)
-        else -> text?.takeIf { it.length == 6 || it.length == 7 }?.let { t ->
+        "play:1" -> Said.Playing(true)
+        "play:0" -> Said.Playing(false)
+        "here:1" -> Said.Here(true)
+        "here:0" -> Said.Here(false)
+        else -> if (text?.startsWith("moved:") == true) text.drop(6).takeIf { it.length <= 6 }?.toIntOrNull()?.let(Said::Moved) else text?.takeIf { it.length == 6 || it.length == 7 }?.let { t ->
             val word = t.substringBefore(':')
             val may = t.substringAfter(':', "")
             if (may.length != 2 || may.any { it != '0' && it != '1' }) return@let null
@@ -64,11 +73,25 @@ function pace(v,to){if(!v||!rateOk)return;try{v.defaultPlaybackRate=to;v.playbac
 function fresh(v){if(v===cur)return;cur=v;rateOk=true;seekOk=true;tries=0}
 function started(e){var v=e.target;if(!v||v.tagName!=='VIDEO'||!real(v))return;
  if(e.type==='loadedmetadata'){cur=null}
- fresh(v);if(!greeted){greeted=true;say('hi')}
+ fresh(v);if(!greeted){greeted=true;say('hi')}state(v);
  if(held||want!==1)pace(v,held?2:want)}
 ['loadedmetadata','play','playing'].forEach(function(n){document.addEventListener(n,started,true)});
+['pause','ended'].forEach(function(n){document.addEventListener(n,function(e){if(e.target===cur)state(cur)},true)});
+var here=null,told=null;
+function state(v){if(!here){here=true;say('here:1')}var p=v.paused||v.ended?'0':'1';if(p!==told){told=p;say('play:'+p)}}
+setInterval(function(){if(document.hidden||!cur)return;var h=real(cur);if(h!==here){here=h;say('here:'+(h?1:0))}if(h)state(cur)},1000);
+// racing forward or back: about 12 seconds for every second you hold, one jump at a time so the player keeps up
+var scan=0,from=0,goal=0,quiet=false,last=0;
+function ends(v){return [v.seekable.start(0),v.seekable.end(v.seekable.length-1)-.3]}
+function race(d){var v=real(cur)?cur:find();
+ if(scan){clearInterval(scan);scan=0;if(v){try{v.currentTime=goal}catch(x){}v.muted=quiet}}
+ if(!d||!v||!v.seekable||!v.seekable.length)return;
+ fresh(v);from=goal=v.currentTime;quiet=v.muted;v.muted=true;last=Date.now();
+ scan=setInterval(function(){if(!v.isConnected){clearInterval(scan);scan=0;return}var t=Date.now(),e=ends(v);goal=Math.max(e[0],Math.min(e[1],goal+d*12*(t-last)/1000));last=t;say('moved:'+Math.round(goal-from));if(!v.seeking)try{v.currentTime=goal}catch(x){}},120)}
 door.onmessage=function(e){var m=String(e.data).split(':'),n=parseFloat(m[1]);if(!isFinite(n))return;
  if(m[0]==='rate'){var was=want;want=Math.min(4,Math.max(.25,n));var v=real(cur)?cur:find();if(v){fresh(v);if(!held&&(want!==1||was!==1))pace(v,want)}}
+ if(m[0]==='scan'){race(n);return}
+ if(m[0]==='toggle'){var g=real(cur)?cur:find();if(!g)return;fresh(g);if(g.paused||g.ended){var q=g.play();if(q&&q.catch)q.catch(function(){told=null;state(g)})}else g.pause();return}
  if(m[0]==='skip'){var w=real(cur)?cur:find();if(!w||!w.seekable||!w.seekable.length)return;fresh(w);
   var from=w.currentTime,to=Math.max(w.seekable.start(0),Math.min(w.seekable.end(w.seekable.length-1)-.3,from+n));if(Math.abs(to-from)<.2)return;
   try{w.currentTime=to}catch(x){}
@@ -79,14 +102,26 @@ function release(){clearTimeout(timer);if(!held)return false;held=false;pace(cur
 function control(t,r){var c=t&&t.closest&&t.closest('button,a,input,select,textarea,[role=button],[role=slider],[role=menu]');if(!c)return false;var b=c.getBoundingClientRect();return b.width*b.height<r.width*r.height*.4}
 document.addEventListener('touchstart',function(e){release();tap=null;if(e.touches.length!==1)return;
  var p=e.touches[0],v=find(p.clientX,p.clientY);if(!v)return;var r=box(v),t=(e.composedPath&&e.composedPath()[0])||e.target;if(control(t,r))return;
- fresh(v);if(!greeted){greeted=true;say('hi')}tap={x:p.clientX,y:p.clientY,at:Date.now(),v:v};
- if(rateOk&&!v.paused&&p.clientX>r.left+r.width*.6&&p.clientY<r.top+r.height*.82)timer=setTimeout(function(){if(!tap||tap.v!==cur||cur.paused)return;back=cur.playbackRate;held=true;tries=0;say('hold:1');pace(cur,2)},450)
+ fresh(v);if(!greeted){greeted=true;say('hi')}state(v);tap={x:p.clientX,y:p.clientY,at:Date.now(),v:v};
+ if(rateOk&&!v.paused&&(p.clientX>r.left+r.width*.65||p.clientX<r.left+r.width*.35)&&p.clientY<r.top+r.height*.82)timer=setTimeout(function(){if(!tap||tap.v!==cur||cur.paused)return;back=cur.playbackRate;held=true;tries=0;say('hold:1');pace(cur,2)},450)
 },{capture:true,passive:true});
 document.addEventListener('touchmove',function(e){var p=e.touches[0];if(tap&&p&&Math.abs(p.clientX-tap.x)+Math.abs(p.clientY-tap.y)>14){tap=null;if(!held)clearTimeout(timer)}},{capture:true,passive:true});
 document.addEventListener('touchend',function(e){var t=tap;tap=null;if(release()){if(e.cancelable)e.preventDefault();e.stopImmediatePropagation();return}
  if(t&&Date.now()-t.at<350)say('tap:'+can(t.v))},{capture:true,passive:false});
 document.addEventListener('touchcancel',function(){tap=null;release()},true);
 document.addEventListener('contextmenu',function(e){if(held)e.preventDefault()},true);
-addEventListener('pagehide',release);
+addEventListener('pagehide',function(){release();race(0)});
 })()"""
+}
+
+/** Where the play strip lands when you let go of it. All sizes in the same unit. */
+object ShortsStrip {
+    data class Spot(val left: Boolean, val down: Float, val tucked: Boolean)
+
+    /** [x], [y] = its top left corner now; [wide], [tall] = the strip; pushed [push] or more into its own edge = tucked away. */
+    fun drop(left: Boolean, x: Float, y: Float, wide: Float, tall: Float, roomWide: Float, roomTall: Float, push: Float): Spot {
+        val down = if (roomTall > tall) (y / (roomTall - tall)).coerceIn(0f, 1f) else 0.5f
+        val tucked = if (left) x <= -push else x + wide >= roomWide + push
+        return Spot(if (tucked) left else x + wide / 2 < roomWide / 2, down, tucked)
+    }
 }
