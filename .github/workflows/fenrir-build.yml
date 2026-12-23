@@ -217,6 +217,15 @@ jobs:
           chmod +x gradlew
           ./gradlew :androidApp:assembleFullFast --stacktrace
 
+      - name: Keep the test tools between builds
+        if: steps.go.outputs.build == 'true'
+        continue-on-error: true
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: robolectric-
+
       - name: Run tests (a failing test stops the release)
         if: steps.go.outputs.build == 'true'
         timeout-minutes: 25
@@ -243,6 +252,15 @@ jobs:
             if grep -qE "status code 429|Too Many Requests|Could not download|Could not GET|Could not resolve|Read timed out|Connection reset" test-output.log \
               && ! grep -qE "tests completed, [0-9]+ failed" test-output.log; then
               echo "::warning::Download problem while preparing the tests (attempt $attempt); retrying in $((attempt * 60)) s."
+              sleep $((attempt * 60))
+              continue
+            fi
+            # Robolectric downloads its Android jars from inside a test. Only when every single failure is that
+            # download does it count as a download problem; one real failure still stops the release.
+            failed=$(grep -cE "^[A-Za-z0-9_.$]+ > .* FAILED" test-output.log || true)
+            fetch=$(grep -cE "AssertionError at MavenArtifactFetcher" test-output.log || true)
+            if [ "$failed" -gt 0 ] && [ "$failed" -eq "$fetch" ]; then
+              echo "::warning::The test tools' own download was refused (attempt $attempt); retrying in $((attempt * 60)) s."
               sleep $((attempt * 60))
               continue
             fi
