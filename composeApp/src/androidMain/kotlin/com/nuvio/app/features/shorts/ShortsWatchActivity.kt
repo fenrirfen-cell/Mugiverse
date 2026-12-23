@@ -169,6 +169,7 @@ class ShortsWatchActivity : ComponentActivity() {
             WebViewCompat.addDocumentStartJavaScript(this, ShortsStandIns.popups(guardWord), setOf("*"))
             WebViewCompat.addDocumentStartJavaScript(this, guardScript, setOf("*"))
         }
+        speed.listen(this)
         webViewClient = Pages()
         webChromeClient = Chrome()
         setDownloadListener { _, _, _, _, _ -> stop("Download stopped", "This site tried to save a file on your phone", null) }
@@ -176,6 +177,7 @@ class ShortsWatchActivity : ComponentActivity() {
 
     /** Only this screen knows the word the guard uses to say "stopped one". */
     private val guardWord = "mugi" + java.util.UUID.randomUUID().toString().filter { it.isLetterOrDigit() }
+    private val speed = ShortsSpeedControl()
     private var toldFake = false
     /** You opened this address yourself and the page isn't there yet: it may still forward to the site's real address. */
     private var arriving = true
@@ -239,7 +241,7 @@ class ShortsWatchActivity : ComponentActivity() {
             noteDrama(view, 1_500)
         }
 
-        override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) { failed = false }
+        override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) { failed = false; speed.newPage() }
         override fun onPageFinished(view: WebView, url: String?) {
             arriving = false
             view.evaluateJavascript(guardScript, null)
@@ -428,6 +430,7 @@ class ShortsWatchActivity : ComponentActivity() {
                         Spacer(Modifier.height(18.dp))
                         RosePill("Try again", null, { failed = false; view.reload() })
                     }
+                    if (fullscreen == null && !failed) ShortsSpeedLayer(speed, wide = false, quiet = note != null)
                     StoppedNote(Modifier.align(Alignment.BottomCenter))
                     // only while a timer is on: this page has no menu that comes and goes
                     if (fullscreen == null) com.nuvio.app.mugi.timer.MugiTimerFloat(menuVisible = false, reading = false)
@@ -438,6 +441,7 @@ class ShortsWatchActivity : ComponentActivity() {
                     factory = { v.also { (it.parent as? ViewGroup)?.removeView(it) } },
                     modifier = Modifier.fillMaxSize().background(Color.Black),
                 )
+                ShortsSpeedLayer(speed, wide = true, quiet = false)
             }
         }
     }
@@ -471,6 +475,10 @@ class ShortsWatchActivity : ComponentActivity() {
                 BarIcon(Icons.Rounded.MoreVert, "More") { menu = true }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = ShortsColors.Panel) {
                     DropdownMenuItem(text = { Text("Reload", color = Color.White) }, onClick = { menu = false; view.reload() })
+                    if (speed.works) DropdownMenuItem(text = { Text(if (data.speedBar) "Hide speed bar" else "Show speed bar", color = Color.White) }, onClick = {
+                        menu = false
+                        speed.keepHidden(data.speedBar)
+                    })
                     if (data.blockAds) {
                         val blocked = data.blocksAdsOn(host)
                         DropdownMenuItem(text = { Text(if (blocked) "Video won't play? Allow ads here" else "Block ads here again", color = Color.White) }, onClick = {

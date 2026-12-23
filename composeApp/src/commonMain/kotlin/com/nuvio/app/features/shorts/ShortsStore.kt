@@ -36,6 +36,8 @@ data class ShortsData(
     val adsOkOn: Set<String> = emptySet(),
     /** The "stopped" note was shown once; after that only the shield counts, and tapping it shows the last one. */
     val knowsShield: Boolean = false,
+    /** Tapping a video shows back 10, speed and forward 10. Off: only holding the right side still plays faster. */
+    val speedBar: Boolean = true,
 ) {
     fun blocksAdsOn(host: String?): Boolean = blockAds && (host == null || ShortsRules.baseDomain(host) !in adsOkOn)
 
@@ -101,6 +103,7 @@ object ShortsStore {
     fun blockAds(on: Boolean) = change { it.copy(blockAds = on) }
     fun allowAdsOn(host: String, ok: Boolean) = change { it.withAdsOn(host, ok) }
     fun shieldExplained() = change { it.copy(knowsShield = true) }
+    fun speedBar(on: Boolean) = change { it.copy(speedBar = on) }
     fun forgetLast() = change { it.copy(last = null) }
 }
 

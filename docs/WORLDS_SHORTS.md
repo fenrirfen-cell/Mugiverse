@@ -59,3 +59,12 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
   Cinema or Shorts, not in the middle of a chapter). `Vault.readHidden()` keeps reading off Worlds and Cinema while it's closed. Drawn under
   the opening animation and the profile picker. The picture is two files: `mugi_library_cover_sky` and `mugi_library_cover_book`.
   Dec 23 (owner): `ClearWaterReadBar(cover = true)` is the only button (bubble glass, `coverBubbleGlass`: Worlds bubble + "Open Library" centered on the screen); no header title, no second button.
+
+## Speed bar in Shorts (approved Dec 23)
+
+- `ShortsSpeed.kt` (common): speeds, the page script and the words it uses. The script runs in every frame at document start and finds the
+  real `<video>` (not live, not a small preview; open shadow roots too). It talks through a WebMessageListener under a random name.
+- `ShortsSpeedBar.kt` (android): `ShortsSpeedControl` (state) and `ShortsSpeedLayer` (bar and "2x" note), over the page and over full screen.
+- Tap the video: bar for 3.8 s (tap again or swipe down hides it). Hold the right 40%: 2x until you let go, also when the bar is hidden.
+- Three dots > "Hide speed bar" (`ShortsData.speedBar`); that also sets 1x again. The picked speed lasts until the app closes.
+- A player that puts the speed back 4 times, or doesn't move on a skip, is "locked": that button goes away; both locked = no bar.
