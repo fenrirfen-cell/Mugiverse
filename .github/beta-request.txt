@@ -101,3 +101,4 @@ Watch Party in the player: one slim bar that hides with the controls, timing pan
 41: Shorts Home button goes to the Shorts page (2026-12-23)
 42: Shorts Recently watched (2026-12-23)
 43: Shorts organized: sites row, settings page, site actions (2026-12-23)
+44: Shorts site tiles: full names, better small icons (2026-12-23)

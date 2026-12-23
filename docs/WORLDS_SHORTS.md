@@ -97,3 +97,5 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
 - **Rename** is `ShortSite.nick`. `name` never changes: dramas are filed under it and `cleanTitle` needs it. Show `label` / `labelOn(url, own)`.
 - **Clear this site's data**: `ShortsBrowsing.clearSite`; older WebViews clear its cookies and storage one by one.
 - Ad blocking is unchanged on purpose (owner, Dec 23): one switch for every site. The shield mockup is parked.
+- **Site tiles** (r901 feedback): 92 dp wide so names fit (two lines at most) and the corners no longer cut the text; an icon under half the tile's
+  size sits at 66 % on a dark tile instead of small on a bright color.

@@ -38,7 +38,7 @@ object ShortsRules {
 
     /** Where sites keep their own icon, best first. (Not every site has one: the letter stays then.) */
     fun iconsOf(url: String): List<String> =
-        hostOf(url)?.takeIf { hostProblem(it) == null }?.let { listOf("https://$it/apple-touch-icon.png", "https://$it/favicon.ico") }.orEmpty()
+        hostOf(url)?.takeIf { hostProblem(it) == null }?.let { listOf("https://$it/apple-touch-icon.png", "https://$it/android-chrome-192x192.png", "https://$it/favicon.ico") }.orEmpty()
 
     fun siteName(host: String): String =
         baseDomain(host).substringBefore('.').replaceFirstChar { it.uppercase() }

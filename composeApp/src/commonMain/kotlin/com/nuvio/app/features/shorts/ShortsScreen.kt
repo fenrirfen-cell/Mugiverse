@@ -75,6 +75,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -169,7 +170,7 @@ fun ShortsScreen(modifier: Modifier = Modifier) {
             } else {
                 item(key = "sites-title") { Heading("Your sites", 20) }
                 item(key = "sites") {
-                    LazyRow(contentPadding = PaddingValues(horizontal = 9.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp - (TileWidth - 60.dp) / 2)) {
                         items(data.shelf(), key = { it.url }) { s -> SiteTile(s, { ShortsBridge.open?.invoke(s.url, s.name) }) { held = s } }
                         item(key = "add-a-site") { AddTile { adding = true } }
                     }
@@ -364,30 +365,36 @@ internal fun SiteBadge(name: String, url: String, size: Dp = 40.dp) {
     val icons = remember(url) { ShortsRules.iconsOf(url) }
     var at by remember(url) { mutableIntStateOf(0) }
     var shown by remember(url) { mutableStateOf(false) }
+    var big by remember(url) { mutableStateOf(true) }
+    val tilePx = with(LocalDensity.current) { size.toPx() }
     val color = BadgeColors[(ShortsRules.hostOf(url) ?: name).sumOf { it.code } % BadgeColors.size]
-    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(color), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(if (shown && !big) SmallIconTile else color), contentAlignment = Alignment.Center) {
         // the letter stays until the site's own icon is there (some sites have none)
         if (!shown) Text(name.take(1).uppercase(), color = Color.White, fontSize = (size.value * 0.44f).sp, fontWeight = FontWeight.Bold)
         icons.getOrNull(at)?.let { icon ->
             AsyncImage(
-                model = icon, contentDescription = null, contentScale = if (at == 0) ContentScale.Crop else ContentScale.Fit,
-                onSuccess = { shown = true }, onError = { shown = false; at++ },
-                // the big icon fills the badge; the small one would only get blurry
-                modifier = if (at == 0) Modifier.fillMaxSize() else Modifier.size(size * 0.5f),
+                model = icon, contentDescription = null, contentScale = if (big) ContentScale.Crop else ContentScale.Fit,
+                onSuccess = { big = it.result.image.width * 2 >= tilePx; shown = true }, onError = { shown = false; big = true; at++ },
+                // a big enough icon fills the tile; a small one would only get blurry, so it sits on a quiet dark tile
+                modifier = if (big) Modifier.fillMaxSize() else Modifier.size(size * 0.66f),
             )
         }
     }
 }
 
+private val SmallIconTile = Color(0xFF2E1322)
 private val BadgeColors = listOf(Color(0xFFC23D63), Color(0xFF7A4FD0), Color(0xFF1F7F8C), Color(0xFFB0562A), Color(0xFF3F63C4))
+
+/** Wide enough for a name like "Dramaexpress"; the 60 dp icon still lines up with the page's edge. */
+private val TileWidth = 92.dp
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SiteTile(site: ShortSite, onOpen: () -> Unit, onHold: () -> Unit) {
     Column(
-        Modifier.width(76.dp).clip(RoundedCornerShape(20.dp))
+        Modifier.width(TileWidth).clip(RoundedCornerShape(12.dp))
             .combinedClickable(role = Role.Button, onClickLabel = "Open ${site.label}", onLongClickLabel = "More for ${site.label}", onLongClick = onHold, onClick = onOpen)
-            .padding(top = 7.dp, bottom = 4.dp),
+            .padding(start = 2.dp, end = 2.dp, top = 7.dp, bottom = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Box {
@@ -397,14 +404,14 @@ private fun SiteTile(site: ShortSite, onOpen: () -> Unit, onHold: () -> Unit) {
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Rounded.PushPin, "Pinned", tint = ShortsColors.Ink, modifier = Modifier.size(14.dp)) }
         }
-        Text(site.label, color = MugiModern.Text, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(site.label, color = MugiModern.Text, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
 private fun AddTile(onClick: () -> Unit) {
     Column(
-        Modifier.width(76.dp).clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button, onClickLabel = "Add a site", onClick = onClick).padding(top = 7.dp, bottom = 4.dp),
+        Modifier.width(TileWidth).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = "Add a site", onClick = onClick).padding(top = 7.dp, bottom = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Box(
