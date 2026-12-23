@@ -90,3 +90,4 @@ Watch Party in the player: one slim bar that hides with the controls, timing pan
 34: Timer wheel: the picked number sits in its box on short screens (2026-12-23)
 35: Update extensions from the Library bell (2026-12-23)
 36: Library cover, one tap to open (2026-12-23)
+36b: same, after a compile fix
