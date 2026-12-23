@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.outlined.Shield
@@ -200,6 +201,7 @@ fun ShortsScreen(modifier: Modifier = Modifier) {
                 }
             }
             item(key = "block-ads") { BlockAdsRow(data.blockAds) { ShortsStore.blockAds(it); ShortsBridge.prepare?.invoke() } }
+            item(key = "listen-away") { ListenAwayRow(data.listenAway) { ShortsStore.listenAway(it) } }
             if (ShortsBridge.clearBrowsing != null) item(key = "clear") { ClearBrowsingRow { clearing = true } }
         }
     }
@@ -451,18 +453,32 @@ private fun SiteRow(site: ShortSite, onOpen: () -> Unit, onHold: () -> Unit) {
 
 /** Block all ads, or go back to stopping only pop-ups and scams. */
 @Composable
-private fun BlockAdsRow(on: Boolean, onChange: (Boolean) -> Unit) {
+private fun BlockAdsRow(on: Boolean, onChange: (Boolean) -> Unit) = SwitchRow(
+    Icons.Outlined.Shield, "Block all ads",
+    if (on) "Banners and most video ads too. If a video won't play, turn this off." else "Off: only pop-ups, scams and fake alerts are stopped.",
+    on, onChange,
+)
+
+@Composable
+private fun ListenAwayRow(on: Boolean, onChange: (Boolean) -> Unit) = SwitchRow(
+    Icons.Rounded.Headphones, "Background listening",
+    if (on) "The sound goes on when you leave the app or turn the screen off." else "Off: a drama pauses when you leave the app.",
+    on, onChange,
+)
+
+@Composable
+private fun SwitchRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, text: String, on: Boolean, onChange: (Boolean) -> Unit) {
     val shape = RoundedCornerShape(18.dp)
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 6.dp).clip(shape).background(Color(0x1AFF9DB4)).border(1.dp, MugiGlass.Edge, shape)
             .toggleable(value = on, role = Role.Switch, onValueChange = onChange).padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Icon(Icons.Outlined.Shield, null, tint = ShortsColors.Rose, modifier = Modifier.size(24.dp))
+        Icon(icon, null, tint = ShortsColors.Rose, modifier = Modifier.size(24.dp))
         Column(Modifier.weight(1f)) {
-            Text("Block all ads", color = MugiModern.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(title, color = MugiModern.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Text(
-                if (on) "Banners and most video ads too. If a video won't play, turn this off." else "Off: only pop-ups, scams and fake alerts are stopped.",
+                text,
                 color = Color(0xFFDDCBD5), fontSize = 13.sp, lineHeight = 18.sp,
             )
         }

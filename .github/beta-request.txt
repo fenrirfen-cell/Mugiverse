@@ -97,3 +97,4 @@ Watch Party in the player: one slim bar that hides with the controls, timing pan
 38: Shorts play strip (2026-12-23)
 38b: same, skinny strip B+
 39: Shorts refresh button (2026-12-23)
+40: Shorts Home button and background listening (2026-12-23)

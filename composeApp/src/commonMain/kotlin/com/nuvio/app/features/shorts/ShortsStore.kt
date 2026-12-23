@@ -40,11 +40,19 @@ data class ShortsData(
     val stripLeft: Boolean = false,
     val stripDown: Float = 0.5f,
     val stripTucked: Boolean = false,
+    /** Background listening: a playing drama goes on as sound when you leave the app or turn the screen off. */
+    val listenAway: Boolean = true,
 ) {
     fun blocksAdsOn(host: String?): Boolean = blockAds && (host == null || ShortsRules.baseDomain(host) !in adsOkOn)
 
     fun withAdsOn(host: String, ok: Boolean): ShortsData =
         ShortsRules.baseDomain(host).let { copy(adsOkOn = if (ok) adsOkOn + it else adsOkOn - it) }
+
+    /** The front page of the site at [host]: the link you added it with, otherwise its bare address. */
+    fun homeOf(host: String): String? {
+        val mine = sites.firstOrNull { ShortsRules.hostOf(it.url) == host } ?: sites.firstOrNull { ShortsRules.sameSite(ShortsRules.hostOf(it.url), host) }
+        return (ShortsRules.checkLink(mine?.url ?: host) as? ShortsRules.LinkCheck.Ok)?.url
+    }
 
     fun withSite(site: ShortSite): ShortsData {
         val host = ShortsRules.hostOf(site.url)
@@ -103,6 +111,7 @@ object ShortsStore {
     fun opened(drama: ShortDrama) = change { it.opened(drama.copy(at = nowMs())) }
     fun toggleSaved(drama: ShortDrama) = change { it.toggled(drama) }
     fun blockAds(on: Boolean) = change { it.copy(blockAds = on) }
+    fun listenAway(on: Boolean) = change { it.copy(listenAway = on) }
     fun allowAdsOn(host: String, ok: Boolean) = change { it.withAdsOn(host, ok) }
     fun shieldExplained() = change { it.copy(knowsShield = true) }
     fun placeStrip(spot: ShortsStrip.Spot) = change { it.copy(stripLeft = spot.left, stripDown = spot.down, stripTucked = spot.tucked) }

@@ -107,6 +107,9 @@ internal class ShortsSpeedControl {
     var touched by mutableIntStateOf(0)
         private set
 
+    /** Playing, paused, or another page: the notification of background listening follows. */
+    var changed: (() -> Unit)? = null
+
     private val lines = ArrayDeque<JavaScriptReplyProxy>()
     private var current: JavaScriptReplyProxy? = null
     private var racing = false
@@ -131,7 +134,7 @@ internal class ShortsSpeedControl {
                 if (said.on) { if (current == null || !here) follow(line) } else if (line == current) { here = false; stopRace() }
             is ShortsSpeed.Said.Playing -> {
                 if (said.on && line != current && !playing) follow(line)
-                if (line == current && playing != said.on) { playing = said.on; show() }
+                if (line == current && playing != said.on) { playing = said.on; show(); changed?.invoke() }
             }
             is ShortsSpeed.Said.Tapped -> {
                 if (line != current) follow(line)
@@ -172,7 +175,7 @@ internal class ShortsSpeedControl {
     }
     fun show() { shown = true; touched++ }
     fun hide() { shown = false; choosing = false }
-    fun newPage() { stopRace(); hide(); holding = false; here = false; playing = false; lines.clear(); current = null }
+    fun newPage() { stopRace(); hide(); holding = false; here = false; playing = false; lines.clear(); current = null; changed?.invoke() }
 
     private companion object {
         /** Stays the same for the next episode or site, until the app is closed. */

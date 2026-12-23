@@ -5,6 +5,7 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
     <application>
         <!-- MugiVerse Shorts: a drama site playing inside the app (not reachable from other apps) -->
@@ -14,6 +15,12 @@
             android:exported="false"
             android:hardwareAccelerated="true"
             android:theme="@android:style/Theme.Material.NoActionBar" />
+        <!-- MugiVerse Shorts: background listening -->
+        <service
+            android:name="com.nuvio.app.features.shorts.ShortsListenService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback"
+            android:stopWithTask="false" />
         <!-- MugiVerse: Personal Audio, timing test -->
         <activity
             android:name="com.nuvio.app.features.personalaudio.PersonalAudioTestActivity"

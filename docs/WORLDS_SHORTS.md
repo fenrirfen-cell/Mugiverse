@@ -71,3 +71,13 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
 - Forward/back: tap 10 s, hold = `scan` (about 12 s per second, muted, one seek at a time). Hold either side of the video: 2x.
 - A player that puts the speed back 4 times, or doesn't move on a skip, is "locked": those buttons go away there.
 - Refresh sits in the top bar (owner, Dec 23), an X while loading; it was "Reload" under the three dots.
+
+## Home button and background listening (owner, Dec 23)
+
+- **Home** in the top bar opens the site's front page: the link it was added with (`ShortsData.homeOf`), else its bare address. The arrow still
+  goes back to Shorts. Bar buttons are 43 dp wide now, so the name keeps some room.
+- **Background listening** (`ShortsListening.kt`, `ShortsData.listenAway`, on by default; switch at the bottom of Shorts and under the three dots).
+  Only a video that is playing when you leave goes on. `ShortsWebView` doesn't tell the page that its window is gone; `ShortsListenService` (media
+  playback, runs only while you're away) shows the player: back 10, play/pause, forward 10, stop. Paused for 10 minutes = it ends.
+- Full screen is left when you go away (that view would stop). Older WebViews without the play strip pause as before. Not in the Play Store flavour.
+- Not verified on a phone yet: sites that pause on their own when the window loses focus.

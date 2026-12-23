@@ -19,6 +19,9 @@
         <service
             android:name="com.nuvio.app.features.player.PlayerNowPlayingService"
             tools:node="remove" />
+        <service
+            android:name="com.nuvio.app.features.shorts.ShortsListenService"
+            tools:node="remove" />
     </application>
 
 </manifest>

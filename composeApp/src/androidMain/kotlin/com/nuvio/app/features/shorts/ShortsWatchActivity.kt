@@ -55,6 +55,7 @@ import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.DropdownMenu
@@ -100,7 +101,7 @@ import org.json.JSONTokener
 class ShortsWatchActivity : ComponentActivity() {
     private class Note(val title: String, val text: String, val target: String?)
 
-    private var web: WebView? = null
+    private var web: ShortsWebView? = null
     private var site = ""
     private var name by mutableStateOf("")
     private var host by mutableStateOf("")
@@ -147,7 +148,7 @@ class ShortsWatchActivity : ComponentActivity() {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun newWeb(): WebView = WebView(this).apply {
+    private fun newWeb(): ShortsWebView = ShortsWebView(this).apply {
         // first of all: Shorts has its own cookies, apart from the Library's
         ShortsBrowsing.use(this)
         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -172,6 +173,7 @@ class ShortsWatchActivity : ComponentActivity() {
             WebViewCompat.addDocumentStartJavaScript(this, guardScript, setOf("*"))
         }
         speed.listen(this)
+        speed.changed = { ShortsListenService.changed() }
         webViewClient = Pages()
         webChromeClient = Chrome()
         setDownloadListener { _, _, _, _, _ -> stop("Download stopped", "This site tried to save a file on your phone", null) }
@@ -349,6 +351,15 @@ class ShortsWatchActivity : ComponentActivity() {
         }
     }
 
+    /** The site's own front page. */
+    private fun goHome(view: WebView) {
+        val to = ShortsStore.state.value.homeOf(host) ?: return
+        failed = false
+        // it may forward to its real address, like when you open the site from Shorts
+        arriving = true
+        view.loadUrl(to)
+    }
+
     /** Only from your own tap on "Open it". */
     private fun openStopped(target: String) {
         note = null
@@ -388,6 +399,7 @@ class ShortsWatchActivity : ComponentActivity() {
                 val d = ShortDrama(url = url, title = ShortsRules.cleanTitle(title, site), site = site, episode = ShortsRules.episodeOf(title), image = picture)
                 drama = d
                 ShortsStore.opened(d)
+                ShortsListenService.changed()
             }
         }
         pending = job
@@ -399,10 +411,44 @@ class ShortsWatchActivity : ComponentActivity() {
         web?.saveState(outState)
     }
 
-    override fun onPause() { web?.onPause(); super.onPause() }
-    override fun onResume() { super.onResume(); web?.onResume() }
+    /** Background listening: only the sound of a video that is playing right now goes with you. */
+    private val listener = object : ShortsListener {
+        override val title get() = drama?.let { d -> listOfNotNull(d.title, d.episode).joinToString(" · ") } ?: name
+        override val site get() = name
+        override val playing get() = speed.playing
+        override val maySkip get() = speed.maySkip
+        override fun toggle() = speed.toggle()
+        override fun skip(seconds: Int) = speed.skip(seconds)
+        override fun stopListening() {
+            val w = web ?: return
+            if (!w.listening) return
+            if (speed.playing) speed.toggle()
+            // a moment for the page to pause its video itself, so it's still at that second when you come back
+            main.postDelayed({ if (web === w && w.listening) { w.ordinary(gone = true); w.onPause() } }, 300)
+        }
+    }
+
+    override fun onPause() {
+        val w = web
+        if (w != null && !isFinishing && speed.playing && ShortsStore.state.value.listenAway && ShortsListenService.start(this, listener)) {
+            // a full screen video is a window of its own, and that one would stop
+            leaveFullscreen()
+            w.keepPlaying()
+        } else {
+            w?.onPause()
+        }
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        ShortsListenService.stop(this, listener)
+        web?.ordinary(gone = false)
+        web?.onResume()
+    }
 
     override fun onDestroy() {
+        ShortsListenService.stop(this, listener)
         main.removeCallbacksAndMessages(null)
         fullscreen = null
         web?.let { w -> (w.parent as? ViewGroup)?.removeView(w); w.stopLoading(); w.destroy() }
@@ -473,6 +519,7 @@ class ShortsWatchActivity : ComponentActivity() {
                 Text("$stopped", color = ShortsColors.Rose, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
             if (canSave) BarIcon(if (saved) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder, if (saved) "Remove from Saved" else "Save this drama", if (saved) ShortsColors.Rose else Color.White, onSave)
+            BarIcon(Icons.Rounded.Home, "Home page of $name") { goHome(view) }
             // while the page loads it's a stop button, like in a browser
             val busy = loading in 1..99
             BarIcon(if (busy) Icons.Rounded.Close else Icons.Rounded.Refresh, if (busy) "Stop loading" else "Refresh the page") {
@@ -489,6 +536,10 @@ class ShortsWatchActivity : ComponentActivity() {
                             view.reload()
                         })
                     }
+                    DropdownMenuItem(text = { Text(if (data.listenAway) "Background listening: on" else "Background listening: off", color = Color.White) }, onClick = {
+                        menu = false
+                        ShortsStore.listenAway(!data.listenAway)
+                    })
                     DropdownMenuItem(text = { Text("Open in browser", color = Color.White) }, onClick = {
                         menu = false
                         view.url?.takeIf(ShortsRules::isWeb)?.let { u -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) } }
@@ -501,7 +552,7 @@ class ShortsWatchActivity : ComponentActivity() {
     @Composable
     private fun BarIcon(icon: ImageVector, label: String, tint: Color = Color.White, onClick: () -> Unit) {
         Box(
-            Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = label, onClick = onClick).semantics { contentDescription = label },
+            Modifier.size(width = 43.dp, height = 48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = label, onClick = onClick).semantics { contentDescription = label },
             contentAlignment = Alignment.Center,
         ) { Icon(icon, null, tint = tint, modifier = Modifier.size(23.dp)) }
     }
