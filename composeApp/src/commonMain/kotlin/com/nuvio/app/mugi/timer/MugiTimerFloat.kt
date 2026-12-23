@@ -37,7 +37,6 @@ import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -68,6 +67,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import com.nuvio.app.core.ui.PlatformBackHandler
 import com.nuvio.app.mugi.MugiGlass
 import com.nuvio.app.voyage.nowMs
@@ -102,12 +102,11 @@ fun MugiTimerFloat(menuVisible: Boolean, reading: Boolean, modifier: Modifier = 
     var drag by remember { mutableStateOf<Offset?>(null) }
     var size by remember { mutableStateOf(IntSize.Zero) }
     val now = rememberNow(state.running, 250)
-    DisposableEffect(Unit) { MugiTimer.hosts++; onDispose { MugiTimer.hosts-- } }
+    OnScreen()
     // the alarm does this too; whoever is first wins
     LaunchedEffect(state) { if (state.kind == TimerKind.TIMER && state.running) { kotlinx.coroutines.delay(state.leftAt(nowMs()) + 400); MugiTimer.finish() } }
 
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val outer = this
         if (panel) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { panel = false } })
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
             val d = LocalDensity.current
@@ -175,6 +174,15 @@ fun MugiTimerFloat(menuVisible: Boolean, reading: Boolean, modifier: Modifier = 
         PlatformBackHandler(enabled = panel && page == null) { panel = false }
         if (page == null) TimeIsUp(state, reading)
         page?.let { MugiTimerScreen(startOnWatch = it) { page = null } }
+    }
+}
+
+/** Counts the pages you can really see now; one that's behind another screen can't say "Time is up". */
+@Composable
+private fun OnScreen() {
+    LifecycleStartEffect(Unit) {
+        MugiTimer.hosts++
+        onStopOrDispose { MugiTimer.hosts-- }
     }
 }
 
@@ -259,6 +267,7 @@ fun MugiTimerHost() {
     if (!MugiTimerBridge.available) return
     val state by MugiTimer.state.collectAsState()
     val page by MugiTimer.page.collectAsState()
+    OnScreen()
     Box(Modifier.fillMaxSize()) {
         if (page) MugiTimerScreen { MugiTimer.page.value = false }
         TimeIsUp(state, reading = true)

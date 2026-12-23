@@ -86,3 +86,4 @@ Watch Party in the player: one slim bar that hides with the controls, timing pan
 32: Slanted profile picker with faces and photos; Shorts update button and Clear browsing data (2026-12-22)
 32b: same, after a compile fix
 33: Timer and stopwatch: page, floating button in reader and player, notification (2026-12-22)
+33b: same; the buzz only counts pages in view
