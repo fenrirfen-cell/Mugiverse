@@ -30,6 +30,8 @@ data class ShortsData(
     val sites: List<ShortSite> = emptyList(),
     val saved: List<ShortDrama> = emptyList(),
     val last: ShortDrama? = null,
+    /** Recently watched, newest first: one entry per drama, at the episode you had last. */
+    val recent: List<ShortDrama> = emptyList(),
     /** On: every ad company is blocked. Off: only pop-ups, scams and fake boxes. */
     val blockAds: Boolean = true,
     /** Sites (their base address) where you let the ads through, because the video needs them. */
@@ -66,15 +68,24 @@ data class ShortsData(
 
     /** You're on [drama] now: it's what "Carry on" opens, and a saved drama remembers the newest episode. */
     fun opened(drama: ShortDrama): ShortsData {
-        val image = drama.image ?: listOfNotNull(last).plus(saved).firstOrNull { it.sameAs(drama) }?.image
+        val image = drama.image ?: listOfNotNull(last).plus(saved).plus(recent).firstOrNull { it.sameAs(drama) && it.image != null }?.image
         val now = drama.copy(image = image)
-        return copy(last = now, saved = saved.map { if (it.sameAs(now)) now else it })
+        // the drama on Carry on from before there was a history joins it too
+        val before = listOfNotNull(last?.takeIf { l -> recent.none { it.sameAs(l) } }) + recent
+        return copy(last = now, saved = saved.map { if (it.sameAs(now)) now else it }, recent = (listOf(now) + before.filterNot { it.sameAs(now) }).take(RECENT))
     }
+
+    /** The row under Carry on: without the drama that is on that card already. */
+    fun recentRow(): List<ShortDrama> = recent.filterNot { r -> last?.sameAs(r) == true }
+
+    fun withoutRecent(drama: ShortDrama): ShortsData = copy(recent = recent.filterNot { it.sameAs(drama) })
 
     fun isSaved(drama: ShortDrama?): Boolean = drama != null && saved.any { it.sameAs(drama) }
 
     fun toggled(drama: ShortDrama): ShortsData =
         if (isSaved(drama)) copy(saved = saved.filterNot { it.sameAs(drama) }) else copy(saved = (listOf(drama) + saved).take(200))
+
+    companion object { const val RECENT = 20 }
 }
 
 /** Your drama sites, saved dramas and where you stopped. Kept on this phone, separately for each profile. */
@@ -111,6 +122,9 @@ object ShortsStore {
     fun placeStrip(spot: ShortsStrip.Spot) = change { it.copy(stripLeft = spot.left, stripDown = spot.down, stripTucked = spot.tucked) }
     fun tuckStrip(tucked: Boolean) = change { it.copy(stripTucked = tucked) }
     fun forgetLast() = change { it.copy(last = null) }
+    fun forgetRecent(drama: ShortDrama) = change { it.withoutRecent(drama) }
+    /** Only the row; the drama on Carry on stays until you take it off there. */
+    fun clearRecent() = change { it.copy(recent = emptyList()) }
 }
 
 data class ShortsProbe(val opens: Boolean, val name: String?, val url: String)

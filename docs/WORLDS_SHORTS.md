@@ -81,3 +81,8 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
   playback, runs only while you're away) shows the player: back 10, play/pause, forward 10, stop. Paused for 10 minutes = it ends.
 - Full screen is left when you go away (that view would stop). Older WebViews without the play strip pause as before. Not in the Play Store flavour.
 - Not verified on a phone yet: sites that pause on their own when the window loses focus.
+
+## Recently watched (owner, Dec 23)
+
+- `ShortsData.recent`: the last 20 dramas, one entry each at the newest episode, per profile and on this phone only. The row sits under Carry on and leaves
+  out the drama on that card (`recentRow`). Hold = remove one, "Clear" = the whole row; Saved and Carry on stay. Taking a drama off Carry on keeps it here.

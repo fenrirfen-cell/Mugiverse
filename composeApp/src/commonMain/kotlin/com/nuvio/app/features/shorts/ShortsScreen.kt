@@ -168,6 +168,24 @@ fun ShortsScreen(modifier: Modifier = Modifier) {
                 }
             }
             data.last?.let { d -> item(key = "last") { CarryOnCard(d, { open(d) }) { removing = "Take ${d.title} off Carry on?" to { ShortsStore.forgetLast() } } } }
+            val recent = data.recentRow()
+            if (recent.isNotEmpty()) {
+                item(key = "recent-title") {
+                    Row(Modifier.fillMaxWidth().padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) { Heading("Recently watched", 20) }
+                        TextButton(onClick = { removing = "Clear Recently watched? Saved dramas stay." to { ShortsStore.clearRecent() } }) {
+                            Text("Clear", color = ShortsColors.Rose, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+                item(key = "recent") {
+                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(recent, key = { it.site + "|" + it.title }) { d ->
+                            DramaPoster(d, { open(d) }, "Remove from Recently watched") { removing = "Remove ${d.title} from Recently watched?" to { ShortsStore.forgetRecent(d) } }
+                        }
+                    }
+                }
+            }
             if (data.saved.isNotEmpty()) {
                 item(key = "saved-title") { Heading("Saved", 20) }
                 item(key = "saved") {
@@ -216,7 +234,7 @@ fun ShortsScreen(modifier: Modifier = Modifier) {
             onDismissRequest = { clearing = false },
             containerColor = ShortsColors.Panel,
             title = { Text("Clear browsing data?", color = MugiModern.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold) },
-            text = { Text("This removes cookies, sign-ins and saved pages from your Shorts sites. Your sites, pins and saved dramas stay.", color = MugiModern.Text, fontSize = 16.sp, lineHeight = 22.sp) },
+            text = { Text("This removes cookies, sign-ins and saved pages from your Shorts sites. Your sites, pins, saved and recently watched dramas stay.", color = MugiModern.Text, fontSize = 16.sp, lineHeight = 22.sp) },
             confirmButton = {
                 TextButton(onClick = {
                     clearing = false
@@ -289,11 +307,11 @@ internal fun RosePill(label: String, icon: androidx.compose.ui.graphics.vector.I
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DramaPoster(d: ShortDrama, onOpen: () -> Unit, onHold: () -> Unit) {
+private fun DramaPoster(d: ShortDrama, onOpen: () -> Unit, holdLabel: String = "Remove from Saved", onHold: () -> Unit) {
     Column(Modifier.width(112.dp)) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp))
-                .combinedClickable(onClickLabel = "Open ${d.title}", onLongClickLabel = "Remove from Saved", onLongClick = onHold, onClick = onOpen),
+                .combinedClickable(onClickLabel = "Open ${d.title}", onLongClickLabel = holdLabel, onLongClick = onHold, onClick = onOpen),
         ) {
             ShortsArt(d.image, Modifier.fillMaxSize())
             if (d.image == null) Text(

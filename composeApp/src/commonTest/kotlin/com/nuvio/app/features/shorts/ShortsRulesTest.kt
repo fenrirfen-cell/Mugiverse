@@ -197,6 +197,23 @@ class ShortsRulesTest {
     }
 
     @Test
+    fun recentlyWatchedKeepsOneEntryPerDramaNewestFirst() {
+        fun d(title: String, ep: String, image: String? = null) = ShortDrama(url = "https://one.example/$title/$ep", title = title, site = "One", episode = ep, image = image)
+        // Carry on from before the history existed isn't lost
+        val data = ShortsData(last = d("Old", "Episode 9")).opened(d("A", "Episode 1", "https://one.example/a.jpg")).opened(d("B", "Episode 1")).opened(d("a", "Episode 2"))
+        assertEquals(listOf("a", "B", "Old"), data.recent.map { it.title })
+        assertEquals("Episode 2", data.recent.first().episode)
+        assertEquals("https://one.example/a.jpg", data.recent.first().image)
+        // the one on the Carry on card isn't shown twice; taken off there, it stays in the history
+        assertEquals(listOf("B", "Old"), data.recentRow().map { it.title })
+        assertEquals(3, data.copy(last = null).recentRow().size)
+        assertEquals(listOf("a", "Old"), data.withoutRecent(d("B", "Episode 7")).recent.map { it.title })
+        val many = (1..40).fold(ShortsData()) { all, n -> all.opened(d("Drama $n", "Episode 1")) }
+        assertEquals(ShortsData.RECENT, many.recent.size)
+        assertEquals("Drama 40", many.recent.first().title)
+    }
+
+    @Test
     fun backgroundListeningIsOnForDataSavedBeforeIt() {
         val old = "{\"sites\":[],\"blockAds\":false}"
         assertTrue(kotlinx.serialization.json.Json.decodeFromString(ShortsData.serializer(), old).listenAway)
