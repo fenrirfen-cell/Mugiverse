@@ -91,3 +91,4 @@ Watch Party in the player: one slim bar that hides with the controls, timing pan
 35: Update extensions from the Library bell (2026-12-23)
 36: Library cover, one tap to open (2026-12-23)
 36b: same, after a compile fix
+37: Library cover, one bar with a centered Open Library (2026-12-23)
