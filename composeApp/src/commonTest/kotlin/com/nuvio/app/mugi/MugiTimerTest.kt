@@ -5,6 +5,7 @@ import com.nuvio.app.mugi.timer.TimerKind
 import com.nuvio.app.mugi.timer.TimerPlace
 import com.nuvio.app.mugi.timer.TimerState
 import com.nuvio.app.mugi.timer.TimerText
+import com.nuvio.app.mugi.timer.TimerWheel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -70,5 +71,16 @@ class MugiTimerTest {
         assertEquals(0.75f, TimerPlace.start(reading = true, room = 800f, menu = 200f, top = 80f))
         assertEquals(0.1f, TimerPlace.start(reading = false, room = 800f, menu = 200f, top = 80f))
         assertTrue(TimerPlace.right(300f, 60f, 400f)); assertFalse(TimerPlace.right(20f, 60f, 400f))
+    }
+
+    @Test
+    fun theWheelNeverGetsTallerThanItsRoom() {
+        for (room in listOf(90f, 177f, 236f, 299f, 300f, 700f)) {
+            val rows = TimerWheel.rows(room, 60f)
+            assertTrue(rows % 2 == 1)
+            assertTrue(rows * TimerWheel.row(room, 60f) <= room + 0.01f, "room $room")
+        }
+        assertEquals(3, TimerWheel.rows(236f, 60f))
+        assertEquals(5, TimerWheel.rows(300f, 60f))
     }
 }

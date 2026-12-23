@@ -57,7 +57,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -76,6 +78,8 @@ import com.nuvio.app.core.ui.PlatformBackHandler
 import com.nuvio.app.voyage.nowMs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** The time, renewed every [every] ms while [on]. Reading it only redraws what reads it. */
 @Composable
@@ -181,7 +185,19 @@ private fun TwoParts(low: Boolean, modifier: Modifier, first: @Composable () -> 
 
 private const val ROUNDS = 400
 
-private fun LazyListState.middle(rowPx: Float): Int = firstVisibleItemIndex + if (firstVisibleItemScrollOffset > rowPx / 2) 1 else 0
+/** Which number is in the box, with a fraction while the wheel turns. */
+private fun LazyListState.turned(): Float {
+    val row = layoutInfo.visibleItemsInfo.firstOrNull()?.size ?: 0
+    return firstVisibleItemIndex + if (row > 0) firstVisibleItemScrollOffset.toFloat() / row else 0f
+}
+
+private fun LazyListState.middle(): Int = turned().roundToInt()
+
+/** Five rows when there's room, else three, and never taller than the room: a squeezed wheel would miss its box. */
+internal object TimerWheel {
+    fun rows(room: Float, row: Float): Int = if (room >= row * 5) 5 else 3
+    fun row(room: Float, row: Float): Float = minOf(row, room / rows(room, row)).coerceAtLeast(1f)
+}
 
 @Composable
 private fun SetPage(look: SkyLook, low: Boolean, modifier: Modifier) {
@@ -189,9 +205,8 @@ private fun SetPage(look: SkyLook, low: Boolean, modifier: Modifier) {
     val hours = rememberLazyListState(24 * ROUNDS / 2)
     val minutes = rememberLazyListState(60 * ROUNDS / 2 + 10)
     val seconds = rememberLazyListState(60 * ROUNDS / 2)
-    val rowPx = with(androidx.compose.ui.platform.LocalDensity.current) { row.toPx() }
     val scope = rememberCoroutineScope()
-    val chosen by remember(rowPx) { derivedStateOf { ((hours.middle(rowPx) % 24) * 3600L + (minutes.middle(rowPx) % 60) * 60L + seconds.middle(rowPx) % 60) * 1000 } }
+    val chosen by remember { derivedStateOf { ((hours.middle() % 24) * 3600L + (minutes.middle() % 60) * 60L + seconds.middle() % 60) * 1000 } }
     val choices by MugiTimer.choices.collectAsState()
     fun set(min: Int) {
         scope.launch { hours.animateScrollToItem(24 * ROUNDS / 2) }
@@ -202,12 +217,14 @@ private fun SetPage(look: SkyLook, low: Boolean, modifier: Modifier) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth()) { listOf("Hours", "Minutes", "Seconds").forEach { Text(it, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f)) } }
             Spacer(Modifier.height(6.dp))
-            Box(contentAlignment = Alignment.Center) {
-                Box(Modifier.fillMaxWidth().height(row + 6.dp).glass(look, RoundedCornerShape(22.dp)))
+            BoxWithConstraints(Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) {
+                val rows = TimerWheel.rows(maxHeight.value, row.value)
+                val tall = TimerWheel.row(maxHeight.value, row.value).dp
+                Box(Modifier.fillMaxWidth().height(tall).glass(look, RoundedCornerShape(20.dp)))
                 Row(Modifier.fillMaxWidth()) {
-                    Wheel(hours, 24, "hours", row, if (low) 3 else 5, rowPx, Modifier.weight(1f))
-                    Wheel(minutes, 60, "minutes", row, if (low) 3 else 5, rowPx, Modifier.weight(1f))
-                    Wheel(seconds, 60, "seconds", row, if (low) 3 else 5, rowPx, Modifier.weight(1f))
+                    Wheel(hours, 24, "hours", tall, rows, Modifier.weight(1f))
+                    Wheel(minutes, 60, "minutes", tall, rows, Modifier.weight(1f))
+                    Wheel(seconds, 60, "seconds", tall, rows, Modifier.weight(1f))
                 }
             }
         }
@@ -243,9 +260,11 @@ private fun SetPage(look: SkyLook, low: Boolean, modifier: Modifier) {
 }
 
 @Composable
-private fun Wheel(list: LazyListState, count: Int, unit: String, row: Dp, rows: Int, rowPx: Float, modifier: Modifier) {
+private fun Wheel(list: LazyListState, count: Int, unit: String, row: Dp, rows: Int, modifier: Modifier) {
     val scope = rememberCoroutineScope()
-    val at by remember(rowPx) { derivedStateOf { list.middle(rowPx) } }
+    val at by remember { derivedStateOf { list.middle() } }
+    // sized by the row, so the number always fits its box
+    val digits = with(LocalDensity.current) { (row * 0.78f).coerceAtMost(48.dp).toSp() }
     val half = rows / 2
     LazyColumn(
         state = list, flingBehavior = rememberSnapFlingBehavior(list), horizontalAlignment = Alignment.CenterHorizontally,
@@ -260,12 +279,17 @@ private fun Wheel(list: LazyListState, count: Int, unit: String, row: Dp, rows: 
         },
     ) {
         items(count * ROUNDS) { i ->
-            val off = kotlin.math.abs(i - at)
             Box(Modifier.height(row).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text(
-                    (i % count).toString().padStart(2, '0'), style = Digits, maxLines = 1,
-                    color = Color.White.copy(alpha = when (off) { 0 -> 1f; 1 -> 0.6f; else -> 0.28f }),
-                    fontSize = when (off) { 0 -> if (row < 56.dp) 42.sp else 52.sp; 1 -> 32.sp; else -> 23.sp }, fontWeight = if (off == 0) FontWeight.Bold else FontWeight.Medium,
+                    (i % count).toString().padStart(2, '0'), style = Digits, maxLines = 1, color = Color.White, fontSize = digits, lineHeight = digits, fontWeight = FontWeight.Bold,
+                    // full size only inside the box, and smoothly smaller and fainter as it turns away
+                    modifier = Modifier.graphicsLayer {
+                        val off = abs(i - list.turned())
+                        val near = 1f - off.coerceIn(0f, 1f)
+                        val k = 0.56f + 0.44f * near
+                        scaleX = k; scaleY = k
+                        alpha = if (off <= 1f) 0.5f + 0.5f * near else (0.5f - 0.28f * (off - 1f)).coerceAtLeast(0.15f)
+                    },
                 )
             }
         }
@@ -283,7 +307,10 @@ private fun RunPage(state: TimerState, look: SkyLook, night: Boolean, low: Boole
             Canvas(Modifier.size(side)) { with(MugiTimerSky) { dial(state.leftAt(now.value).toFloat() / state.total.coerceAtLeast(1), look, night) } }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 val text by remember(state) { derivedStateOf { TimerText.left(state.leftAt(now.value)) } }
-                Text(text, color = Color.White, style = Digits, fontSize = if (text.length > 5) 46.sp else if (low) 54.sp else 66.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                // the time always fits inside the line around it
+                val room = (side - 80.dp).coerceAtLeast(60.dp)
+                val size = with(LocalDensity.current) { (room * if (text.length > 5) 0.2f else 0.3f).coerceAtMost(66.dp).toSp() }
+                Text(text, color = Color.White, style = Digits, fontSize = size, fontWeight = FontWeight.Bold, maxLines = 1)
                 Text(if (state.paused) "Paused" else MugiTimerBridge.clock?.let { "rings at ${it(state.endsAt)}" }.orEmpty(), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
             }
         }
@@ -318,7 +345,7 @@ private fun WatchPage(state: TimerState, look: SkyLook, low: Boolean, modifier: 
             if (on && state.laps.isNotEmpty()) {
                 val laps = remember(state.laps) { state.lapTimes() }
                 val best = remember(laps) { if (laps.size > 1) laps.indexOf(laps.min()) else -1 }
-                Column(Modifier.padding(top = 18.dp).heightIn(max = 260.dp).fillMaxWidth().glass(look, RoundedCornerShape(22.dp)).verticalScroll(rememberScrollState())) {
+                Column(Modifier.padding(top = 18.dp).heightIn(max = if (low) 120.dp else 240.dp).fillMaxWidth().glass(look, RoundedCornerShape(22.dp)).verticalScroll(rememberScrollState())) {
                     for (i in laps.indices.reversed()) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Lap ${i + 1}", color = Color.White, fontSize = 16.sp, modifier = Modifier.width(74.dp))
                         Text(TimerText.count(laps[i]) + TimerText.hundredths(laps[i]) + if (i == best) " · fastest" else "", color = if (i == best) look.light else Color.White, style = Digits, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f))
