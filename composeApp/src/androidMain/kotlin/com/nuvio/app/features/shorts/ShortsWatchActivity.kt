@@ -54,7 +54,9 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -471,10 +473,14 @@ class ShortsWatchActivity : ComponentActivity() {
                 Text("$stopped", color = ShortsColors.Rose, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
             if (canSave) BarIcon(if (saved) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder, if (saved) "Remove from Saved" else "Save this drama", if (saved) ShortsColors.Rose else Color.White, onSave)
+            // while the page loads it's a stop button, like in a browser
+            val busy = loading in 1..99
+            BarIcon(if (busy) Icons.Rounded.Close else Icons.Rounded.Refresh, if (busy) "Stop loading" else "Refresh the page") {
+                if (busy) { view.stopLoading(); loading = 100 } else { failed = false; view.reload() }
+            }
             Box {
                 BarIcon(Icons.Rounded.MoreVert, "More") { menu = true }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = ShortsColors.Panel) {
-                    DropdownMenuItem(text = { Text("Reload", color = Color.White) }, onClick = { menu = false; view.reload() })
                     if (data.blockAds) {
                         val blocked = data.blocksAdsOn(host)
                         DropdownMenuItem(text = { Text(if (blocked) "Video won't play? Allow ads here" else "Block ads here again", color = Color.White) }, onClick = {

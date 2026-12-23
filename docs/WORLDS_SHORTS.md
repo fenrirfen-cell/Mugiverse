@@ -70,3 +70,4 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
 - Side, height and tucked are kept in `ShortsData` (`stripLeft`, `stripDown`, `stripTucked`). Tucked = thin line, opens by tap only (edge swipe is Back).
 - Forward/back: tap 10 s, hold = `scan` (about 12 s per second, muted, one seek at a time). Hold either side of the video: 2x.
 - A player that puts the speed back 4 times, or doesn't move on a skip, is "locked": those buttons go away there.
+- Refresh sits in the top bar (owner, Dec 23), an X while loading; it was "Reload" under the three dots.
