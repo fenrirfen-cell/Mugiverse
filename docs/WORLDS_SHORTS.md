@@ -49,5 +49,8 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
 - **Profile picker** (owner-approved animation "F2", Dec 22): `mugi/MugiSlantedPicker.kt` (strips; maths in `MugiSlant`, tested),
   `mugi/MugiProfilePictures.kt` (12 own-drawn faces `drawable/face_*.webp`, or a photo), androidMain `MugiProfilePhotoHost.kt`. Pictures are kept
   for all profiles together. PIN, Add and Manage rules are unchanged in `MugiProfileChooser`.
-- **Next: timer** (owner-approved mockups, Dec 22): sun/moon screen opened from "Where to?"; a floating button in the reader and player that comes
-  and goes with the menu; while a timer runs it stays see-through (level 2, slider), draggable, one spot for reading (bottom right) and one for watching (top right).
+- **Timer** (owner-approved mockups, Dec 22): `mugi/timer/`. `MugiTimer` (state, whole phone, clock time), `MugiTimerSky` (morning, day, sunset,
+  night), `MugiTimerScreen` (page), `MugiTimerFloat` (button in the reader and player, quick menu, "Time is up" line). androidMain
+  `MugiTimerAndroid`: exact alarm, quiet counting notification, ringing one at the end. In the app with a host on screen it only buzzes once
+  (owner: must not distract while reading or watching). The reader shows it through tsundoku's `EmbeddedHost.readerTimer`. The button
+  comes and goes with the menu; while a timer is on it stays at `seeThrough` (owner picked level 2). One place for reading, one for watching.

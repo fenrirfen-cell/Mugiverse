@@ -6,6 +6,10 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- the timer rings on time -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
@@ -31,6 +35,7 @@
         tools:ignore="UnusedAttribute">
         <!-- no usage statistics from web pages to Google (owner, Dec 22); Safe Browsing stays on -->
         <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true" />
+        <receiver android:name="com.nuvio.app.mugi.timer.MugiTimerReceiver" android:exported="false" />
         <meta-data
             android:name="io.sentry.auto-init"
             android:value="false" />

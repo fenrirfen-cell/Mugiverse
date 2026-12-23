@@ -331,6 +331,16 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             panelVisible = showPartyPanel && !isInPip,
         )
         if (!isInPip) RenderFriends(controlsVisible && !playerControlsLocked) // MugiVerse Friends: the party bar, with the player's controls
+        // MugiVerse timer: comes and goes with the controls; see-through while one is running
+        if (!isInPip) com.nuvio.app.mugi.timer.MugiTimerFloat(menuVisible = controlsVisible && !playerControlsLocked && !isPanelOpen, reading = false)
+        val timersEnded by com.nuvio.app.mugi.timer.MugiTimer.ended.collectAsStateWithLifecycle()
+        val endedBefore = remember { timersEnded }
+        LaunchedEffect(timersEnded) {
+            if (timersEnded != endedBefore && com.nuvio.app.mugi.timer.MugiTimer.choices.value.pauseShow && !partyBlocksControl()) {
+                shouldPlay = false
+                playerController?.pause()
+            }
+        }
         RenderPlayerModals(displayedPositionMs = displayedPositionMs)
         RenderBackChoices()
     }

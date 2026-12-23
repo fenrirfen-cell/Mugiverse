@@ -947,6 +947,8 @@ internal fun MainTabsDestination(
                         },
                     )
                 }
+                // MugiVerse timer: its page (from "Where to?") and the quiet "Time is up" line
+                com.nuvio.app.mugi.timer.MugiTimerHost()
                 // Atlas expansion: Universe Explorer, Story Bridge, Story Memory, Catch-Up Planner, Release Radar
                 com.nuvio.app.features.atlas.expansion.AtlasExpansionHost(onOpen = tabActions.onPosterClick)
                 // Fenrir assistant panel (drawn above everything else).

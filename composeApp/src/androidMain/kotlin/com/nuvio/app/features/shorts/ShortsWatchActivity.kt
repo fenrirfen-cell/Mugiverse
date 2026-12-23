@@ -429,6 +429,8 @@ class ShortsWatchActivity : ComponentActivity() {
                         RosePill("Try again", null, { failed = false; view.reload() })
                     }
                     StoppedNote(Modifier.align(Alignment.BottomCenter))
+                    // only while a timer is on: this page has no menu that comes and goes
+                    if (fullscreen == null) com.nuvio.app.mugi.timer.MugiTimerFloat(menuVisible = false, reading = false)
                 }
             }
             fullscreen?.let { v ->

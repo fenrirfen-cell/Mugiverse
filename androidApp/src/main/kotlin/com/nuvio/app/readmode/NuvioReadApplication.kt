@@ -130,6 +130,8 @@ class NuvioReadApplication : App() {
         EmbeddedHost.openAniDrama = modes::openAniDrama
         // Worlds (Dec 22): the round button on both sides opens Watch, Read and Shorts as cards
         EmbeddedHost.openWorlds = modes::openWorlds
+        com.nuvio.app.mugi.timer.MugiTimerAndroid.install(this)
+        EmbeddedHost.readerTimer = { menu -> com.nuvio.app.mugi.timer.MugiTimerFloat(menuVisible = menu, reading = true) }
         runCatching { com.nuvio.app.features.shorts.ShortsAndroid.install(this, modes::startFromCurrent) }
         // Debrid at home: how this phone is called on your other devices
         com.nuvio.app.features.debrid.DebridTurns.deviceName = {

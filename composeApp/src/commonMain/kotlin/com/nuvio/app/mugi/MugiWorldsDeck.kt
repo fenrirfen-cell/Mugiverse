@@ -298,6 +298,10 @@ private fun WorldsDeck(
             "Where to?", color = MugiModern.Text, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1,
             modifier = Modifier.padding(start = 20.dp, top = top + 18.dp).graphicsLayer { alpha = (1f - MugiWorlds.between(grow.value, 0f, 0.4f)) * rise.value }.semantics { heading() },
         )
+        com.nuvio.app.mugi.timer.MugiTimerWorldsButton(
+            Modifier.align(Alignment.TopEnd).padding(end = 18.dp, top = top + 12.dp)
+                .graphicsLayer { alpha = (1f - MugiWorlds.between(grow.value, 0f, 0.4f)) * rise.value },
+        )
         cards.forEachIndexed { i, card ->
             val depth by remember(i, n) { derivedStateOf { -(abs(MugiWorlds.offset(i, position.value, n)) * 10).roundToInt() } }
             val inFront by remember(i, n) { derivedStateOf { MugiWorlds.front(position.value, n) == i } }
