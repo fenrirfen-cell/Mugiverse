@@ -125,7 +125,7 @@ class ShortsWatchActivity : ComponentActivity() {
         ShortsLists.prepare(this)
         host = ShortsRules.hostOf(url).orEmpty()
         site = intent.getStringExtra(SITE)?.takeIf { it.isNotBlank() } ?: ShortsRules.siteName(host)
-        name = site
+        name = ShortsStore.state.value.labelOn(url, site)
         val view = runCatching { newWeb() }.getOrNull()
         if (view == null) {
             Toast.makeText(this, "Android System WebView is missing or updating. Try again in a moment.", Toast.LENGTH_LONG).show()
@@ -351,7 +351,7 @@ class ShortsWatchActivity : ComponentActivity() {
         }
     }
 
-    /** Home: the top of your Shorts page (Pinned, Carry on, Your sites), which is right behind this screen. */
+    /** Home: the top of your Shorts page (Carry on, Your sites, Saved), which is right behind this screen. */
     private fun goHome() {
         com.nuvio.app.mugi.MugiWorlds.show(com.nuvio.app.mugi.MugiWorld.SHORTS)
         ShortsHome.toTop.value++

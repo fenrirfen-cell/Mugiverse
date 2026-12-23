@@ -9,8 +9,16 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 @Serializable
-data class ShortSite(val url: String, val name: String, /** When it was pinned to the top of Shorts; 0 = not pinned. */ val pinnedAt: Long = 0) {
+data class ShortSite(
+    val url: String,
+    /** The site's own name. Dramas are filed under it, so it never changes; your name for the site is [nick]. */
+    val name: String,
+    /** When it was pinned to the front of Your sites; 0 = not pinned. */
+    val pinnedAt: Long = 0,
+    val nick: String = "",
+) {
     val pinned: Boolean get() = pinnedAt > 0
+    val label: String get() = nick.ifBlank { name }
 }
 
 @Serializable
@@ -53,16 +61,39 @@ data class ShortsData(
     fun withSite(site: ShortSite): ShortsData {
         val host = ShortsRules.hostOf(site.url)
         val (same, others) = sites.partition { ShortsRules.sameSite(ShortsRules.hostOf(it.url), host) }
-        // adding a site again keeps its pin
+        // adding a site again keeps its pin and the name you gave it
         val pin = if (site.pinned) site.pinnedAt else same.maxOfOrNull { it.pinnedAt } ?: 0
-        return copy(sites = others + site.copy(pinnedAt = pin))
+        return copy(sites = others + site.copy(pinnedAt = pin, nick = site.nick.ifBlank { same.firstOrNull { it.nick.isNotBlank() }?.nick.orEmpty() }))
     }
 
-    /** The buttons at the top of Shorts, in the order you pinned them. */
+    /** Pinned sites, in their order. */
     fun pins(): List<ShortSite> = sites.filter { it.pinned }.sortedBy { it.pinnedAt }
 
     /** [at] = when it was pinned, 0 to take the pin off. It stays in Your sites either way. */
     fun withPin(site: ShortSite, at: Long): ShortsData = copy(sites = sites.map { if (it.url == site.url) it.copy(pinnedAt = at) else it })
+
+    /** Your sites as they're shown: pinned ones first. */
+    fun shelf(): List<ShortSite> = pins() + sites.filterNot { it.pinned }
+
+    /** The order you dragged them into ([urls], all of the shelf). Pinned sites always stay in front. */
+    fun withOrder(urls: List<String>): ShortsData {
+        val place = urls.withIndex().associate { (i, url) -> url to i }
+        val ordered = sites.sortedBy { place[it.url] ?: Int.MAX_VALUE }
+        val times = ordered.filter { it.pinned }.map { it.pinnedAt }.sorted().iterator()
+        return copy(sites = ordered.map { if (it.pinned) it.copy(pinnedAt = times.next()) else it })
+    }
+
+    /** Your own name for a site; empty = the site's own name again. */
+    fun withNick(site: ShortSite, nick: String): ShortsData {
+        val clean = nick.trim().take(40).trim()
+        return copy(sites = sites.map { if (it.url == site.url) it.copy(nick = if (clean == it.name) "" else clean) else it })
+    }
+
+    /** What to call the site a page is on: your name for it, else [own]. */
+    fun labelOn(url: String, own: String): String {
+        val host = ShortsRules.hostOf(url)
+        return sites.firstOrNull { it.nick.isNotBlank() && ShortsRules.sameSite(ShortsRules.hostOf(it.url), host) }?.nick ?: own
+    }
 
     fun withoutSite(site: ShortSite): ShortsData = copy(sites = sites.filterNot { it.url == site.url })
 
@@ -110,7 +141,9 @@ object ShortsStore {
         runCatching { VoyageBridge.save(KEY, json.encodeToString(ShortsData.serializer(), next)) }
     }
 
-    fun addSite(url: String, name: String, pin: Boolean = false) = change { it.withSite(ShortSite(url, name.take(40), if (pin) nowMs() else 0)) }
+    fun addSite(url: String, name: String) = change { it.withSite(ShortSite(url, name.take(40))) }
+    fun rename(site: ShortSite, nick: String) = change { it.withNick(site, nick) }
+    fun order(urls: List<String>) = change { it.withOrder(urls) }
     fun pin(site: ShortSite, on: Boolean) = change { it.withPin(site, if (on) nowMs() else 0) }
     fun removeSite(site: ShortSite) = change { it.withoutSite(site) }
     fun opened(drama: ShortDrama) = change { it.opened(drama.copy(at = nowMs())) }
@@ -138,6 +171,8 @@ object ShortsBridge {
     var probe: (suspend (url: String) -> ShortsProbe)? = null
     /** Clears cookies, sign-ins and saved pages of Shorts only; says whether it worked. */
     var clearBrowsing: (((Boolean) -> Unit) -> Unit)? = null
+    /** The same for one site only. */
+    var clearSite: ((url: String, done: (Boolean) -> Unit) -> Unit)? = null
 
     /** Shorts opens web pages, so it's never offered to Kids profiles. */
     val available: Boolean

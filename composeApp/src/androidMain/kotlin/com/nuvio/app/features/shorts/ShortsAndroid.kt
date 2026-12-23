@@ -21,6 +21,7 @@ object ShortsAndroid {
         }
         ShortsBridge.prepare = { ShortsLists.prepare(app) }
         ShortsBridge.clearBrowsing = { done -> ShortsBrowsing.clear(app, done) }
+        ShortsBridge.clearSite = { url, done -> ShortsBrowsing.clearSite(url, done) }
         ShortsBridge.probe = { url -> withContext(Dispatchers.IO) { probe(url) } }
     }
 

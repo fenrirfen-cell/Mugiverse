@@ -35,21 +35,44 @@ object ShortsBrowsing {
                 val cookies = CookieManager.getInstance()
                 ShortsStore.ensureLoaded()
                 val pages = ShortsStore.state.value.let { s -> s.sites.map { it.url } + s.saved.map { it.url } + listOfNotNull(s.last?.url) }
-                pages.mapNotNull(ShortsRules::hostOf).toSet().forEach { host ->
-                    val base = ShortsRules.baseDomain(host)
-                    cookies.getCookie("https://$host").orEmpty().split(';').map { it.substringBefore('=').trim() }.filter { it.isNotEmpty() }.forEach { c ->
-                        val gone = "$c=; Max-Age=0; Path=/; Secure"
-                        cookies.setCookie("https://$host", gone)
-                        cookies.setCookie("https://$host", "$gone; Domain=$host")
-                        cookies.setCookie("https://$host", "$gone; Domain=$base")
-                    }
-                    WebStorage.getInstance().deleteOrigin("https://$host")
-                }
+                pages.mapNotNull(ShortsRules::hostOf).toSet().forEach { forget(it, cookies, WebStorage.getInstance()) }
                 cookies.flush()
                 WebView(context).apply { clearCache(true); destroy() }
                 done(true)
             }
         }.onFailure { done(false) }
+    }
+
+    /** One site only: its cookies, sign-in and saved pages. Main thread only. [done] says whether it worked. */
+    fun clearSite(url: String, done: (Boolean) -> Unit) {
+        runCatching {
+            val host = requireNotNull(ShortsRules.hostOf(url))
+            val profile = if (apart) ProfileStore.getInstance().getOrCreateProfile(name()) else null
+            val cookies = profile?.cookieManager ?: CookieManager.getInstance()
+            val storage = profile?.webStorage ?: WebStorage.getInstance()
+            if (runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA) }.getOrDefault(false)) {
+                WebStorageCompat.deleteBrowsingDataForSite(storage, ShortsRules.baseDomain(host)) { done(true) }
+            } else {
+                // older WebViews can't empty one site, so its cookies and storage go one by one
+                ShortsStore.ensureLoaded()
+                val pages = ShortsStore.state.value.let { s -> s.saved.map { it.url } + s.recent.map { it.url } + listOfNotNull(s.last?.url) }
+                val hosts = pages.mapNotNull(ShortsRules::hostOf).filter { ShortsRules.sameSite(it, host) }.toSet() + host
+                hosts.forEach { forget(it, cookies, storage) }
+                cookies.flush()
+                done(true)
+            }
+        }.onFailure { done(false) }
+    }
+
+    private fun forget(host: String, cookies: CookieManager, storage: WebStorage) {
+        val base = ShortsRules.baseDomain(host)
+        cookies.getCookie("https://$host").orEmpty().split(';').map { it.substringBefore('=').trim() }.filter { it.isNotEmpty() }.forEach { c ->
+            val gone = "$c=; Max-Age=0; Path=/; Secure"
+            cookies.setCookie("https://$host", gone)
+            cookies.setCookie("https://$host", "$gone; Domain=$host")
+            cookies.setCookie("https://$host", "$gone; Domain=$base")
+        }
+        storage.deleteOrigin("https://$host")
     }
 
     private fun empty(cookies: CookieManager, storage: WebStorage, done: (Boolean) -> Unit) {

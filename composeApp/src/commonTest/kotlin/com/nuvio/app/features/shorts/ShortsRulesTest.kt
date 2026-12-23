@@ -189,6 +189,40 @@ class ShortsRulesTest {
     }
 
     @Test
+    fun yourOrderKeepsPinnedSitesInFront() {
+        val a = ShortSite("https://one.example", "One")
+        val b = ShortSite("https://two.test", "Two")
+        val c = ShortSite("https://three.example.net", "Three")
+        val d = ShortSite("https://four.example.org", "Four")
+        val data = listOf(a, b, c, d).fold(ShortsData()) { all, s -> all.withSite(s) }.withPin(b, 5).withPin(d, 9)
+        assertEquals(listOf("Two", "Four", "One", "Three"), data.shelf().map { it.name })
+        val moved = data.withOrder(listOf(d.url, b.url, c.url, a.url))
+        assertEquals(listOf("Four", "Two", "Three", "One"), moved.shelf().map { it.name })
+        // even an order that mixes them up can't put a site before a pinned one, and nothing gets lost
+        assertEquals(listOf("Two", "Four", "One", "Three"), data.withOrder(listOf(a.url, b.url, d.url)).shelf().map { it.name })
+        // a new pin still goes behind the older ones
+        assertEquals(listOf("Four", "Two", "One", "Three"), moved.withPin(a, 20).shelf().map { it.name })
+    }
+
+    @Test
+    fun yourOwnNameForASiteNeverLosesItsDramas() {
+        val site = ShortSite("https://example.com", "ReelHaven")
+        val data = ShortsData().withSite(site).toggled(drama(1)).opened(drama(1)).withNick(site, "  Night dramas ")
+        assertEquals("Night dramas", data.sites.single().label)
+        assertEquals("ReelHaven", data.sites.single().name)
+        assertEquals("Night dramas", data.labelOn("https://m.example.com/w/2", "ReelHaven"))
+        assertEquals("Other", data.labelOn("https://other.test/w/2", "Other"))
+        // the next episode is still the same drama
+        val next = data.opened(drama(2))
+        assertEquals(1, next.recent.size)
+        assertEquals(listOf("Episode 2"), next.saved.map { it.episode })
+        // adding the site again keeps your name; an empty name brings the site's own back
+        assertEquals("Night dramas", data.withSite(ShortSite("https://www.example.com/home", "ReelHaven")).sites.single().label)
+        assertEquals("ReelHaven", data.withNick(site, " ").sites.single().label)
+        assertEquals("", data.withNick(site, "ReelHaven").sites.single().nick)
+    }
+
+    @Test
     fun sitesSavedBeforePinsStillLoad() {
         val old = "{\"sites\":[{\"url\":\"https://one.example\",\"name\":\"One\"}]}"
         val data = kotlinx.serialization.json.Json.decodeFromString(ShortsData.serializer(), old)

@@ -86,3 +86,14 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
 
 - `ShortsData.recent`: the last 20 dramas, one entry each at the newest episode, per profile and on this phone only. The row sits under Carry on and leaves
   out the drama on that card (`recentRow`). Hold = remove one, "Clear" = the whole row; Saved and Carry on stay. Taking a drama off Carry on keeps it here.
+
+## Organized Shorts (owner-approved mockup, Design page "Organized Shorts", Dec 23)
+
+- Page order: Carry on, Your sites, Recently watched, Saved. This replaces the separate Pinned row and the Your sites list: `ShortsData.shelf()` is
+  one row of icons, pinned first (small pin on the corner), "Add" at the end.
+- **Settings** (`ShortsSettings.kt`) opens from the button beside the update button: Playback (Background listening, Block all ads), Your sites
+  (drag, or "Move up / down" for screen readers; pinned sites stay in front, `withOrder`), Privacy. Back or the bar's Home closes it.
+- **Hold a site** (or tap it in Settings): pin, rename, clear its data, remove. Clearing asks first.
+- **Rename** is `ShortSite.nick`. `name` never changes: dramas are filed under it and `cleanTitle` needs it. Show `label` / `labelOn(url, own)`.
+- **Clear this site's data**: `ShortsBrowsing.clearSite`; older WebViews clear its cookies and storage one by one.
+- Ad blocking is unchanged on purpose (owner, Dec 23): one switch for every site. The shield mockup is parked.

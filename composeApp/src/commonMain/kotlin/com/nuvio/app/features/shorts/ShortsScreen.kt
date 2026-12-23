@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -29,7 +30,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -37,11 +37,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -49,8 +50,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -77,6 +76,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -90,6 +90,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.nuvio.app.core.ui.NuvioModalBottomSheet
+import com.nuvio.app.core.ui.NuvioToastController
+import com.nuvio.app.core.ui.PlatformBackHandler
 import com.nuvio.app.mugi.MugiBarSpace
 import com.nuvio.app.mugi.MugiGlass
 import com.nuvio.app.mugi.MugiModern
@@ -108,7 +110,7 @@ object ShortsHome {
     val toTop = MutableStateFlow(0)
 }
 
-/** Shorts (owner-approved mockup, Dec 22): carry on, saved dramas and your own drama sites. */
+/** Shorts (owner-approved mockup "Organized Shorts", Dec 23): what you watch first, then your sites; settings are a page of their own. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ShortsScreen(modifier: Modifier = Modifier) {
@@ -116,18 +118,18 @@ fun ShortsScreen(modifier: Modifier = Modifier) {
     val data by ShortsStore.state.collectAsState()
     val list = rememberLazyListState()
     var adding by rememberSaveable { mutableStateOf(false) }
-    var pinNew by rememberSaveable { mutableStateOf(false) } // the site being added goes straight to Pinned
-    var choosing by rememberSaveable { mutableStateOf(false) }
+    var settings by rememberSaveable { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf<ShortSite?>(null) }
     var held by remember { mutableStateOf<ShortSite?>(null) }
     var clearing by remember { mutableStateOf(false) }
-    val add = { pin: Boolean -> pinNew = pin; adding = true }
-    var removing by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    var asking by remember { mutableStateOf<Ask?>(null) }
     val open: (ShortDrama) -> Unit = { ShortsBridge.open?.invoke(it.url, it.site) }
 
     LaunchedEffect(Unit) {
         val seen = ShortsHome.toTop.value
-        ShortsHome.toTop.collect { if (it != seen) list.animateScrollToItem(0) }
+        ShortsHome.toTop.collect { if (it != seen) { settings = false; list.animateScrollToItem(0) } }
     }
+    PlatformBackHandler(enabled = settings) { settings = false }
 
     Box(
         modifier.fillMaxSize().drawBehind {
@@ -141,7 +143,10 @@ fun ShortsScreen(modifier: Modifier = Modifier) {
             glow(0f, 0.8f, 0.95f, Color(0x4DB4285A))
         },
     ) {
-        LazyColumn(
+        if (settings) ShortsSettings(
+            data, onBack = { settings = false }, onAdd = { adding = true }, onSite = { held = it },
+            onClear = if (ShortsBridge.clearBrowsing != null) ({ clearing = true }) else null,
+        ) else LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -154,26 +159,28 @@ fun ShortsScreen(modifier: Modifier = Modifier) {
                 Row(Modifier.fillMaxWidth().padding(end = 12.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { Heading("Shorts", 26) }
                     ShortsUpdateButton()
+                    Spacer(Modifier.width(8.dp))
+                    SettingsButton { settings = true }
                 }
             }
-            if (data.sites.isNotEmpty()) {
-                item(key = "pinned-title") { Heading("Pinned", 20) }
-                item(key = "pinned") {
-                    val pins = data.pins()
-                    LazyRow(contentPadding = PaddingValues(horizontal = 9.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(pins, key = { it.url }) { s -> PinTile(s, { ShortsBridge.open?.invoke(s.url, s.name) }) { held = s } }
-                        // every site pinned already: straight to adding a new one
-                        item(key = "pin-a-site") { PinAddTile { if (data.sites.all { it.pinned }) add(true) else choosing = true } }
+            data.last?.let { d -> item(key = "last") { CarryOnCard(d, data.labelOn(d.url, d.site), { open(d) }) { asking = Ask("Take ${d.title} off Carry on?") { ShortsStore.forgetLast() } } } }
+            if (data.sites.isEmpty()) {
+                item(key = "first") { FirstSiteCard { adding = true } }
+            } else {
+                item(key = "sites-title") { Heading("Your sites", 20) }
+                item(key = "sites") {
+                    LazyRow(contentPadding = PaddingValues(horizontal = 9.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        items(data.shelf(), key = { it.url }) { s -> SiteTile(s, { ShortsBridge.open?.invoke(s.url, s.name) }) { held = s } }
+                        item(key = "add-a-site") { AddTile { adding = true } }
                     }
                 }
             }
-            data.last?.let { d -> item(key = "last") { CarryOnCard(d, { open(d) }) { removing = "Take ${d.title} off Carry on?" to { ShortsStore.forgetLast() } } } }
             val recent = data.recentRow()
             if (recent.isNotEmpty()) {
                 item(key = "recent-title") {
                     Row(Modifier.fillMaxWidth().padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) { Heading("Recently watched", 20) }
-                        TextButton(onClick = { removing = "Clear Recently watched? Saved dramas stay." to { ShortsStore.clearRecent() } }) {
+                        TextButton(onClick = { asking = Ask("Clear Recently watched? Saved dramas stay.", "Clear") { ShortsStore.clearRecent() } }) {
                             Text("Clear", color = ShortsColors.Rose, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
@@ -181,7 +188,7 @@ fun ShortsScreen(modifier: Modifier = Modifier) {
                 item(key = "recent") {
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(recent, key = { it.site + "|" + it.title }) { d ->
-                            DramaPoster(d, { open(d) }, "Remove from Recently watched") { removing = "Remove ${d.title} from Recently watched?" to { ShortsStore.forgetRecent(d) } }
+                            DramaPoster(d, data.labelOn(d.url, d.site), { open(d) }, "Remove from Recently watched") { asking = Ask("Remove ${d.title} from Recently watched?") { ShortsStore.forgetRecent(d) } }
                         }
                     }
                 }
@@ -191,44 +198,31 @@ fun ShortsScreen(modifier: Modifier = Modifier) {
                 item(key = "saved") {
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(data.saved, key = { it.site + "|" + it.title }) { d ->
-                            DramaPoster(d, { open(d) }) { removing = "Remove ${d.title} from Saved?" to { ShortsStore.toggleSaved(d) } }
+                            DramaPoster(d, data.labelOn(d.url, d.site), { open(d) }) { asking = Ask("Remove ${d.title} from Saved?") { ShortsStore.toggleSaved(d) } }
                         }
                     }
                 }
             }
-            if (data.sites.isEmpty()) {
-                item(key = "first") { FirstSiteCard { add(false) } }
-            } else {
-                item(key = "sites-title") { Heading("Your sites", 20) }
-                item(key = "sites") {
-                    val shape = RoundedCornerShape(18.dp)
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(shape).background(Color(0x1AFF9DB4)).border(1.dp, MugiGlass.Edge, shape)) {
-                        data.sites.forEach { s ->
-                            SiteRow(s, { ShortsBridge.open?.invoke(s.url, s.name) }) { held = s }
-                            Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x17FFFFFF)))
-                        }
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = 58.dp).clickable(role = Role.Button, onClickLabel = "Add a site") { add(false) }.padding(horizontal = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(Modifier.width(40.dp), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Add, null, tint = ShortsColors.Rose, modifier = Modifier.size(24.dp)) }
-                            Spacer(Modifier.width(12.dp))
-                            Text("Add a site", color = ShortsColors.Rose, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-            }
-            item(key = "block-ads") { BlockAdsRow(data.blockAds) { ShortsStore.blockAds(it); ShortsBridge.prepare?.invoke() } }
-            item(key = "listen-away") { ListenAwayRow(data.listenAway) { ShortsStore.listenAway(it) } }
-            if (ShortsBridge.clearBrowsing != null) item(key = "clear") { ClearBrowsingRow { clearing = true } }
         }
     }
 
-    if (adding) AddSiteSheet(pinNew) { adding = false }
-    if (choosing) PinChooserSheet(data.sites.filterNot { it.pinned }, onNew = { choosing = false; add(true) }) { choosing = false }
+    if (adding) AddSiteSheet { adding = false }
     held?.let { s ->
-        SiteSheet(s, onRemove = { held = null; removing = "Remove ${s.name}? Saved dramas stay." to { ShortsStore.removeSite(s) } }) { held = null }
+        SiteSheet(
+            s,
+            onRename = { held = null; renaming = s },
+            onClear = ShortsBridge.clearSite?.let { clear ->
+                {
+                    held = null
+                    asking = Ask("Clear ${s.label}'s data? This removes its cookies, sign-in and saved pages. The site and your dramas stay.", "Clear", "Cancel") {
+                        clear(s.url) { ok -> NuvioToastController.show(if (ok) "${s.label}'s data cleared" else "That didn't work. Close the app, open it and try again.") }
+                    }
+                }
+            },
+            onRemove = { held = null; asking = Ask("Remove ${s.label}? Saved dramas stay.") { ShortsStore.removeSite(s) } },
+        ) { held = null }
     }
+    renaming?.let { s -> RenameDialog(s) { renaming = null } }
     if (clearing) {
         AlertDialog(
             onDismissRequest = { clearing = false },
@@ -239,22 +233,62 @@ fun ShortsScreen(modifier: Modifier = Modifier) {
                 TextButton(onClick = {
                     clearing = false
                     ShortsBridge.clearBrowsing?.invoke { ok ->
-                        com.nuvio.app.core.ui.NuvioToastController.show(if (ok) "Browsing data cleared" else "That didn't work. Close the app, open it and try again.")
+                        NuvioToastController.show(if (ok) "Browsing data cleared" else "That didn't work. Close the app, open it and try again.")
                     }
                 }) { Text("Clear", color = ShortsColors.Rose, fontWeight = FontWeight.Bold) }
             },
             dismissButton = { TextButton(onClick = { clearing = false }) { Text("Cancel", color = MugiModern.Text) } },
         )
     }
-    removing?.let { (question, action) ->
+    asking?.let { ask ->
         AlertDialog(
-            onDismissRequest = { removing = null },
+            onDismissRequest = { asking = null },
             containerColor = ShortsColors.Panel,
-            text = { Text(question, color = MugiModern.Text, fontSize = 16.sp) },
-            confirmButton = { TextButton(onClick = { action(); removing = null }) { Text("Remove", color = ShortsColors.Rose, fontWeight = FontWeight.Bold) } },
-            dismissButton = { TextButton(onClick = { removing = null }) { Text("Keep", color = MugiModern.Text) } },
+            text = { Text(ask.question, color = MugiModern.Text, fontSize = 16.sp, lineHeight = 22.sp) },
+            confirmButton = { TextButton(onClick = { asking = null; ask.action() }) { Text(ask.yes, color = ShortsColors.Rose, fontWeight = FontWeight.Bold) } },
+            dismissButton = { TextButton(onClick = { asking = null }) { Text(ask.no, color = MugiModern.Text) } },
         )
     }
+}
+
+/** A question before something goes away. */
+private class Ask(val question: String, val yes: String = "Remove", val no: String = "Keep", val action: () -> Unit)
+
+/** Your own name for a site. Left empty, the site's own name comes back. */
+@Composable
+private fun RenameDialog(site: ShortSite, onDone: () -> Unit) {
+    var text by rememberSaveable(site.url) { mutableStateOf(site.label) }
+    val save = { ShortsStore.rename(site, text); onDone() }
+    AlertDialog(
+        onDismissRequest = onDone,
+        containerColor = ShortsColors.Panel,
+        title = { Text("Rename site", color = MugiModern.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold) },
+        text = {
+            OutlinedTextField(
+                value = text, onValueChange = { text = it.take(40) }, label = { Text("Name") }, placeholder = { Text(site.name, color = MugiModern.Muted) }, singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { save() }),
+                shape = RoundedCornerShape(14.dp), colors = fieldColors(), modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = { TextButton(onClick = save) { Text("Save", color = ShortsColors.Rose, fontWeight = FontWeight.Bold) } },
+        dismissButton = { TextButton(onClick = onDone) { Text("Cancel", color = MugiModern.Text) } },
+    )
+}
+
+@Composable
+private fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = ShortsColors.Rose, focusedLabelColor = ShortsColors.Rose, cursorColor = ShortsColors.Rose,
+    unfocusedBorderColor = Color(0x66FFFFFF), unfocusedLabelColor = MugiModern.Muted,
+    focusedTextColor = MugiModern.Text, unfocusedTextColor = MugiModern.Text, errorTextColor = MugiModern.Text,
+)
+
+@Composable
+private fun SettingsButton(onClick: () -> Unit) {
+    Box(
+        Modifier.size(48.dp).clip(CircleShape).background(ShortsColors.Rose.copy(alpha = 0.16f))
+            .clickable(role = Role.Button, onClickLabel = "Open Shorts settings", onClick = onClick).semantics { contentDescription = "Shorts settings" },
+        contentAlignment = Alignment.Center,
+    ) { Icon(Icons.Rounded.Tune, null, tint = ShortsColors.Rose, modifier = Modifier.size(24.dp)) }
 }
 
 @Composable
@@ -275,7 +309,7 @@ internal fun ShortsArt(image: String?, modifier: Modifier = Modifier) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CarryOnCard(d: ShortDrama, onOpen: () -> Unit, onHold: () -> Unit) {
+private fun CarryOnCard(d: ShortDrama, site: String, onOpen: () -> Unit, onHold: () -> Unit) {
     val shape = RoundedCornerShape(20.dp)
     Box(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 220.dp).clip(shape).background(Color(0xFF1A0713)).border(1.dp, Color(0x33FFFFFF), shape)
@@ -286,7 +320,7 @@ private fun CarryOnCard(d: ShortDrama, onOpen: () -> Unit, onHold: () -> Unit) {
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.72f).padding(18.dp)) {
             Text(d.title, color = Color(0xFFFFF6EC), fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 27.sp, lineHeight = 31.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(6.dp))
-            Text(if (d.episode != null) "${d.episode} on ${d.site}" else d.site, color = Color(0xFFE9DCE6), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (d.episode != null) "${d.episode} on $site" else site, color = Color(0xFFE9DCE6), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(14.dp))
             RosePill("Carry on", Icons.Rounded.PlayArrow, onOpen)
         }
@@ -307,7 +341,7 @@ internal fun RosePill(label: String, icon: androidx.compose.ui.graphics.vector.I
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DramaPoster(d: ShortDrama, onOpen: () -> Unit, holdLabel: String = "Remove from Saved", onHold: () -> Unit) {
+private fun DramaPoster(d: ShortDrama, site: String, onOpen: () -> Unit, holdLabel: String = "Remove from Saved", onHold: () -> Unit) {
     Column(Modifier.width(112.dp)) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp))
@@ -321,12 +355,12 @@ private fun DramaPoster(d: ShortDrama, onOpen: () -> Unit, holdLabel: String = "
         }
         Spacer(Modifier.height(6.dp))
         Text(d.title, color = MugiModern.Text, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(d.episode ?: d.site, color = MugiModern.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(d.episode ?: site, color = MugiModern.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
-private fun SiteBadge(name: String, url: String, size: Dp = 40.dp) {
+internal fun SiteBadge(name: String, url: String, size: Dp = 40.dp) {
     val icons = remember(url) { ShortsRules.iconsOf(url) }
     var at by remember(url) { mutableIntStateOf(0) }
     var shown by remember(url) { mutableStateOf(false) }
@@ -349,62 +383,77 @@ private val BadgeColors = listOf(Color(0xFFC23D63), Color(0xFF7A4FD0), Color(0xF
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PinTile(site: ShortSite, onOpen: () -> Unit, onHold: () -> Unit) {
+private fun SiteTile(site: ShortSite, onOpen: () -> Unit, onHold: () -> Unit) {
     Column(
-        Modifier.width(78.dp).clip(RoundedCornerShape(20.dp))
-            .combinedClickable(role = Role.Button, onClickLabel = "Open ${site.name}", onLongClickLabel = "Unpin or remove", onLongClick = onHold, onClick = onOpen)
-            .padding(vertical = 4.dp),
+        Modifier.width(76.dp).clip(RoundedCornerShape(20.dp))
+            .combinedClickable(role = Role.Button, onClickLabel = "Open ${site.label}", onLongClickLabel = "More for ${site.label}", onLongClick = onHold, onClick = onOpen)
+            .padding(top = 7.dp, bottom = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        SiteBadge(site.name, site.url, 64.dp)
-        Text(site.name, color = MugiModern.Text, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Box {
+            SiteBadge(site.label, site.url, 60.dp)
+            if (site.pinned) Box(
+                Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-5).dp).size(22.dp).clip(CircleShape).background(ShortsColors.Rose),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Rounded.PushPin, "Pinned", tint = ShortsColors.Ink, modifier = Modifier.size(14.dp)) }
+        }
+        Text(site.label, color = MugiModern.Text, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
-private fun PinAddTile(onClick: () -> Unit) {
+private fun AddTile(onClick: () -> Unit) {
     Column(
-        Modifier.width(78.dp).clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button, onClickLabel = "Pin a site", onClick = onClick).padding(vertical = 4.dp),
+        Modifier.width(76.dp).clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button, onClickLabel = "Add a site", onClick = onClick).padding(top = 7.dp, bottom = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Box(
-            Modifier.size(64.dp).drawBehind {
+            Modifier.size(60.dp).drawBehind {
                 val line = 1.5.dp.toPx()
                 drawRoundRect(
-                    ShortsColors.Rose.copy(alpha = 0.7f), Offset(line / 2, line / 2), androidx.compose.ui.geometry.Size(size.width - line, size.height - line), CornerRadius(19.dp.toPx()),
+                    ShortsColors.Rose.copy(alpha = 0.7f), Offset(line / 2, line / 2), androidx.compose.ui.geometry.Size(size.width - line, size.height - line), CornerRadius(18.dp.toPx()),
                     style = Stroke(line, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))),
                 )
             },
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Rounded.Add, null, tint = ShortsColors.Rose, modifier = Modifier.size(26.dp)) }
-        Text("Pin a site", color = ShortsColors.Rose, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text("Add", color = ShortsColors.Rose, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
-/** Holding a site: pin or unpin it, or remove it. */
+/** Holding a site: pin or unpin it, rename it, clear its data, or remove it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SiteSheet(site: ShortSite, onRemove: () -> Unit, onDone: () -> Unit) {
+private fun SiteSheet(site: ShortSite, onRename: () -> Unit, onClear: (() -> Unit)?, onRemove: () -> Unit, onDone: () -> Unit) {
     NuvioModalBottomSheet(onDismissRequest = onDone, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = ShortsColors.Panel, contentColor = MugiModern.Text) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 18.dp, end = 18.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                SiteBadge(site.name, site.url, 52.dp)
+                SiteBadge(site.label, site.url, 52.dp)
                 Column {
-                    Text(site.name, color = MugiModern.Text, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+                    Text(site.label, color = MugiModern.Text, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
                     Text(ShortsRules.hostOf(site.url).orEmpty(), color = Color(0xFFDDCBD5), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0x12FFFFFF))) {
                 SheetAction(
-                    Icons.Rounded.PushPin, if (site.pinned) "Unpin" else "Pin to the top",
-                    if (site.pinned) "It stays in Your sites" else "It gets its own button in Pinned",
+                    Icons.Rounded.PushPin, if (site.pinned) "Unpin" else "Pin to the front",
+                    if (site.pinned) "It stays in Your sites" else "It goes before your other sites",
                 ) { ShortsStore.pin(site, !site.pinned); onDone() }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x17FFFFFF)))
-                SheetAction(Icons.Rounded.DeleteOutline, "Remove site", "Saved dramas stay", onRemove)
+                SheetLine()
+                SheetAction(Icons.Rounded.Edit, "Rename", "Your own name for it", onRename)
+                if (onClear != null) {
+                    SheetLine()
+                    SheetAction(Icons.Rounded.DeleteOutline, "Clear this site's data", "Cookies, sign-in and saved pages", onClear)
+                }
+                SheetLine()
+                SheetAction(Icons.Rounded.Close, "Remove site", "Saved dramas stay", onRemove)
             }
         }
     }
 }
+
+@Composable
+internal fun SheetLine() = Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x17FFFFFF)))
 
 @Composable
 private fun SheetAction(icon: ImageVector, title: String, line: String, onClick: () -> Unit) {
@@ -416,109 +465,6 @@ private fun SheetAction(icon: ImageVector, title: String, line: String, onClick:
         Column {
             Text(title, color = MugiModern.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             Text(line, color = Color(0xFFDDCBD5), fontSize = 13.sp)
-        }
-    }
-}
-
-/** "Pin a site": one of yours, or a new one. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun PinChooserSheet(sites: List<ShortSite>, onNew: () -> Unit, onDone: () -> Unit) {
-    NuvioModalBottomSheet(onDismissRequest = onDone, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = ShortsColors.Panel, contentColor = MugiModern.Text) {
-        LazyColumn(Modifier.fillMaxWidth().navigationBarsPadding(), contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 20.dp)) {
-            item { Text("Pin a site", color = MugiModern.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp).semantics { heading() }) }
-            items(sites, key = { it.url }) { s ->
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClickLabel = "Pin ${s.name}") { ShortsStore.pin(s, true); onDone() }.padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    SiteBadge(s.name, s.url)
-                    Text(s.name, color = MugiModern.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    Icon(Icons.Rounded.PushPin, null, tint = ShortsColors.Rose, modifier = Modifier.size(22.dp))
-                }
-            }
-            item {
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 58.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onNew),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Box(Modifier.width(40.dp), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Add, null, tint = ShortsColors.Rose, modifier = Modifier.size(24.dp)) }
-                    Text("A new site", color = ShortsColors.Rose, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun SiteRow(site: ShortSite, onOpen: () -> Unit, onHold: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 64.dp)
-            .combinedClickable(role = Role.Button, onClickLabel = "Open ${site.name}", onLongClickLabel = "Pin or remove ${site.name}", onLongClick = onHold, onClick = onOpen)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        SiteBadge(site.name, site.url)
-        Column(Modifier.weight(1f)) {
-            Text(site.name, color = MugiModern.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(ShortsRules.hostOf(site.url).orEmpty(), color = MugiModern.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (site.pinned) Icon(Icons.Rounded.PushPin, "Pinned", tint = ShortsColors.Rose, modifier = Modifier.size(20.dp))
-        else Icon(Icons.Rounded.ChevronRight, null, tint = MugiModern.Muted, modifier = Modifier.size(22.dp))
-    }
-}
-
-/** Block all ads, or go back to stopping only pop-ups and scams. */
-@Composable
-private fun BlockAdsRow(on: Boolean, onChange: (Boolean) -> Unit) = SwitchRow(
-    Icons.Outlined.Shield, "Block all ads",
-    if (on) "Banners and most video ads too. If a video won't play, turn this off." else "Off: only pop-ups, scams and fake alerts are stopped.",
-    on, onChange,
-)
-
-@Composable
-private fun ListenAwayRow(on: Boolean, onChange: (Boolean) -> Unit) = SwitchRow(
-    Icons.Rounded.Headphones, "Background listening",
-    if (on) "The sound goes on when you leave the app or turn the screen off." else "Off: a drama pauses when you leave the app.",
-    on, onChange,
-)
-
-@Composable
-private fun SwitchRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, text: String, on: Boolean, onChange: (Boolean) -> Unit) {
-    val shape = RoundedCornerShape(18.dp)
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 6.dp).clip(shape).background(Color(0x1AFF9DB4)).border(1.dp, MugiGlass.Edge, shape)
-            .toggleable(value = on, role = Role.Switch, onValueChange = onChange).padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Icon(icon, null, tint = ShortsColors.Rose, modifier = Modifier.size(24.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, color = MugiModern.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            Text(
-                text,
-                color = Color(0xFFDDCBD5), fontSize = 13.sp, lineHeight = 18.sp,
-            )
-        }
-        Switch(
-            checked = on, onCheckedChange = null,
-            colors = SwitchDefaults.colors(checkedThumbColor = ShortsColors.Ink, checkedTrackColor = ShortsColors.Rose, uncheckedThumbColor = MugiModern.Muted, uncheckedTrackColor = Color(0x33FFFFFF), uncheckedBorderColor = Color(0x55FFFFFF)),
-        )
-    }
-}
-
-@Composable
-private fun ClearBrowsingRow(onClear: () -> Unit) {
-    val shape = RoundedCornerShape(18.dp)
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(shape).background(Color(0x1AFF9DB4)).border(1.dp, MugiGlass.Edge, shape)
-            .clickable(role = Role.Button, onClickLabel = "Clear browsing data", onClick = onClear).padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Icon(Icons.Rounded.DeleteOutline, null, tint = ShortsColors.Rose, modifier = Modifier.size(24.dp))
-        Column(Modifier.weight(1f)) {
-            Text("Clear browsing data", color = MugiModern.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            Text("Cookies, sign-ins and saved pages from your Shorts sites.", color = Color(0xFFDDCBD5), fontSize = 13.sp, lineHeight = 18.sp)
         }
     }
 }
@@ -541,7 +487,7 @@ private fun FirstSiteCard(onAdd: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AddSiteSheet(pin: Boolean, onDone: () -> Unit) {
+private fun AddSiteSheet(onDone: () -> Unit) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val blockAds = ShortsStore.state.collectAsState().value.blockAds
@@ -577,7 +523,7 @@ private fun AddSiteSheet(pin: Boolean, onDone: () -> Unit) {
             Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(start = 18.dp, end = 18.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(if (pin) "Add and pin a site" else "Add a site", color = MugiModern.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+            Text("Add a site", color = MugiModern.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
             OutlinedTextField(
                 value = link,
                 onValueChange = { link = it; found = null; problem = null },
@@ -587,11 +533,7 @@ private fun AddSiteSheet(pin: Boolean, onDone: () -> Unit) {
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go, autoCorrectEnabled = false),
                 keyboardActions = KeyboardActions(onGo = { check() }),
                 shape = RoundedCornerShape(14.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = ShortsColors.Rose, focusedLabelColor = ShortsColors.Rose, cursorColor = ShortsColors.Rose,
-                    unfocusedBorderColor = Color(0x66FFFFFF), unfocusedLabelColor = MugiModern.Muted,
-                    focusedTextColor = MugiModern.Text, unfocusedTextColor = MugiModern.Text, errorTextColor = MugiModern.Text,
-                ),
+                colors = fieldColors(),
                 modifier = Modifier.fillMaxWidth(),
             )
             problem?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 14.sp, lineHeight = 19.sp) }
@@ -621,7 +563,7 @@ private fun AddSiteSheet(pin: Boolean, onDone: () -> Unit) {
             } else {
                 val f = found
                 if (f == null) RosePill("Check the link", null, { check() }, Modifier.fillMaxWidth(), enabled = link.isNotBlank())
-                else RosePill("Add ${f.name}", null, { ShortsStore.addSite(f.url, f.name, pin); onDone() }, Modifier.fillMaxWidth())
+                else RosePill("Add ${f.name}", null, { ShortsStore.addSite(f.url, f.name); onDone() }, Modifier.fillMaxWidth())
             }
         }
     }
