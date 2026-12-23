@@ -2,7 +2,7 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build. Keep it to at most 4 short points (only the first 4 are shown).
 
-- Shorts has a stronger ad blocker: it also works inside the video player and hides banners and empty ad boxes
-- Videos that wait for their ad now carry on, and sites that wait for a pop-up think it opened
-- Block all ads has a switch at the bottom of Shorts. Video won't play? Tap the three dots there and allow its ads
-- Shorts is quiet: stopped pop-ups only count on the shield. Tap the shield to see the last one
+- New profile picker: slanted strips. Tap yours to open it, tap again to go in
+- Everyone gets a picture: pick one of 12 faces or your own photo in Manage profiles
+- Shorts has its own update button at the top right, so you never have to leave it
+- Shorts: Clear browsing data at the bottom. Sites may ask you to sign in once more after this update

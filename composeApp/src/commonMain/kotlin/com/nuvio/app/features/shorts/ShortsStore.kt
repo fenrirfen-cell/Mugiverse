@@ -113,6 +113,8 @@ object ShortsBridge {
     var prepare: (() -> Unit)? = null
     /** Opens the page quietly once to see that it works and what it calls itself. */
     var probe: (suspend (url: String) -> ShortsProbe)? = null
+    /** Clears cookies, sign-ins and saved pages of Shorts only; says whether it worked. */
+    var clearBrowsing: (((Boolean) -> Unit) -> Unit)? = null
 
     /** Shorts opens web pages, so it's never offered to Kids profiles. */
     val available: Boolean

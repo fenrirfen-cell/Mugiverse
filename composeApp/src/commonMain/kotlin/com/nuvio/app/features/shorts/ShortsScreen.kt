@@ -118,6 +118,7 @@ fun ShortsScreen(modifier: Modifier = Modifier) {
     var pinNew by rememberSaveable { mutableStateOf(false) } // the site being added goes straight to Pinned
     var choosing by rememberSaveable { mutableStateOf(false) }
     var held by remember { mutableStateOf<ShortSite?>(null) }
+    var clearing by remember { mutableStateOf(false) }
     val add = { pin: Boolean -> pinNew = pin; adding = true }
     var removing by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     val open: (ShortDrama) -> Unit = { ShortsBridge.open?.invoke(it.url, it.site) }
@@ -148,7 +149,12 @@ fun ShortsScreen(modifier: Modifier = Modifier) {
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item(key = "title") { Heading("Shorts", 26) }
+            item(key = "title") {
+                Row(Modifier.fillMaxWidth().padding(end = 12.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { Heading("Shorts", 26) }
+                    ShortsUpdateButton()
+                }
+            }
             if (data.sites.isNotEmpty()) {
                 item(key = "pinned-title") { Heading("Pinned", 20) }
                 item(key = "pinned") {
@@ -194,6 +200,7 @@ fun ShortsScreen(modifier: Modifier = Modifier) {
                 }
             }
             item(key = "block-ads") { BlockAdsRow(data.blockAds) { ShortsStore.blockAds(it); ShortsBridge.prepare?.invoke() } }
+            if (ShortsBridge.clearBrowsing != null) item(key = "clear") { ClearBrowsingRow { clearing = true } }
         }
     }
 
@@ -201,6 +208,23 @@ fun ShortsScreen(modifier: Modifier = Modifier) {
     if (choosing) PinChooserSheet(data.sites.filterNot { it.pinned }, onNew = { choosing = false; add(true) }) { choosing = false }
     held?.let { s ->
         SiteSheet(s, onRemove = { held = null; removing = "Remove ${s.name}? Saved dramas stay." to { ShortsStore.removeSite(s) } }) { held = null }
+    }
+    if (clearing) {
+        AlertDialog(
+            onDismissRequest = { clearing = false },
+            containerColor = ShortsColors.Panel,
+            title = { Text("Clear browsing data?", color = MugiModern.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold) },
+            text = { Text("This removes cookies, sign-ins and saved pages from your Shorts sites. Your sites, pins and saved dramas stay.", color = MugiModern.Text, fontSize = 16.sp, lineHeight = 22.sp) },
+            confirmButton = {
+                TextButton(onClick = {
+                    clearing = false
+                    ShortsBridge.clearBrowsing?.invoke { ok ->
+                        com.nuvio.app.core.ui.NuvioToastController.show(if (ok) "Browsing data cleared" else "That didn't work. Close the app, open it and try again.")
+                    }
+                }) { Text("Clear", color = ShortsColors.Rose, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { TextButton(onClick = { clearing = false }) { Text("Cancel", color = MugiModern.Text) } },
+        )
     }
     removing?.let { (question, action) ->
         AlertDialog(
@@ -446,6 +470,22 @@ private fun BlockAdsRow(on: Boolean, onChange: (Boolean) -> Unit) {
             checked = on, onCheckedChange = null,
             colors = SwitchDefaults.colors(checkedThumbColor = ShortsColors.Ink, checkedTrackColor = ShortsColors.Rose, uncheckedThumbColor = MugiModern.Muted, uncheckedTrackColor = Color(0x33FFFFFF), uncheckedBorderColor = Color(0x55FFFFFF)),
         )
+    }
+}
+
+@Composable
+private fun ClearBrowsingRow(onClear: () -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(shape).background(Color(0x1AFF9DB4)).border(1.dp, MugiGlass.Edge, shape)
+            .clickable(role = Role.Button, onClickLabel = "Clear browsing data", onClick = onClear).padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(Icons.Rounded.DeleteOutline, null, tint = ShortsColors.Rose, modifier = Modifier.size(24.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Clear browsing data", color = MugiModern.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text("Cookies, sign-ins and saved pages from your Shorts sites.", color = Color(0xFFDDCBD5), fontSize = 13.sp, lineHeight = 18.sp)
+        }
     }
 }
 

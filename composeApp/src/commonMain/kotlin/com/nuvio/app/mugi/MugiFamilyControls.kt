@@ -81,7 +81,7 @@ fun MugiManageProfilesDialog(activeId: String?, onChanged: () -> Unit, onDismiss
                         Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Edit ${p.name}") { editing = p }.padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ProfileAvatar(p.name, p.colorHex, 52.dp)
+                        ProfileAvatar(p.name, p.colorHex, 52.dp, picture = MugiProfilePictures.of(p.id, profiles))
                         ProfileRowSpacer()
                         Column(Modifier.weight(1f)) {
                             Text(p.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1)
@@ -228,7 +228,10 @@ fun MugiManageProfilesDialog(activeId: String?, onChanged: () -> Unit, onDismiss
         ProfileGlassPage("Edit profile", onBack = { editing = null }) {
             var name by remember(p.id) { mutableStateOf(p.name) }
             var color by remember(p.id) { mutableStateOf(p.colorHex) }
-            ProfileAvatarHeader(name, color)
+            var picture by remember(p.id) { mutableStateOf(MugiProfilePictures.of(p.id, profiles)) }
+            ProfileAvatarHeader(name, color, picture)
+            ProfileSectionLabel("Picture")
+            ProfilePictureChoices(picture, color) { picture = it }
             ProfileSectionLabel("Profile name")
             ProfileNameField(name) { name = it }
             ProfileSectionLabel("Profile color")
@@ -252,6 +255,7 @@ fun MugiManageProfilesDialog(activeId: String?, onChanged: () -> Unit, onDismiss
             ProfileSpacer(20.dp)
             ProfileButton("Save changes", enabled = name.isNotBlank()) {
                 MugiLocalProfiles.rename?.invoke(p.id, name, color)
+                MugiProfilePictures.set(p.id, picture)
                 editing = null
                 reload()
             }
@@ -261,9 +265,11 @@ fun MugiManageProfilesDialog(activeId: String?, onChanged: () -> Unit, onDismiss
     editing?.takeIf { !modern }?.let { p ->
         EditProfileDialog(
             profile = p,
+            startPicture = MugiProfilePictures.of(p.id, profiles),
             onDismiss = { editing = null },
-            onSave = { name, color ->
+            onSave = { name, color, picture ->
                 MugiLocalProfiles.rename?.invoke(p.id, name, color)
+                MugiProfilePictures.set(p.id, picture)
                 editing = null
                 reload()
             },
@@ -306,15 +312,18 @@ private fun SmallAction(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun EditProfileDialog(profile: MugiLocalProfiles.Profile, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
+private fun EditProfileDialog(profile: MugiLocalProfiles.Profile, startPicture: String, onDismiss: () -> Unit, onSave: (String, String, String) -> Unit) {
+    var picture by remember { mutableStateOf(startPicture) }
     var name by remember { mutableStateOf(profile.name) }
     var color by remember { mutableStateOf(profile.colorHex) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Edit profile") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(value = name, onValueChange = { name = it.take(24) }, label = { Text("Name") }, singleLine = true)
+                Spacer(Modifier.height(10.dp))
+                ProfilePictureChoices(picture, color) { picture = it }
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AvatarColors.forEach { hex ->
@@ -328,7 +337,7 @@ private fun EditProfileDialog(profile: MugiLocalProfiles.Profile, onDismiss: () 
             }
         },
         confirmButton = {
-            TextButton(onClick = { if (name.isNotBlank()) onSave(name, color) }, enabled = name.isNotBlank(), modifier = Modifier.heightIn(min = 48.dp)) { Text("Save") }
+            TextButton(onClick = { if (name.isNotBlank()) onSave(name, color, picture) }, enabled = name.isNotBlank(), modifier = Modifier.heightIn(min = 48.dp)) { Text("Save") }
         },
         dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel") } },
     )
@@ -424,8 +433,9 @@ fun MugiSafeBrowseSection(cardColor: Color, textColor: Color, secondaryColor: Co
         AddProfileDialog(
             profiles = MugiLocalProfiles.list?.invoke().orEmpty(),
             onDismiss = { adding = false },
-            onAdd = { name, color, kids, pin ->
+            onAdd = { name, color, kids, pin, picture ->
                 val id = MugiLocalProfiles.create?.invoke(name, color, kids)
+                if (id != null) MugiProfilePictures.set(id, picture)
                 if (id != null && !pin.isNullOrBlank()) MugiLocalProfiles.setPin?.invoke(id, pin)
                 adding = false
                 refresh++

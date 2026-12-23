@@ -219,6 +219,7 @@ open class MainActivity : AppCompatActivity() {
         setContent {
             App()
             com.nuvio.app.voyage.VoyagePhotoHost()
+            com.nuvio.app.mugi.MugiProfilePhotoHost()
             com.nuvio.app.friends.FriendsScreenHost()
         }
     }

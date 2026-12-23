@@ -1,25 +1,17 @@
 package com.nuvio.app.mugi
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,23 +25,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import nuvio.composeapp.generated.resources.Res
-import nuvio.composeapp.generated.resources.mugi_logo
-import nuvio.composeapp.generated.resources.mugi_logo_modern
-import org.jetbrains.compose.resources.painterResource
+import kotlinx.coroutines.launch
 
 /**
  * MugiVerse local profiles, as the Android app exposes them (stored on the phone by the Read side's
@@ -136,12 +124,11 @@ internal fun hexColor(hex: String): Color =
     runCatching { Color(("FF" + hex.removePrefix("#")).toLong(16)) }.getOrDefault(Color(0xFF6FB24A))
 
 /**
- * "Who's exploring?" — shown after the intro on every fresh start (not when coming back from the
+ * "Who's watching?" (slanted strips, [MugiSlantedPicker]) — shown after the intro on every fresh start (not when coming back from the
  * background). Picking the profile the app is already running as just continues; picking another
  * asks for its PIN (if any) and restarts as that profile, so no data from the previous profile is
  * shown. Adding a profile needs the owner's PIN (set one first if the owner has none).
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MugiProfileChooser(onContinue: () -> Unit) {
     var profiles by remember { mutableStateOf(MugiLocalProfiles.list?.invoke().orEmpty()) }
@@ -152,120 +139,38 @@ fun MugiProfileChooser(onContinue: () -> Unit) {
     var settingOwnerPin by remember { mutableStateOf(false) }
     var afterOwnerPin by remember { mutableStateOf("add") } // add | manage
     var managing by remember { mutableStateOf(false) }
-    val modern = MugiLookChoice.isModern()
-    val accent = MugiAccent.current()
+    /** The profile you're going in with: its strip grows over the screen first. */
+    var leaving by remember { mutableStateOf<MugiLocalProfiles.Profile?>(null) }
+    val scope = rememberCoroutineScope()
     val owner = profiles.firstOrNull { it.isOwner }
 
     fun pick(p: MugiLocalProfiles.Profile) {
-        if (p.id == active) {
-            // already running as this profile; still ask for its PIN when it has one
-            if (MugiLocalProfiles.asksPinToOpen(p)) { pinPurpose = "open"; pinFor = p } else onContinue()
-        } else if (MugiLocalProfiles.asksPinToOpen(p)) {
-            pinPurpose = "open"; pinFor = p
-        } else {
-            MugiLocalProfiles.switchTo?.invoke(p.id)
-        }
+        // also for the profile the app already runs as: its PIN is asked when it has one
+        if (MugiLocalProfiles.asksPinToOpen(p)) { pinPurpose = "open"; pinFor = p } else leaving = p
     }
 
-    Box(
-        Modifier.fillMaxSize()
-            .then(if (modern) Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF151922), ProfileGlassBg))) else Modifier.background(Color(0xFF2B1B13)))
-            .safeDrawingPadding(),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        Column(
-            Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Image(
-                painterResource(if (modern) Res.drawable.mugi_logo_modern else Res.drawable.mugi_logo),
-                contentDescription = "MugiVerse",
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxWidth(0.7f).widthIn(max = 360.dp).aspectRatio(995f / 246f),
-            )
-            Spacer(Modifier.height(28.dp))
-            Text("Who's exploring?", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(20.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                profiles.forEach { p ->
-                    Column(
-                        Modifier
-                            .width(if (modern) 96.dp else 88.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable(role = Role.Button, onClickLabel = "Open ${p.name}") { pick(p) }
-                            .padding(vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        if (modern) ProfileAvatar(p.name, p.colorHex, 76.dp, ring = if (p.id == active) accent else Color.Transparent)
-                        else Box(
-                            Modifier.size(64.dp).clip(CircleShape).background(hexColor(p.colorHex))
-                                .border(2.dp, if (p.id == active) accent else Color.Transparent, CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(p.name.take(1).uppercase(), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Text(p.name, color = Color.White, fontSize = 15.sp, maxLines = 1, textAlign = TextAlign.Center)
-                        if (p.isKids) {
-                            Text(
-                                "KIDS",
-                                color = Color(0xFF101114),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(top = 3.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF8FD16A)).padding(horizontal = 6.dp, vertical = 1.dp),
-                            )
-                        }
-                        if (MugiLocalProfiles.asksPinToOpen(p)) Text("🔒", fontSize = 12.sp)
-                    }
-                }
-                if (MugiLocalProfiles.create != null && profiles.size < 6) {
-                    Column(
-                        Modifier
-                            .width(if (modern) 96.dp else 88.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable(role = Role.Button, onClickLabel = "Add a profile") {
-                                // adding a profile is an owner action
-                                if (owner?.hasPin == true) { pinPurpose = "add"; pinFor = owner } else if (MugiLocalProfiles.mustSetOwnerPinFirst(owner)) { afterOwnerPin = "add"; settingOwnerPin = true } else adding = true
-                            }
-                            .padding(vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        if (modern) Box(Modifier.size(76.dp).profileGlass(CircleShape), contentAlignment = Alignment.Center) {
-                            Text("+", color = Color.White, fontSize = 34.sp)
-                        } else Box(Modifier.size(64.dp).clip(CircleShape).border(2.dp, accent, CircleShape), contentAlignment = Alignment.Center) {
-                            Text("+", color = accent, fontSize = 30.sp)
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Text("Add", color = Color.White, fontSize = 15.sp)
-                    }
-                }
+    MugiSlantedPicker(
+        profiles = profiles,
+        activeId = active,
+        leaving = leaving,
+        onLeft = { p ->
+            if (p.id == active) onContinue()
+            else {
+                MugiLocalProfiles.switchTo?.invoke(p.id)
+                // the switch restarts the app; if that didn't happen, the picker comes back
+                scope.launch { kotlinx.coroutines.delay(4_000); leaving = null }
             }
-            Spacer(Modifier.height(18.dp))
-            Text("Choose a profile to continue", color = Color(0xFFB4BCC8), fontSize = 13.sp)
-            if (MugiLocalProfiles.rename != null && owner != null) {
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    if (modern) "✎  Manage profiles" else "Manage profiles",
-                    color = if (modern) Color.White else accent,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .then(if (modern) Modifier.padding(top = 6.dp).profileGlass(RoundedCornerShape(24.dp)) else Modifier)
-                        .clip(RoundedCornerShape(24.dp))
-                        .clickable(role = Role.Button, onClickLabel = "Manage profiles") {
-                            // managing profiles is an owner action
-                            if (owner.hasPin) { pinPurpose = "manage"; pinFor = owner } else if (MugiLocalProfiles.mustSetOwnerPinFirst(owner)) { afterOwnerPin = "manage"; settingOwnerPin = true } else managing = true
-                        }
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                )
-            }
-        }
-    }
+        },
+        onPick = ::pick,
+        onAdd = if (MugiLocalProfiles.create != null && profiles.size < 6) ({
+            // adding a profile is an owner action
+            if (owner?.hasPin == true) { pinPurpose = "add"; pinFor = owner } else if (MugiLocalProfiles.mustSetOwnerPinFirst(owner)) { afterOwnerPin = "add"; settingOwnerPin = true } else adding = true
+        }) else null,
+        onManage = if (MugiLocalProfiles.rename != null && owner != null) ({
+            // managing profiles is an owner action
+            if (owner.hasPin) { pinPurpose = "manage"; pinFor = owner } else if (MugiLocalProfiles.mustSetOwnerPinFirst(owner)) { afterOwnerPin = "manage"; settingOwnerPin = true } else managing = true
+        }) else null,
+    )
 
     pinFor?.let { p ->
         PinDialog(
@@ -279,8 +184,7 @@ fun MugiProfileChooser(onContinue: () -> Unit) {
                     when {
                         pinPurpose == "add" -> adding = true
                         pinPurpose == "manage" -> managing = true
-                        p.id == active -> onContinue()
-                        else -> MugiLocalProfiles.switchTo?.invoke(p.id)
+                        else -> leaving = p
                     }
                 }
                 ok
@@ -314,8 +218,9 @@ fun MugiProfileChooser(onContinue: () -> Unit) {
         AddProfileDialog(
             profiles = profiles,
             onDismiss = { adding = false },
-            onAdd = { name, color, kids, pin ->
+            onAdd = { name, color, kids, pin, picture ->
                 val id = MugiLocalProfiles.create?.invoke(name, color, kids)
+                if (id != null) MugiProfilePictures.set(id, picture)
                 if (id != null && !pin.isNullOrBlank()) MugiLocalProfiles.setPin?.invoke(id, pin)
                 profiles = MugiLocalProfiles.list?.invoke().orEmpty()
                 adding = false
@@ -376,12 +281,13 @@ internal fun NewPinDialog(title: String, message: String, onDismiss: () -> Unit,
 internal fun AddProfileDialog(
     profiles: List<MugiLocalProfiles.Profile>,
     onDismiss: () -> Unit,
-    onAdd: (name: String, color: String, kids: Boolean, pin: String?) -> Unit,
+    onAdd: (name: String, color: String, kids: Boolean, pin: String?, picture: String) -> Unit,
 ) {
     var name by remember { mutableStateOf("") }
     var color by remember { mutableStateOf(AvatarColors[1]) }
     var kids by remember { mutableStateOf(false) }
     var pin by remember { mutableStateOf("") }
+    var picture by remember { mutableStateOf(MugiProfilePictures.starter(profiles.size)) }
     // With Kids on the phone, every grown-up profile needs a PIN so Kids can't open it
     val kidsExist = profiles.any { it.isKids }
     val unprotected = profiles.filter { !it.isKids && !it.hasPin }.map { it.name }
@@ -390,7 +296,9 @@ internal fun AddProfileDialog(
     val ok = name.isNotBlank() && !kidsBlocked && (!pinRequired || pin.length >= 4) && (pin.isEmpty() || pin.length >= 4)
     if (MugiLookChoice.isModern()) {
         ProfileGlassPage("Add profile", onBack = onDismiss) {
-            ProfileAvatarHeader(name, color)
+            ProfileAvatarHeader(name, color, picture)
+            ProfileSectionLabel("Picture")
+            ProfilePictureChoices(picture, color) { picture = it }
             ProfileSectionLabel("Profile name")
             ProfileNameField(name) { name = it }
             ProfileSectionLabel("Profile color")
@@ -412,7 +320,7 @@ internal fun AddProfileDialog(
                 fontSize = 13.sp, color = if (kidsBlocked) ProfileDanger else ProfileMuted, modifier = Modifier.padding(top = 12.dp),
             )
             ProfileSpacer(20.dp)
-            ProfileButton("Save", enabled = ok) { onAdd(name, color, kids, pin.ifBlank { null }?.takeIf { !kids }) }
+            ProfileButton("Save", enabled = ok) { onAdd(name, color, kids, pin.ifBlank { null }?.takeIf { !kids }, picture) }
         }
         return
     }
@@ -432,6 +340,8 @@ internal fun AddProfileDialog(
                         )
                     }
                 }
+                Spacer(Modifier.height(12.dp))
+                ProfilePictureChoices(picture, color) { picture = it }
                 Spacer(Modifier.height(12.dp))
                 // Kids profiles are off for now (safety features removed)
                 if (false) androidx.compose.foundation.layout.Row(
@@ -467,7 +377,7 @@ internal fun AddProfileDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { if (ok) onAdd(name, color, kids, pin.ifBlank { null }?.takeIf { !kids }) }, enabled = ok, modifier = Modifier.heightIn(min = 48.dp)) { Text("Add") }
+            TextButton(onClick = { if (ok) onAdd(name, color, kids, pin.ifBlank { null }?.takeIf { !kids }, picture) }, enabled = ok, modifier = Modifier.heightIn(min = 48.dp)) { Text("Add") }
         },
         dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel") } },
     )

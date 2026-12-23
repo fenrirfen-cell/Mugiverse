@@ -146,6 +146,8 @@ class ShortsWatchActivity : ComponentActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun newWeb(): WebView = WebView(this).apply {
+        // first of all: Shorts has its own cookies, apart from the Library's
+        ShortsBrowsing.use(this)
         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         setBackgroundColor(0xFF12040C.toInt())
         keepScreenOn = true

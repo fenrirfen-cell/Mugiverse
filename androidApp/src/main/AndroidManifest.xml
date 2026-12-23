@@ -29,6 +29,8 @@
         android:requestLegacyExternalStorage="true"
         android:preserveLegacyExternalStorage="true"
         tools:ignore="UnusedAttribute">
+        <!-- no usage statistics from web pages to Google (owner, Dec 22); Safe Browsing stays on -->
+        <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true" />
         <meta-data
             android:name="io.sentry.auto-init"
             android:value="false" />

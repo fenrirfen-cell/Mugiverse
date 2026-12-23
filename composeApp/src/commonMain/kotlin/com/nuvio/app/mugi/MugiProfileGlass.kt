@@ -61,7 +61,7 @@ internal fun Modifier.profileGlass(shape: Shape = RoundedCornerShape(18.dp)): Mo
 
 /** The existing avatar: the profile's colour with its initial; optional edit badge (decoration only). */
 @Composable
-internal fun ProfileAvatar(name: String, colorHex: String, size: Dp, ring: Color = Color.Transparent, badge: Boolean = false) {
+internal fun ProfileAvatar(name: String, colorHex: String, size: Dp, ring: Color = Color.Transparent, badge: Boolean = false, picture: String? = null) {
     Box(Modifier.size(size)) {
         Box(
             Modifier.size(size).clip(CircleShape)
@@ -71,7 +71,8 @@ internal fun ProfileAvatar(name: String, colorHex: String, size: Dp, ring: Color
                 .then(if (ring == Color.Transparent) Modifier else Modifier.border(2.5.dp, ring, CircleShape)),
             contentAlignment = Alignment.Center,
         ) {
-            Text(name.take(1).uppercase().ifBlank { "?" }, color = Color.White, fontSize = (size.value * 0.4f).sp, fontWeight = FontWeight.Bold)
+            if (picture != null) MugiProfilePicture(picture, colorHex, Modifier.fillMaxSize())
+            else Text(name.take(1).uppercase().ifBlank { "?" }, color = Color.White, fontSize = (size.value * 0.4f).sp, fontWeight = FontWeight.Bold)
         }
         if (badge) Box(
             Modifier.align(Alignment.BottomEnd).size(size * 0.3f).clip(CircleShape).background(MugiGlass.Panel).border(1.dp, MugiGlass.Edge, CircleShape),
@@ -160,9 +161,9 @@ internal fun ProfileButton(label: String, enabled: Boolean = true, danger: Boole
 
 /** Big avatar preview, centred, used by Add and Edit. */
 @Composable
-internal fun ProfileAvatarHeader(name: String, colorHex: String) {
+internal fun ProfileAvatarHeader(name: String, colorHex: String, picture: String? = null) {
     Box(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), contentAlignment = Alignment.Center) {
-        ProfileAvatar(name.ifBlank { "+" }, colorHex, 112.dp, badge = true)
+        ProfileAvatar(name.ifBlank { "+" }, colorHex, 112.dp, badge = true, picture = picture)
     }
 }
 

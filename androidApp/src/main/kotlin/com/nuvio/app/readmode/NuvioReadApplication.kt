@@ -464,6 +464,7 @@ class NuvioReadApplication : App() {
             store.profiles(app).map { com.nuvio.app.mugi.MugiLocalProfiles.Profile(it.id, it.name, it.colorHex, it.kind.name, it.hasPin) }
         }
         p.activeId = { store.activeId(app) }
+        com.nuvio.app.mugi.MugiProfilePhotos.install(app)
         p.checkPin = { id, pin -> store.checkPin(app, id, pin) }
         p.lockedSeconds = { store.lockedForSeconds(app) }
         p.setPin = { id, pin -> store.setPin(app, id, pin) }
@@ -477,7 +478,7 @@ class NuvioReadApplication : App() {
             store.create(app, name, color, if (kids) eu.kanade.tachiyomi.mugi.MugiProfileStore.Kind.KIDS else eu.kanade.tachiyomi.mugi.MugiProfileStore.Kind.ADULT).id
         }
         p.rename = { id, name, color -> store.rename(app, id, name, color) }
-        p.delete = { id -> if (id != store.activeId(app)) store.delete(app, id) }
+        p.delete = { id -> if (id != store.activeId(app)) { store.delete(app, id); com.nuvio.app.mugi.MugiProfilePictures.set(id, null) } }
         p.adultContent = { id -> store.profiles(app).firstOrNull { it.id == id }?.adultContent == true }
         p.setAdultContent = { id, on -> store.setAdultContent(app, id, on) }
         p.needsWelcome = { store.needsWelcome(app) }

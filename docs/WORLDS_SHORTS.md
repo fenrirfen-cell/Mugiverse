@@ -43,3 +43,11 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
 - **Limits**: carry on reopens the last page (the exact second is up to the site); some sites refuse to play inside an
   app; a site's picture is whatever it gives as og:image.
 - **Not built**: holding Worlds to jump to the last world; the Pet world (idea only).
+- **Shorts update button** (owner-approved mockup, Dec 22): `ShortsUpdate.kt`, top right of the page. Same shared updater as Cinema's bell.
+- **Clear browsing data** (owner, Dec 22): `ShortsBrowsing.kt`. Shorts uses its own WebView profile (`shorts-<person>`), so clearing it never
+  signs anyone out of a Library source. WebView usage statistics are off in the manifest; Safe Browsing stays on.
+- **Profile picker** (owner-approved animation "F2", Dec 22): `mugi/MugiSlantedPicker.kt` (strips; maths in `MugiSlant`, tested),
+  `mugi/MugiProfilePictures.kt` (12 own-drawn faces `drawable/face_*.webp`, or a photo), androidMain `MugiProfilePhotoHost.kt`. Pictures are kept
+  for all profiles together. PIN, Add and Manage rules are unchanged in `MugiProfileChooser`.
+- **Next: timer** (owner-approved mockups, Dec 22): sun/moon screen opened from "Where to?"; a floating button in the reader and player that comes
+  and goes with the menu; while a timer runs it stays see-through (level 2, slider), draggable, one spot for reading (bottom right) and one for watching (top right).
