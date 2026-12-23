@@ -93,3 +93,4 @@ Watch Party in the player: one slim bar that hides with the controls, timing pan
 36b: same, after a compile fix
 37: Library cover, one bar with a centered Open Library (2026-12-23)
 37b: same, Worlds circle matches (2026-12-23)
+37c: same, bubble glass (2026-12-23)

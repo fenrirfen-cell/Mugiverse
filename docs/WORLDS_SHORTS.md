@@ -58,4 +58,4 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
   Lock, `LibraryCoverRule`). Not a lock: one tap opens it. Closes on a fresh start and after more than a minute away from MugiVerse (not when going to
   Cinema or Shorts, not in the middle of a chapter). `Vault.readHidden()` keeps reading off Worlds and Cinema while it's closed. Drawn under
   the opening animation and the profile picker. The picture is two files: `mugi_library_cover_sky` and `mugi_library_cover_book`.
-  Dec 23 (owner): `ClearWaterReadBar(cover = true)` is the only button (blue bar: Worlds circle + "Open Library" centered on the screen); no header title, no second button.
+  Dec 23 (owner): `ClearWaterReadBar(cover = true)` is the only button (bubble glass, `coverBubbleGlass`: Worlds bubble + "Open Library" centered on the screen); no header title, no second button.
