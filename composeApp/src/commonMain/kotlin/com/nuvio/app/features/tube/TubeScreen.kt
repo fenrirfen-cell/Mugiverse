@@ -240,7 +240,7 @@ private fun TubeHistory() {
         if (TubeBridge.signedIn.value) TubeMine.refresh() else TubeMine.forget()
     }
     val today = VoyageBridge.localDay(nowMs())
-    val days = remember(data.watched, yours, signedIn, today) { TubeMine.days(if (signedIn) yours else TubeMine.State(), data.watched, today, VoyageBridge::localDay) }
+    val days = remember(data.watched, yours, signedIn, today) { TubeMine.days(if (signedIn) yours else TubeMine.State(), data.watched, today) { VoyageBridge.localDay(it) } }
     // what your YouTube history doesn't have yet
     val sendable = remember(data.watched, yours, today) {
         val there = yours.rows.map { it.video.id }.toSet()

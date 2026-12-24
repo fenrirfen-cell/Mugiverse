@@ -113,3 +113,4 @@ Watch Party in the player: one slim bar that hides with the controls, timing pan
 53: Tube, premium look, history, YouTube sign-in test (2026-12-24)
 54: Shorts full screen, MugiTube name and update button (2026-12-24)
 55: MugiTube, own YouTube picks and history, dates, taste, own bar (2026-12-24)
+55b: MugiTube, build fix (2026-12-24)
