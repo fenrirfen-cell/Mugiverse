@@ -820,7 +820,6 @@ internal fun MainTabsDestination(
                     androidx.compose.runtime.LaunchedEffect(selectedTab, shortsShown, tubeShown) { com.nuvio.app.readmode.FenrirBarScroll.reset() }
                     val mugiArt = com.nuvio.app.mugi.rememberMugiArt()
                     val inAni = mugiMode == com.nuvio.app.mugi.MugiMode.ANI_DRAMA
-                    val mugiListIcon = org.jetbrains.compose.resources.painterResource(Res.drawable.sidebar_library)
                     val mugiHomeLabel = stringResource(Res.string.compose_nav_home)
                     Box(
                         modifier = Modifier
@@ -898,7 +897,7 @@ internal fun MainTabsDestination(
                                     label = "My List",
                                     selected = here && selectedTab == AppScreenTab.Library,
                                     onClick = { onTabSelected(AppScreenTab.Library) },
-                                    painter = mugiListIcon,
+                                    icon = Icons.Rounded.Bookmark,
                                 ),
                                 com.nuvio.app.mugi.MugiNavItem(
                                     label = "Profile",

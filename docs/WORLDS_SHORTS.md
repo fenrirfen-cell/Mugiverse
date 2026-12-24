@@ -167,3 +167,15 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
 - Dates: YouTube writes "3d ago" now, `TubeRules.whenWas` reads both ways. Its history has no dates.
 - `TubeBar`: Home, Search, History, Saved, Worlds. Profile isn't in it (owner). A friend's invitation still shows the usual island. The player wasn't touched (owner sees few ads and wants to keep that).
 - Speed (beta 56): Home used to wait for everything. Now the last Home is kept (`mugi_tube_home`), YouTube's picks show as soon as they arrive, and an empty page gets the phone's own picks after 4 s. Newer picks only replace the list at the top; while you scroll they wait. `TubeReader` has a page each for Home and History and reads as soon as `ytInitialData` is there.
+
+### One bar in every world (owner-approved mockups, Dec 24)
+
+- `MugiWorldBar` draws Watch (violet), Shorts (pink) and MugiTube (the video's colors); no glow around it (owner). The old island (`MugiFoldCinemaDock`) only shows for a friend's invitation.
+- Library (`ReadFoldDock` in the tsundoku part): the wheel on top, then Library, Browse, Updates, History and Worlds. The row with those three at the top of the page is gone; Friends moved to the page's ⋮ menu. Tapping Library while you're there, or near the star, puts the wheel away; `MugiReadWheelRow` remembers it. Holding the wheel still opens the Private Library. The closed cover keeps its sky glass.
+
+### Shorts, more like a browser (owner, Dec 24)
+
+- Pull down at the top to refresh (`ShortsWebView`): starts only when the page itself has nothing left to scroll, never while a video fills the screen.
+- `ShortsData.withTabAt(keep)`: a drama whose video played keeps a tab of its own when you go on to another drama or the site's own page. The same drama is never in two tabs. 8 tabs, of which at most 5 stay loaded.
+- Holding a link: open in a new tab, or copy its address. Tapping the site's name in the top bar: copy, paste or type an address (checked like a new site; another site opens in a new tab).
+- The + sheet has Add a site, with the same form as the Shorts page (`AddSiteForm`).

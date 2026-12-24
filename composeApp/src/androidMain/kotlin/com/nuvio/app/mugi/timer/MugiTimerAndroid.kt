@@ -123,7 +123,7 @@ object MugiTimerAndroid {
             .setCategory(if (watch) NotificationCompat.CATEGORY_STOPWATCH else NotificationCompat.CATEGORY_PROGRESS)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setContentIntent(openApp())
         if (s.paused) {
-            b.setShowWhen(false).setContentText((if (watch) TimerText.count(s.counted) else TimerText.left(s.left) + " left") + " · paused").addAction(0, "Carry on", act(RESUME))
+            b.setShowWhen(false).setContentText((if (watch) TimerText.count(s.counted) else TimerText.left(s.left) + " left") + " · paused").addAction(0, "Resume", act(RESUME))
         } else {
             b.setUsesChronometer(true).setShowWhen(true)
             if (watch) b.setWhen(now - s.countedAt(now)) else b.setWhen(s.endsAt).setChronometerCountDown(true).setContentText("Rings at ${MugiTimerBridge.clock?.invoke(s.endsAt).orEmpty()}")

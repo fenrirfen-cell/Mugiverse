@@ -39,7 +39,7 @@ internal object ShortsTabs {
         val m = ActivityManager.MemoryInfo()
         (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(m)
         val gb = m.totalMem / 1_073_741_824f
-        return if (m.lowMemory || gb < 3.5f) 2 else if (gb < 5.5f) 3 else ShortsData.TABS
+        return if (m.lowMemory || gb < 3.5f) 2 else if (gb < 5.5f) 3 else 5
     }
 
     private fun sleep(id: String) {

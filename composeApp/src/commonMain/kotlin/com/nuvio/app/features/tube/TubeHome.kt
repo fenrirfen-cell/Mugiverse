@@ -334,7 +334,7 @@ private fun Small(v: TubeVideo, modifier: Modifier) {
         VideoPicture(v, Modifier.fillMaxWidth().aspectRatio(16f / 9f), 18.dp)
         Text(v.title, color = MugiModern.Text, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 9.dp))
         Text(v.channel, color = TubeColors.Soft, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
-        Posted("", viewsOf(v), v.at)
+        Posted("", viewsOf(v), v.at, Modifier.padding(bottom = 9.dp))
     }
 }
 

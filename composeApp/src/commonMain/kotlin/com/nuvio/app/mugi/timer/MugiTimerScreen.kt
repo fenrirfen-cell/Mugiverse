@@ -323,7 +323,7 @@ private fun RunPage(state: TimerState, look: SkyLook, night: Boolean, low: Boole
         if (!low) Spacer(Modifier.height(34.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Big("Cancel", look, false) { MugiTimer.stop() }
-            Big(if (state.paused) "Carry on" else "Pause", look, true) { if (state.paused) MugiTimer.resume() else MugiTimer.pause() }
+            Big(if (state.paused) "Resume" else "Pause", look, true) { if (state.paused) MugiTimer.resume() else MugiTimer.pause() }
         }
     }
 }
@@ -358,7 +358,7 @@ private fun WatchPage(state: TimerState, look: SkyLook, low: Boolean, modifier: 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             when {
                 !on -> Big("Start", look, true) { MugiTimer.startWatch() }
-                state.paused -> { Big("Reset", look, false) { MugiTimer.stop() }; Big("Carry on", look, true) { MugiTimer.resume() } }
+                state.paused -> { Big("Reset", look, false) { MugiTimer.stop() }; Big("Resume", look, true) { MugiTimer.resume() } }
                 else -> { Big("Lap", look, false) { MugiTimer.lap() }; Big("Stop", look, true) { MugiTimer.pause() } }
             }
         }

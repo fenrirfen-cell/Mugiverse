@@ -207,7 +207,7 @@ private fun QuickPanel(state: TimerState, reading: Boolean, now: Long, modifier:
                     Box(Modifier.fillMaxWidth((state.leftAt(now).toFloat() / state.total.coerceAtLeast(1)).coerceIn(0f, 1f)).height(4.dp).clip(CircleShape).background(Color(0xFFB7B7C5)))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Chip(if (state.paused) "Carry on" else "Pause") { if (state.paused) MugiTimer.resume() else MugiTimer.pause() }
+                    Chip(if (state.paused) "Resume" else "Pause") { if (state.paused) MugiTimer.resume() else MugiTimer.pause() }
                     Chip("+ 10") { MugiTimer.add(600_000) }
                     Chip("Stop") { MugiTimer.stop(); onDone() }
                 }
@@ -215,7 +215,7 @@ private fun QuickPanel(state: TimerState, reading: Boolean, now: Long, modifier:
             TimerKind.WATCH -> {
                 Text(TimerText.count(state.countedAt(now)), color = Color.White, style = Digits, fontSize = 34.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp, bottom = 10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Chip(if (state.paused) "Carry on" else "Pause") { if (state.paused) MugiTimer.resume() else MugiTimer.pause() }
+                    Chip(if (state.paused) "Resume" else "Pause") { if (state.paused) MugiTimer.resume() else MugiTimer.pause() }
                     Chip("Laps") { onPage(true) }
                     Chip("Stop") { MugiTimer.stop(); onDone() }
                 }

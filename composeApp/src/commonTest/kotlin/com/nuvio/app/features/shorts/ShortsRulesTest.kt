@@ -288,10 +288,34 @@ class ShortsRulesTest {
     }
 
     @Test
-    fun theSixthTabReplacesTheOneNotUsedLongest() {
-        val full = tabbed("A", "B", "C", "D", "E").withFront("tA", 100)
-        val d = full.withOpened("https://one.example/watch/F-1", "One", "tF", at = 200)
-        assertEquals(listOf("tA", "tC", "tD", "tE", "tF"), d.tabs.map { it.id })
+    fun theNinthTabReplacesTheOneNotUsedLongest() {
+        val full = tabbed("A", "B", "C", "D", "E", "F", "G", "H").withFront("tA", 100)
+        val d = full.withOpened("https://one.example/watch/I-1", "One", "tI", at = 200)
+        assertEquals(listOf("tA", "tC", "tD", "tE", "tF", "tG", "tH", "tI"), d.tabs.map { it.id })
+    }
+
+    @Test
+    fun aDramaYouWatchedStaysOpenWhenYouGoOn() {
+        fun drama(name: String, ep: Int = 1) = ShortDrama("https://one.example/watch/$name-$ep", name, "One", "Episode $ep")
+        val a = tabbed("A")
+        // another drama in the same tab: the one you watched keeps a tab of its own, right before it
+        val b = a.withTabAt("tA", drama("B").url, drama("B"), keep = "new")
+        assertEquals(listOf("new" to "A", "tA" to "B"), b.tabs.map { it.id to it.title })
+        assertEquals("https://one.example/watch/A-1", b.tabs.first().url)
+        assertEquals("tA", b.front)
+        // the next episode is no reason for a new tab, and neither is a drama you didn't watch
+        assertEquals(1, a.withTabAt("tA", drama("A", 2).url, drama("A", 2), keep = "new").tabs.size)
+        assertEquals(listOf("B"), a.withTabAt("tA", drama("B").url, drama("B")).tabs.map { it.title })
+        // over the site's own page, and only one of those
+        val home = a.withTabAt("tA", "https://one.example/", null, keep = "new")
+        assertEquals(listOf("A", ""), home.tabs.map { it.title })
+        val twice = tabbed("A").withOpened("https://one.example/", "One", "site", at = 50).withFront("tA", 60).withTabAt("tA", "https://one.example/", null, keep = "new")
+        assertEquals(listOf("new", "tA"), twice.tabs.map { it.id })
+        // going back to it doesn't open it twice
+        assertEquals(listOf("tA" to "A"), home.withTabAt("tA", drama("A").url, drama("A")).tabs.map { it.id to it.title })
+        // never more than there's room for, and the new ones stay
+        val full = tabbed("A", "B", "C", "D", "E", "F", "G", "H").let { it.withTabAt("tH", drama("I").url, drama("I"), keep = "new") }
+        assertEquals(listOf("tB", "tC", "tD", "tE", "tF", "tG", "new", "tH"), full.tabs.map { it.id })
     }
 
     @Test

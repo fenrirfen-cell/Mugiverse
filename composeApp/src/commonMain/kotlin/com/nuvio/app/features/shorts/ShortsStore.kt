@@ -93,15 +93,27 @@ data class ShortsData(
         // the one you leave was in use until now
         copy(front = id, tabs = tabs.map { if (it.id == id) it.copy(used = at) else if (it.id == front) it.copy(used = at - 1) else it })
 
-    /** The tab moved on: another episode, another drama, or back to the site's own page ([drama] = null). */
-    fun withTabAt(id: String, url: String, drama: ShortDrama?): ShortsData {
+    /**
+     * The tab moved on: another episode, another drama, or back to the site's own page ([drama] = null).
+     *
+     * [keep]: you watched the drama that was in it, so when you go on to something else that one stays open as a tab of
+     * its own with this id, right before this one (owner, Dec 24). Nothing ends up in two tabs.
+     */
+    fun withTabAt(id: String, url: String, drama: ShortDrama?, keep: String? = null): ShortsData {
         if (!ShortsRules.isWeb(url)) return this
-        return copy(
-            tabs = tabs.map { t ->
-                if (t.id != id) t
-                else t.copy(url = url, title = drama?.title.orEmpty(), episode = drama?.episode, image = drama?.let { d -> d.image ?: t.image?.takeIf { t.isOn(d) } })
-            },
-        )
+        val old = tabs.firstOrNull { it.id == id } ?: return this
+        val now = old.copy(url = url, title = drama?.title.orEmpty(), episode = drama?.episode, image = drama?.let { d -> d.image ?: old.image?.takeIf { old.isOn(d) } })
+        val left = keep != null && old.title.isNotEmpty() && (drama == null || !old.isOn(drama))
+        val all = tabs.flatMap { t ->
+            when {
+                t.id == id -> listOfNotNull(if (left) old.copy(id = keep!!, used = old.used - 1) else null, now)
+                // the same drama is open in another tab already; or the site's own page, now that this tab shows it
+                drama != null && t.isOn(drama) -> emptyList()
+                left && drama == null && t.title.isEmpty() && ShortsRules.sameSite(ShortsRules.hostOf(t.url), ShortsRules.hostOf(url)) -> emptyList()
+                else -> listOf(t)
+            }
+        }
+        return copy(tabs = if (all.size > TABS) all - all.filterNot { it.id == id || it.id == keep || it.id == front }.minBy { it.used } else all)
     }
 
     /** Closing the one in front brings back the one you had before it. */
@@ -154,7 +166,7 @@ data class ShortsData(
 
     fun withoutSite(site: ShortSite): ShortsData = copy(sites = sites.filterNot { it.url == site.url })
 
-    /** You're on [drama] now: it's what "Carry on" opens, and a saved drama remembers the newest episode. */
+    /** You're on [drama] now: it's what "Resume" opens, and a saved drama remembers the newest episode. */
     fun opened(drama: ShortDrama): ShortsData {
         val image = drama.image ?: listOfNotNull(last).plus(saved).plus(recent).firstOrNull { it.sameAs(drama) && it.image != null }?.image
         val now = drama.copy(image = image)
@@ -175,7 +187,7 @@ data class ShortsData(
 
     companion object {
         const val RECENT = 20
-        const val TABS = 5
+        const val TABS = 8
     }
 }
 
@@ -213,12 +225,13 @@ object ShortsStore {
     fun listenAway(on: Boolean) = change { it.copy(listenAway = on) }
     fun allowAdsOn(host: String, ok: Boolean) = change { it.withAdsOn(host, ok) }
     fun openTab(url: String, site: String): ShortTab {
-        change { it.withOpened(url, site, id = "t" + nowMs().toString(36) + kotlin.random.Random.nextInt(1_000), at = nowMs()) }
+        change { it.withOpened(url, site, id = newId(), at = nowMs()) }
         return _state.value.tabs.first { it.id == _state.value.front }
     }
     fun switchTab(id: String) = change { it.withFront(id, nowMs()) }
     fun closeTab(id: String) = change { it.withoutTab(id) }
-    fun atTab(id: String, url: String, drama: ShortDrama?) = change { it.withTabAt(id, url, drama) }
+    fun atTab(id: String, url: String, drama: ShortDrama?, keep: Boolean = false) = change { it.withTabAt(id, url, drama, if (keep) newId() else null) }
+    private fun newId() = "t" + nowMs().toString(36) + kotlin.random.Random.nextInt(1_000)
     fun shieldExplained() = change { it.copy(knowsShield = true) }
     fun placeStrip(spot: ShortsStrip.Spot) = change { it.copy(stripLeft = spot.left, stripDown = spot.down, stripTucked = spot.tucked) }
     fun tuckStrip(tucked: Boolean) = change { it.copy(stripTucked = tucked) }

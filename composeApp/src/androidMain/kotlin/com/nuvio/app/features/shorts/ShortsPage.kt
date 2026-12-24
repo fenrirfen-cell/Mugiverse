@@ -68,6 +68,10 @@ internal class ShortsPage(start: Context, tab: ShortTab) {
     private val guardScript = ShortsGuard.script(guardWord)
     val speed = ShortsSpeedControl()
     private var toldFake = false
+    /** The drama you really watched here (its video played), not one you only passed by. */
+    private var watched = ""
+    /** You held a link on the page: what to do with it is asked on the screen. */
+    var held by mutableStateOf<String?>(null)
     /** You opened this address yourself and the page isn't there yet: it may still forward to the site's real address. */
     private var arriving = true
     private var pending: Runnable? = null
@@ -168,10 +172,34 @@ internal class ShortsPage(start: Context, tab: ShortTab) {
             WebViewCompat.addDocumentStartJavaScript(this, guardScript, setOf("*"))
         }
         speed.listen(this)
-        speed.changed = { ShortsListenService.changed() }
+        speed.changed = { if (speed.playing) drama?.let { watched = it.title }; ShortsListenService.changed() }
+        pullable = { !speed.big && !failed }
+        refresh = { reloadPage() }
+        setOnLongClickListener {
+            val kind = hitTestResult.type
+            if (kind != WebView.HitTestResult.SRC_ANCHOR_TYPE && kind != WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) return@setOnLongClickListener false
+            requestFocusNodeHref(Handler(Looper.getMainLooper()) { m -> m.data.getString("url")?.takeIf { !gone && ShortsRules.isWeb(it) }?.let { held = it }; true }.obtainMessage())
+            true
+        }
         webViewClient = Pages()
         webChromeClient = Chrome()
         setDownloadListener { _, _, _, _, _ -> stop("Download stopped", "This site tried to save a file on your phone", null) }
+    }
+
+    fun reloadPage() { failed = false; web.reload() }
+
+    /** An address you typed, pasted or picked yourself. */
+    fun go(url: String) {
+        arriving = true
+        failed = false
+        web.loadUrl(url)
+    }
+
+    /** Tells the tabs where this page is. A drama you watched here stays open when you go on to something else. */
+    private fun tell(url: String, d: ShortDrama?) {
+        val before = ShortsStore.state.value.tabs.firstOrNull { it.id == id }?.title.orEmpty()
+        ShortsStore.atTab(id, url, d, keep = before.isNotEmpty() && before == watched)
+        if (d == null || d.title != watched) watched = if (d != null && speed.playing) d.title else ""
     }
 
     private inner class Pages : WebViewClient() {
@@ -350,15 +378,15 @@ internal class ShortsPage(start: Context, tab: ShortTab) {
         val job = Runnable {
             val url = view.url ?: return@Runnable
             if (gone || failed || view !== web) { drama = null; return@Runnable }
-            if (!ShortsRules.isDramaPage(url)) { drama = null; ShortsStore.atTab(id, url, null); return@Runnable }
+            if (!ShortsRules.isDramaPage(url)) { drama = null; tell(url, null); return@Runnable }
             val title = view.title.orEmpty()
             view.evaluateJavascript(PICTURE) { result ->
                 if (gone || view.url != url) return@evaluateJavascript
                 val picture = runCatching { JSONTokener(result).nextValue() as? String }.getOrNull()?.takeIf { it.startsWith("https://") && it.length < 1_000 }
                 val d = ShortDrama(url = url, title = ShortsRules.cleanTitle(title, site), site = site, episode = ShortsRules.episodeOf(title), image = picture)
                 drama = d
-                ShortsStore.atTab(id, url, d)
-                // only what you're looking at goes on Carry on
+                tell(url, d)
+                // only what you're looking at goes on the Resume card
                 if (screen?.shows(this) == true) ShortsStore.opened(d)
                 ShortsListenService.changed()
             }

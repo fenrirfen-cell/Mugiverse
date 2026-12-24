@@ -164,7 +164,7 @@ fun ShortsScreen(modifier: Modifier = Modifier) {
                     SettingsButton { settings = true }
                 }
             }
-            data.last?.let { d -> item(key = "last") { CarryOnCard(d, data.labelOn(d.url, d.site), { open(d) }) { asking = Ask("Take ${d.title} off Carry on?") { ShortsStore.forgetLast() } } } }
+            data.last?.let { d -> item(key = "last") { CarryOnCard(d, data.labelOn(d.url, d.site), { open(d) }) { asking = Ask("Take ${d.title} off the Resume card?") { ShortsStore.forgetLast() } } } }
             if (data.sites.isEmpty()) {
                 item(key = "first") { FirstSiteCard { adding = true } }
             } else {
@@ -172,7 +172,7 @@ fun ShortsScreen(modifier: Modifier = Modifier) {
                 item(key = "sites") {
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp - (TileWidth - 60.dp) / 2)) {
                         items(data.shelf(), key = { it.url }) { s -> SiteTile(s, { ShortsBridge.open?.invoke(s.url, s.name) }) { held = s } }
-                        item(key = "add-a-site") { AddTile { adding = true } }
+                        item(key = "add-a-site") { AddTile("Add") { adding = true } }
                     }
                 }
             }
@@ -277,7 +277,7 @@ private fun RenameDialog(site: ShortSite, onDone: () -> Unit) {
 }
 
 @Composable
-private fun fieldColors() = OutlinedTextFieldDefaults.colors(
+internal fun fieldColors() = OutlinedTextFieldDefaults.colors(
     focusedBorderColor = ShortsColors.Rose, focusedLabelColor = ShortsColors.Rose, cursorColor = ShortsColors.Rose,
     unfocusedBorderColor = Color(0x66FFFFFF), unfocusedLabelColor = MugiModern.Muted,
     focusedTextColor = MugiModern.Text, unfocusedTextColor = MugiModern.Text, errorTextColor = MugiModern.Text,
@@ -314,7 +314,7 @@ private fun CarryOnCard(d: ShortDrama, site: String, onOpen: () -> Unit, onHold:
     val shape = RoundedCornerShape(20.dp)
     Box(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 220.dp).clip(shape).background(Color(0xFF1A0713)).border(1.dp, Color(0x33FFFFFF), shape)
-            .combinedClickable(onClickLabel = "Carry on with ${d.title}", onLongClickLabel = "Remove", onLongClick = onHold, onClick = onOpen),
+            .combinedClickable(onClickLabel = "Resume ${d.title}", onLongClickLabel = "Remove", onLongClick = onHold, onClick = onOpen),
     ) {
         Box(Modifier.matchParentSize(), contentAlignment = Alignment.CenterEnd) { ShortsArt(d.image, Modifier.fillMaxHeight().fillMaxWidth(0.7f)) }
         Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0.3f to Color(0xFF1A0713), 0.7f to Color(0x801A0713), 1f to Color(0x331A0713))))
@@ -323,7 +323,7 @@ private fun CarryOnCard(d: ShortDrama, site: String, onOpen: () -> Unit, onHold:
             Spacer(Modifier.height(6.dp))
             Text(if (d.episode != null) "${d.episode} on $site" else site, color = Color(0xFFE9DCE6), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(14.dp))
-            RosePill("Carry on", Icons.Rounded.PlayArrow, onOpen)
+            RosePill("Resume", Icons.Rounded.PlayArrow, onOpen)
         }
     }
 }
@@ -404,12 +404,29 @@ private fun SiteTile(site: ShortSite, onOpen: () -> Unit, onHold: () -> Unit) {
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Rounded.PushPin, "Pinned", tint = ShortsColors.Ink, modifier = Modifier.size(14.dp)) }
         }
-        Text(site.label, color = MugiModern.Text, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        SiteName(site.label)
+    }
+}
+
+/** A long name gets smaller letters instead of losing its last one to the next line. */
+@Composable
+internal fun SiteName(name: String) {
+    val longest = name.split(' ').maxOf { it.length }
+    Text(
+        name, color = MugiModern.Text, fontSize = (if (longest <= 10) 13f else (130f / longest).coerceAtLeast(9.5f)).sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center,
+        maxLines = if (' ' in name.trim()) 2 else 1, overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+internal fun SoftPill(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(modifier.heightIn(min = 46.dp).clip(CircleShape).background(ShortsColors.Rose.copy(alpha = 0.2f)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+        Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
 @Composable
-private fun AddTile(onClick: () -> Unit) {
+internal fun AddTile(label: String, onClick: () -> Unit) {
     Column(
         Modifier.width(TileWidth).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = "Add a site", onClick = onClick).padding(top = 7.dp, bottom = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp),
@@ -424,7 +441,7 @@ private fun AddTile(onClick: () -> Unit) {
             },
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Rounded.Add, null, tint = ShortsColors.Rose, modifier = Modifier.size(26.dp)) }
-        Text("Add", color = ShortsColors.Rose, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(label, color = ShortsColors.Rose, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -495,7 +512,15 @@ private fun FirstSiteCard(onAdd: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddSiteSheet(onDone: () -> Unit) {
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    NuvioModalBottomSheet(onDismissRequest = onDone, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = ShortsColors.Panel, contentColor = MugiModern.Text) {
+        Column(Modifier.imePadding().navigationBarsPadding().padding(bottom = 20.dp)) { AddSiteForm(onDone = onDone) }
+    }
+}
+
+/** The form itself, also in the + sheet while you watch. */
+@Composable
+internal fun AddSiteForm(onAdded: (url: String, name: String) -> Unit = { _, _ -> }, onDone: () -> Unit) {
+    @Suppress("DEPRECATION") val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     val blockAds = ShortsStore.state.collectAsState().value.blockAds
     var link by rememberSaveable { mutableStateOf("") }
@@ -525,9 +550,8 @@ private fun AddSiteSheet(onDone: () -> Unit) {
         }
     }
 
-    NuvioModalBottomSheet(onDismissRequest = onDone, sheetState = sheet, containerColor = ShortsColors.Panel, contentColor = MugiModern.Text) {
         Column(
-            Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(start = 18.dp, end = 18.dp, bottom = 20.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 18.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text("Add a site", color = MugiModern.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
@@ -537,6 +561,13 @@ private fun AddSiteSheet(onDone: () -> Unit) {
                 label = { Text("Link") },
                 singleLine = true,
                 isError = problem != null,
+                trailingIcon = {
+                    TextButton(onClick = {
+                        val copied = clipboard.getText()?.text?.trim().orEmpty().take(2_000)
+                        found = null
+                        if (copied.isEmpty()) problem = "Nothing copied yet" else { link = copied; problem = null }
+                    }) { Text("Paste", color = ShortsColors.Rose, fontWeight = FontWeight.Bold) }
+                },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go, autoCorrectEnabled = false),
                 keyboardActions = KeyboardActions(onGo = { check() }),
                 shape = RoundedCornerShape(14.dp),
@@ -570,8 +601,7 @@ private fun AddSiteSheet(onDone: () -> Unit) {
             } else {
                 val f = found
                 if (f == null) RosePill("Check the link", null, { check() }, Modifier.fillMaxWidth(), enabled = link.isNotBlank())
-                else RosePill("Add ${f.name}", null, { ShortsStore.addSite(f.url, f.name); onDone() }, Modifier.fillMaxWidth())
+                else RosePill("Add ${f.name}", null, { ShortsStore.addSite(f.url, f.name); onDone(); onAdded(f.url, f.name) }, Modifier.fillMaxWidth())
             }
         }
-    }
 }

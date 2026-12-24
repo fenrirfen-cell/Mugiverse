@@ -403,10 +403,10 @@ fun ClearWaterBar(
     val sideTarget = MugiMode.READ.takeIf { shown != MugiMode.READ && canEnter(it) }
     // design handoff (Modern Cinema): the Fold dock — Library circle + the four tabs, clear glass, compacts on scroll
     val foldDock = modern && MugiAether.on && shown != MugiMode.READ
-    // a friend's invitation takes over the usual island, in MugiTube too
+    // a friend's invitation takes over the usual island
     val invited by com.nuvio.app.friends.FriendsBridge.islandInvite.collectAsStateWithLifecycle()
-    if (foldDock && tubeBar && invited == null) {
-        com.nuvio.app.features.tube.TubeBar(rowFor(shown).items, enabled = !busy && !popoverOpen) { if (!busy) MugiWorlds.openDeck(barWorld) }
+    if (foldDock && invited == null) {
+        MugiWorldBar(barWorld, rowFor(shown).items, enabled = !busy && !popoverOpen) { if (!busy) MugiWorlds.openDeck(barWorld) }
     } else if (foldDock) {
         val world by MugiWorlds.current.collectAsStateWithLifecycle()
         MugiFoldCinemaDock(

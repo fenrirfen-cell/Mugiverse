@@ -19,6 +19,9 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.View
 import android.webkit.WebView
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.app.ServiceCompat
 
 /**
@@ -30,6 +33,50 @@ internal class ShortsWebView(context: Context) : WebView(context) {
         private set
 
     fun keepPlaying() { listening = true }
+
+    // --- pull down at the top of a page to refresh it, like in a browser (owner, Dec 24)
+
+    /** How far you've pulled: 1 = let go and it refreshes. */
+    var pull by mutableFloatStateOf(0f)
+        private set
+    var pullable: () -> Boolean = { false }
+    var refresh: () -> Unit = {}
+    private var downY = 0f
+    private var lastX = 0f
+    private var lastY = 0f
+    private var downX = 0f
+    /** Where the page had no more to scroll and the pull began; below 0 = not pulling. */
+    private var pullFrom = -1f
+    private var single = false
+
+    /** Only when the page itself didn't use the movement: a list inside it or a player that you swipe keeps working. */
+    override fun onOverScrolled(scrollX: Int, scrollY: Int, clampedX: Boolean, clampedY: Boolean) {
+        super.onOverScrolled(scrollX, scrollY, clampedX, clampedY)
+        val down = lastY - downY
+        if (clampedY && scrollY <= 0 && single && pullFrom < 0 && down > 0 && down > kotlin.math.abs(lastX - downX) && pullable()) pullFrom = lastY
+    }
+
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+        when (event.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> { downX = event.x; downY = event.y; lastX = event.x; lastY = event.y; single = true; stopPull() }
+            android.view.MotionEvent.ACTION_POINTER_DOWN -> { single = false; stopPull() }
+            android.view.MotionEvent.ACTION_MOVE -> {
+                lastX = event.x
+                lastY = event.y
+                if (pullFrom >= 0) pull = ((event.y - pullFrom) / (130 * resources.displayMetrics.density)).coerceIn(0f, 1.25f)
+            }
+            android.view.MotionEvent.ACTION_UP -> {
+                val go = pull >= 1f && pullable()
+                stopPull()
+                if (go) { performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK); refresh() }
+            }
+            android.view.MotionEvent.ACTION_CANCEL -> stopPull()
+        }
+        return super.onTouchEvent(event)
+    }
+
+    private fun stopPull() { pullFrom = -1f; pull = 0f }
 
     /** [gone]: you're still away, so the page has to know now; otherwise it's simply back on the screen. */
     fun ordinary(gone: Boolean) {

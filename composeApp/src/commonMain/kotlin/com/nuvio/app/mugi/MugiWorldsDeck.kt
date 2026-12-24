@@ -145,7 +145,7 @@ private fun worldCards(worlds: List<MugiWorld>, onContinue: ((ContinueWatchingIt
                     w, Sky, listOf(Color(0xFF1565D8), Color(0xFF0A2F78), Color(0xFF001134)),
                     title = item?.title ?: "Movies, shows, anime", line = ep,
                     progress = item?.let { it.resumeProgressFraction ?: it.progressFraction }?.takeIf { it.isFinite() && it > 0f && item?.isNextUp != true },
-                    image = item?.let { it.poster ?: it.imageUrl ?: it.background }, art = Res.drawable.worlds_watch, action = if (item == null) "Open" else "Carry on",
+                    image = item?.let { it.poster ?: it.imageUrl ?: it.background }, art = Res.drawable.worlds_watch, action = if (item == null) "Open" else "Resume",
                     carryOn = item?.let { i -> onContinue?.let { go -> { go(i) } } },
                 )
             }
@@ -170,7 +170,7 @@ private fun worldCards(worlds: List<MugiWorld>, onContinue: ((ContinueWatchingIt
                 WorldCard(
                     w, Pink, listOf(Color(0xFF8E3FA8), Color(0xFF45186B), Color(0xFF180829)),
                     title = d?.title ?: "Short dramas", line = d?.let { it.episode ?: it.site }, progress = null,
-                    image = if (d != null) d.image else shorts.saved.firstOrNull { it.image != null }?.image, art = Res.drawable.worlds_shorts, action = if (d == null) "Open" else "Carry on",
+                    image = if (d != null) d.image else shorts.saved.firstOrNull { it.image != null }?.image, art = Res.drawable.worlds_shorts, action = if (d == null) "Open" else "Resume",
                     carryOn = d?.let { x -> { ShortsBridge.open?.invoke(x.url, x.site); Unit } },
                 )
             }

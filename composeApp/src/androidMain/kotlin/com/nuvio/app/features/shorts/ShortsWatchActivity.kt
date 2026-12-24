@@ -64,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -89,6 +90,8 @@ import androidx.core.view.WindowInsetsControllerCompat
 class ShortsWatchActivity : ComponentActivity() {
     private var page by mutableStateOf<ShortsPage?>(null)
     private var choosing by mutableStateOf(false)
+    private var addressing by mutableStateOf(false)
+    private var adding by mutableStateOf(false)
     private var fullscreen by mutableStateOf<View?>(null)
     private var fullscreenDone: WebChromeClient.CustomViewCallback? = null
     private var crashedAt = 0L
@@ -112,6 +115,9 @@ class ShortsWatchActivity : ComponentActivity() {
                 val w = page?.web
                 when {
                     fullscreen != null -> leaveFullscreen()
+                    page?.held != null -> page?.held = null
+                    addressing -> addressing = false
+                    adding -> adding = false
                     choosing -> choosing = false
                     w != null && w.canGoBack() -> w.goBack()
                     else -> finish()
@@ -124,6 +130,9 @@ class ShortsWatchActivity : ComponentActivity() {
     /** Puts [tab] in front; the one before it pauses where it is. */
     private fun show(tab: ShortTab): Boolean {
         choosing = false
+        addressing = false
+        adding = false
+        page?.held = null
         val before = page
         if (before?.id == tab.id && !before.gone) return true
         leaveFullscreen()
@@ -140,6 +149,33 @@ class ShortsWatchActivity : ComponentActivity() {
         return true
     }
 
+    /** A site or drama in a tab of its own. */
+    private fun open(url: String, site: String) {
+        val tab = ShortsStore.openTab(url, site)
+        // it can be a tab that was open already, on another page of that site
+        if (show(tab) && tab.url != url && tab.title.isEmpty()) page?.go(url)
+    }
+
+    /** An address you typed or pasted: on this site in the same tab, anywhere else in a new one. Says what's wrong with it, if anything. */
+    private fun goTo(text: String): String? = when (val link = ShortsRules.checkLink(text)) {
+        is ShortsRules.LinkCheck.Stop -> link.reason
+        is ShortsRules.LinkCheck.Ok -> {
+            val here = page
+            addressing = false
+            if (here != null && ShortsRules.sameSite(here.host, link.host)) here.go(link.url) else open(link.url, link.name)
+            null
+        }
+    }
+
+    private fun copy(text: String) {
+        (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Address", text))
+        // newer phones show it themselves
+        if (android.os.Build.VERSION.SDK_INT < 33) Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun pasted(): String =
+        runCatching { (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()?.trim() }.getOrNull().orEmpty().take(2_000)
+
     private fun close(tab: ShortTab) {
         val front = page?.id == tab.id
         ShortsStore.closeTab(tab.id)
@@ -155,7 +191,7 @@ class ShortsWatchActivity : ComponentActivity() {
         val now = SystemClock.elapsedRealtime()
         val tab = ShortsStore.state.value.tabs.firstOrNull { it.id == p.id }
         if (tab == null || now - crashedAt < 20_000) {
-            Toast.makeText(this, "${p.name} stopped working. Open it again to carry on.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "${p.name} stopped working. Open it again to resume.", Toast.LENGTH_LONG).show()
             finish()
             return
         }
@@ -183,7 +219,7 @@ class ShortsWatchActivity : ComponentActivity() {
         runCatching { callback?.onCustomViewHidden() }
     }
 
-    /** Home: the top of your Shorts page (Carry on, Your sites, Saved), which is right behind this screen. */
+    /** Home: the top of your Shorts page (Resume, Your sites, Saved), which is right behind this screen. */
     private fun goHome() {
         com.nuvio.app.mugi.MugiWorlds.show(com.nuvio.app.mugi.MugiWorld.SHORTS)
         ShortsHome.toTop.value++
@@ -259,6 +295,7 @@ class ShortsWatchActivity : ComponentActivity() {
                         RosePill("Try again", null, { page.failed = false; view.reload() })
                     }
                     if (fullscreen == null && !page.failed) key(page) { ShortsSpeedLayer(page.speed, wide = false) }
+                    if (fullscreen == null) PullToRefresh(view, Modifier.align(Alignment.TopCenter))
                     StoppedNote(page, Modifier.align(Alignment.BottomCenter))
                     // only while a timer is on: this page has no menu that comes and goes
                     if (fullscreen == null) com.nuvio.app.mugi.timer.MugiTimerFloat(menuVisible = false, reading = false)
@@ -283,7 +320,22 @@ class ShortsWatchActivity : ComponentActivity() {
                 )
                 ShortsSpeedLayer(page.speed, wide = true)
             }
-            ShortsOpenAnother(data, choosing, onOpen = { url, site -> show(ShortsStore.openTab(url, site)) }) { choosing = false }
+            ShortsOpenAnother(data, choosing, onOpen = { url, site -> show(ShortsStore.openTab(url, site)) }, onAdd = { choosing = false; adding = true }) { choosing = false }
+            ShortsSheet(adding, { adding = false }) { AddSiteForm(onAdded = { url, name -> open(url, name) }) { adding = false } }
+            ShortsSheet(addressing, { addressing = false }) { ShortsAddress(view.url.orEmpty().ifEmpty { "https://${page.host}" }, ::copy, ::pasted, ::goTo) }
+            ShortsSheet(page.held != null, { page.held = null }) {
+                var last by remember { mutableStateOf("") }
+                page.held?.let { last = it }
+                val link = ShortsRules.checkLink(last)
+                ShortsHeld(
+                    last,
+                    onOpen = if (link is ShortsRules.LinkCheck.Ok && !ShortsGuard.isPopupAdHost(link.host) && !ShortsRules.opensStoreOrApp(link.url)) ({
+                        page.held = null
+                        open(link.url, if (ShortsRules.sameSite(link.host, page.host)) data.tabs.firstOrNull { it.id == page.id }?.site ?: link.name else link.name)
+                    }) else null,
+                    onCopy = { page.held = null; copy(last) },
+                )
+            }
         }
     }
 
@@ -299,7 +351,7 @@ class ShortsWatchActivity : ComponentActivity() {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BarIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Back to Shorts") { finish() }
-            Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClickLabel = "Copy, paste or change the address") { addressing = true }.padding(vertical = 6.dp)) {
                 Text(page.name, color = Color.White, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(host, color = Color(0xFFCDBBC6), fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -318,7 +370,7 @@ class ShortsWatchActivity : ComponentActivity() {
             // while the page loads it's a stop button, like in a browser
             val busy = page.loading in 1..99
             BarIcon(if (busy) Icons.Rounded.Close else Icons.Rounded.Refresh, if (busy) "Stop loading" else "Refresh the page") {
-                if (busy) { view.stopLoading(); page.loading = 100 } else { page.failed = false; view.reload() }
+                if (busy) { view.stopLoading(); page.loading = 100 } else page.reloadPage()
             }
             Box {
                 BarIcon(Icons.Rounded.MoreVert, "More") { menu = true }
@@ -342,6 +394,20 @@ class ShortsWatchActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** The circle that comes down with your finger. */
+    @Composable
+    private fun PullToRefresh(web: ShortsWebView, modifier: Modifier) {
+        val pull = web.pull
+        if (pull <= 0f) return
+        val ready = pull >= 1f
+        Box(
+            modifier.graphicsLayer { translationY = (pull * 84f - 52f).dp.toPx(); alpha = (pull * 2f).coerceAtMost(1f); rotationZ = pull * 270f }
+                .size(48.dp).clip(CircleShape).background(if (ready) ShortsColors.Rose else Color(0xFF3A1628)).border(1.dp, Color(0x55FF9DB4), CircleShape)
+                .semantics { contentDescription = if (ready) "Let go to refresh" else "Pull to refresh" },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Rounded.Refresh, null, tint = if (ready) ShortsColors.Ink else ShortsColors.Rose, modifier = Modifier.size(26.dp)) }
     }
 
     @Composable
