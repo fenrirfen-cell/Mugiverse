@@ -50,6 +50,12 @@ internal class ReadModeController(
         activity.startActivity(intent, if (fromWorlds) fadeOver(activity) else if (com.nuvio.app.mugi.MugiPageSlide.lastDir == -1) slideFromRead(activity) else slideToRead(activity))
     }
 
+    /** The Library on one of its pages ([action] = the reader's own shortcut for it). */
+    fun openReadPage(action: String) {
+        val activity = currentActivity?.get() ?: return
+        activity.startActivity(readActivityIntent(activity).setAction(action).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT), fadeOver(activity))
+    }
+
     /** From Settings → Sources on the Watch side: open the Read side on its extension list. */
     fun openReadExtensions() {
         val activity = currentActivity?.get() ?: return

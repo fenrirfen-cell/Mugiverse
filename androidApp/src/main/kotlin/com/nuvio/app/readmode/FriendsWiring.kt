@@ -7,6 +7,8 @@ import android.os.Bundle
 import com.nuvio.app.friends.FriendsBridge
 import com.nuvio.app.friends.FriendsConfig
 import com.nuvio.app.friends.FriendsEntry
+import eu.kanade.presentation.components.MugiFriendsBar
+import eu.kanade.presentation.components.MugiReadPages
 import eu.kanade.tachiyomi.EmbeddedHost
 import eu.kanade.tachiyomi.animeext.AniyomiExtensions
 import kotlinx.coroutines.Dispatchers
@@ -61,6 +63,27 @@ internal object FriendsWiring {
             )
         }
         FriendsBridge.returnToLibrary = { modes.openReadFromCurrentActivity() }
+        // Friends is a button in the Library's bar (owner, Dec 24), so the page shows that same bar
+        FriendsBridge.libraryBarOn = { EmbeddedHost.isMugiModern }
+        FriendsBridge.libraryBar = { close ->
+            MugiFriendsBar(
+                onPage = { page ->
+                    close(false)
+                    modes.openReadPage(
+                        // the reader's own shortcuts
+                        when (page) {
+                            MugiReadPages.Page.UPDATES -> "eu.kanade.tachiyomi.SHOW_RECENTLY_UPDATED"
+                            MugiReadPages.Page.BROWSE -> "eu.kanade.tachiyomi.SHOW_CATALOGUES"
+                            else -> "eu.kanade.tachiyomi.SHOW_LIBRARY"
+                        },
+                    )
+                },
+                onWorlds = {
+                    close(true)
+                    com.nuvio.app.friends.MugiFriendsAndroid.activity()?.let { if (EmbeddedHost.worldsOn) modes.openWorlds(it) else modes.openWatch(it) }
+                },
+            )
+        }
 
         // the book page's Friends button (never on Secret Library books; the Library checks that too)
         EmbeddedHost.friendsAvailable = { FriendsBridge.available }

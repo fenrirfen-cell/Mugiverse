@@ -59,6 +59,14 @@ object FriendsBridge {
     var openedFromLibrary: Boolean = false
     var returnToLibrary: (() -> Unit)? = null
 
+    /**
+     * The Library's own bar for the Friends page (Friends is one of its buttons). Its argument closes Friends: true =
+     * right now, false = once the Library covers it.
+     */
+    var libraryBar: (@androidx.compose.runtime.Composable ((Boolean) -> Unit) -> Unit)? = null
+    /** Only the Modern look has that bar. */
+    var libraryBarOn: () -> Boolean = { false }
+
     /** A book from a chat: your own Library search for it (your book opens directly when you have it). */
     var findBook: ((String) -> Unit)? = null
 

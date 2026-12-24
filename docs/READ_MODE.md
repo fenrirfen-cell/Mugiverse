@@ -41,3 +41,10 @@ Gradle includes `tsundoku/` as a separate build (see `settings.gradle.kts`) and 
   `tsundoku/app/build.gradle.kts`) and the quickjs-kt version (must match Nuvio's).
 - `tsundoku/embedded/src/main/AndroidManifest.xml` is derived from Tsundoku's app manifest; the
   header comment lists the changes to re-apply when that manifest changes.
+
+## Library pages, Dec 24 (beta 60)
+
+- Bar: Library, Updates, Browse, Friends | Worlds (`MugiReadPages`). Updates holds New (`UpdatesTab`), History (`HistoryTab`) and Calendar (`CalendarTab`); `MugiUpdatesTabs` switches between them.
+- Shared pieces: `MugiPageKit.kt` (Library) and `FriendsKit.kt` (`:community`). Keep the two alike.
+- Discover: Popular and Latest load the first page of the pinned sources (`MugiDiscoverBooks`: 3 at a time, 25 s limit, kept 15 minutes).
+- Friends is drawn by the Watch side. Opened from the Library's bar it shows that same bar (`MugiFriendsBar`, given through `FriendsBridge.libraryBar`), and its buttons go back with the reader's own shortcuts (`ReadModeController.openReadPage`).

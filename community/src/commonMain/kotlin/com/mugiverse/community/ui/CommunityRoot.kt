@@ -1,6 +1,5 @@
 package com.mugiverse.community.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -84,6 +83,8 @@ fun CommunityRoot(
     onExit: () -> Unit,
     phoneBack: @Composable (Boolean, () -> Unit) -> Unit = { _, _ -> },
     artwork: @Composable (String, Modifier) -> Unit = { _, _ -> },
+    /** The Library's bar, when Friends was opened from there: shown on the first page, where it's the way back. */
+    bar: (@Composable () -> Unit)? = null,
 ) {
     val state by controller.state.collectAsState()
     val stack = remember(entry) {
@@ -107,7 +108,7 @@ fun CommunityRoot(
     // Home keeps its tab (Chats, Friends, Watch Party) while a chat is open
     val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
 
-    CompositionLocalProvider(LocalPhoneBack provides phoneBack, LocalArtwork provides artwork) { Box(Modifier.fillMaxSize().background(CommunityGlass.Background)) {
+    CompositionLocalProvider(LocalPhoneBack provides phoneBack, LocalArtwork provides artwork) { Box(Modifier.fillMaxSize().friendsPage()) {
         when (val s = state) {
             is CommunityState.Hidden -> Message(
                 if (s.privateContext) "Community is hidden while private content is open." else "Community isn't available right now.",
@@ -129,7 +130,7 @@ fun CommunityRoot(
                     Box(if (ownsBars) Modifier.fillMaxSize() else Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) { when (top) {
                         // MugiVerse Friends (private-only): Friends replaces public Community.
                         Screen.Home -> saved.SaveableStateProvider("home") {
-                            if (s.config.privateOnly) FriendsHome(controller, s.me, s.config, open, back) else HomeScreen(controller, s.me, s.config, open, back)
+                            if (s.config.privateOnly) FriendsHome(controller, s.me, s.config, open, back, bar) else HomeScreen(controller, s.me, s.config, open, back)
                         }
                         is Screen.Room -> RoomScreen(controller, top.room, s.me, s.config, open, back)
                         // Public story rooms are off: "Discuss with friends" opens sharing instead.

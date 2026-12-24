@@ -118,3 +118,4 @@ Watch Party in the player: one slim bar that hides with the controls, timing pan
 57: one bar in every world, Library wheel and pages, Shorts like a browser (2026-12-24)
 58: Shorts full screen button works on a paused video (2026-12-24)
 59: Shorts slider, own buttons (Home, History, Saved, Sites), top bars leave by themselves (2026-12-24)
+60: Library pages: Updates with New/History/Calendar, Browse and Friends makeover, Settings background (2026-12-24)

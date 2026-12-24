@@ -100,7 +100,7 @@ internal fun PrivacyScreen(controller: CommunityController, me: Me, back: () -> 
     Column(Modifier.fillMaxSize().friendsPage().windowInsetsPadding(WindowInsets.statusBars)) {
         Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 12.dp, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = CommunityGlass.Text) }
-            Text("Privacy", color = CommunityGlass.Text, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+            Text("Privacy", color = CommunityGlass.Text, fontSize = 27.sp, fontWeight = FontWeight.Bold)
         }
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 36.dp),

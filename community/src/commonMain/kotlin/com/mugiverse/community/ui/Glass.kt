@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -124,7 +123,7 @@ fun PresetAvatar(id: String, size: Dp = 40.dp, selected: Boolean = false) {
     }
 }
 
-private fun presetTint(id: String): Color {
+internal fun presetTint(id: String): Color {
     val palette = listOf(0xFF5B7DB1, 0xFF7A5BB1, 0xFFB15B7D, 0xFF5BB19A, 0xFFB1925B, 0xFF5B9FB1, 0xFF8FB15B, 0xFFB16E5B)
     return Color(palette[(id.hashCode() and 0x7fffffff) % palette.size])
 }
@@ -151,37 +150,41 @@ fun Notice(text: String, warning: Boolean = false, modifier: Modifier = Modifier
 // soft pill buttons, small spaced section labels, one row pattern (icon tile · title + one line · one action).
 
 object FriendsLook {
-    val Page = Color(0xFF040A17)
-    val Accent = Color(0xFF7FDBFF)
+    // the Library's colors (owner-approved mockups, Dec 24): navy lit teal and violet, bright blue for what you tap
+    val Page = Color(0xFF0B1324)
+    val Accent = Color(0xFF19F4FF)
     val AccentSoft = Color(0xFFBFEFFF)
-    val Muted = Color(0xFF8EA4BF)
+    val Muted = Color(0xFFB4C3D3)
     val Ink = Color(0xFF03203A)
     val Online = Color(0xFF4ADE80)
     val OnlineText = Color(0xFF86EFAC)
     val Divider = Color(0x12FFFFFF)
-    val MainButton = Brush.verticalGradient(listOf(Color(0xFFA6EBFF), Color(0xFF5CC4F5)))
-    val HeroFill = Brush.linearGradient(listOf(Color(0xFF0F2648), Color(0xFF0A1A34), Color(0xFF071226)))
-    val HeroRim = Brush.linearGradient(listOf(Color(0x99A6EBFF), Color(0x0F6FDBFF), Color(0x663F8CFF)))
-    val CardFill = Color(0x0AFFFFFF)
-    val CardRim = Color(0x14FFFFFF)
+    val MainButton = Brush.verticalGradient(listOf(Color(0xFF19F4FF), Color(0xFF19F4FF)))
+    val HeroFill = Brush.linearGradient(listOf(Color(0xFF144A5B), Color(0xFF23406A), Color(0xFF3B3670)))
+    val HeroRim = Brush.linearGradient(listOf(Color(0x59A0DCF0), Color(0x40A0DCF0), Color(0x59A293FF)))
+    val CardFill = Color(0x12FFFFFF)
+    val CardRim = Color(0x3DA0DCF0)
     val TileFill = Brush.linearGradient(listOf(Color(0xFF1A4378), Color(0xFF0B1C36)))
     val TileRim = Color(0x4DA6EBFF)
     val RingOnline = Brush.linearGradient(listOf(Color(0xFFA6EBFF), Color(0xFF3F8CFF)))
-    val Hero = RoundedCornerShape(26.dp)
-    val Group = RoundedCornerShape(24.dp)
+    val Hero = RoundedCornerShape(20.dp)
+    val Group = RoundedCornerShape(20.dp)
     val Tile = RoundedCornerShape(12.dp)
 }
 
-/** The page: navy with a soft blue light top right and a faint one lower left. */
+/** The page: the same navy as the Library, lit teal on the left and violet on the right. */
 fun Modifier.friendsPage(): Modifier = this.background(FriendsLook.Page).drawBehind {
-    drawCircle(
-        Brush.radialGradient(listOf(Color(0x57409CFF), Color.Transparent), center = Offset(size.width * 1.05f, -size.width * 0.15f), radius = size.width * 0.95f),
-        radius = size.width * 0.95f, center = Offset(size.width * 1.05f, -size.width * 0.15f),
-    )
-    drawCircle(
-        Brush.radialGradient(listOf(Color(0x1A6FDBFF), Color.Transparent), center = Offset(-size.width * 0.1f, size.height * 0.7f), radius = size.width * 0.9f),
-        radius = size.width * 0.9f, center = Offset(-size.width * 0.1f, size.height * 0.7f),
-    )
+    fun glow(x: Float, y: Float, r: Float, c: Color) {
+        val at = Offset(size.width * x, size.height * y)
+        val radius = size.width * r
+        drawCircle(Brush.radialGradient(listOf(c, Color.Transparent), center = at, radius = radius), radius = radius, center = at)
+    }
+    val teal = Color(0xFF19F4FF)
+    val violet = Color(0xFFA293FF)
+    glow(-0.05f, 0.30f, 0.85f, teal.copy(alpha = 0.16f))
+    glow(1.05f, 0.55f, 0.95f, violet.copy(alpha = 0.20f))
+    glow(0.30f, 0.98f, 0.80f, teal.copy(alpha = 0.10f))
+    glow(0.90f, 0.12f, 0.55f, violet.copy(alpha = 0.08f))
 }
 
 /** The highlighted card (friends list, chats list, an invitation). */
@@ -224,18 +227,7 @@ fun SoftButton(label: String, modifier: Modifier = Modifier, danger: Boolean = f
             .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = color, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1)
-    }
-}
-
-/** Round "+" button in a card's header. */
-@Composable
-fun RoundAddButton(description: String, onClick: () -> Unit) {
-    Box(
-        Modifier.size(40.dp).clip(CircleShape).background(FriendsLook.MainButton).clickable(role = Role.Button, onClickLabel = description, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(Icons.Rounded.Add, contentDescription = description, tint = FriendsLook.Ink, modifier = Modifier.size(22.dp))
+        Text(label, color = color, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
     }
 }
 
@@ -246,29 +238,6 @@ fun GroupLabel(text: String) {
         text.uppercase(), color = FriendsLook.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp,
         modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 6.dp, bottom = 2.dp),
     )
-}
-
-/** Card title with an optional count ("Friends 2"). */
-@Composable
-fun CardTitle(title: String, count: Int?, modifier: Modifier = Modifier) {
-    Row(modifier, verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, color = CommunityGlass.Text, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-        count?.let { Text("$it", color = FriendsLook.Muted, fontSize = 14.sp, modifier = Modifier.padding(bottom = 2.dp)) }
-    }
-}
-
-/** Little status chip ("1 online", "2 unread"). */
-@Composable
-fun StatusChip(text: String, green: Boolean) {
-    val c = if (green) FriendsLook.Online else FriendsLook.Accent
-    Row(
-        Modifier.heightIn(min = 28.dp).clip(CommunityGlass.Pill).background(c.copy(alpha = 0.1f)).border(1.dp, c.copy(alpha = 0.3f), CommunityGlass.Pill)
-            .padding(horizontal = 11.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        if (green) Box(Modifier.size(7.dp).clip(CircleShape).background(FriendsLook.Online))
-        Text(text, color = if (green) FriendsLook.OnlineText else Color(0xFFA6EBFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-    }
 }
 
 /** Icon tile at the start of a row. */

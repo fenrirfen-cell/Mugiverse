@@ -463,6 +463,7 @@ fun FriendsScreenHost() {
     }
     FriendsImportQuestion()
     val e = entry ?: return
+    val fromLibrary = remember(e, asked) { FriendsBridge.openedFromLibrary && FriendsBridge.libraryBarOn() }
     // signed in for the first time on this phone: Android asks whether Friends may send notifications
     val state by MugiFriendsAndroid.controller.state.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -472,13 +473,36 @@ fun FriendsScreenHost() {
             runCatching { com.nuvio.app.features.notifications.EpisodeReleaseNotificationPlatform.requestAuthorization() }
         }
     }
-    BackHandler {
-        entry = null
-        if (FriendsBridge.openedFromLibrary) {
-            FriendsBridge.openedFromLibrary = false
-            FriendsBridge.returnToLibrary?.invoke()
+    val leaving = androidx.compose.runtime.rememberCoroutineScope()
+    // going to the Library: Friends stays up until the Library covers it, so Watch doesn't flash in between
+    fun closeForLibrary() {
+        FriendsBridge.openedFromLibrary = false
+        MugiFriendsAndroid.refreshBadgeSoon()
+        leaving.launch {
+            kotlinx.coroutines.delay(500)
+            if (!FriendsBridge.openedFromLibrary) entry = null
         }
     }
+    BackHandler {
+        if (FriendsBridge.openedFromLibrary) {
+            closeForLibrary()
+            FriendsBridge.returnToLibrary?.invoke()
+        } else {
+            entry = null
+        }
+    }
+    val libraryBar = FriendsBridge.libraryBar
+    val bar: (@Composable () -> Unit)? = if (e != FriendsEntry.Home || !fromLibrary || libraryBar == null) null else ({
+        libraryBar { now ->
+            if (now) {
+                FriendsBridge.openedFromLibrary = false
+                MugiFriendsAndroid.refreshBadgeSoon()
+                entry = null
+            } else {
+                closeForLibrary()
+            }
+        }
+    })
     Box(Modifier.fillMaxSize()) {
         CommunityRoot(
             MugiFriendsAndroid.controller,
@@ -494,14 +518,17 @@ fun FriendsScreenHost() {
                 FriendsEntry.ShareExtensions -> CommunityEntry.ShareExtensions
             },
             onExit = {
-                entry = null
-                MugiFriendsAndroid.refreshBadgeSoon()
-                // opened from the Library's book page: Back goes back there
+                // opened from the Library: Back goes back there
                 if (FriendsBridge.openedFromLibrary) {
-                    FriendsBridge.openedFromLibrary = false
+                    closeForLibrary()
                     FriendsBridge.returnToLibrary?.invoke()
+                } else {
+                    entry = null
+                    MugiFriendsAndroid.refreshBadgeSoon()
                 }
             },
+            // from the Library's bar: that bar stays, with Friends lit
+            bar = bar,
             // the phone's Back inside Friends: out of a chat first, then out of Friends
             phoneBack = { enabled, onBack -> BackHandler(enabled = enabled, onBack = onBack) },
             artwork = { url, modifier ->
