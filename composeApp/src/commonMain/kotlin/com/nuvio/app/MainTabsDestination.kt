@@ -24,6 +24,8 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -877,10 +879,25 @@ internal fun MainTabsDestination(
                                     },
                                     icon = Icons.Rounded.Search,
                                 ),
+                            ) + if (inTube) listOf(
+                                // MugiTube's own (owner, Dec 24): Profile is about the whole app and stays in the other worlds
+                                com.nuvio.app.mugi.MugiNavItem(
+                                    label = "History",
+                                    selected = home && tubePage == com.nuvio.app.features.tube.TubeNav.Page.HISTORY,
+                                    onClick = { tube(com.nuvio.app.features.tube.TubeNav.Page.HISTORY) },
+                                    icon = Icons.Rounded.History,
+                                ),
+                                com.nuvio.app.mugi.MugiNavItem(
+                                    label = "Saved",
+                                    selected = home && tubePage == com.nuvio.app.features.tube.TubeNav.Page.SAVED,
+                                    onClick = { tube(com.nuvio.app.features.tube.TubeNav.Page.SAVED) },
+                                    icon = Icons.Rounded.Bookmark,
+                                ),
+                            ) else listOf(
                                 com.nuvio.app.mugi.MugiNavItem(
                                     label = "My List",
-                                    selected = if (inTube) home && tubePage == com.nuvio.app.features.tube.TubeNav.Page.LIST else here && selectedTab == AppScreenTab.Library,
-                                    onClick = { if (inTube) tube(com.nuvio.app.features.tube.TubeNav.Page.LIST) else onTabSelected(AppScreenTab.Library) },
+                                    selected = here && selectedTab == AppScreenTab.Library,
+                                    onClick = { onTabSelected(AppScreenTab.Library) },
                                     painter = mugiListIcon,
                                 ),
                                 com.nuvio.app.mugi.MugiNavItem(

@@ -65,8 +65,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -104,6 +107,31 @@ internal fun viewsOf(v: TubeVideo): String = if (v.views.lastOrNull()?.let { it.
 /** "31K likes · 3 days ago", without the parts we don't know. */
 internal fun dots(vararg parts: String): String = parts.filter { it.isNotBlank() }.joinToString(" · ")
 
+/** A line under a video, with when it came out in white so you see at once what's new (owner, Dec 24). */
+@Composable
+internal fun Posted(channel: String, views: String, at: Long, modifier: Modifier = Modifier, lines: Int = 1) {
+    val before = dots(channel, views)
+    val ago = TubeRules.ago(at, nowMs())
+    if (before.isEmpty() && ago.isEmpty()) { Spacer(modifier); return }
+    Text(
+        buildAnnotatedString {
+            append(before)
+            if (before.isNotEmpty() && ago.isNotEmpty()) append(" · ")
+            withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.Bold)) { append(ago) }
+        },
+        color = TubeColors.Soft, fontSize = 13.sp, lineHeight = 18.sp, maxLines = lines, overflow = TextOverflow.Ellipsis, modifier = modifier,
+    )
+}
+
+/** On videos that came out less than a day ago. */
+@Composable
+internal fun NewTag(at: Long, modifier: Modifier = Modifier) {
+    if (TubeRules.isNew(at, nowMs())) Text(
+        "New", color = TubeColors.Ink, fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold,
+        modifier = modifier.clip(RoundedCornerShape(8.dp)).background(TubeColors.Orange).padding(horizontal = 9.dp, vertical = 2.dp),
+    )
+}
+
 /** A video on Home: a large picture, the channel's face under it. */
 @Composable
 internal fun FeedCard(v: TubeVideo, modifier: Modifier = Modifier, side: Dp = 16.dp) {
@@ -118,7 +146,7 @@ internal fun FeedCard(v: TubeVideo, modifier: Modifier = Modifier, side: Dp = 16
             ) { ChannelFace(v.channel, v.face, 40.dp) }
             Column(Modifier.weight(1f).clickable(role = Role.Button, onClickLabel = "Play") { TubeBridge.open?.invoke(v) }.padding(top = 4.dp, bottom = 6.dp)) {
                 Text(v.title, color = MugiModern.Text, fontSize = 17.sp, lineHeight = 22.sp, letterSpacing = (-0.2).sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(dots(v.channel, viewsOf(v), TubeRules.ago(v.at, nowMs())), color = TubeColors.Soft, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Posted(v.channel, viewsOf(v), v.at, lines = 2)
             }
         }
     }
@@ -276,12 +304,12 @@ private const val LISTS = "Playlists"
 /** A video in a list: a small picture with its length, and one line of facts. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun ShortRow(v: TubeVideo, facts: String, onHold: (() -> Unit)? = null, onTap: () -> Unit) {
+internal fun ShortRow(v: TubeVideo, facts: String, onHold: (() -> Unit)? = null, part: Float? = null, onTap: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).combinedClickable(onClickLabel = "Play", onLongClickLabel = if (onHold != null) "Remove" else null, onLongClick = onHold, onClick = onTap),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        VideoPicture(v, Modifier.width(150.dp).aspectRatio(16f / 9f), 14.dp)
+        VideoPicture(v, Modifier.width(150.dp).aspectRatio(16f / 9f), 14.dp, seen = part)
         Column(Modifier.weight(1f)) {
             Text(v.title, color = MugiModern.Text, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (facts.isNotEmpty()) Text(facts, color = TubeColors.Soft, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -336,7 +364,7 @@ fun TubePlaylistScreen(start: TubePlaylist, onBack: () -> Unit, onVideo: (TubeVi
                         Modifier.heightIn(min = 46.dp).clip(CircleShape).background(TubeColors.Glass)
                             .clickable(role = Role.Button) { TubeStore.keep(list) }.padding(horizontal = 20.dp),
                         contentAlignment = Alignment.Center,
-                    ) { Text(if (keeps) "Kept in My List" else "Keep it", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+                    ) { Text(if (keeps) "In Saved" else "Keep it", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
                 }
             }
             when (state) {
@@ -344,7 +372,7 @@ fun TubePlaylistScreen(start: TubePlaylist, onBack: () -> Unit, onVideo: (TubeVi
                 2 -> item(key = "failed") { Note("YouTube didn't answer. Check your connection.", "Try again", start.url) { again++ } }
                 else -> {
                     if (videos.items.isEmpty()) item(key = "none") { Note("No videos here.", site = start.url) }
-                    items(videos.items, key = { it.id }) { v -> ShortRow(v, dots(v.channel, viewsOf(v))) { onVideo(v, videos.items) } }
+                    items(videos.items, key = { it.id }) { v -> ShortRow(v, dots(v.channel, viewsOf(v), TubeRules.ago(v.at, nowMs()))) { onVideo(v, videos.items) } }
                     item(key = "end") { End(videos) }
                 }
             }
@@ -474,8 +502,8 @@ private fun Account(onDone: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(18.dp)).background(TubeColors.Glass).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(if (on) "Signed in to YouTube" else "Your YouTube account", color = MugiModern.Text, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
         Text(
-            if (on) "What you watch in MugiTube should now show up in your YouTube history. Anyone who uses MugiTube in your profile counts as you."
-            else "Sign in on Google's own page, and what you watch in MugiTube can go into your YouTube history. A test: Google may not allow it.",
+            if (on) "Home shows what YouTube picks for you, and History shows your YouTube history. MugiTube only reads them. What you watch here should show up there too. Anyone who uses MugiTube in your profile counts as you. Reading your account like this isn't an official YouTube feature, so there's a small risk YouTube objects."
+            else "Sign in on Google's own page to get your own YouTube picks and history here.",
             color = TubeColors.Soft, fontSize = 13.sp, lineHeight = 18.sp,
         )
         if (on) Box(

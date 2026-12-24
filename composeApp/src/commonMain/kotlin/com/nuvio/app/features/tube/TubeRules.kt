@@ -28,10 +28,12 @@ object TubeRules {
 
     fun ago(at: Long, now: Long): String {
         if (at <= 0) return ""
-        val days = (now - at).coerceAtLeast(0) / DAY
+        val passed = (now - at).coerceAtLeast(0)
+        val days = passed / DAY
         fun many(n: Long, what: String) = if (n == 1L) "1 $what ago" else "$n ${what}s ago"
         return when {
-            days < 1 -> "today"
+            passed < 60 * 60_000L -> many((passed / 60_000L).coerceAtLeast(1), "minute")
+            days < 1 -> many(passed / (60 * 60_000L), "hour")
             days < 2 -> "yesterday"
             days < 7 -> many(days, "day")
             days < 31 -> many(days / 7, "week")
@@ -39,6 +41,9 @@ object TubeRules {
             else -> many(days / 365, "year")
         }
     }
+
+    /** Out for less than a day. */
+    fun isNew(at: Long, now: Long): Boolean = at > 0 && now - at < DAY
 
     fun left(position: Long, length: Long): String {
         if (length <= 0) return ""
@@ -57,16 +62,19 @@ object TubeRules {
     /** "1:05:15" in seconds. */
     fun seconds(clock: String): Long = clock.split(':').fold(0L) { sum, part -> sum * 60 + (part.trim().toLongOrNull() ?: return 0) }
 
-    /** About when "3 weeks ago" was. */
+    private val since = Regex("(\\d+) ?(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d|weeks?|wks?|w|months?|mos?|years?|yrs?|y) ago")
+
+    /** About when "3 weeks ago" was. YouTube also writes it short: "3w ago", "Streamed 11h ago". */
     fun whenWas(ago: String, now: Long): Long {
-        val m = Regex("(\\d+) (second|minute|hour|day|week|month|year)s? ago").find(ago) ?: return 0
-        val one = when (m.groupValues[2]) {
-            "second" -> 1_000L
-            "minute" -> 60_000L
-            "hour" -> 3_600_000L
-            "day" -> DAY
-            "week" -> 7 * DAY
-            "month" -> 30 * DAY + DAY / 2
+        val m = since.find(ago) ?: return 0
+        val unit = m.groupValues[2]
+        val one = when {
+            unit.startsWith("mo") -> 30 * DAY + DAY / 2
+            unit.startsWith("s") -> 1_000L
+            unit.startsWith("m") -> 60_000L
+            unit.startsWith("h") -> 3_600_000L
+            unit.startsWith("d") -> DAY
+            unit.startsWith("w") -> 7 * DAY
             else -> 365 * DAY
         }
         return now - m.groupValues[1].toLong() * one
@@ -84,6 +92,12 @@ object TubeRules {
             n < 1_000_000_000 -> cut(1_000_000, "M")
             else -> cut(1_000_000_000, "B")
         }
+    }
+
+    /** "69,771,910 views" as "69M views"; anything else as it is. */
+    fun shortViews(text: String): String {
+        val m = Regex("(\\d{1,3}(?:,\\d{3})+) (\\w+)").matchEntire(text.trim()) ?: return text.trim()
+        return short(m.groupValues[1].replace(",", "").toLongOrNull() ?: return text) + " " + m.groupValues[2]
     }
 
     /** One from each list in turn, so no single kind fills the page; every video once. */
@@ -126,6 +140,29 @@ object TubeRules {
         day == today - 1 -> "Yesterday"
         day > today - 7 -> "Last days"
         else -> "Earlier"
+    }
+
+    private val months = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+    private val weekdays = listOf("Thursday", "Friday", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday")
+
+    /** A day the way YouTube's history names it: Today, Yesterday, Monday, Dec 12, Dec 12, 2025. [day] counts from 1970. */
+    fun dayName(day: Long, today: Long): String {
+        if (day >= today) return "Today"
+        if (day == today - 1) return "Yesterday"
+        if (day > today - 7) return weekdays[(day % 7).toInt()]
+        val (y, m, d) = date(day)
+        return "${months[m - 1]} $d" + if (y == date(today).first) "" else ", $y"
+    }
+
+    private fun date(day: Long): Triple<Long, Int, Int> {
+        val z = day + 719_468
+        val era = z / 146_097
+        val doe = z % 146_097
+        val yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365
+        val doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+        val mp = (5 * doy + 2) / 153
+        val m = (if (mp < 10) mp + 3 else mp - 9).toInt()
+        return Triple(yoe + era * 400 + if (m <= 2) 1 else 0, m, (doy - (153 * mp + 2) / 5 + 1).toInt())
     }
 
     /** Pages that may open in Tube's website view: YouTube itself, and Google's question about cookies. */

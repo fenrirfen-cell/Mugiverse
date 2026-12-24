@@ -25,13 +25,20 @@ internal suspend fun <T> orNull(block: suspend () -> T): T? = try {
 }
 
 /**
- * Home without an account: videos that go with what you watched last and saved, new ones from your channels, and what's
- * popular as long as Tube doesn't know you yet. Scrolling on asks what goes with the videos already shown, so it doesn't end.
+ * Home. Signed in: what YouTube itself picks for you ([TubeMine]). Otherwise, or when that doesn't load: what goes with
+ * the videos you watched and saved, kept to your taste ([TubeTaste]). Scrolling on goes back through your own videos and
+ * searches, never through what's merely on the screen: that way one odd video brings a hundred (owner, Dec 24).
  */
 object TubeForYou {
     data class Because(val video: TubeVideo, val videos: List<TubeVideo>)
 
-    data class State(val videos: List<TubeVideo> = emptyList(), val because: List<Because> = emptyList(), val loading: Boolean = false, val failed: Boolean = false, val end: Boolean = false)
+    data class State(
+        val videos: List<TubeVideo> = emptyList(), val because: List<Because> = emptyList(), val loading: Boolean = false, val failed: Boolean = false, val end: Boolean = false,
+        /** Picked by YouTube for your account. */
+        val yours: Boolean = false,
+        /** You play music in MugiTube, so its row makes sense on Home. */
+        val music: Boolean = false,
+    )
 
     private const val FRESH = 30 * 60_000L
     private val _state = MutableStateFlow(State())
@@ -40,39 +47,60 @@ object TubeForYou {
     private val asked = mutableSetOf<String>()
     private var at = 0L
     private var from: List<String> = emptyList()
+    private var signed = false
+    /** What comes after YouTube's own picks. */
+    private var rest: String? = null
 
     suspend fun start(force: Boolean = false) = turn.withLock {
         val data = TubeStore.state.value
-        val seeds = (data.watched.take(4).map { it.video.id } + data.saved.take(2).map { it.id }).distinct()
+        val seeds = seeds(data).take(6)
         val s = _state.value
+        val signedIn = TubeBridge.signedIn.value
         // the first videos you watch say a lot; after that it may stay the same for a while
-        val news = from.size < 2 && seeds != from
+        val news = (from.size < 2 && seeds != from) || signedIn != signed
         if (!force && !news && s.videos.isNotEmpty() && nowMs() - at in 0..FRESH) return@withLock
-        _state.value = s.copy(loading = true, failed = false)
+        // signed out: the picks of that account don't stay on the screen
+        _state.value = (if (signedIn != signed && s.yours) State() else s).copy(loading = true, failed = false)
         try {
-            val lists = coroutineScope {
-                val near = seeds.map { id -> async { orNull { TubeBridge.details?.invoke(id)?.related } } }
-                val popular = if (seeds.size >= 2) emptyList() else listOf("music", "gaming").map { k -> async { orNull { TubeBridge.popular?.invoke(k)?.take(20) } } }
-                (near + popular).awaitAll().map { it.orEmpty() }
+            val taste = TubeTaste.of(data)
+            val (page, lists) = coroutineScope {
+                val yours = async { if (signedIn) orNull { TubeBridge.mine?.invoke(TubeMine.HOME, null) }?.takeIf { it.signedIn && it.rows.isNotEmpty() } else null }
+                val near = seeds.map { id -> async { near(id) } }
+                yours.await() to near.awaitAll()
             }
-            val mine = TubeFeed.state.value.videos(data.channels, null).take(20)
-            val seen = data.watched.map { it.video.id }.toSet()
-            val because = rows(data.watched.take(4).map { it.video }, lists, seen)
-            val videos = TubeRules.mix(listOf(mine) + lists, seen + because.flatMap { b -> b.videos.map { it.id } })
-            if (videos.isEmpty()) {
-                _state.value = s.copy(loading = false, failed = true)
+            val seen = data.watched.filterNot { it.unfinished }.map { it.video.id }.toSet() + setOfNotNull(data.carryOn?.video?.id)
+            val watched = data.watched.take(4).map { it.video }
+            val because = rows(watched, watched.map { v -> seeds.indexOf(v.id).let { i -> if (i < 0) emptyList() else lists[i].filter(taste::fits) } }, data.watched.map { it.video.id }.toSet())
+            val without = seen + because.flatMap { b -> b.videos.map { it.id } }
+            val videos = if (page != null) TubeRules.mix(listOf(page.rows.map { it.video }), without) else {
+                val mine = TubeFeed.state.value.videos(data.channels, null).take(20)
+                val popular = if (seeds.size >= 2) emptyList() else coroutineScope { listOf("music", "gaming").map { k -> async { orNull { TubeBridge.popular?.invoke(k)?.take(20) }.orEmpty() } }.awaitAll() }
+                TubeRules.mix(listOf(mine) + lists.map(taste::best) + popular, without)
+            }
+            if (videos.isEmpty() && because.isEmpty()) {
+                _state.value = _state.value.copy(loading = false, failed = true)
             } else {
                 asked.clear()
                 asked += seeds
                 from = seeds
+                signed = signedIn
+                rest = page?.more
                 at = nowMs()
-                _state.value = State(videos, because)
+                _state.value = State(videos, because, yours = page != null, music = taste.music)
             }
         } catch (e: CancellationException) {
             _state.value = _state.value.copy(loading = false)
             throw e
         }
     }
+
+    /** Your own videos, the ones that say most about you first: what you watched (not what you left at once), then what you saved. */
+    fun seeds(data: TubeData): List<String> {
+        val liked = data.watched.filter { TubeTaste.weight(it) >= 0.2f }.map { it.video.id }
+        return (liked.take(4) + data.saved.take(2).map { it.id } + liked.drop(4) + data.saved.drop(2).map { it.id }).distinct()
+    }
+
+    private suspend fun near(id: String): List<TubeVideo> = orNull { TubeBridge.details?.invoke(id)?.related }.orEmpty()
 
     /** "Because you watched": two rows at most, without a video twice, and only rows worth having. */
     fun rows(watched: List<TubeVideo>, near: List<List<TubeVideo>>, seen: Set<String>): List<Because> {
@@ -94,25 +122,47 @@ object TubeForYou {
         if (s.videos.isEmpty() || s.end) return@withLock
         _state.value = s.copy(loading = true, failed = false)
         try {
-            val seen = (s.videos.map { it.id } + TubeStore.state.value.watched.map { it.video.id }).toSet()
-            var wrong = 0
-            repeat(4) {
-                val seed = s.videos.firstOrNull { it.id !in asked } ?: return@repeat
-                asked += seed.id
-                val next = orNull { TubeBridge.details?.invoke(seed.id)?.related }
-                if (next == null) wrong++
-                val fresh = next.orEmpty().filter { it.id !in seen }.distinctBy { it.id }
-                if (fresh.isNotEmpty()) {
-                    _state.value = State(s.videos + fresh, s.because, end = s.videos.size + fresh.size > 600)
-                    return@withLock
+            val data = TubeStore.state.value
+            val seen = (s.videos.map { it.id } + s.because.flatMap { b -> b.videos.map { it.id } } + data.watched.filterNot { it.unfinished }.map { it.video.id }).toSet()
+            fun show(fresh: List<TubeVideo>, last: Boolean = false) { _state.value = s.copy(videos = s.videos + fresh, loading = false, end = last || s.videos.size + fresh.size > 600) }
+            if (s.yours) {
+                var token = rest ?: run { show(emptyList(), last = true); return@withLock }
+                repeat(3) {
+                    val page = orNull { TubeBridge.mine?.invoke(TubeMine.HOME, token) }
+                    if (page == null) { _state.value = s.copy(loading = false, failed = true); return@withLock }
+                    rest = page.more
+                    val fresh = page.rows.map { it.video }.filter { it.id !in seen }.distinctBy { it.id }
+                    if (fresh.isNotEmpty()) { show(fresh); return@withLock }
+                    token = page.more ?: run { show(emptyList(), last = true); return@withLock }
                 }
+                show(emptyList(), last = true)
+                return@withLock
             }
-            _state.value = s.copy(loading = false, failed = wrong > 0, end = wrong == 0)
+            val taste = TubeTaste.of(data)
+            var tries = 0
+            var answers = 0
+            while (tries < 4) {
+                val id = seeds(data).take(60).firstOrNull { it !in asked }
+                val words = if (id == null) taste.searches(data).firstOrNull { "?$it" !in asked } else null
+                if (id == null && words == null) { show(emptyList(), last = true); return@withLock }
+                tries++
+                asked += id ?: "?$words"
+                val found = orNull { if (id != null) TubeBridge.details?.invoke(id)?.related else TubeBridge.search?.invoke(words!!)?.videos } ?: continue
+                answers++
+                val fresh = taste.best(found).filter { it.id !in seen }.distinctBy { it.id }
+                if (fresh.isNotEmpty()) { show(fresh); return@withLock }
+            }
+            if (answers == 0) _state.value = s.copy(loading = false, failed = true)
+            // nothing new this time; the next round asks about the next four
+            else show(emptyList(), last = false).also { round.value++ }
         } catch (e: CancellationException) {
             _state.value = _state.value.copy(loading = false)
             throw e
         }
     }
+
+    /** Goes up when [more] found nothing yet and may be asked again. */
+    val round = MutableStateFlow(0)
 
     private val shelves = mutableMapOf<String, Pair<Long, List<TubeVideo>>>()
 

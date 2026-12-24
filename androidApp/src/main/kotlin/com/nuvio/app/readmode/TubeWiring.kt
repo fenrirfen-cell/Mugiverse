@@ -69,6 +69,7 @@ internal object TubeWiring {
         TubeBridge.signIn = { start(TubeSiteActivity.signIn(app)) }
         TubeBridge.signOut = { TubeSiteActivity.signOut() }
         TubeBridge.checkSignIn = { TubeSiteActivity.checkSignIn() }
+        TubeBridge.mine = { what, more -> TubeSiteActivity.mine(app, what, more) }
         TubeBridge.openList = { videos -> openList(app, videos, start) }
         TubeBridge.openSite = { page -> start(TubeSiteActivity.intent(app, page)) }
         TubeBridge.search = { words -> runInterruptible(Dispatchers.IO) { search(words) } }
@@ -276,7 +277,8 @@ internal object TubeWiring {
                 channel = i.uploaderName?.takeIf { it.isNotBlank() } ?: channel,
                 channelUrl = i.uploaderUrl?.takeIf { it.isNotBlank() } ?: channelUrl,
                 seconds = i.duration.coerceAtLeast(0),
-                at = runCatching { i.uploadDate?.instant?.toEpochMilli() }.getOrNull() ?: 0,
+                // the reader doesn't know YouTube's short way ("3d ago") everywhere
+                at = runCatching { i.uploadDate?.instant?.toEpochMilli() }.getOrNull() ?: TubeRules.whenWas(i.textualUploadDate.orEmpty(), System.currentTimeMillis()),
                 face = face(i.uploaderAvatars), views = if (i.viewCount > 0) TubeRules.short(i.viewCount) + " views" else "",
             )
         }.distinctBy { it.id }

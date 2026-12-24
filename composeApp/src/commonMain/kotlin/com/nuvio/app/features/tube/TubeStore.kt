@@ -49,6 +49,8 @@ data class TubeData(
     val dislikes: Boolean = true,
     /** Off: Tube's own dark brown. */
     val black: Boolean = false,
+    /** What you searched for in MugiTube, newest first: Home learns from it. */
+    val searched: List<String> = emptyList(),
 ) {
     val carryOn: TubeWatched? get() = watched.firstOrNull { it.unfinished && !it.put }
 
@@ -75,12 +77,14 @@ data class TubeData(
     fun at(v: TubeVideo, position: Long, length: Long, now: Long = 0): TubeData =
         copy(watched = (listOf(TubeWatched(v.copy(seconds = if (length > 0) length else v.seconds), position, length, now)) + watched.filterNot { it.video.id == v.id }).take(300))
 
+    fun lookedFor(words: String): TubeData = words.trim().take(80).let { w -> if (w.isEmpty()) this else copy(searched = (listOf(w) + searched.filterNot { it.equals(w, ignoreCase = true) }).take(30)) }
+
     fun withoutResume(id: String): TubeData = copy(watched = watched.map { if (it.video.id == id) it.copy(put = true) else it })
 
     fun withoutWatched(id: String): TubeData = copy(watched = watched.filterNot { it.video.id == id })
 }
 
-/** Your channels, My List and where you stopped. On this phone, separately for each profile. */
+/** Your channels, what you saved and where you stopped. On this phone, separately for each profile. */
 object TubeStore {
     private const val KEY = "mugi_tube"
     private val json = Json { ignoreUnknownKeys = true }
@@ -120,6 +124,7 @@ object TubeStore {
     fun autoplay(on: Boolean) = change { it.copy(autoplay = on) }
     fun skipSponsors(on: Boolean) = change { it.copy(skipSponsors = on) }
     fun dislikes(on: Boolean) = change { it.copy(dislikes = on) }
+    fun lookedFor(words: String) = change { it.lookedFor(words) }
     fun black(on: Boolean) = change { it.copy(black = on) }
 }
 
@@ -163,6 +168,9 @@ object TubeBridge {
     /** Looks again whether you're signed in, for [signedIn]. */
     var checkSignIn: (() -> Unit)? = null
     val signedIn = MutableStateFlow(false)
+
+    /** Your own "home" or "history" on YouTube while you're signed in, or what comes after a page of it. Only reads (owner's OK, Dec 24). */
+    var mine: (suspend (what: String, more: String?) -> TubeMinePage)? = null
 
     /** YouTube's own website inside Tube, for when a list doesn't load (owner's OK, Dec 24). */
     var openSite: ((String) -> Unit)? = null

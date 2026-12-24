@@ -344,6 +344,10 @@ fun ClearWaterBar(
     val barDensity = androidx.compose.ui.platform.LocalDensity.current
     val navBottomPx = WindowInsets.navigationBars.getBottom(barDensity).toFloat()
     val modern = MugiAppStyle.modern
+    // MugiTube has a bar and a page color of its own
+    val barWorld by MugiWorlds.current.collectAsStateWithLifecycle()
+    val tubeBar = modern && MugiAether.on && shown != MugiMode.READ && barWorld == MugiWorld.TUBE
+    val behind = if (tubeBar) com.nuvio.app.features.tube.tubePage() else paletteFor(shown).background
     val motion by MugiMotion.settings.collectAsStateWithLifecycle()
     Column(
         modifier
@@ -358,7 +362,7 @@ fun ClearWaterBar(
                 // ~40 dp above it, page colour at 41 % / solid from 70 % — so shelves, dots and titles never sit
                 // half-visible under the clear glass (38713 @0:15, 0:43, 0:53), with or without a nav bar
                 if (modern && MugiAether.on && shown != MugiMode.READ) {
-                    val bg = paletteFor(shown).background
+                    val bg = behind
                     val top = -40.dp.toPx()
                     drawRect(
                         androidx.compose.ui.graphics.Brush.verticalGradient(
@@ -371,7 +375,7 @@ fun ClearWaterBar(
                 }
                 val nav = navBottomPx
                 if (nav > 0f) {
-                    val bg = paletteFor(shown).background
+                    val bg = behind
                     val fadeTop = (size.height - nav - 40.dp.toPx()).coerceAtLeast(0f)
                     drawRect(
                         androidx.compose.ui.graphics.Brush.verticalGradient(
@@ -399,7 +403,11 @@ fun ClearWaterBar(
     val sideTarget = MugiMode.READ.takeIf { shown != MugiMode.READ && canEnter(it) }
     // design handoff (Modern Cinema): the Fold dock — Library circle + the four tabs, clear glass, compacts on scroll
     val foldDock = modern && MugiAether.on && shown != MugiMode.READ
-    if (foldDock) {
+    // a friend's invitation takes over the usual island, in MugiTube too
+    val invited by com.nuvio.app.friends.FriendsBridge.islandInvite.collectAsStateWithLifecycle()
+    if (foldDock && tubeBar && invited == null) {
+        com.nuvio.app.features.tube.TubeBar(rowFor(shown).items, enabled = !busy && !popoverOpen) { if (!busy) MugiWorlds.openDeck(barWorld) }
+    } else if (foldDock) {
         val world by MugiWorlds.current.collectAsStateWithLifecycle()
         MugiFoldCinemaDock(
             items = rowFor(shown).items,

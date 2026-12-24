@@ -44,7 +44,9 @@ class TubeTest {
         assertEquals("12 min left", TubeRules.left(614, 1350))
         val day = 86_400_000L
         val now = 400 * day
-        assertEquals("today", TubeRules.ago(now - 1000, now))
+        assertEquals("1 minute ago", TubeRules.ago(now - 1000, now))
+        assertEquals("3 hours ago", TubeRules.ago(now - day / 8, now))
+        assertTrue(TubeRules.isNew(now - day / 8, now) && !TubeRules.isNew(now - day, now) && !TubeRules.isNew(0, now))
         assertEquals("yesterday", TubeRules.ago(now - day, now))
         assertEquals("3 days ago", TubeRules.ago(now - 3 * day, now))
         assertEquals("1 week ago", TubeRules.ago(now - 8 * day, now))
@@ -191,5 +193,65 @@ class TubeTest {
         assertTrue(TubeRules.onSignIn("https://accounts.google.co.uk/accounts/SetSID"))
         for (other in listOf("https://accounts.google.com.evil.org/", "https://accounts-google.com/", "http://accounts.google.com/", "https://drive.google.com/", "https://accounts.google.com@evil.org/", "https://evil.org/accounts.google.com"))
             assertFalse(TubeRules.onSignIn(other), other)
+    }
+
+    @Test
+    fun datesTheShortWay() {
+        val day = 86_400_000L
+        val now = 20_000 * day
+        fun back(text: String) = now - TubeRules.whenWas(text, now)
+        assertEquals(listOf(3 * day, 14 * day, 30 * day + day / 2, 17 * 365 * day, 11 * day / 24, 20 * 60_000L, 5_000L), listOf("3d ago", "2w ago", "1mo ago", "17y ago", "Streamed 11h ago", "20m ago", "5s ago").map(::back))
+        assertEquals(3 * day, back("Streamed 3 days ago"))
+        assertEquals(0, TubeRules.whenWas("Premieres soon", now))
+        // Dec 24, 2026 is day 20811, a Thursday
+        assertEquals(listOf("Today", "Yesterday", "Tuesday", "Friday", "Dec 17", "Dec 31, 2025", "Feb 29, 2024"), listOf(20811L, 20810L, 20809L, 20805L, 20804L, 20453L, 19782L).map { TubeRules.dayName(it, 20811) })
+    }
+
+    @Test
+    fun yourOwnYouTubePages() {
+        val answer = """{"signedIn":true,"more":"next","rows":[{"h":"Today"},
+          {"l":{"contentId":"nuv1oOgzLKQ","contentType":"LOCKUP_CONTENT_TYPE_VIDEO","contentImage":{"thumbnailViewModel":{"overlays":[{"thumbnailOverlayProgressBarViewModel":{"startPercent":40}},{"thumbnailBadgeViewModel":{"text":"10:00"}}]}},
+            "metadata":{"lockupMetadataViewModel":{"title":{"content":"Night train"},"metadata":{"contentMetadataViewModel":{"metadataRows":[{"metadataParts":[{"text":{"content":"Small Pan"}},{"text":{"content":"432K views"}}]}]}}}}}},
+          {"l":{"contentId":"RDnuv1oOgzLKQ","contentType":"LOCKUP_CONTENT_TYPE_PLAYLIST"}},{"h":"Yesterday"},
+          {"v":{"videoId":"dQw4w9WgXcQ","headline":{"runs":[{"text":"Slow train"}]},"shortBylineText":{"runs":[{"text":"Far Rails","navigationEndpoint":{"browseEndpoint":{"browseId":"UCabcdefghijklmnopqrstuv"}}}]},
+            "lengthText":{"runs":[{"text":"3:20"}]},"viewCountText":{"runs":[{"text":"1,234,567 views"}]},"publishedTimeText":{"runs":[{"text":"3d ago"}]},"thumbnailOverlays":[{"thumbnailOverlayResumePlaybackRenderer":{"percentDurationWatched":100}}]}}]}"""
+        val now = 100 * 86_400_000L
+        val p = TubeNext.mine(answer, now)
+        assertEquals(listOf("Today", "Yesterday"), p.rows.map { it.day })
+        assertEquals("next", p.more)
+        assertTrue(p.signedIn)
+        val (a, b) = p.rows.map { it.video }
+        assertEquals(listOf("Small Pan", "432K views", "Far Rails", "1.2M views", rails.url), listOf(a.channel, a.views, b.channel, b.views, b.channelUrl))
+        assertEquals(listOf(600L, 200L, now - 3 * 86_400_000L), listOf(a.seconds, b.seconds, b.at))
+        assertEquals(listOf(0.4f, 1f), p.rows.map { it.part })
+        assertEquals(TubeMinePage(emptyList()), TubeNext.mine("{}", now))
+        // what only MugiTube knows goes on top of its day, and older days wait until you get there
+        val here = listOf(TubeWatched(v("aaaaaaaaaaa", pan), 60, 600, now), TubeWatched(a, 60, 600, now), TubeWatched(v("bbbbbbbbbbb", pan), 60, 600, now - 30 * 86_400_000L))
+        val state = TubeMine.State(p.rows, p.more, asked = true)
+        assertEquals(listOf("Today" to listOf("aaaaaaaaaaa", a.id), "Yesterday" to listOf(b.id)), TubeMine.days(state, here, 100) { it / 86_400_000L }.map { (d, r) -> d to r.map { it.video.id } })
+        assertEquals(3, TubeMine.days(state.copy(more = null), here, 100) { it / 86_400_000L }.size)
+        assertEquals(2, TubeMine.days(TubeMine.State(), here, 100) { it / 86_400_000L }.size)
+    }
+
+    @Test
+    fun homeKeepsToWhatYouLike() {
+        fun video(id: String, title: String, channel: String) = TubeVideo(id, title, channel, "https://www.youtube.com/@" + channel.replace(" ", ""))
+        val data = TubeData()
+            .at(video("w1", "TOXIC AF Reddit Updates", "Charlotte Dobre"), 900, 1500, 1).at(video("w2", "Slow cooking gone wrong", "Pan World"), 3, 900, 2)
+            .at(video("w3", "Gianmarco Soresi | Hot Ones Game Night", "First We Feast"), 700, 2100, 3)
+        val near = listOf(
+            video("m1", "Adele - Easy On Me (Official Video)", "AdeleVEVO"), video("m2", "Golden Christmas Oldies 50s 60s 70s Frank Sinatra", "Midnight Horizon"), video("m3", "Top 50 Christmas Songs of All Time", "Christmas Forever"),
+            video("g1", "BEST OF GIANMARCO SORESI CROWD WORK 2026", "Gianmarco Soresi"), video("g2", "The Basement Yard | Hot Ones Game Night", "First We Feast"), video("g3", "The Absolute Scum Of Reddit", "Kallmekris2"), video("x1", "Fixing an old tractor", "Farm Life"), video("x2", "More slow cooking", "Pan World"),
+        )
+        val taste = TubeTaste.of(data)
+        assertEquals(setOf("g1", "g2", "g3"), taste.best(near).map { it.id }.toSet())
+        // left after 3 seconds: not something to ask YouTube about
+        assertEquals(listOf("w3", "w1"), TubeForYou.seeds(data))
+        assertFalse(taste.music)
+        // once you play music here, music that goes with it may come
+        val song = TubeTaste.of(data.at(video("w4", "Adele - Hello (Official Video)", "AdeleVEVO"), 200, 300, 4))
+        assertTrue(song.fits(near[0]) && !song.fits(near[1]))
+        assertEquals("hot ones", taste.searches(data.lookedFor(" hot ones ")).first())
+        assertTrue(TubeTaste.of(TubeData()).empty)
     }
 }

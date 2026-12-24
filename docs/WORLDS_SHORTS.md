@@ -158,3 +158,11 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
 - `ShortsSpeed` script: "full:1" lays the smallest box around the playing video that still holds the site's own buttons over the whole page (styles only, all put back; z-index just under what `ShortsGuard` calls an ad). Works through frames. Videos that fill the page already are left alone. It ends when the video is gone or 3 s after it ended.
 - `ShortsData.big` (on from the start) remembers the choice; the last button of the play strip changes it. While `ShortsSpeedControl.big`, the page lies under everything, the phone's bars hide, and our bars come with the strip. The site's own full screen works as before.
 - People see "MugiTube"; the code keeps the short name Tube. The update button there uses `FenrirAppUpdates.controller`, the same as "Check for updates" in Settings.
+
+### MugiTube: your own picks and history, dates, its own bar (owner's OK, Dec 24, after a warning about the small account risk)
+
+- `TubeReader` opens your own Home or History page (m.youtube.com) in a web view nobody sees, with the sign-in from `TubeAccount`. Only the page itself and its "next part" question (`youtubei/v1/browse`) load, so nothing plays or counts as watched. `TubeMine.SCRIPT` picks out videos and headings, without ads and Shorts; `TubeNext.mine` (tested) reads them. It asks only when you open, refresh or scroll, and never changes anything on YouTube.
+- Not verified on a signed-in phone yet. When it fails: Home uses `TubeTaste`, History shows what MugiTube knows and a button to try again.
+- `TubeTaste` = the phone's own idea of what you like (watched, left at once, saved, searched, followed). YouTube fills lists for strangers with popular music and holiday mixes; those go unless you play music here. `TubeForYou.more` goes on through your own videos and searches, never through what's on the screen (that made one odd video bring many).
+- Dates: YouTube writes "3d ago" now, `TubeRules.whenWas` reads both ways. Its history has no dates.
+- `TubeBar`: Home, Search, History, Saved, Worlds. Profile isn't in it (owner). A friend's invitation still shows the usual island. The player wasn't touched (owner sees few ads and wants to keep that).

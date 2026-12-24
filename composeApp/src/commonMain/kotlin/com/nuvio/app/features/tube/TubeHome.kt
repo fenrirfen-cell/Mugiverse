@@ -128,17 +128,20 @@ internal fun TubeHome() {
     var options by remember { mutableStateOf(false) }
     var shelf by remember { mutableStateOf<Pair<String, List<TubeVideo>?>?>(null) }
     var music by remember { mutableStateOf<List<TubeVideo>>(emptyList()) }
+    val signedIn by TubeBridge.signedIn.collectAsState()
+    val round by TubeForYou.round.collectAsState()
     val scope = rememberCoroutineScope()
     val keys = data.channels.map { it.key }
     // the first two videos you watch or save change what Home shows
     val known = minOf(2, data.watched.size + data.saved.size)
-    LaunchedEffect(keys, again, known) {
+    LaunchedEffect(keys, again, known, signedIn) {
+        TubeBridge.checkSignIn?.invoke()
+        // YouTube's own picks don't have to wait for your channels
+        if (TubeBridge.signedIn.value || TubeForYou.state.value.videos.isEmpty()) TubeForYou.start(force = again > 0)
         TubeFeed.refresh(data.channels, force = again > 0)
-        TubeForYou.start(force = again > 0)
+        if (!TubeForYou.state.value.yours) TubeForYou.start(force = again > 0 && !TubeBridge.signedIn.value)
     }
-    // not kept waiting by your channels the very first time
-    LaunchedEffect(Unit) { if (TubeForYou.state.value.videos.isEmpty()) TubeForYou.start() }
-    LaunchedEffect(again) { music = orNull { TubeForYou.shelf("music") }.orEmpty() }
+    LaunchedEffect(again, forYou.music) { if (forYou.music) music = orNull { TubeForYou.shelf("music") }.orEmpty() }
     LaunchedEffect(chip, again) {
         val kind = when (chip) { MUSIC -> "music"; GAMING -> "gaming"; else -> null }
         if (kind != null) {
@@ -166,7 +169,8 @@ internal fun TubeHome() {
     LaunchedEffect(chip) { list.scrollToItem(0) }
 
     // the picture whose colors the page has: what's on top of the screen
-    val tints = remember(chip, resume, forYou, mine, now, music) {
+    val songs = if (forYou.music) music else emptyList()
+    val tints = remember(chip, resume, forYou, mine, now, songs) {
         val out = mutableMapOf<Any, String>()
         fun add(videos: List<TubeVideo>) = videos.forEach { out[it.id] = it.tint; out["r" + it.id] = it.tint }
         when (chip) {
@@ -174,7 +178,7 @@ internal fun TubeHome() {
                 (resume?.video ?: large.firstOrNull())?.let { out["large"] = it.tint }
                 rest.firstOrNull()?.let { out["you"] = it.tint }
                 forYou.because.forEach { out["b" + it.video.id] = it.video.tint }
-                music.firstOrNull()?.let { out["music"] = it.tint }
+                songs.firstOrNull()?.let { out["music"] = it.tint }
                 add(rest)
             }
             FOLLOWING -> { mine.firstOrNull()?.let { out["channels"] = it.tint }; add(mine) }
@@ -187,7 +191,7 @@ internal fun TubeHome() {
     LaunchedEffect(tints) {
         snapshotFlow { list.layoutInfo.visibleItemsInfo.let { all -> (all.drop(if (list.firstVisibleItemScrollOffset > 260) 1 else 0) + all).firstNotNullOfOrNull { current[it.key] } } }.collectLatest {
             if (tint != null) delay(220) // not for every card you fly past
-            if (it != null) tint = it
+            if (it != null) { tint = it; TubeNav.tint.value = it }
         }
     }
 
@@ -214,7 +218,10 @@ internal fun TubeHome() {
                         }
                     }
                     if (rest.isNotEmpty()) item(key = "you") { Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                        Heading(FOR_YOU, 24)
+                        if (forYou.yours) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Heading("From your YouTube", 24)
+                            Text("Picked by YouTube for your account", color = Color(0xFFD6D8DE), fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(horizontal = 16.dp))
+                        } else Heading(FOR_YOU, 24)
                         if (across == 1) {
                             FeedCard(rest.first())
                             if (rest.size >= 3) TwoVideos(rest[1], rest[2])
@@ -224,7 +231,7 @@ internal fun TubeHome() {
                         }
                     } }
                     forYou.because.firstOrNull()?.let { b -> item(key = "b" + b.video.id) { BecauseRow(b) } }
-                    if (music.size >= 3) item(key = "music") { MusicRow(music.take(10), numbers = "music" in TubeBridge.charts) }
+                    if (songs.size >= 3) item(key = "music") { MusicRow(songs.take(10), numbers = "music" in TubeBridge.charts) }
                     forYou.because.getOrNull(1)?.let { b -> item(key = "b" + b.video.id) { BecauseRow(b) } }
                     val more = rest.drop(if (across == 1) 3 else 4)
                     if (more.isNotEmpty()) {
@@ -235,8 +242,8 @@ internal fun TubeHome() {
                         forYou.failed -> item(key = "more-failed") {
                             Note("YouTube didn't answer. Check your connection.", "Try again", TubeRules.SITE) { if (forYou.videos.isEmpty()) again++ else scope.launch { TubeForYou.more() } }
                         }
-                        forYou.videos.isEmpty() -> item(key = "busy") { Busy() }
-                        !forYou.end -> item(key = "more-${forYou.videos.size}") { LaunchedEffect(Unit) { TubeForYou.more() }; Busy() }
+                        forYou.videos.isEmpty() && forYou.because.isEmpty() -> item(key = "busy") { Busy() }
+                        !forYou.end && forYou.videos.isNotEmpty() -> item(key = "more-${forYou.videos.size}-$round") { LaunchedEffect(Unit) { TubeForYou.more() }; Busy() }
                     }
                 }
                 FOLLOWING -> {
@@ -325,6 +332,7 @@ private fun Small(v: TubeVideo, modifier: Modifier) {
         VideoPicture(v, Modifier.fillMaxWidth().aspectRatio(16f / 9f), 18.dp)
         Text(v.title, color = MugiModern.Text, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 9.dp))
         Text(v.channel, color = TubeColors.Soft, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+        Posted("", viewsOf(v), v.at)
     }
 }
 
@@ -339,7 +347,10 @@ private fun LargeCard(v: TubeVideo, modifier: Modifier, watched: TubeWatched?, o
     ) {
         TubeWash(v.tint, Modifier.matchParentSize(), fade = false, dim = 0.5f)
         Column {
-            SharpPicture(v, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+            Box {
+                SharpPicture(v, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+                if (watched == null) NewTag(v.at, Modifier.align(Alignment.TopStart).padding(12.dp))
+            }
             Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 13.dp, bottom = 16.dp)) {
                 Text(v.title, color = Color.White, fontSize = 21.sp, lineHeight = 26.sp, letterSpacing = (-0.4).sp, fontWeight = FontWeight.Bold, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
@@ -349,7 +360,7 @@ private fun LargeCard(v: TubeVideo, modifier: Modifier, watched: TubeWatched?, o
                     Pill(label, icon = true) { TubeBridge.open?.invoke(v) }
                     if (watched != null && watched.length > 0) Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(Color(0x47FFFFFF))) {
                         Box(Modifier.fillMaxWidth(watched.part).fillMaxHeight().background(TubeColors.Orange))
-                    } else Text(viewsOf(v), color = Color(0xFFE1E3E9), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    } else Posted("", viewsOf(v), v.at, Modifier.weight(1f), lines = 2)
                 }
             }
         }
@@ -392,6 +403,7 @@ private fun MusicRow(videos: List<TubeVideo>, numbers: Boolean) {
                         SharpPicture(v, Modifier.size(142.dp).clip(RoundedCornerShape(20.dp)).background(TubeColors.Panel).border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(20.dp)), otherwise = v.tint)
                         Text(v.title, color = Color.White, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
                         Text(v.channel, color = TubeColors.Soft, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Posted("", "", v.at)
                     }
                 }
             }

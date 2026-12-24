@@ -296,7 +296,7 @@ class TubeWatchActivity : ComponentActivity() {
                                     if (!data.listen) Toast.makeText(this@TubeWatchActivity, "The sound keeps playing when you leave or turn the screen off", Toast.LENGTH_LONG).show()
                                 }
                                 val saved = data.isSaved(v.id)
-                                Action(if (saved) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder, if (saved) "Saved" else "My List", saved, Modifier.weight(1f)) { TubeStore.toggleSaved(v) }
+                                Action(if (saved) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder, if (saved) "Saved" else "Save", saved, Modifier.weight(1f)) { TubeStore.toggleSaved(v) }
                                 if (canShrink) Action(Icons.Rounded.PictureInPictureAlt, "Small window", false, Modifier.weight(1f)) { shrink() }
                             }
                         }
@@ -331,7 +331,7 @@ class TubeWatchActivity : ComponentActivity() {
                                 SiteButton(site) { p.pause() }
                             }
                         }
-                        items(next, key = { it.id }) { n -> ShortRow(n, dots(n.channel, viewsOf(n))) { change(n) } }
+                        items(next, key = { it.id }) { n -> ShortRow(n, dots(n.channel, viewsOf(n), TubeRules.ago(n.at, System.currentTimeMillis()))) { change(n) } }
                     }
                     when (sheet) {
                         Sheet.COMMENTS -> comments?.let { TubeCommentsSheet(it) { sheet = null } }

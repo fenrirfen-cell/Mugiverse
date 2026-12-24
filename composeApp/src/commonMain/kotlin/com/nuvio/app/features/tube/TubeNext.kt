@@ -78,24 +78,60 @@ object TubeNext {
         }.distinctBy { it.at }.sortedBy { it.at }
     }
 
-    private fun related(side: JsonElement?, now: Long): List<TubeVideo> = side.all("lockupViewModel").mapNotNull { l ->
-        if (l["contentType"].text() != "LOCKUP_CONTENT_TYPE_VIDEO") return@mapNotNull null
-        val id = l["contentId"].text()?.takeIf(TubeRules::isVideoId) ?: return@mapNotNull null
+    private fun related(side: JsonElement?, now: Long): List<TubeVideo> = side.all("lockupViewModel").mapNotNull { lockup(it, now) }.distinctBy { it.id }
+
+    /** The newer way YouTube writes a video in a list. In its history the channel and the views share one line. */
+    private fun lockup(l: JsonElement?, now: Long): TubeVideo? {
+        if (l["contentType"].text() != "LOCKUP_CONTENT_TYPE_VIDEO") return null
+        val id = l["contentId"].text()?.takeIf(TubeRules::isVideoId) ?: return null
         val meta = l["metadata"]["lockupMetadataViewModel"]
-        val rows = (meta["metadata"].find("metadataRows") as? JsonArray).orEmpty().map { r -> r.all("text").mapNotNull { it["content"].text() } }
-        val facts = rows.drop(1).flatten()
+        val rows = (meta["metadata"].find("metadataRows") as? JsonArray).orEmpty()
+            .map { r -> r.all("text").mapNotNull { it["content"].text() }.flatMap { it.split(" \u2022 ") }.map { it.trim() }.filter { it.isNotEmpty() } }.filter { it.isNotEmpty() }
+        val facts = rows.firstOrNull().orEmpty().drop(1) + rows.drop(1).flatten()
         val channel = meta["image"].all("browseId").firstNotNullOfOrNull { b -> b.text()?.takeIf { it.startsWith("UC") } }
-        TubeVideo(
+        return TubeVideo(
             id = id,
-            title = meta["title"]["content"].text() ?: return@mapNotNull null,
-            channel = rows.firstOrNull()?.firstOrNull()?.trim().orEmpty(),
+            title = meta["title"]["content"].text() ?: return null,
+            channel = rows.firstOrNull()?.firstOrNull().orEmpty(),
             channelUrl = channel?.let { "https://www.youtube.com/channel/$it" }.orEmpty(),
             seconds = l["contentImage"].all("text").firstNotNullOfOrNull { t -> t.text()?.takeIf(length::matches) }?.let(TubeRules::seconds) ?: 0,
             at = facts.firstOrNull { it.endsWith(" ago") }?.let { TubeRules.whenWas(it, now) } ?: 0,
             face = meta["image"].find("avatarViewModel").pictures().lastOrNull(),
             views = facts.firstOrNull { f -> f.any { it.isDigit() } && !f.endsWith(" ago") }.orEmpty(),
         )
-    }.distinctBy { it.id }
+    }
+
+    /** The older way, which YouTube's mobile pages still use in several kinds. */
+    private fun older(v: JsonElement?, now: Long): TubeVideo? {
+        val id = v["videoId"].text()?.takeIf(TubeRules::isVideoId) ?: return null
+        val by = listOf("longBylineText", "ownerText", "shortBylineText").firstNotNullOfOrNull { k -> v[k]?.takeIf { it.words().isNotEmpty() } }
+        val channel = (by.all("browseId") + v["channelThumbnail"].all("browseId") + v["channelThumbnailSupportedRenderers"].all("browseId")).firstNotNullOfOrNull { b -> b.text()?.takeIf { it.startsWith("UC") } }
+        return TubeVideo(
+            id = id,
+            title = v["headline"].words().ifEmpty { v["title"].words() }.ifEmpty { return null },
+            channel = by.words().trim(),
+            channelUrl = channel?.let { "https://www.youtube.com/channel/$it" }.orEmpty(),
+            seconds = v["lengthText"].words().trim().takeIf(length::matches)?.let(TubeRules::seconds) ?: 0,
+            at = TubeRules.whenWas(v["publishedTimeText"].words(), now),
+            face = (v["channelThumbnail"] ?: v["channelThumbnailSupportedRenderers"]).pictures().lastOrNull(),
+            views = v["shortViewCountText"].words().ifEmpty { v["viewCountText"].words() }.takeIf { t -> t.any { it.isDigit() } }.orEmpty().let(TubeRules::shortViews),
+        )
+    }
+
+    /** What [TubeMine.SCRIPT] picked out of your own YouTube pages: headings and videos in their order. */
+    fun mine(answer: String, now: Long): TubeMinePage {
+        val root = json.parseToJsonElement(answer)
+        var day = ""
+        val rows = mutableListOf<TubeMineRow>()
+        for (e in (root["rows"] as? JsonArray).orEmpty()) {
+            e["h"].text()?.let { day = it.trim() }
+            val l = e["l"]
+            val video = (if (l != null) lockup(l, now) else older(e["v"], now)) ?: continue
+            val part = listOf("startPercent", "percentDurationWatched").firstNotNullOfOrNull { k -> (l ?: e["v"]).find(k).text()?.toFloatOrNull() } ?: 0f
+            rows += TubeMineRow(day, video, (part / 100f).coerceIn(0f, 1f))
+        }
+        return TubeMinePage(rows.distinctBy { it.day + it.video.id }, root["more"].text()?.takeIf { it.isNotEmpty() }, root["signedIn"].text() != "false")
+    }
 
     /** SponsorBlock's answer for the first letters of a code: many videos, one of them ours. */
     fun sponsors(answer: String, videoId: String): List<TubeSkip> =

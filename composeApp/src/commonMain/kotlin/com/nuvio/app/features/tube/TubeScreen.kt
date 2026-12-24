@@ -91,12 +91,14 @@ internal object TubeColors {
     val Glass = Color(0x24FFFFFF)
 }
 
-/** Which of Tube's own pages shows. The bottom bar's Home, Search and My List drive it while you're in Tube. */
+/** Which of Tube's own pages shows. The bottom bar's Home, Search, History and Saved drive it while you're in Tube. */
 object TubeNav {
-    enum class Page { HOME, SEARCH, LIST }
+    enum class Page { HOME, SEARCH, HISTORY, SAVED }
 
     val page = MutableStateFlow(Page.HOME)
     val toTop = MutableStateFlow(0)
+    /** The picture whose colors the page has; the bottom bar takes them on too. */
+    val tint = MutableStateFlow<String?>(null)
 
     /** Tapping the page you're on goes back to its top. */
     fun go(to: Page) { if (page.value == to) toTop.value++ else page.value = to }
@@ -112,14 +114,16 @@ fun TubeScreen(modifier: Modifier = Modifier) {
         when (page) {
             TubeNav.Page.HOME -> TubeHome()
             TubeNav.Page.SEARCH -> TubeSearch()
-            TubeNav.Page.LIST -> TubeList()
+            TubeNav.Page.HISTORY -> TubeHistory()
+            TubeNav.Page.SAVED -> TubeSaved()
         }
     }
 }
 
-/** Search and My List: a list on the colors of [tint], with the clock always readable. */
+/** Search, History and Saved: a list on the colors of [tint], with the clock always readable. */
 @Composable
 private fun Page(tint: String?, content: LazyListScope.() -> Unit) {
+    LaunchedEffect(tint) { TubeNav.tint.value = tint }
     val list = rememberLazyListState()
     LaunchedEffect(Unit) {
         val seen = TubeNav.toTop.value
@@ -162,6 +166,7 @@ private fun TubeSearch() {
                     val link = TubeRules.videoId(q)
                     val found = if (link != null) TubeBridge.video?.invoke(link)?.let { TubeResults(emptyList(), listOf(it)) } else TubeBridge.search?.invoke(q)
                     results = found
+                    if (link == null) TubeStore.lookedFor(q)
                     lastResults = found
                     if (found != null && found.channels.isEmpty() && found.videos.isEmpty()) problem = "Nothing found for \"$q\"."
                 } catch (e: CancellationException) {
@@ -206,48 +211,71 @@ private fun TubeSearch() {
 /** The last search stays while you watch something from it. */
 private var lastResults: TubeResults? = null
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TubeList() {
+private fun TubeSaved() {
     val data by TubeStore.state.collectAsState()
-    var tab by rememberSaveable { mutableStateOf(SAVED) }
     var asking by remember { mutableStateOf<Ask?>(null) }
-    val today = VoyageBridge.localDay(nowMs())
-    val days = remember(data.watched, today) { data.watched.groupBy { if (it.at <= 0) "Earlier" else TubeRules.heading(VoyageBridge.localDay(it.at), today) } }
-    val sendable = days["Today"].orEmpty().map { it.video }
-    Page(if (tab == SAVED) data.saved.firstOrNull()?.tint else data.watched.firstOrNull()?.video?.tint) {
-        item(key = "title") { Heading("My List", 28) }
-        item(key = "tabs") { Chips(listOf(SAVED, HISTORY), tab) { tab = it } }
-        if (tab == SAVED) {
-            if (data.saved.isEmpty()) item(key = "none") { Note("Nothing saved yet. Tap My List under a video to keep it here.") }
-            items(data.saved, key = { it.id }) { v -> VideoCard(v) { asking = Ask("Remove \"${v.title}\" from My List?") { TubeStore.toggleSaved(v) } } }
-            if (data.playlists.isNotEmpty()) item(key = "lists-title") { Heading("Playlists", 22) }
-            items(data.playlists, key = { it.url }) { p ->
-                Box(Modifier.padding(horizontal = 16.dp)) { PlaylistRow(p) { asking = Ask("Remove \"${p.name}\" from My List?") { TubeStore.keep(p) } } }
-            }
-        } else {
-            if (data.watched.isEmpty()) item(key = "none") { Note("What you watch in MugiTube shows up here.") }
-            if (sendable.isNotEmpty() && TubeBridge.openList != null) item(key = "send") {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                    Pill("Send today's list to YouTube") { TubeBridge.openList?.invoke(sendable) }
-                    Text("Opens ${if (sendable.size == 1) "this video" else "these ${minOf(sendable.size, 50)} videos"} as one list on YouTube. Save it there to see it on your TV and computer.", color = TubeColors.Soft, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 8.dp))
-                }
-            }
-            for ((day, seen) in days) {
-                item(key = "day-$day") { Heading(day, 20) }
-                items(seen, key = { "h" + it.video.id }) { w ->
-                    Box(Modifier.padding(horizontal = 16.dp)) {
-                        ShortRow(w.video, dots(w.video.channel, if (w.unfinished) TubeRules.left(w.position, w.length) else ""), onHold = { asking = Ask("Remove \"${w.video.title}\" from History?") { TubeStore.forget(w.video.id) } }) { TubeBridge.open?.invoke(w.video) }
-                    }
-                }
-            }
+    Page(data.saved.firstOrNull()?.tint) {
+        item(key = "title") { Heading("Saved", 28) }
+        if (data.saved.isEmpty()) item(key = "none") { Note("Nothing saved yet. Tap Save under a video to keep it here.") }
+        items(data.saved, key = { it.id }) { v -> VideoCard(v) { asking = Ask("Remove \"${v.title}\" from Saved?") { TubeStore.toggleSaved(v) } } }
+        if (data.playlists.isNotEmpty()) item(key = "lists-title") { Heading("Playlists", 22) }
+        items(data.playlists, key = { it.url }) { p ->
+            Box(Modifier.padding(horizontal = 16.dp)) { PlaylistRow(p) { asking = Ask("Remove \"${p.name}\" from Saved?") { TubeStore.keep(p) } } }
         }
     }
     asking?.let { AskDialog(it) { asking = null } }
 }
 
-private const val SAVED = "Saved"
-private const val HISTORY = "History"
+/** What you watched: on YouTube too while you're signed in (owner-approved mockup, Dec 24), otherwise in MugiTube. */
+@Composable
+private fun TubeHistory() {
+    val data by TubeStore.state.collectAsState()
+    val signedIn by TubeBridge.signedIn.collectAsState()
+    val yours by TubeMine.history.collectAsState()
+    var asking by remember { mutableStateOf<Ask?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(signedIn) {
+        TubeBridge.checkSignIn?.invoke()
+        if (TubeBridge.signedIn.value) TubeMine.refresh() else TubeMine.forget()
+    }
+    val today = VoyageBridge.localDay(nowMs())
+    val days = remember(data.watched, yours, signedIn, today) { TubeMine.days(if (signedIn) yours else TubeMine.State(), data.watched, today, VoyageBridge::localDay) }
+    // what your YouTube history doesn't have yet
+    val sendable = remember(data.watched, yours, today) {
+        val there = yours.rows.map { it.video.id }.toSet()
+        data.watched.filter { it.at > 0 && VoyageBridge.localDay(it.at) == today && it.video.id !in there }.map { it.video }
+    }
+    Page(days.firstOrNull()?.second?.firstOrNull()?.video?.tint) {
+        item(key = "title") { Heading("History", 28) }
+        if (signedIn && yours.failed) item(key = "failed") {
+            Note("Your YouTube history didn't load. Below is what you watched in MugiTube.", "Try again", TubeMine.page(TubeMine.HISTORY)) { scope.launch { if (yours.rows.isEmpty()) TubeMine.refresh(force = true) else TubeMine.more() } }
+        }
+        if (signedIn && yours.rows.isEmpty() && !yours.asked) item(key = "busy") { Busy() }
+        else if (days.isEmpty()) item(key = "none") { Note("What you watch shows up here.") }
+        if ((!signedIn || yours.asked) && sendable.isNotEmpty() && TubeBridge.openList != null) item(key = "send") {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                Pill("Send today's list to YouTube") { TubeBridge.openList?.invoke(sendable) }
+                Text("Opens ${if (sendable.size == 1) "this video" else "these ${minOf(sendable.size, 50)} videos"} as one list on YouTube. Save it there to see it on your TV and computer.", color = TubeColors.Soft, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 8.dp))
+            }
+        }
+        for ((day, seen) in days) {
+            item(key = "day-$day") { Heading(day, 20) }
+            items(seen, key = { "h$day" + it.video.id }) { r ->
+                val v = r.video
+                val here = data.watched.firstOrNull { it.video.id == v.id }
+                val left = if (here?.unfinished == true) TubeRules.left(here.position, here.length) else ""
+                // what YouTube knows can only be removed there
+                val hold: (() -> Unit)? = if (here != null && yours.rows.none { it.video.id == v.id }) ({ asking = Ask("Remove \"${v.title}\" from History?") { TubeStore.forget(v.id) } }) else null
+                Box(Modifier.padding(horizontal = 16.dp)) {
+                    ShortRow(v, dots(v.channel, left.ifEmpty { viewsOf(v) }), onHold = hold, part = r.part.takeIf { it > 0f }) { TubeBridge.open?.invoke(v) }
+                }
+            }
+        }
+        if (signedIn && yours.more != null && !yours.failed && yours.rows.isNotEmpty()) item(key = "more-${yours.rows.size}") { LaunchedEffect(Unit) { TubeMine.more() }; Busy() }
+    }
+    asking?.let { AskDialog(it) { asking = null } }
+}
 
 internal class Ask(val question: String, val yes: String = "Remove", val action: () -> Unit)
 
@@ -382,20 +410,20 @@ private fun VideoCard(v: TubeVideo, onHold: (() -> Unit)? = null) {
     ) {
         VideoPicture(v, Modifier.fillMaxWidth().aspectRatio(16f / 9f), 22.dp, large = true)
         Text(v.title, color = MugiModern.Text, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 9.dp))
-        val under = listOf(v.channel, TubeRules.ago(v.at, nowMs())).filter { it.isNotBlank() }.joinToString(", ")
-        if (under.isNotEmpty()) Text(under, color = TubeColors.Soft, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp, bottom = 4.dp))
+        Posted(v.channel, viewsOf(v), v.at, Modifier.padding(top = 2.dp, bottom = 4.dp), lines = 2)
     }
 }
 
 /** A video's picture with its length, and an orange line when you've watched some of it. */
 @Composable
-internal fun VideoPicture(v: TubeVideo, modifier: Modifier, corner: Dp, large: Boolean = false) {
+internal fun VideoPicture(v: TubeVideo, modifier: Modifier, corner: Dp, large: Boolean = false, /** How much of it YouTube says you saw. */ seen: Float? = null) {
     val parts by TubeStore.parts.collectAsState()
     val shape = RoundedCornerShape(corner)
     Box(modifier.clip(shape).background(TubeColors.Panel)) {
         if (large) SharpPicture(v, Modifier.fillMaxSize()) else AsyncImage(model = v.picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         val length = TubeRules.clock(v.seconds)
-        val part = parts[v.id]
+        val part = parts[v.id] ?: seen
+        if (part == null) NewTag(v.at, Modifier.align(Alignment.TopStart).padding(if (large) 11.dp else 7.dp))
         if (length.isNotEmpty()) Text(
             length, color = Color.White, fontSize = if (large) 13.sp else 12.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.align(Alignment.BottomEnd).padding(if (large) 11.dp else 7.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xA8070709)).padding(horizontal = 7.dp, vertical = 2.dp),

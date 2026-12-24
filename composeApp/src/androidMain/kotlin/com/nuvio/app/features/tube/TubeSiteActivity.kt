@@ -104,7 +104,7 @@ class TubeSiteActivity : ComponentActivity() {
                     Box(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
                         AndroidView(factory = { view.also { (it.parent as? ViewGroup)?.removeView(it) } }, modifier = Modifier.fillMaxSize())
                         if (refused) Box(Modifier.fillMaxSize().background(tubePage()).padding(top = 16.dp)) {
-                            Note("Google doesn't allow signing in here. That's its rule for sign-ins inside other apps, not a mistake of yours. MugiTube works as before, and in My List, History you can send today's list to YouTube.", "Back to MugiTube") { finish() }
+                            Note("Google doesn't allow signing in here. That's its rule for sign-ins inside other apps, not a mistake of yours. MugiTube works as before, and in History you can send today's list to YouTube.", "Back to MugiTube") { finish() }
                         }
                         else if (failed) Box(Modifier.fillMaxSize().background(tubePage()).padding(top = 16.dp)) {
                             Note("YouTube's website didn't answer. Check your connection.", "Try again") { failed = false; web?.reload() }
@@ -156,6 +156,7 @@ class TubeSiteActivity : ComponentActivity() {
         if (TubeRules.onSite(url) && TubeAccount.look()) {
             signing = false
             TubeAccount.keep()
+            TubeReader.close()
             Toast.makeText(this, "Signed in to YouTube", Toast.LENGTH_SHORT).show()
             finish()
         }
@@ -219,7 +220,9 @@ class TubeSiteActivity : ComponentActivity() {
         private const val PAGE = "page"
         private const val SIGN_IN = "sign_in"
         fun signIn(context: Context): Intent = Intent(context, TubeSiteActivity::class.java).putExtra(SIGN_IN, true)
-        fun signOut() = TubeAccount.signOut()
+        fun signOut() { TubeReader.close(); TubeAccount.signOut() }
+        /** Your own Home or History on YouTube, for Tube's own pages. */
+        suspend fun mine(context: Context, what: String, more: String?): TubeMinePage = TubeReader.read(context, what, more)
         fun checkSignIn() { TubeAccount.look() }
         fun intent(context: Context, page: String): Intent = Intent(context, TubeSiteActivity::class.java).putExtra(PAGE, page)
     }
