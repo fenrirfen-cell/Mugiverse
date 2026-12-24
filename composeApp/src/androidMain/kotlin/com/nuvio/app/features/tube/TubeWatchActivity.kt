@@ -40,8 +40,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Headphones
@@ -50,6 +52,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -75,7 +78,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.nuvio.app.features.shorts.ShortsListenService
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
 /** Watching a video in Tube (owner-approved mockup "Tube: watching", Dec 23). */
@@ -84,6 +87,15 @@ class TubeWatchActivity : ComponentActivity() {
     private var small by mutableStateOf(false)
     private var full by mutableStateOf<View?>(null)
     private var fullDone: WebChromeClient.CustomViewCallback? = null
+    /** "Up next" as it was last on the screen. */
+    private var line: List<TubeVideo> = emptyList()
+
+    /** What plays by itself when this video is over. With the screen off the list isn't drawn again, so it goes on from its place in it. */
+    private fun after(): TubeVideo? = player?.video?.id.let { id -> line.getOrNull(line.indexOfFirst { it.id == id } + 1) }
+
+    private var sheet by mutableStateOf<Sheet?>(null)
+
+    private enum class Sheet { COMMENTS, CHAPTERS }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -100,7 +112,7 @@ class TubeWatchActivity : ComponentActivity() {
             return
         }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() { if (full != null) leaveFullscreen() else finish() }
+            override fun handleOnBackPressed() { if (full != null) leaveFullscreen() else if (sheet != null) sheet = null else finish() }
         })
         setContent { player?.let { Content(it) } }
     }
@@ -117,7 +129,7 @@ class TubeWatchActivity : ComponentActivity() {
         player?.let { it.keep(); outState.putString(VIDEO, json.encodeToString(TubeVideo.serializer(), it.video)) }
     }
 
-    private fun change(to: TubeVideo) { player?.play(to, TubeStore.state.value.positionOf(to.id)) }
+    private fun change(to: TubeVideo) { sheet = null; player?.play(to, TubeStore.state.value.positionOf(to.id)) }
 
     // --- the player's own full screen
 
@@ -125,6 +137,8 @@ class TubeWatchActivity : ComponentActivity() {
         override fun fullscreen(view: View, callback: WebChromeClient.CustomViewCallback) = enterFullscreen(view, callback)
         override fun leaveFullscreen() = this@TubeWatchActivity.leaveFullscreen()
         override fun gone() = stopped()
+        override fun ended() { if (TubeStore.state.value.autoplay) after()?.let { change(it) } }
+        override fun skipped() = Toast.makeText(this@TubeWatchActivity, "Skipped a sponsor", Toast.LENGTH_SHORT).show()
     }
 
     private fun enterFullscreen(view: View, callback: WebChromeClient.CustomViewCallback) {
@@ -216,22 +230,26 @@ class TubeWatchActivity : ComponentActivity() {
         val data by TubeStore.state.collectAsState()
         val feed by TubeFeed.state.collectAsState()
         val v = p.video
-        // the channel's own newest videos, also when you don't follow it
-        var own by remember(v.channelUrl) { mutableStateOf<TubeChannelPage?>(null) }
-        LaunchedEffect(v.channelUrl) {
-            if (v.channelUrl.isEmpty()) return@LaunchedEffect
-            try {
-                own = TubeBridge.channel?.invoke(v.channelUrl)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // Up next then comes from the channels you follow
+        var info by remember(v.id) { mutableStateOf<TubeDetails?>(null) }
+        var tried by remember(v.id) { mutableStateOf(false) }
+        var comments by remember(v.id) { mutableStateOf<TubeComments?>(null) }
+        var dislikes by remember(v.id) { mutableStateOf<Long?>(null) }
+        LaunchedEffect(v.id) {
+            launch { if (data.skipSponsors) orNull { TubeBridge.sponsors?.invoke(v.id) }?.let { p.jumpPast(v.id, it) } }
+            launch { if (data.dislikes) dislikes = orNull { TubeBridge.dislikes?.invoke(v.id) } }
+            info = orNull { TubeBridge.details?.invoke(v.id) } ?: v.channelUrl.takeIf { it.isNotEmpty() }?.let { url ->
+                // without that page: at least the channel and its own videos
+                orNull { TubeBridge.channel?.invoke(url) }?.let { TubeDetails(channel = it.channel, related = it.videos) }
             }
+            tried = true
+            comments = orNull { TubeBridge.comments?.invoke(v.id) }
         }
-        val channel = data.channels.firstOrNull { v.isFrom(it) } ?: own?.channel ?: TubeChannel(v.channelUrl, v.channel)
-        val next = remember(feed, data.channels, own, v.id) { feed.upNext(v, data.channels, own?.videos.orEmpty()) }
+        val known = data.channels.firstOrNull { v.isFrom(it) }
+        val channel = info?.channel?.let { c -> if (known != null) known.copy(image = c.image ?: known.image) else c } ?: known ?: TubeChannel(v.channelUrl, v.channel, v.face)
+        val next = remember(feed, data.channels, info, v.id) { feed.upNext(v, data.channels, info?.related.orEmpty(), TubeQueue.videos) }
+        SideEffect { line = next }
 
-        Box(Modifier.fillMaxSize().background(if (small) Color.Black else TubeColors.Page)) {
+        Box(Modifier.fillMaxSize().background(if (small) Color.Black else tubePage())) {
             Column(if (small) Modifier.fillMaxSize() else Modifier.fillMaxSize().statusBarsPadding()) {
                 if (!small) Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(
@@ -244,39 +262,110 @@ class TubeWatchActivity : ComponentActivity() {
                     AndroidView(factory = { p.web.also { (it.parent as? ViewGroup)?.removeView(it) } }, modifier = Modifier.fillMaxSize())
                     p.trouble?.let { Trouble(it, p) }
                 }
-                if (!small) LazyColumn(
-                    Modifier.fillMaxSize().navigationBarsPadding(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    item(key = "title") { Text(v.title, color = Color.White, fontSize = 21.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() }) }
-                    if (channel.name.isNotBlank()) item(key = "channel") {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            ChannelFace(channel.name, channel.image, 44.dp)
-                            Text(channel.name, color = Color.White, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                            if (channel.url.isNotEmpty()) FollowButton(data.follows(channel.url)) {
-                                if (data.follows(channel.url)) TubeStore.unfollow(channel.url) else TubeStore.follow(channel)
+                if (!small) Box(Modifier.fillMaxSize()) {
+                    LazyColumn(
+                        Modifier.fillMaxSize().navigationBarsPadding(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        item(key = "title") { About(v, info, dislikes.takeIf { data.dislikes }) }
+                        if (channel.name.isNotBlank()) item(key = "channel") {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(
+                                    Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable(enabled = channel.url.isNotEmpty(), role = Role.Button, onClickLabel = "Open channel") { startActivity(TubePageActivity.intent(this@TubeWatchActivity, channel)) },
+                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    ChannelFace(channel.name, channel.image, 44.dp)
+                                    Column {
+                                        Text(channel.name, color = Color.White, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        info?.followers?.takeIf { it.isNotEmpty() }?.let { Text("$it followers", color = TubeColors.Soft, fontSize = 13.sp, lineHeight = 18.sp) }
+                                    }
+                                }
+                                if (channel.url.isNotEmpty()) FollowButton(data.follows(channel.url)) {
+                                    if (data.follows(channel.url)) TubeStore.unfollow(channel.url) else TubeStore.follow(channel)
+                                }
                             }
                         }
-                    }
-                    item(key = "actions") {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Action(Icons.Rounded.Headphones, if (data.listen) "Listening" else "Just listen", data.listen, Modifier.weight(1f)) {
-                                TubeStore.listen(!data.listen)
-                                if (!data.listen) Toast.makeText(this@TubeWatchActivity, "The sound keeps playing when you leave or turn the screen off", Toast.LENGTH_LONG).show()
+                        item(key = "actions") {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Action(Icons.Rounded.Headphones, if (data.listen) "Listening" else "Just listen", data.listen, Modifier.weight(1f)) {
+                                    TubeStore.listen(!data.listen)
+                                    if (!data.listen) Toast.makeText(this@TubeWatchActivity, "The sound keeps playing when you leave or turn the screen off", Toast.LENGTH_LONG).show()
+                                }
+                                val saved = data.isSaved(v.id)
+                                Action(if (saved) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder, if (saved) "Saved" else "My List", saved, Modifier.weight(1f)) { TubeStore.toggleSaved(v) }
+                                if (canShrink) Action(Icons.Rounded.PictureInPictureAlt, "Small window", false, Modifier.weight(1f)) { shrink() }
                             }
-                            val saved = data.isSaved(v.id)
-                            Action(if (saved) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder, if (saved) "Saved" else "My List", saved, Modifier.weight(1f)) { TubeStore.toggleSaved(v) }
-                            if (canShrink) Action(Icons.Rounded.PictureInPictureAlt, "Small window", false, Modifier.weight(1f)) { shrink() }
                         }
+                        val chapters = info?.chapters.orEmpty()
+                        if (chapters.isNotEmpty()) item(key = "chapters") {
+                            Door("Chapters", chapters.lastOrNull { it.at <= p.position }?.let { "Now: ${it.title}" } ?: "${chapters.size} parts") { sheet = Sheet.CHAPTERS }
+                        }
+                        comments?.let { c ->
+                            item(key = "comments") {
+                                val first = c.page.items.firstOrNull()
+                                Door(
+                                    if (c.count > 0) "Comments · ${TubeRules.short(c.count.toLong())}" else "Comments",
+                                    if (c.off) "Turned off for this video" else first?.let { "${it.name}: ${it.text.replace('\n', ' ')}" } ?: "No comments yet",
+                                ) { sheet = Sheet.COMMENTS }
+                            }
+                        }
+                        item(key = "next") {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Up next", color = Color.White, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).semantics { heading() })
+                                Text("Autoplay", color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(end = 8.dp))
+                                TubeSwitch(data.autoplay, TubeStore::autoplay)
+                            }
+                        }
+                        if (!tried && next.isEmpty()) item(key = "busy") { Busy() }
+                        items(next, key = { it.id }) { n -> ShortRow(n, dots(n.channel, n.views)) { change(n) } }
                     }
-                    if (next.isNotEmpty()) {
-                        item(key = "next") { Text("Up next", color = Color.White, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp).semantics { heading() }) }
-                        items(next, key = { it.id }) { n -> UpNextRow(n) { change(n) } }
+                    when (sheet) {
+                        Sheet.COMMENTS -> comments?.let { TubeCommentsSheet(it) { sheet = null } }
+                        Sheet.CHAPTERS -> TubeChaptersSheet(info?.chapters.orEmpty(), p.position, { p.seek(it.at) }) { sheet = null }
+                        null -> Unit
                     }
                 }
             }
             full?.let { f -> AndroidView(factory = { f.also { (it.parent as? ViewGroup)?.removeView(it) } }, modifier = Modifier.fillMaxSize().background(Color.Black)) }
             if (!small) Box(Modifier.fillMaxSize().systemBarsPadding()) { com.nuvio.app.mugi.timer.MugiTimerFloat(menuVisible = false, reading = false) }
+        }
+    }
+
+    /** The title, and under it the numbers; tap them for what the maker wrote. */
+    @Composable
+    private fun About(v: TubeVideo, info: TubeDetails?, dislikes: Long?) {
+        var open by remember(v.id) { mutableStateOf(false) }
+        val facts = dots(
+            info?.views?.ifEmpty { null } ?: v.views,
+            info?.likes?.takeIf { it.isNotEmpty() }?.let { "$it likes" }.orEmpty(),
+            dislikes?.let { "${TubeRules.short(it)} dislikes" }.orEmpty(),
+            info?.date?.ifEmpty { null } ?: TubeRules.ago(v.at, com.nuvio.app.voyage.nowMs()),
+        )
+        val text = info?.description.orEmpty()
+        Column {
+            Text(v.title.ifBlank { info?.title.orEmpty() }, color = Color.White, fontSize = 21.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+            if (facts.isNotEmpty() || text.isNotEmpty()) Row(
+                Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(enabled = text.isNotEmpty(), role = Role.Button) { open = !open }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(facts, color = Color(0xFFE4D3CA), fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.weight(1f, fill = false))
+                if (text.isNotEmpty()) Text(if (open) "less" else "more", color = TubeColors.Orange, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+            if (open) SelectionContainer { Text(text, color = Color(0xFFF0DCD1), fontSize = 14.sp, lineHeight = 21.sp) }
+        }
+    }
+
+    /** Opens a page of its own over what's under the video. */
+    @Composable
+    private fun Door(title: String, text: String, onTap: () -> Unit) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0x14FFFFFF)).clickable(role = Role.Button, onClick = onTap).padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(title, color = Color.White, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
+                Text(text, color = Color(0xFFE4D3CA), fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = TubeColors.Orange)
         }
     }
 

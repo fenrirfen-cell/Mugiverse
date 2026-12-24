@@ -121,3 +121,13 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
 - "Just listen" uses Shorts' background listening (`ShortsListenService`, `ShortsListener.opens` = which screen the notification opens). Off by default.
 - Different from the mockup: the back arrow is above the video and the play buttons are YouTube's. `drawable/worlds_tube.webp` is our own drawing.
 - Not verified on a phone yet: playing, small window, listening with the screen off.
+
+### Tube, much fuller (owner-approved mockup screens 1 to 6, plus Skip sponsors, Dislike count, True black; Dec 24)
+
+- `TubeNext` (tested; also run over 60 saved YouTube answers from NewPipeExtractor's tests) reads YouTube's own `youtubei/v1/next` answer: numbers, description,
+  chapters and about 20 related videos. Each part is looked up on its own. When all of it is gone, the video page falls back to the channel's own videos.
+- `TubeForYou` = Home: what goes with the last videos you watched and saved, your channels, and charts while Tube doesn't know you. Scrolling asks about videos already shown.
+- `TubePages` = channel page, playlist, comments (reading only), chapters, Tube's switches. Channel and playlist open in `TubePageActivity`; a video from there goes back to the open player.
+- Comments, channel tabs and playlists come from NewPipeExtractor; `TubeWiring.Rest` keeps the "what comes after" of a list. It can't sort comments by newest.
+- SponsorBlock (first four letters of a hash; only "sponsor", each part jumped once) and Return YouTube Dislike (gets the video id). Both can be turned off with the gear.
+- YouTube's own ads are not blocked. Left for later (screens 7 to 12): better search, history, likes, own playlists, mini player, alerts, own feeds, bringing channels over.

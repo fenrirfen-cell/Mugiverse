@@ -1,0 +1,147 @@
+package com.nuvio.app.features.tube
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+
+data class TubeChapter(val at: Long, val title: String, val image: String? = null)
+
+/** A part someone was paid for, in seconds. */
+data class TubeSkip(val from: Double, val to: Double)
+
+/** Everything around a video: what's under it on YouTube's own page. */
+data class TubeDetails(
+    val title: String = "",
+    val views: String = "",
+    val date: String = "",
+    val likes: String = "",
+    val description: String = "",
+    val channel: TubeChannel? = null,
+    val followers: String = "",
+    val chapters: List<TubeChapter> = emptyList(),
+    val related: List<TubeVideo> = emptyList(),
+)
+
+data class TubePage<T>(val items: List<T>, /** Asks for what comes after these; null = that's all. */ val more: String? = null)
+
+data class TubeComment(val name: String, val face: String?, val text: String, val date: String, val likes: String, val replies: Int = 0, val openReplies: String? = null)
+
+data class TubeComments(val page: TubePage<TubeComment>, val count: Int = -1, val off: Boolean = false)
+
+@Serializable
+data class TubePlaylist(val url: String, val name: String, val channel: String = "", val count: Long = 0, val image: String? = null)
+
+data class TubePlaylistPage(val list: TubePlaylist, val videos: TubePage<TubeVideo>)
+
+data class TubeChannelAbout(val channel: TubeChannel, val followers: String, val banner: String?, val live: Boolean, val playlists: Boolean, val videos: TubePage<TubeVideo>)
+
+/**
+ * Reads the answer YouTube gives its own page for "what goes around this video". Every part is looked up on its own, so
+ * when YouTube moves one of them only that one goes missing.
+ */
+object TubeNext {
+    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+    private val length = Regex("(?:\\d+:)?\\d{1,2}:\\d{2}")
+
+    fun read(answer: String, now: Long): TubeDetails {
+        val root = json.parseToJsonElement(answer)
+        val page = root["contents"]["twoColumnWatchNextResults"]
+        val first = page["results"].find("videoPrimaryInfoRenderer")
+        val second = page["results"].find("videoSecondaryInfoRenderer")
+        val owner = second["owner"]["videoOwnerRenderer"]
+        val ownerId = owner["title"].find("browseId").text() ?: owner["navigationEndpoint"].find("browseId").text()
+        return TubeDetails(
+            title = first["title"].words(),
+            views = first["viewCount"].find("shortViewCount").words().ifEmpty { first["viewCount"].find("viewCount").words() },
+            date = first["relativeDateText"].words().ifEmpty { first["dateText"].words() },
+            likes = first.find("likeButtonViewModel").find("title").text()?.takeIf { t -> t.any { it.isDigit() } }.orEmpty(),
+            description = second["attributedDescription"]["content"].text() ?: second["description"].words(),
+            channel = ownerId?.let { TubeChannel("https://www.youtube.com/channel/$it", owner["title"].words(), owner["thumbnail"].pictures().lastOrNull()) }?.takeIf { it.name.isNotBlank() },
+            followers = owner["subscriberCountText"].words().substringBefore(' '),
+            chapters = chapters(root["engagementPanels"]),
+            related = related(page["secondaryResults"], now),
+        )
+    }
+
+    private fun chapters(panels: JsonElement?): List<TubeChapter> {
+        val all = (panels as? JsonArray).orEmpty().map { it["engagementPanelSectionListRenderer"] }
+        // the ones the maker wrote come before the ones YouTube guessed
+        val panel = all.firstOrNull { it["targetId"].text() == "engagement-panel-macro-markers-description-chapters" }
+            ?: all.firstOrNull { it["targetId"].text() == "engagement-panel-macro-markers-auto-chapters" }
+        return panel.all("macroMarkersListItemRenderer").mapNotNull { m ->
+            val at = m["onTap"].find("startTimeSeconds").text()?.toLongOrNull() ?: return@mapNotNull null
+            TubeChapter(at, m["title"].words().ifEmpty { return@mapNotNull null }, m["thumbnail"].pictures().firstOrNull())
+        }.distinctBy { it.at }.sortedBy { it.at }
+    }
+
+    private fun related(side: JsonElement?, now: Long): List<TubeVideo> = side.all("lockupViewModel").mapNotNull { l ->
+        if (l["contentType"].text() != "LOCKUP_CONTENT_TYPE_VIDEO") return@mapNotNull null
+        val id = l["contentId"].text()?.takeIf(TubeRules::isVideoId) ?: return@mapNotNull null
+        val meta = l["metadata"]["lockupMetadataViewModel"]
+        val rows = (meta["metadata"].find("metadataRows") as? JsonArray).orEmpty().map { r -> r.all("text").mapNotNull { it["content"].text() } }
+        val facts = rows.drop(1).flatten()
+        val channel = meta["image"].all("browseId").firstNotNullOfOrNull { b -> b.text()?.takeIf { it.startsWith("UC") } }
+        TubeVideo(
+            id = id,
+            title = meta["title"]["content"].text() ?: return@mapNotNull null,
+            channel = rows.firstOrNull()?.firstOrNull()?.trim().orEmpty(),
+            channelUrl = channel?.let { "https://www.youtube.com/channel/$it" }.orEmpty(),
+            seconds = l["contentImage"].all("text").firstNotNullOfOrNull { t -> t.text()?.takeIf(length::matches) }?.let(TubeRules::seconds) ?: 0,
+            at = facts.firstOrNull { it.endsWith(" ago") }?.let { TubeRules.whenWas(it, now) } ?: 0,
+            face = meta["image"].find("avatarViewModel").pictures().lastOrNull(),
+            views = facts.firstOrNull { f -> f.any { it.isDigit() } && !f.endsWith(" ago") }.orEmpty(),
+        )
+    }.distinctBy { it.id }
+
+    /** SponsorBlock's answer for the first letters of a code: many videos, one of them ours. */
+    fun sponsors(answer: String, videoId: String): List<TubeSkip> =
+        (json.parseToJsonElement(answer) as? JsonArray).orEmpty().filter { it["videoID"].text() == videoId }
+            .flatMap { (it["segments"] as? JsonArray).orEmpty() }
+            .filter { it["actionType"].text() == "skip" && it["category"].text() == "sponsor" }
+            .mapNotNull { s ->
+                val part = (s["segment"] as? JsonArray)?.mapNotNull { it.text()?.toDoubleOrNull() }
+                if (part?.size == 2 && part[1] - part[0] >= 2) TubeSkip(part[0], part[1]) else null
+            }.sortedBy { it.from }
+
+    fun dislikes(answer: String): Long? = json.parseToJsonElement(answer)["dislikes"].text()?.toDoubleOrNull()?.toLong()?.takeIf { it >= 0 }
+
+    // --- looking things up
+
+    private operator fun JsonElement?.get(key: String): JsonElement? = (this as? JsonObject)?.get(key)
+    private fun JsonElement?.text(): String? = (this as? JsonPrimitive)?.contentOrNull
+
+    /** The first [key] anywhere inside. */
+    private fun JsonElement?.find(key: String): JsonElement? {
+        when (this) {
+            is JsonObject -> {
+                this.get(key)?.let { return it }
+                for (v in values) v.find(key)?.let { return it }
+            }
+            is JsonArray -> for (v in this) v.find(key)?.let { return it }
+            else -> Unit
+        }
+        return null
+    }
+
+    private fun JsonElement?.all(key: String, into: MutableList<JsonElement> = mutableListOf()): List<JsonElement> {
+        when (this) {
+            is JsonObject -> for ((k, v) in this) if (k == key) into += v else v.all(key, into)
+            is JsonArray -> for (v in this) v.all(key, into)
+            else -> Unit
+        }
+        return into
+    }
+
+    /** YouTube writes text as "simpleText", or in pieces. */
+    private fun JsonElement?.words(): String =
+        this["simpleText"].text() ?: (this["runs"] as? JsonArray)?.joinToString("") { it["text"].text().orEmpty() } ?: this["content"].text().orEmpty()
+
+    private fun JsonElement?.pictures(): List<String> =
+        ((find("thumbnails") ?: find("sources")) as? JsonArray).orEmpty().mapNotNull { it["url"].text() }.map { if (it.startsWith("//")) "https:$it" else it }
+
+    private fun JsonArray?.orEmpty(): List<JsonElement> = this ?: emptyList<JsonElement>()
+}

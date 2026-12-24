@@ -108,3 +108,4 @@ Watch Party in the player: one slim bar that hides with the controls, timing pan
 48: Voices keep their own pitch (2026-12-23)
 49: Read aloud: speed, pitch and voice changes work at once (2026-12-23)
 50: Tube, a YouTube world (2026-12-23)
+51: Tube, much fuller (2026-12-24)

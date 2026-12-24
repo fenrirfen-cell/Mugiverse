@@ -24,6 +24,12 @@
             android:launchMode="singleTop"
             android:supportsPictureInPicture="true"
             android:theme="@android:style/Theme.Material.NoActionBar" />
+        <!-- MugiVerse Tube: a channel's or a playlist's page -->
+        <activity
+            android:name="com.nuvio.app.features.tube.TubePageActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
         <!-- MugiVerse Shorts and Tube: background listening -->
         <service
             android:name="com.nuvio.app.features.shorts.ShortsListenService"

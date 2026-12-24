@@ -54,5 +54,45 @@ object TubeRules {
     fun unfinished(position: Long, length: Long): Boolean =
         position >= 10 && (length <= 0 || (length - position > 15 && position < length * 95 / 100))
 
+    /** "1:05:15" in seconds. */
+    fun seconds(clock: String): Long = clock.split(':').fold(0L) { sum, part -> sum * 60 + (part.trim().toLongOrNull() ?: return 0) }
+
+    /** About when "3 weeks ago" was. */
+    fun whenWas(ago: String, now: Long): Long {
+        val m = Regex("(\\d+) (second|minute|hour|day|week|month|year)s? ago").find(ago) ?: return 0
+        val one = when (m.groupValues[2]) {
+            "second" -> 1_000L
+            "minute" -> 60_000L
+            "hour" -> 3_600_000L
+            "day" -> DAY
+            "week" -> 7 * DAY
+            "month" -> 30 * DAY + DAY / 2
+            else -> 365 * DAY
+        }
+        return now - m.groupValues[1].toLong() * one
+    }
+
+    /** 950, 1.2K, 31K, 2.1M */
+    fun short(n: Long): String {
+        fun cut(of: Long, letter: String): String {
+            val tenths = n * 10 / of
+            return if (tenths < 100 && tenths % 10 != 0L) "${tenths / 10}.${tenths % 10}$letter" else "${tenths / 10}$letter"
+        }
+        return when {
+            n < 1_000 -> n.toString()
+            n < 1_000_000 -> cut(1_000, "K")
+            n < 1_000_000_000 -> cut(1_000_000, "M")
+            else -> cut(1_000_000_000, "B")
+        }
+    }
+
+    /** One from each list in turn, so no single kind fills the page; every video once. */
+    fun mix(lists: List<List<TubeVideo>>, without: Set<String> = emptySet()): List<TubeVideo> {
+        val seen = without.toMutableSet()
+        val out = mutableListOf<TubeVideo>()
+        for (i in 0 until (lists.maxOfOrNull { it.size } ?: 0)) for (l in lists) l.getOrNull(i)?.let { if (seen.add(it.id)) out += it }
+        return out
+    }
+
     private const val DAY = 86_400_000L
 }

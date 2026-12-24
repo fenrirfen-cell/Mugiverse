@@ -2,7 +2,7 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build. Keep it to at most 4 short points (only the first 4 are shown).
 
-- New world: Tube. Follow YouTube channels and see their new videos in one place. Tap Worlds, then Tube
-- Tube has its own Search and My List in the bottom bar, and you can paste a YouTube link in Search
-- Under a video: Just listen (sound goes on when you leave), My List and Small window
-- Hold a channel to stop following it, or hold the big card to take a video off it
+- Tube: Home is full of videos as soon as you open it and keeps going while you scroll. Music and Gaming are at the top
+- Under a video: views, likes, chapters, comments to read, a long Up next, and Autoplay
+- Tap a channel for its own page, with playlists. Play all plays a whole playlist
+- The gear in Tube: Skip sponsors, Dislike count and True black

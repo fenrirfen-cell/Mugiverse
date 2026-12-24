@@ -36,6 +36,8 @@ internal class TubePlayer(private val context: Context, first: TubeVideo, start:
         fun fullscreen(view: View, callback: WebChromeClient.CustomViewCallback)
         fun leaveFullscreen()
         fun gone()
+        fun ended()
+        fun skipped()
     }
 
     enum class Trouble { ELSEWHERE_ONLY, REMOVED, NO_ANSWER }
@@ -49,6 +51,9 @@ internal class TubePlayer(private val context: Context, first: TubeVideo, start:
     private var length = 0L
     private var state = -1
     private var savedAt = -100L
+    /** Paid parts to jump past, each one once: go back into it and it plays. */
+    private var skips: List<TubeSkip> = emptyList()
+    private var overSaid = false
     private var dead = false
     private val main = Handler(Looper.getMainLooper())
     /** YouTube wants to know which app shows the video (error 153 without it). */
@@ -95,12 +100,18 @@ internal class TubePlayer(private val context: Context, first: TubeVideo, start:
 
     fun retry() = load(video, position)
 
+    fun seek(seconds: Long) { back(); tell("{P.seekTo($seconds,true);P.playVideo()}") }
+
+    fun jumpPast(id: String, parts: List<TubeSkip>) { if (id == video.id) skips = parts }
+
     private fun load(v: TubeVideo, start: Long) {
         trouble = null
         position = start
         length = v.seconds
         state = -1
         savedAt = -100
+        skips = emptyList()
+        overSaid = false
         if (!TubeRules.isVideoId(v.id)) { trouble = Trouble.REMOVED; return }
         web.loadDataWithBaseURL("$origin/", page(v.id, start), "text/html", "utf-8", null)
         main.removeCallbacks(tick)
@@ -153,7 +164,15 @@ internal class TubePlayer(private val context: Context, first: TubeVideo, start:
         // during an ad and before the start it says 0: that's no reason to lose your place
         if (at <= 0) return
         position = at
-        if (state == ENDED) { if (savedAt != length) { savedAt = length; TubeStore.at(video, length, length) } }
+        if (state == 1) skips.firstOrNull { at >= it.from && at < it.to - 1 }?.let { part ->
+            skips = skips - part
+            tell("P.seekTo(${part.to},true)")
+            screen.skipped()
+        }
+        if (state == ENDED) {
+            if (savedAt != length) { savedAt = length; TubeStore.at(video, length, length) }
+            if (!overSaid) { overSaid = true; main.post { if (!dead) screen.ended() } }
+        }
         else if (kotlin.math.abs(at - savedAt) >= 5 || (was && !playing)) keep()
     }
 

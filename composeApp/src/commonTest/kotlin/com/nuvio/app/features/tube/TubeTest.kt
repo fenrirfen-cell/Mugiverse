@@ -79,8 +79,12 @@ class TubeTest {
         assertEquals(listOf("p1111111111"), feed.videos(listOf(rails, pan), pan.key).map { it.id })
         // a channel you no longer follow is gone at once
         assertEquals(listOf("p1111111111"), feed.videos(listOf(pan), null).map { it.id })
-        val next = feed.upNext(v("r1111111111", rails), listOf(rails, pan), emptyList())
-        assertEquals(listOf("r2222222222", "p1111111111"), next.map { it.id })
+        val v1 = v("r1111111111", rails)
+        val near = listOf(v("n1111111111", pan), v1)
+        assertEquals(listOf("n1111111111", "p1111111111", "r2222222222"), feed.upNext(v1, listOf(rails, pan), near).map { it.id })
+        // "Play all": the rest of the playlist comes first
+        val queue = listOf(v("q1111111111", pan), v1, v("q2222222222", pan))
+        assertEquals("q2222222222", feed.upNext(v1, listOf(rails, pan), near, queue).first().id)
     }
 
     @Test
@@ -89,5 +93,57 @@ class TubeTest {
         assertTrue(TubeData().toggled(a).isSaved(a.id))
         assertFalse(TubeData().toggled(a).toggled(a).isSaved(a.id))
         assertFalse(TubeBridge.available)
+    }
+
+    @Test
+    fun youTubesPageAroundAVideo() {
+        val answer = """{"contents":{"twoColumnWatchNextResults":{"results":{"results":{"contents":[
+          {"videoPrimaryInfoRenderer":{"title":{"runs":[{"text":"Slow "},{"text":"train"}]},"viewCount":{"videoViewCountRenderer":{"viewCount":{"simpleText":"846,112 views"},"shortViewCount":{"simpleText":"846K views"}}},"relativeDateText":{"simpleText":"3 days ago"},
+            "videoActions":{"likeButtonViewModel":{"x":{"buttonViewModel":{"iconName":"LIKE","title":"31K"}}}}}},
+          {"videoSecondaryInfoRenderer":{"owner":{"videoOwnerRenderer":{"thumbnail":{"thumbnails":[{"url":"small"},{"url":"large"}]},"title":{"runs":[{"text":"Far Rails","navigationEndpoint":{"browseEndpoint":{"browseId":"UCabcdefghijklmnopqrstuv"}}}]},"subscriberCountText":{"simpleText":"1.2M subscribers"}}},"attributedDescription":{"content":"Three days."}}}]}},
+          "secondaryResults":{"secondaryResults":{"results":[
+            {"lockupViewModel":{"contentId":"nuv1oOgzLKQ","contentType":"LOCKUP_CONTENT_TYPE_VIDEO","contentImage":{"thumbnailViewModel":{"overlays":[{"thumbnailBadgeViewModel":{"text":"1:05:15"}}]}},
+              "metadata":{"lockupMetadataViewModel":{"title":{"content":"Night train"},"image":{"decoratedAvatarViewModel":{"avatar":{"avatarViewModel":{"image":{"sources":[{"url":"face"}]}}},"tap":{"browseEndpoint":{"browseId":"UCzyxwvutsrqponmlkjihgfe"}}}},
+                "metadata":{"contentMetadataViewModel":{"metadataRows":[{"metadataParts":[{"text":{"content":"Small Pan"}}]},{"metadataParts":[{"text":{"content":"7.8M views"}},{"text":{"content":"2 weeks ago"}}]}]}}}}}},
+            {"lockupViewModel":{"contentId":"RDnuv1oOgzLKQ","contentType":"LOCKUP_CONTENT_TYPE_PLAYLIST"}}]}}}},
+          "engagementPanels":[{"engagementPanelSectionListRenderer":{"targetId":"engagement-panel-macro-markers-description-chapters","content":{"macroMarkersListRenderer":{"contents":[
+            {"macroMarkersListItemRenderer":{"title":{"simpleText":"The sea"},"onTap":{"watchEndpoint":{"startTimeSeconds":600}}}},
+            {"macroMarkersListItemRenderer":{"title":{"simpleText":"Leaving"},"onTap":{"watchEndpoint":{"startTimeSeconds":0}}}}]}}}}]}"""
+        val now = 100 * 86_400_000L
+        val d = TubeNext.read(answer, now)
+        assertEquals(listOf("Slow train", "846K views", "3 days ago", "31K", "Three days.", "1.2M"), listOf(d.title, d.views, d.date, d.likes, d.description, d.followers))
+        assertEquals("Far Rails", d.channel?.name)
+        assertEquals("large", d.channel?.image)
+        assertEquals(listOf(0L, 600L), d.chapters.map { it.at })
+        val r = d.related.single()
+        assertEquals(listOf("nuv1oOgzLKQ", "Night train", "Small Pan", "7.8M views", "face"), listOf(r.id, r.title, r.channel, r.views, r.face))
+        assertEquals(3915, r.seconds)
+        assertEquals(now - 14 * 86_400_000L, r.at)
+        // a page YouTube changed completely: empty, no crash
+        assertEquals(TubeDetails(), TubeNext.read("{}", now))
+    }
+
+    @Test
+    fun onlySponsorsOfThisVideoAreSkipped() {
+        val answer = """[{"videoID":"dQw4w9WgXcQ","segments":[{"category":"sponsor","actionType":"skip","segment":[60.5,90]},{"category":"sponsor","actionType":"mute","segment":[1,20]},{"category":"sponsor","actionType":"skip","segment":[5,5.5]}]},
+            {"videoID":"aaaaaaaaaaa","segments":[{"category":"sponsor","actionType":"skip","segment":[0,30]}]}]"""
+        assertEquals(listOf(TubeSkip(60.5, 90.0)), TubeNext.sponsors(answer, "dQw4w9WgXcQ"))
+        assertEquals(524405, TubeNext.dislikes("""{"likes":1,"dislikes":524405}"""))
+        assertNull(TubeNext.dislikes("{}"))
+    }
+
+    @Test
+    fun shortNumbersAndAMixedPage() {
+        assertEquals(listOf("950", "1.2K", "31K", "2M", "2.1M"), listOf(950L, 1_240L, 31_900L, 2_000_000L, 2_190_000L).map(TubeRules::short))
+        val a = listOf(v("a1111111111", rails), v("a2222222222", rails))
+        val b = listOf(v("b1111111111", pan), v("a1111111111", rails), v("b2222222222", pan))
+        assertEquals(listOf("a1111111111", "b1111111111", "a2222222222"), TubeRules.mix(listOf(a, b), setOf("b2222222222")).map { it.id })
+    }
+
+    @Test
+    fun aKeptPlaylist() {
+        val p = TubePlaylist("https://www.youtube.com/playlist?list=PL1", "Slow trains")
+        assertTrue(TubeData().kept(p).keeps(p.url))
+        assertFalse(TubeData().kept(p).kept(p).keeps(p.url))
     }
 }

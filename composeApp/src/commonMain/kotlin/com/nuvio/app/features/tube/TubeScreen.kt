@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -110,9 +111,11 @@ fun TubeScreen(modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) { TubeStore.ensureLoaded(); TubeFeed.ensureLoaded() }
     val page by TubeNav.page.collectAsState()
     PlatformBackHandler(enabled = page != TubeNav.Page.HOME) { TubeNav.page.value = TubeNav.Page.HOME }
+    val ground = tubePage()
     Box(
         modifier.fillMaxSize().drawBehind {
-            drawRect(TubeColors.Page)
+            drawRect(ground)
+            if (ground == Color.Black) return@drawBehind
             fun glow(x: Float, y: Float, r: Float, c: Color) {
                 val at = Offset(size.width * x, size.height * y)
                 val radius = minOf(size.width, size.height) * r
@@ -131,11 +134,16 @@ fun TubeScreen(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Page(content: LazyListScope.() -> Unit) {
+private fun Page(onTopAgain: () -> Unit = {}, content: LazyListScope.() -> Unit) {
     val list = rememberLazyListState()
+    val again by androidx.compose.runtime.rememberUpdatedState(onTopAgain)
     LaunchedEffect(Unit) {
         val seen = TubeNav.toTop.value
-        TubeNav.toTop.collect { if (it != seen) list.animateScrollToItem(0) }
+        TubeNav.toTop.collect {
+            if (it == seen) return@collect
+            // already at the top: look for something new
+            if (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) again() else list.animateScrollToItem(0)
+        }
     }
     LazyColumn(
         state = list,
@@ -149,54 +157,123 @@ private fun Page(content: LazyListScope.() -> Unit) {
     )
 }
 
+private const val FOR_YOU = "For you"
+private const val FOLLOWING = "Following"
+private const val MUSIC = "Music"
+private const val GAMING = "Gaming"
+
+/** Home (owner-approved mockup "Home that never runs out", Dec 24). What was here before is still on top. */
 @Composable
 private fun TubeHome() {
     val data by TubeStore.state.collectAsState()
     val feed by TubeFeed.state.collectAsState()
-    val loading by TubeFeed.loading.collectAsState()
+    val feedLoading by TubeFeed.loading.collectAsState()
     val failed by TubeFeed.failed.collectAsState()
+    val forYou by TubeForYou.state.collectAsState()
+    var chip by rememberSaveable { mutableStateOf(FOR_YOU) }
     var only by rememberSaveable { mutableStateOf<String?>(null) }
     var again by remember { mutableIntStateOf(0) }
     var asking by remember { mutableStateOf<Ask?>(null) }
+    var options by remember { mutableStateOf(false) }
+    var shelf by remember { mutableStateOf<Pair<String, List<TubeVideo>?>?>(null) }
+    val scope = rememberCoroutineScope()
     val keys = data.channels.map { it.key }
-    LaunchedEffect(keys, again) { TubeFeed.refresh(data.channels, force = again > 0) }
+    // the first two videos you watch or save change what Home shows
+    val known = minOf(2, data.watched.size + data.saved.size)
+    LaunchedEffect(keys, again, known) {
+        TubeFeed.refresh(data.channels, force = again > 0)
+        TubeForYou.start(force = again > 0)
+    }
+    // not kept waiting by your channels the very first time
+    LaunchedEffect(Unit) { if (TubeForYou.state.value.videos.isEmpty()) TubeForYou.start() }
+    LaunchedEffect(chip, again) {
+        val kind = when (chip) { MUSIC -> "music"; GAMING -> "gaming"; else -> null }
+        if (kind != null) {
+            shelf = null
+            shelf = chip to orNull { TubeForYou.shelf(kind) }
+        }
+    }
     val picked = data.channels.firstOrNull { it.key == only }
-    val videos = remember(feed, keys, picked) { feed.videos(data.channels, picked?.key) }
+    val mine = remember(feed, keys, picked) { feed.videos(data.channels, picked?.key) }
+    val following = chip == FOLLOWING || (chip == FOR_YOU && picked != null)
 
-    Page {
-        item(key = "title") { Heading("Tube", 26) }
-        data.carryOn?.let { w ->
-            item(key = "resume") { ResumeCard(w, { TubeBridge.open?.invoke(w.video) }) { asking = Ask("Take \"${w.video.title}\" off this card?") { TubeStore.forget(w.video.id) } } }
-        }
-        if (data.channels.isEmpty()) {
-            item(key = "first") { FirstCard() }
-            return@Page
-        }
-        item(key = "channels-title") { Heading("Your channels", 20) }
-        item(key = "channels") {
-            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(data.channels, key = { it.key }) { c ->
-                    ChannelTile(c, on = c.key == picked?.key, onTap = { only = if (only == c.key) null else c.key }) {
-                        asking = Ask("Stop following ${c.name}?", "Stop following") { TubeStore.unfollow(c.url) }
+    androidx.compose.foundation.layout.BoxWithConstraints {
+        // two next to each other on a wide screen (unfolded, tablet)
+        val across = if (maxWidth >= 600.dp) 2 else 1
+        Page(onTopAgain = { again++ }) {
+            item(key = "title") {
+                Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { Heading("Tube", 26) }
+                    Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { options = true }.semantics { contentDescription = "Tube settings" }, contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Settings, null, tint = MugiModern.Text)
                     }
                 }
-                item(key = "add") { AddTile { TubeNav.go(TubeNav.Page.SEARCH) } }
+            }
+            item(key = "chips") { Chips(listOf(FOR_YOU, FOLLOWING, MUSIC, GAMING), chip) { chip = it; only = null } }
+            if (chip == FOR_YOU) data.carryOn?.let { w ->
+                item(key = "resume") { ResumeCard(w, { TubeBridge.open?.invoke(w.video) }) { asking = Ask("Take \"${w.video.title}\" off this card?") { TubeStore.forget(w.video.id) } } }
+            }
+            if (data.channels.isEmpty() && chip == FOLLOWING) {
+                item(key = "first") { FirstCard() }
+                return@Page
+            }
+            if (data.channels.isNotEmpty() && (chip == FOR_YOU || chip == FOLLOWING)) {
+                item(key = "channels-title") { Heading("Your channels", 20) }
+                item(key = "channels") {
+                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(data.channels, key = { it.key }) { c ->
+                            ChannelTile(c, on = c.key == picked?.key, onTap = { only = if (only == c.key) null else c.key }) {
+                                asking = Ask("Stop following ${c.name}?", "Stop following") { TubeStore.unfollow(c.url) }
+                            }
+                        }
+                        item(key = "add") { AddTile { TubeNav.go(TubeNav.Page.SEARCH) } }
+                    }
+                }
+            }
+            if (following) {
+                item(key = "new-title") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f, fill = false)) { Heading(picked?.let { "New from ${it.name}" } ?: "New videos", 20) }
+                        if (feedLoading) CircularProgressIndicator(Modifier.size(20.dp), color = TubeColors.Orange, strokeWidth = 2.dp)
+                    }
+                }
+                val missing = failed.any { k -> if (picked != null) k == picked.key else k in keys }
+                if (missing && !feedLoading) item(key = "failed") {
+                    Note(if (mine.isEmpty()) "YouTube didn't answer. Check your connection." else "Some channels didn't load just now.", "Try again") { again++ }
+                }
+                if (mine.isEmpty() && !missing && !feedLoading) item(key = "none") { Note("No videos here yet.") }
+                cards(mine.map { v -> if (v.face != null) v else v.copy(face = data.channels.firstOrNull { v.isFrom(it) }?.image) }, across)
+            } else if (chip == FOR_YOU) {
+                cards(forYou.videos, across)
+                when {
+                    forYou.failed -> item(key = "more-failed") {
+                        Note("YouTube didn't answer. Check your connection.", "Try again") { if (forYou.videos.isEmpty()) again++ else scope.launch { TubeForYou.more() } }
+                    }
+                    forYou.videos.isEmpty() -> item(key = "busy") { Busy() }
+                    !forYou.end -> item(key = "more-${forYou.videos.size}") { LaunchedEffect(Unit) { TubeForYou.more() }; Busy() }
+                }
+            } else {
+                val now = shelf?.takeIf { it.first == chip }
+                when {
+                    now == null -> item(key = "busy") { Busy() }
+                    now.second.isNullOrEmpty() -> item(key = "shelf-failed") { Note("YouTube didn't answer. Check your connection.", "Try again") { again++ } }
+                    else -> cards(now.second.orEmpty(), across)
+                }
             }
         }
-        item(key = "new-title") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f, fill = false)) { Heading(picked?.let { "New from ${it.name}" } ?: "New videos", 20) }
-                if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = TubeColors.Orange, strokeWidth = 2.dp)
-            }
-        }
-        val missing = failed.any { k -> if (picked != null) k == picked.key else k in keys }
-        if (missing && !loading) item(key = "failed") {
-            Note(if (videos.isEmpty()) "YouTube didn't answer. Check your connection." else "Some channels didn't load just now.", "Try again") { again++ }
-        }
-        if (videos.isEmpty() && !missing && !loading) item(key = "none") { Note("No videos here yet.") }
-        items(videos, key = { it.id }) { v -> VideoCard(v) }
     }
     asking?.let { AskDialog(it) { asking = null } }
+    if (options) TubeOptions { options = false }
+}
+
+private fun LazyListScope.cards(videos: List<TubeVideo>, across: Int) {
+    if (across == 1) items(videos, key = { it.id }) { v -> FeedCard(v) }
+    else items(videos.chunked(across), key = { "r" + it.first().id }) { row ->
+        Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            row.forEach { v -> FeedCard(v, Modifier.weight(1f)) }
+            repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
 }
 
 @Composable
@@ -273,6 +350,10 @@ private fun TubeList() {
         item(key = "title") { Heading("My List", 26) }
         if (data.saved.isEmpty()) item(key = "none") { Note("Nothing saved yet. Tap My List under a video to keep it here.") }
         items(data.saved, key = { it.id }) { v -> VideoCard(v) { asking = Ask("Remove \"${v.title}\" from My List?") { TubeStore.toggleSaved(v) } } }
+        if (data.playlists.isNotEmpty()) item(key = "lists-title") { Heading("Playlists", 20) }
+        items(data.playlists, key = { it.url }) { p ->
+            Box(Modifier.padding(horizontal = 16.dp)) { PlaylistRow(p) { asking = Ask("Remove \"${p.name}\" from My List?") { TubeStore.keep(p) } } }
+        }
     }
     asking?.let { AskDialog(it) { asking = null } }
 }
@@ -299,7 +380,7 @@ internal fun Heading(text: String, size: Int) {
 }
 
 @Composable
-private fun Note(text: String, action: String? = null, onAction: () -> Unit = {}) {
+internal fun Note(text: String, action: String? = null, onAction: () -> Unit = {}) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(18.dp)).background(TubeColors.Orange.copy(alpha = 0.12f)).padding(16.dp)) {
         Text(text, color = Color(0xFFF0DCD1), fontSize = 15.sp, lineHeight = 21.sp)
         if (action != null) {
@@ -403,8 +484,13 @@ internal fun FollowButton(on: Boolean, onTap: () -> Unit) {
 @Composable
 private fun ChannelRow(c: TubeChannel, on: Boolean) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        ChannelFace(c.name, c.image, 50.dp)
-        Text(c.name, color = MugiModern.Text, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Row(
+            Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClickLabel = "Open channel") { TubeBridge.openChannel?.invoke(c) },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ChannelFace(c.name, c.image, 50.dp)
+            Text(c.name, color = MugiModern.Text, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
         FollowButton(on) { if (on) TubeStore.unfollow(c.url) else TubeStore.follow(c) }
     }
 }
@@ -432,20 +518,5 @@ internal fun VideoPicture(v: TubeVideo, modifier: Modifier, corner: Dp) {
             length, color = Color.White, fontSize = 13.sp, lineHeight = 17.sp,
             modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xC7000000)).padding(horizontal = 8.dp, vertical = 2.dp),
         )
-    }
-}
-
-/** One line of "Up next" under the player. */
-@Composable
-internal fun UpNextRow(v: TubeVideo, onTap: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClickLabel = "Play", onClick = onTap),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        VideoPicture(v.copy(seconds = 0), Modifier.width(128.dp).aspectRatio(16f / 9f), 14.dp)
-        Column(Modifier.weight(1f)) {
-            Text(v.title, color = MugiModern.Text, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(listOf(v.channel, TubeRules.clock(v.seconds)).filter { it.isNotBlank() }.joinToString(", "), color = TubeColors.Soft, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
     }
 }

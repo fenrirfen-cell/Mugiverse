@@ -32,6 +32,9 @@ data class TubeVideo(
     val seconds: Long = 0,
     /** When it came out, as well as YouTube tells ("3 days ago"); 0 = not known. */
     val at: Long = 0,
+    /** The channel's picture and "1.2M views", when the list it came from says so. */
+    val face: String? = null,
+    val views: String = "",
 ) {
     val picture: String get() = TubeRules.picture(id)
     fun isFrom(c: TubeChannel): Boolean = channelUrl.isNotEmpty() && TubeRules.channelKey(channelUrl) == c.key
@@ -51,6 +54,13 @@ data class TubeData(
     val watched: List<TubeWatched> = emptyList(),
     /** "Just listen": the sound goes on when you leave the app or turn the screen off. */
     val listen: Boolean = false,
+    /** Playlists you kept, newest first. */
+    val playlists: List<TubePlaylist> = emptyList(),
+    val autoplay: Boolean = true,
+    val skipSponsors: Boolean = true,
+    val dislikes: Boolean = true,
+    /** Off: Tube's own dark brown. */
+    val black: Boolean = false,
 ) {
     val carryOn: TubeWatched? get() = watched.firstOrNull { it.unfinished }
 
@@ -67,6 +77,10 @@ data class TubeData(
     fun isSaved(id: String): Boolean = saved.any { it.id == id }
 
     fun toggled(v: TubeVideo): TubeData = if (isSaved(v.id)) copy(saved = saved.filterNot { it.id == v.id }) else copy(saved = (listOf(v) + saved).take(500))
+
+    fun keeps(url: String): Boolean = playlists.any { it.url == url }
+
+    fun kept(p: TubePlaylist): TubeData = if (keeps(p.url)) copy(playlists = playlists.filterNot { it.url == p.url }) else copy(playlists = listOf(p) + playlists)
 
     fun positionOf(id: String): Long = watched.firstOrNull { it.video.id == id }?.takeIf { it.unfinished }?.position ?: 0
 
@@ -105,6 +119,11 @@ object TubeStore {
     fun at(v: TubeVideo, position: Long, length: Long) = change { it.at(v, position, length) }
     fun forget(id: String) = change { it.withoutWatched(id) }
     fun listen(on: Boolean) = change { it.copy(listen = on) }
+    fun keep(p: TubePlaylist) = change { it.kept(p) }
+    fun autoplay(on: Boolean) = change { it.copy(autoplay = on) }
+    fun skipSponsors(on: Boolean) = change { it.copy(skipSponsors = on) }
+    fun dislikes(on: Boolean) = change { it.copy(dislikes = on) }
+    fun black(on: Boolean) = change { it.copy(black = on) }
 }
 
 @Serializable
@@ -121,6 +140,22 @@ object TubeBridge {
     /** What a pasted link is. */
     var video: (suspend (String) -> TubeVideo)? = null
 
+    // the full page around a video, a channel or a playlist (owner's OK, Dec 24)
+    var details: (suspend (String) -> TubeDetails)? = null
+    var comments: (suspend (String) -> TubeComments)? = null
+    var moreComments: (suspend (String) -> TubePage<TubeComment>)? = null
+    var moreVideos: (suspend (String) -> TubePage<TubeVideo>)? = null
+    var about: (suspend (String) -> TubeChannelAbout)? = null
+    var live: (suspend (String) -> TubePage<TubeVideo>)? = null
+    var playlists: (suspend (String) -> List<TubePlaylist>)? = null
+    var playlist: (suspend (String) -> TubePlaylistPage)? = null
+    /** "music" or "gaming": what's popular now. */
+    var popular: (suspend (String) -> List<TubeVideo>)? = null
+    var sponsors: (suspend (String) -> List<TubeSkip>)? = null
+    var dislikes: (suspend (String) -> Long?)? = null
+    var openChannel: ((TubeChannel) -> Unit)? = null
+    var openPlaylist: ((TubePlaylist) -> Unit)? = null
+
     /** All of YouTube, so never for Kids profiles (the same rule as Shorts). */
     val available: Boolean
         get() = open != null && !com.nuvio.app.mugi.MugiLocalProfiles.isKids &&
@@ -134,11 +169,11 @@ data class TubeFeedData(val pages: Map<String, TubeChannelPage> = emptyMap()) {
         channels.filter { only == null || it.key == only }.flatMap { pages[it.key]?.videos.orEmpty() }
             .distinctBy { it.id }.sortedByDescending { it.at }.take(60)
 
-    /** More to watch under a video: the same channel first, then your other channels. */
-    fun upNext(video: TubeVideo, channels: List<TubeChannel>, own: List<TubeVideo>): List<TubeVideo> {
-        val same = own.ifEmpty { pages[TubeRules.channelKey(video.channelUrl)]?.videos.orEmpty() }.filterNot { it.id == video.id }.take(4)
-        val others = videos(channels, null).filterNot { v -> v.id == video.id || same.any { it.id == v.id } }
-        return (same + others).take(8)
+    /** Under a video: the rest of the playlist you're playing, what YouTube puts next to it, then your channels. */
+    fun upNext(video: TubeVideo, channels: List<TubeChannel>, related: List<TubeVideo>, queue: List<TubeVideo> = emptyList()): List<TubeVideo> {
+        val here = queue.indexOfFirst { it.id == video.id }
+        val rest = if (here < 0) emptyList() else queue.drop(here + 1)
+        return (rest + related + videos(channels, null)).filterNot { it.id == video.id }.distinctBy { it.id }.take(maxOf(60, rest.size))
     }
 }
 
