@@ -14,3 +14,5 @@ Owner, Dec 23: better voices inside the Library itself, no other app, and a way 
 - One list (owner, Dec 23, after r903: "why is it not together?"): Listen → Voices, and the same list in the reader settings. The marked voice
   is the one that reads; no separate switch. Downloading never changes the voice. A sample pauses the chapter (`NaturalVoices.onSample`).
 - No pitch for these voices (owner, Dec 23: "sounds like Alvin and the chipmunks"). The phone voice has its own, under a new key that starts at 1.0.
+- The phone voice gets the whole chapter at once and keeps the settings of that moment, so `onSettingsChanged` starts the paragraph again when speed,
+  pitch or voice change (they only worked from the next chapter before). With no voice picked it is Android's `defaultVoice`.
