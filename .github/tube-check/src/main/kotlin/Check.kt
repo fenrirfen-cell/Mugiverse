@@ -73,16 +73,15 @@ private fun page(): String {
     return answer.responseBody()
 }
 
+private fun search(only: List<String>) = SearchInfo.getInfo(YouTube, YouTube.searchQHFactory.fromQuery("rick astley", only, "")).relatedItems
 private fun details() = TubeNext.read(page(), System.currentTimeMillis())
 private val channel by lazy { ChannelInfo.getInfo(YouTube, CHANNEL) }
 private fun tab(what: String) = channel.tabs.firstOrNull { what in it.contentFilters }?.let { ChannelTabInfo.getInfo(YouTube, it).relatedItems } ?: throw Broken("the tab is missing")
 
 private val checks: List<Pair<String, () -> Unit>> = listOf(
-    "Search" to {
-        val found = SearchInfo.getInfo(YouTube, YouTube.searchQHFactory.fromQuery("rick astley", emptyList(), "")).relatedItems
-        need(found.any { it is StreamInfoItem }, "no videos")
-        need(found.any { it is ChannelInfoItem }, "no channels")
-    },
+    "Search" to { need(search(emptyList()).any { it is StreamInfoItem }, "no videos") },
+    // asked for channels only: in an ordinary search YouTube sometimes leaves the channel out
+    "Channels in search" to { need(search(listOf("channels")).any { it is ChannelInfoItem && it.name.isNotBlank() }, "none") },
     "Up next" to {
         val next = details().related
         need(next.size >= 5, "only ${next.size} videos")
