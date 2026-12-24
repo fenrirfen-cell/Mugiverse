@@ -65,6 +65,8 @@ data class ShortsData(
     val stripLeft: Boolean = false,
     val stripDown: Float = 0.5f,
     val stripTucked: Boolean = false,
+    /** A playing video fills the screen (owner, Dec 24). */
+    val big: Boolean = true,
     /** Background listening: a playing drama goes on as sound when you leave the app or turn the screen off. */
     val listenAway: Boolean = true,
     /** What you have open, in the order you opened it, and which one is in front. */
@@ -207,6 +209,7 @@ object ShortsStore {
     fun opened(drama: ShortDrama) = change { it.opened(drama.copy(at = nowMs())) }
     fun toggleSaved(drama: ShortDrama) = change { it.toggled(drama) }
     fun blockAds(on: Boolean) = change { it.copy(blockAds = on) }
+    fun big(on: Boolean) = change { it.copy(big = on) }
     fun listenAway(on: Boolean) = change { it.copy(listenAway = on) }
     fun allowAdsOn(host: String, ok: Boolean) = change { it.withAdsOn(host, ok) }
     fun openTab(url: String, site: String): ShortTab {

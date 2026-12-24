@@ -226,7 +226,7 @@ private fun TubeList() {
                 Box(Modifier.padding(horizontal = 16.dp)) { PlaylistRow(p) { asking = Ask("Remove \"${p.name}\" from My List?") { TubeStore.keep(p) } } }
             }
         } else {
-            if (data.watched.isEmpty()) item(key = "none") { Note("What you watch in Tube shows up here.") }
+            if (data.watched.isEmpty()) item(key = "none") { Note("What you watch in MugiTube shows up here.") }
             if (sendable.isNotEmpty() && TubeBridge.openList != null) item(key = "send") {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                     Pill("Send today's list to YouTube") { TubeBridge.openList?.invoke(sendable) }

@@ -18,8 +18,9 @@ class ShortsSpeedTest {
         assertEquals(ShortsSpeed.Said.Holding(true), ShortsSpeed.read("hold:1"))
         assertEquals(ShortsSpeed.Said.Playing(false), ShortsSpeed.read("play:0"))
         assertEquals(ShortsSpeed.Said.Here(true), ShortsSpeed.read("here:1"))
+        assertEquals(ShortsSpeed.Said.Full(true), ShortsSpeed.read("full:1"))
         assertEquals(ShortsSpeed.Said.Moved(-24), ShortsSpeed.read("moved:-24"))
-        listOf(null, "", "moved:", "moved:x", "moved:99999999", "tap:", "tap:1", "tap:12", "caps:0x", "open:11", "https://a.com").forEach { assertNull(ShortsSpeed.read(it), it) }
+        listOf(null, "", "moved:", "moved:x", "moved:99999999", "tap:", "tap:1", "tap:12", "caps:0x", "open:11", "full:2", "https://a.com").forEach { assertNull(ShortsSpeed.read(it), it) }
     }
 
     @Test fun stripSnapsToTheNearestSideOrTucksAway() {

@@ -3,7 +3,7 @@ package com.nuvio.app.features.shorts
 /**
  * Speed and skipping for the videos in Shorts (owner, Dec 23). The players belong to the sites, so [script] runs in every
  * part of the page, finds the video, and talks with the app in short words. It says when you tapped the video, when you
- * hold its left or right side (2x), and what the player allows; the app answers with "rate:1.5" or "skip:10", "toggle:0" (play or pause) or "scan:1" (race forward until "scan:0"). Nothing else about
+ * hold its left or right side (2x), and what the player allows; the app answers with "rate:1.5" or "skip:10", "full:1" (fill the screen, owner Dec 24), "toggle:0" (play or pause) or "scan:1" (race forward until "scan:0"). Nothing else about
  * the page is passed on.
  */
 object ShortsSpeed {
@@ -24,6 +24,8 @@ object ShortsSpeed {
         data class Playing(val on: Boolean) : Said
         /** The video is on screen, or scrolled away or closed. */
         data class Here(val on: Boolean) : Said
+        /** The video fills the screen, or no longer. */
+        data class Full(val on: Boolean) : Said
         /** How far the race forward or back has come, in seconds. */
         data class Moved(val seconds: Int) : Said
     }
@@ -35,6 +37,8 @@ object ShortsSpeed {
         "hold:0" -> Said.Holding(false)
         "play:1" -> Said.Playing(true)
         "play:0" -> Said.Playing(false)
+        "full:1" -> Said.Full(true)
+        "full:0" -> Said.Full(false)
         "here:1" -> Said.Here(true)
         "here:0" -> Said.Here(false)
         else -> if (text?.startsWith("moved:") == true) text.drop(6).takeIf { it.length <= 6 }?.toIntOrNull()?.let(Said::Moved) else text?.takeIf { it.length == 6 || it.length == 7 }?.let { t ->
@@ -77,9 +81,38 @@ function started(e){var v=e.target;if(!v||v.tagName!=='VIDEO'||!real(v))return;
  if(held||want!==1)pace(v,held?2:want)}
 ['loadedmetadata','play','playing'].forEach(function(n){document.addEventListener(n,started,true)});
 ['pause','ended'].forEach(function(n){document.addEventListener(n,function(e){if(e.target===cur)state(cur)},true)});
+// full screen: the smallest box around the video that still holds its own buttons is laid over the whole page. Only
+// styles change, and all of them go back. It starts when the video plays and ends when the video is gone.
+var full=false,big=false,kept=[],node=null,over=0,Z='1999999999';
+function up(e){return e.parentElement||(e.getRootNode&&e.getRootNode().host)||null}
+function put(e,p){for(var k in p){var o=e.style.getPropertyValue(k),i=e.style.getPropertyPriority(k);e.style.setProperty(k,p[k],'important');var n=e.style.getPropertyValue(k);if(n)kept.push([e,k,o,i,n])}}
+function undo(){for(var i=kept.length-1;i>=0;i--){var k=kept[i],s=k[0].style;
+ // what the page changed meanwhile stays the page's
+ if(s.getPropertyValue(k[1])===k[4]&&s.getPropertyPriority(k[1])==='important'){if(k[2])s.setProperty(k[1],k[2],k[3]);else s.removeProperty(k[1])}}kept=[];node=null}
+function lay(v){undo();node=v;var r=box(v);
+ // it fills the page already
+ if(r.width>=innerWidth*.9&&r.height>=innerHeight*.7)return;
+ var all=[v],c=v,p;
+ while((p=up(c))&&p!==document.body&&p!==document.documentElement&&all.length<9){var q=box(p);if(q.width>r.width*1.15||q.height>r.height*1.15||q.width<r.width*.9||q.height<r.height*.9)break;c=p;all.push(p)}
+ for(p=up(c);p;p=up(p)){var s=getComputedStyle(p),f={};['transform','filter','perspective','backdrop-filter','clip-path','contain','translate','scale','rotate'].forEach(function(k){var x=s.getPropertyValue(k);if(x&&x!=='none')f[k]='none'});
+  if(s.willChange&&s.willChange!=='auto')f['will-change']='auto';if(s.containerType&&s.containerType!=='normal')f['container-type']='normal';if(s.zIndex!=='auto')f['z-index']=Z;put(p,f)}
+ all.forEach(function(e){put(e,{width:'100%',height:'100%','max-width':'none','max-height':'none','min-width':'0px','min-height':'0px',margin:'0px',padding:'0px','border-width':'0px','border-radius':'0px','aspect-ratio':'auto','box-sizing':'border-box',transform:'none',translate:'none',position:e===c?'fixed':'absolute',left:'0px',top:'0px',right:'0px',bottom:'0px'})});
+ put(c,{'z-index':Z,'background-color':'rgb(0, 0, 0)'});if(v.tagName==='VIDEO')put(v,{'object-fit':'contain'})}
+function intact(){return node&&node.isConnected&&kept.every(function(k){return k[0].isConnected&&k[0].style.getPropertyValue(k[1])===k[4]})}
+function tellUp(on){if(window.parent!==window)try{window.parent.postMessage('@DOOR@:'+on,'*')}catch(x){}}
+function grow(v){if(!full||!v)return;if(!big||node!==v||!intact())lay(v);if(!big){big=true;say('full:1')}tellUp(1)}
+function shrink(){over=0;undo();if(big){big=false;say('full:0');tellUp(0)}}
+// the video is in a frame of the page: then the frame has to grow too
+addEventListener('message',function(e){if(e.data!=='@DOOR@:1'&&e.data!=='@DOOR@:0')return;e.stopImmediatePropagation();
+ var f=[].slice.call(document.querySelectorAll('iframe')).filter(function(x){return x.contentWindow===e.source})[0];if(!f)return;
+ if(e.data==='@DOOR@:1'){var b=box(f);if(node!==f||!intact()){if(b.width<innerWidth*.35||b.height<120)return;lay(f)}tellUp(1)}else if(node===f){undo();tellUp(0)}},true);
+addEventListener('pagehide',shrink);
+// the site moved or restyled its player: lay it out again right away
+setInterval(function(){if(node&&node.isConnected&&!document.hidden&&!intact())lay(node)},250);
 var here=null,told=null;
-function state(v){if(!here){here=true;say('here:1')}var p=v.paused||v.ended?'0':'1';if(p!==told){told=p;say('play:'+p)}}
-setInterval(function(){if(document.hidden||!cur)return;var h=real(cur);if(h!==here){here=h;say('here:'+(h?1:0))}if(h)state(cur)},1000);
+function state(v){if(!here){here=true;say('here:1')}var p=v.paused||v.ended?'0':'1';if(p!==told){told=p;say('play:'+p)}if(v===cur&&!v.paused&&!v.ended)grow(v)}
+setInterval(function(){if(document.hidden||!cur)return;var h=real(cur);if(h!==here){here=h;say('here:'+(h?1:0))}if(h)state(cur);
+ if(big){if(h&&!cur.ended){over=0;grow(cur)}else if(++over>2)shrink()}},1000);
 // racing forward or back: about 12 seconds for every second you hold, one jump at a time so the player keeps up
 var scan=0,from=0,goal=0,quiet=false,last=0;
 function ends(v){return [v.seekable.start(0),v.seekable.end(v.seekable.length-1)-.3]}
@@ -91,6 +124,7 @@ function race(d){var v=real(cur)?cur:find();
 door.onmessage=function(e){var m=String(e.data).split(':'),n=parseFloat(m[1]);if(!isFinite(n))return;
  if(m[0]==='rate'){var was=want;want=Math.min(4,Math.max(.25,n));var v=real(cur)?cur:find();if(v){fresh(v);if(!held&&(want!==1||was!==1))pace(v,want)}}
  if(m[0]==='scan'){race(n);return}
+ if(m[0]==='full'){full=n>0;if(!full)shrink();else if(cur&&real(cur)&&!cur.paused)grow(cur);return}
  if(m[0]==='toggle'){var g=real(cur)?cur:find();if(!g)return;fresh(g);if(g.paused||g.ended){var q=g.play();if(q&&q.catch)q.catch(function(){told=null;state(g)})}else g.pause();return}
  if(m[0]==='skip'){var w=real(cur)?cur:find();if(!w||!w.seekable||!w.seekable.length)return;fresh(w);
   var from=w.currentTime,to=Math.max(w.seekable.start(0),Math.min(w.seekable.end(w.seekable.length-1)-.3,from+n));if(Math.abs(to-from)<.2)return;

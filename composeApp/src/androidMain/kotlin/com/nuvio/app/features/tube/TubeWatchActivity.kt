@@ -255,10 +255,10 @@ class TubeWatchActivity : ComponentActivity() {
             Column(if (small) Modifier.fillMaxSize() else Modifier.fillMaxSize().statusBarsPadding()) {
                 if (!small) Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(
-                        Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { finish() }.semantics { contentDescription = "Back to Tube" },
+                        Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { finish() }.semantics { contentDescription = "Back to MugiTube" },
                         contentAlignment = Alignment.Center,
                     ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = Color.White) }
-                    Text("Tube", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text("MugiTube", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 }
                 Box((if (small) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(16f / 9f)).background(Color.Black)) {
                     AndroidView(factory = { p.web.also { (it.parent as? ViewGroup)?.removeView(it) } }, modifier = Modifier.fillMaxSize())

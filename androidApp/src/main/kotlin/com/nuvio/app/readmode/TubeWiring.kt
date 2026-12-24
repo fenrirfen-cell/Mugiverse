@@ -90,7 +90,7 @@ internal object TubeWiring {
     /** Where you're signed in to YouTube: in Tube, or else in your phone's browser. The YouTube app doesn't know this kind of link. */
     private fun openList(context: Context, videos: List<TubeVideo>, start: (Intent) -> Unit) {
         val day = java.text.SimpleDateFormat("MMM d", Locale.US).format(java.util.Date())
-        val page = TubeRules.listPage(videos.map { it.id }, "Watched in Tube, $day")
+        val page = TubeRules.listPage(videos.map { it.id }, "Watched in MugiTube, $day")
         TubeSiteActivity.checkSignIn()
         if (TubeBridge.signedIn.value) { start(TubeSiteActivity.intent(context, page)); return }
         val open = Intent(Intent.ACTION_VIEW, Uri.parse(page)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

@@ -95,7 +95,7 @@ class TubeSiteActivity : ComponentActivity() {
                 Column(Modifier.fillMaxSize().statusBarsPadding()) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 6.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(
-                            Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { finish() }.semantics { contentDescription = "Back to Tube" },
+                            Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { finish() }.semantics { contentDescription = "Back to MugiTube" },
                             contentAlignment = Alignment.Center,
                         ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = Color.White) }
                         Text(if (signing) "Sign in to YouTube" else "YouTube's website", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -104,7 +104,7 @@ class TubeSiteActivity : ComponentActivity() {
                     Box(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
                         AndroidView(factory = { view.also { (it.parent as? ViewGroup)?.removeView(it) } }, modifier = Modifier.fillMaxSize())
                         if (refused) Box(Modifier.fillMaxSize().background(tubePage()).padding(top = 16.dp)) {
-                            Note("Google doesn't allow signing in here. That's its rule for sign-ins inside other apps, not a mistake of yours. Tube works as before, and in My List, History you can send today's list to YouTube.", "Back to Tube") { finish() }
+                            Note("Google doesn't allow signing in here. That's its rule for sign-ins inside other apps, not a mistake of yours. MugiTube works as before, and in My List, History you can send today's list to YouTube.", "Back to MugiTube") { finish() }
                         }
                         else if (failed) Box(Modifier.fillMaxSize().background(tubePage()).padding(top = 16.dp)) {
                             Note("YouTube's website didn't answer. Check your connection.", "Try again") { failed = false; web?.reload() }

@@ -13,7 +13,7 @@ import kotlin.math.round
  * MugiVerse's worlds (owner, Dec 22). The round button in the bottom bar opens them as cards; Home stays the home of
  * the world you're in. A new world is one more entry here plus its card in [MugiWorldsHost]: nothing else moves.
  */
-enum class MugiWorld(val title: String) { WATCH("Watch"), READ("Read"), SHORTS("Shorts"), TUBE("Tube") }
+enum class MugiWorld(val title: String) { WATCH("Watch"), READ("Read"), SHORTS("Shorts"), TUBE("MugiTube") }
 
 object MugiWorlds {
     private const val KEY = "mugi_world"

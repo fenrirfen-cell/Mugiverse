@@ -36,6 +36,8 @@ import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
@@ -96,6 +98,9 @@ internal class ShortsSpeedControl {
         private set
     var holding by mutableStateOf(false)
         private set
+    /** The video fills the page now. */
+    var big by mutableStateOf(false)
+        private set
     var maySpeed by mutableStateOf(true)
         private set
     var maySkip by mutableStateOf(true)
@@ -129,9 +134,10 @@ internal class ShortsSpeedControl {
             ShortsSpeed.Said.Hello -> {
                 if (line !in lines) { lines.addLast(line); if (lines.size > 8) lines.removeFirst() }
                 if (speed != 1f) tell(line, "rate:$speed")
+                tell(line, wantsBig())
             }
             is ShortsSpeed.Said.Here ->
-                if (said.on) { if (current == null || !here) follow(line) } else if (line == current) { here = false; stopRace() }
+                if (said.on) { if (current == null || !here) follow(line) } else if (line == current) { here = false; big = false; stopRace() }
             is ShortsSpeed.Said.Playing -> {
                 if (said.on && line != current && !playing) follow(line)
                 if (line == current && playing != said.on) { playing = said.on; show(); changed?.invoke() }
@@ -145,6 +151,7 @@ internal class ShortsSpeedControl {
                 maySpeed = said.speed; maySkip = said.skip
                 if (!said.speed) { choosing = false; pick(1f) }
             }
+            is ShortsSpeed.Said.Full -> if (line == current || !said.on) big = said.on && ShortsStore.state.value.big
             is ShortsSpeed.Said.Holding -> { holding = said.on; if (said.on) hide() }
             is ShortsSpeed.Said.Moved -> if (racing && line == current) moved = said.seconds
         }
@@ -155,7 +162,18 @@ internal class ShortsSpeedControl {
         current = line
         here = true
         maySpeed = true; maySkip = true
+        tell(line, wantsBig())
         show()
+    }
+
+    private fun wantsBig() = if (ShortsStore.state.value.big) "full:1" else "full:0"
+
+    /** Full screen or not; it stays that way for the next video. */
+    fun toggleBig() {
+        ShortsStore.big(!ShortsStore.state.value.big)
+        touched++
+        if (!ShortsStore.state.value.big) big = false
+        lines.toList().forEach { tell(it, wantsBig()) }
     }
 
     private fun tell(line: JavaScriptReplyProxy, text: String) { runCatching { line.postMessage(text) } }
@@ -174,10 +192,10 @@ internal class ShortsSpeedControl {
         choosing = false
     }
     /** Another tab may have picked a new speed meanwhile. */
-    fun catchUp() { if (speed != picked) pick(picked) }
+    fun catchUp() { if (speed != picked) pick(picked); lines.toList().forEach { tell(it, wantsBig()) } }
     fun show() { shown = true; touched++ }
     fun hide() { shown = false; choosing = false }
-    fun newPage() { stopRace(); hide(); holding = false; here = false; playing = false; lines.clear(); current = null; changed?.invoke() }
+    fun newPage() { stopRace(); hide(); holding = false; here = false; playing = false; big = false; lines.clear(); current = null; changed?.invoke() }
 
     private companion object {
         /** Stays the same for the next episode or site, until the app is closed. */
@@ -222,7 +240,8 @@ internal fun ShortsSpeedLayer(control: ShortsSpeedControl, wide: Boolean) {
         val density = LocalDensity.current
         val roomWide = constraints.maxWidth.toFloat()
         val roomTall = constraints.maxHeight.toFloat()
-        val cells = 1 + (if (control.maySpeed) 1 else 0) + (if (control.maySkip) 2 else 0)
+        // the site's own full screen has its own way out
+        val cells = 1 + (if (control.maySpeed) 1 else 0) + (if (control.maySkip) 2 else 0) + (if (wide) 0 else 1)
         val stripWide = with(density) { TouchWide.toPx() }
         val stripTall = with(density) { (Cell * cells).toPx() }
         val left = data.stripLeft
@@ -308,6 +327,11 @@ internal fun ShortsSpeedLayer(control: ShortsSpeedControl, wide: Boolean) {
                         ) { Icon(if (control.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = ShortsColors.Ink, modifier = Modifier.size(20.dp)) }
                     }
                     if (control.maySkip) RaceButton(control, onLeft, -1, Icons.Rounded.FastRewind, "Back 10 seconds")
+                    if (!wide) StripButton(onLeft, if (data.big) "Smaller, show the page" else "Full screen", control::toggleBig) {
+                        Box(Modifier.size(30.dp).then(if (data.big) Modifier.background(ShortsColors.Rose, CircleShape) else Modifier), contentAlignment = Alignment.Center) {
+                            Icon(if (data.big) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, null, tint = if (data.big) ShortsColors.Ink else Color.White, modifier = Modifier.size(24.dp))
+                        }
+                    }
                 }
             }
         }
@@ -338,7 +362,7 @@ internal fun ShortsSpeedLayer(control: ShortsSpeedControl, wide: Boolean) {
             control.moved?.let { m ->
                 val broad = with(density) { 64.dp.toPx() }
                 val cell = with(density) { Cell.toPx() }
-                val row = if (m < 0) cells - 1 else if (control.maySpeed) 1 else 0
+                val row = if (m < 0) (if (control.maySpeed) 3 else 2) else if (control.maySpeed) 1 else 0
                 Box(
                     Modifier.offset { IntOffset((if (left) x + stripWide + gap else x - broad - gap).roundToInt(), (y + cell * row + (cell - 32.dp.toPx()) / 2).roundToInt()) }
                         .width(64.dp).height(32.dp).roseGlass(),

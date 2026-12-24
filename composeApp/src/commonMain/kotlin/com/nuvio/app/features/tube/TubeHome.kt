@@ -37,6 +37,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -73,8 +74,10 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
+import com.nuvio.app.core.build.AppFeaturePolicy
 import com.nuvio.app.mugi.MugiBarSpace
 import com.nuvio.app.mugi.MugiModern
+import com.nuvio.app.readmode.FenrirAppUpdates
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -274,9 +277,22 @@ internal fun TubeHome() {
         val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 40 } }
         Column(Modifier.fillMaxWidth().then(if (scrolled) Modifier.background(Brush.verticalGradient(0f to Color(0xF2070709), 0.8f to Color(0xD9070709), 1f to Color.Transparent)) else Modifier).padding(top = top + 6.dp, bottom = if (scrolled) 12.dp else 0.dp)) {
             if (!scrolled) Row(Modifier.fillMaxWidth().height(48.dp).padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Tube", color = Color.White, fontSize = 28.sp, lineHeight = 34.sp, letterSpacing = (-0.6).sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 16.dp).semantics { heading() })
+                Text("MugiTube", color = Color.White, fontSize = 28.sp, lineHeight = 34.sp, letterSpacing = (-0.6).sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 16.dp).semantics { heading() })
+                if (AppFeaturePolicy.inAppUpdaterEnabled) {
+                    // the same updater as everywhere in the app; it says so when there's nothing new
+                    val updater = FenrirAppUpdates.controller
+                    val update by updater.uiState.collectAsState()
+                    Box(
+                        Modifier.size(48.dp).clip(CircleShape).clickable(enabled = !update.isChecking, role = Role.Button) { updater.checkForUpdates(force = true, showNoUpdateFeedback = true) }.semantics { contentDescription = "Update the app" }, contentAlignment = Alignment.Center,
+                    ) {
+                        Box(Modifier.size(40.dp).clip(CircleShape).background(TubeColors.Glass), contentAlignment = Alignment.Center) {
+                            if (update.isChecking) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+                            else Icon(Icons.Rounded.SystemUpdate, null, tint = Color.White, modifier = Modifier.size(21.dp))
+                        }
+                    }
+                }
                 Box(
-                    Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { options = true }.semantics { contentDescription = "Tube settings" }, contentAlignment = Alignment.Center,
+                    Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { options = true }.semantics { contentDescription = "MugiTube settings" }, contentAlignment = Alignment.Center,
                 ) { Box(Modifier.size(40.dp).clip(CircleShape).background(TubeColors.Glass), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Settings, null, tint = Color.White, modifier = Modifier.size(21.dp)) } }
             }
             Chips(listOf(FOR_YOU, FOLLOWING, MUSIC, GAMING), chip) { chip = it; only = null }

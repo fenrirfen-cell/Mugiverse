@@ -66,7 +66,7 @@ internal class TubePlayer(private val context: Context, first: TubeVideo, start:
 
     val listener = object : ShortsListener {
         override val title get() = video.title
-        override val site get() = video.channel.ifBlank { "Tube" }
+        override val site get() = video.channel.ifBlank { "MugiTube" }
         override val playing get() = this@TubePlayer.playing
         override val maySkip get() = length > 0
         override val opens get() = TubeWatchActivity::class.java

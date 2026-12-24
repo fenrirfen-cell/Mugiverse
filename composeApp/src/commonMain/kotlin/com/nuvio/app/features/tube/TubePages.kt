@@ -450,7 +450,7 @@ internal fun TubeOptions(onDone: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDone,
         containerColor = TubeColors.Panel,
-        title = { Text("Tube", color = MugiModern.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold) },
+        title = { Text("MugiTube", color = MugiModern.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Option("Skip sponsors", "Jumps past paid parts that viewers marked", data.skipSponsors, TubeStore::skipSponsors)
@@ -474,8 +474,8 @@ private fun Account(onDone: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(18.dp)).background(TubeColors.Glass).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(if (on) "Signed in to YouTube" else "Your YouTube account", color = MugiModern.Text, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
         Text(
-            if (on) "What you watch in Tube should now show up in your YouTube history. Anyone who uses Tube in your profile counts as you."
-            else "Sign in on Google's own page, and what you watch in Tube can go into your YouTube history. A test: Google may not allow it.",
+            if (on) "What you watch in MugiTube should now show up in your YouTube history. Anyone who uses MugiTube in your profile counts as you."
+            else "Sign in on Google's own page, and what you watch in MugiTube can go into your YouTube history. A test: Google may not allow it.",
             color = TubeColors.Soft, fontSize = 13.sp, lineHeight = 18.sp,
         )
         if (on) Box(

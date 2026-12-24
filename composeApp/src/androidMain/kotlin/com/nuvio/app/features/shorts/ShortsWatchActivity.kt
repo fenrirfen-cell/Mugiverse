@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,6 +33,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.shape.CircleShape
@@ -60,8 +62,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -174,7 +179,7 @@ class ShortsWatchActivity : ComponentActivity() {
         fullscreen = null
         val callback = fullscreenDone
         fullscreenDone = null
-        WindowCompat.getInsetsController(window, window.decorView).show(WindowInsetsCompat.Type.systemBars())
+        if (page?.speed?.big != true) WindowCompat.getInsetsController(window, window.decorView).show(WindowInsetsCompat.Type.systemBars())
         runCatching { callback?.onCustomViewHidden() }
     }
 
@@ -228,14 +233,20 @@ class ShortsWatchActivity : ComponentActivity() {
         val data by ShortsStore.state.collectAsState()
         val d = page.drama
         val view = page.web
-        Box(Modifier.fillMaxSize().background(Color(0xFF12040C))) {
-            Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
-                TopRow(saved = data.isSaved(d), canSave = d != null, onSave = { d?.let(ShortsStore::toggleSaved) }, page = page)
-                ShortsTabStrip(data, page.id, { show(it) }, ::close) { choosing = true }
-                Box(Modifier.fillMaxWidth().height(2.dp)) {
-                    if (page.loading in 1..99) Box(Modifier.fillMaxWidth(page.loading / 100f).fillMaxHeight().background(ShortsColors.Rose))
-                }
-                Box(Modifier.weight(1f).fillMaxWidth()) {
+        // a playing video fills the screen: the page lies under everything, and the bars come over it when you tap
+        val big = page.speed.big && !page.failed && fullscreen == null
+        val density = LocalDensity.current
+        var barsTall by remember { mutableStateOf(112.dp) }
+        LaunchedEffect(big, fullscreen != null) {
+            if (fullscreen != null) return@LaunchedEffect
+            WindowCompat.getInsetsController(window, window.decorView).apply {
+                systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                if (big) hide(WindowInsetsCompat.Type.systemBars()) else show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+        Box(Modifier.fillMaxSize().background(if (big) Color.Black else Color(0xFF12040C))) {
+            Box(if (big) Modifier.fillMaxSize() else Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(top = barsTall)) {
+                Box(Modifier.fillMaxSize()) {
                     key(page) { AndroidView(factory = { view.also { (it.parent as? ViewGroup)?.removeView(it) } }, modifier = Modifier.fillMaxSize()) }
                     if (page.failed) Column(
                         Modifier.fillMaxSize().background(Color(0xFF12040C)).padding(28.dp),
@@ -251,6 +262,18 @@ class ShortsWatchActivity : ComponentActivity() {
                     StoppedNote(page, Modifier.align(Alignment.BottomCenter))
                     // only while a timer is on: this page has no menu that comes and goes
                     if (fullscreen == null) com.nuvio.app.mugi.timer.MugiTimerFloat(menuVisible = false, reading = false)
+                }
+            }
+            AnimatedVisibility(visible = !big || page.speed.shown, enter = fadeIn(), exit = fadeOut()) {
+                Column(
+                    Modifier.fillMaxWidth().then(if (big) Modifier.background(Brush.verticalGradient(listOf(Color(0xD912040C), Color(0x9912040C), Color.Transparent))).displayCutoutPadding().padding(bottom = 24.dp) else Modifier.statusBarsPadding())
+                        .onSizeChanged { if (!big) barsTall = with(density) { it.height.toDp() } },
+                ) {
+                    TopRow(saved = data.isSaved(d), canSave = d != null, onSave = { d?.let(ShortsStore::toggleSaved) }, page = page)
+                    ShortsTabStrip(data, page.id, { show(it) }, ::close) { choosing = true }
+                    Box(Modifier.fillMaxWidth().height(2.dp)) {
+                        if (page.loading in 1..99) Box(Modifier.fillMaxWidth(page.loading / 100f).fillMaxHeight().background(ShortsColors.Rose))
+                    }
                 }
             }
             fullscreen?.let { v ->
