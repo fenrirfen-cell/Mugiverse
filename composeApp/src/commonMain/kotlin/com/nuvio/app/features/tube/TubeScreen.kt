@@ -202,7 +202,7 @@ private fun TubeSearch() {
         if (busy) item(key = "busy") { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = TubeColors.Orange) } }
         problem?.let { p -> item(key = "problem") { Note(p, site = TubeRules.searchPage(asked)) } }
         if (!busy && problem == null) results?.let { r ->
-            items(r.channels, key = { "c" + it.key }) { c -> ChannelRow(c, data.follows(c.url)) }
+            items(r.channels, key = { "c" + it.key }) { c -> ChannelRow(c) }
             items(r.videos, key = { it.id }) { v -> VideoCard(v) }
         }
     }
@@ -335,13 +335,20 @@ internal fun Pill(text: String, icon: Boolean = false, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun FirstCard() {
+internal fun FirstCard(signedIn: Boolean) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(24.dp)).background(TubeColors.Glass).padding(20.dp)) {
         Text("Follow your first channel", color = MugiModern.Text, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
         Text("Search for a YouTube channel you like and tap Follow. Its new videos show up here.", color = MugiModern.Text, fontSize = 15.sp, lineHeight = 21.sp)
         Spacer(Modifier.height(14.dp))
         Pill("Search") { TubeNav.go(TubeNav.Page.SEARCH) }
+        val signIn = TubeBridge.signIn
+        if (!signedIn && signIn != null) {
+            Spacer(Modifier.height(18.dp))
+            Text("Sign in to YouTube to see the channels you follow there.", color = MugiModern.Text, fontSize = 15.sp, lineHeight = 21.sp)
+            Spacer(Modifier.height(10.dp))
+            Pill("Sign in", onClick = signIn)
+        }
     }
 }
 
@@ -378,6 +385,24 @@ internal fun AddTile(onTap: () -> Unit) {
     }
 }
 
+/** What you follow on YouTube can only be changed there. */
+internal fun askOnYouTube(c: TubeChannel) = Ask("You follow ${c.name} on YouTube. To stop, open the channel there.", "Open YouTube") { TubeBridge.openSite?.invoke(c.url) }
+
+/** Follow, for one channel: it knows what you follow here and on YouTube. */
+@Composable
+internal fun FollowOf(c: TubeChannel) {
+    val data by TubeStore.state.collectAsState()
+    val subs by TubeSubs.state.collectAsState()
+    var asking by remember { mutableStateOf<Ask?>(null) }
+    val there = subs.follows(c.url)
+    val here = data.follows(c.url)
+    FollowButton(here || there) {
+        if (here) TubeStore.unfollow(c.url) else if (!there) TubeStore.follow(c)
+        if (there) asking = askOnYouTube(c)
+    }
+    asking?.let { AskDialog(it) { asking = null } }
+}
+
 @Composable
 internal fun FollowButton(on: Boolean, onTap: () -> Unit) {
     Box(
@@ -388,7 +413,7 @@ internal fun FollowButton(on: Boolean, onTap: () -> Unit) {
 }
 
 @Composable
-private fun ChannelRow(c: TubeChannel, on: Boolean) {
+private fun ChannelRow(c: TubeChannel) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(
             Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClickLabel = "Open channel") { TubeBridge.openChannel?.invoke(c) },
@@ -397,7 +422,7 @@ private fun ChannelRow(c: TubeChannel, on: Boolean) {
             ChannelFace(c.name, c.image, 50.dp)
             Text(c.name, color = MugiModern.Text, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        FollowButton(on) { if (on) TubeStore.unfollow(c.url) else TubeStore.follow(c) }
+        FollowOf(c)
     }
 }
 

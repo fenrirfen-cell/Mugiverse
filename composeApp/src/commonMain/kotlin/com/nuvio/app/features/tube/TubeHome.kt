@@ -129,6 +129,7 @@ internal fun TubeHome() {
     var shelf by remember { mutableStateOf<Pair<String, List<TubeVideo>?>?>(null) }
     var music by remember { mutableStateOf<List<TubeVideo>>(emptyList()) }
     val signedIn by TubeBridge.signedIn.collectAsState()
+    val subs by TubeSubs.state.collectAsState()
     val round by TubeForYou.round.collectAsState()
     val scope = rememberCoroutineScope()
     val keys = data.channels.map { it.key }
@@ -136,6 +137,7 @@ internal fun TubeHome() {
     val known = minOf(2, data.watched.size + data.saved.size)
     LaunchedEffect(keys, again, known, signedIn) {
         TubeBridge.checkSignIn?.invoke()
+        if (TubeBridge.signedIn.value) TubeSubs.ensureLoaded() else TubeSubs.forget()
         // YouTube's own picks don't have to wait for your channels
         if (TubeBridge.signedIn.value || TubeForYou.state.value.videos.isEmpty()) TubeForYou.start(force = again > 0)
         TubeFeed.refresh(data.channels, force = again > 0)
@@ -149,8 +151,24 @@ internal fun TubeHome() {
             shelf = chip to orNull { TubeForYou.shelf(kind) }
         }
     }
-    val picked = data.channels.firstOrNull { it.key == only }
-    val mine = remember(feed, keys, picked) { feed.videos(data.channels, picked?.key).map { v -> if (v.face != null) v else v.copy(face = data.channels.firstOrNull { v.isFrom(it) }?.image) } }
+    // the channels you follow here and on YouTube
+    val following = remember(data.channels, subs) { TubeSubs.all(data.channels, subs) }
+    val picked = following.firstOrNull { it.key == only }
+    val forced = remember { mutableIntStateOf(0) }
+    LaunchedEffect(chip, again, signedIn) {
+        if (chip != FOLLOWING || !signedIn) return@LaunchedEffect
+        val force = again != forced.intValue
+        forced.intValue = again
+        TubeSubs.refresh(force)
+    }
+    // one from YouTube only: its own videos are read when you tap it
+    LaunchedEffect(picked?.key, again) { picked?.takeIf { it.key !in keys }?.let { TubeFeed.refresh(listOf(it)) } }
+    val mine = remember(feed, following, picked, subs) {
+        val faces = following.associate { it.key to it.image }
+        val list = if (picked == null) TubeSubs.videos(feed.videos(data.channels, null), subs, following)
+        else (feed.videos(following, picked.key) + subs.videos.filter { it.isFrom(picked) }).distinctBy { it.id }.sortedByDescending { it.at }
+        list.map { v -> if (v.face != null || v.channelUrl.isEmpty()) v else v.copy(face = faces[TubeRules.channelKey(v.channelUrl)]) }
+    }
     val now = shelf?.takeIf { it.first == chip }
     val resume = data.carryOn
     val large = forYou.videos.take(if (resume == null) 5 else 4)
@@ -249,13 +267,17 @@ internal fun TubeHome() {
                     }
                 }
                 FOLLOWING -> {
-                    if (data.channels.isEmpty()) item(key = "first") { FirstCard() }
+                    if (signedIn && subs.failed && !subs.loading) item(key = "subs-failed") {
+                        Note("The channels you follow on YouTube didn't load." + if (subs.why.isEmpty()) "" else "\nReason: ${subs.why}", "Try again", TubeMine.page(TubeMine.SUBS)) { again++ }
+                    }
+                    if (following.isEmpty() && signedIn && !subs.asked) item(key = "subs-busy") { Busy() }
+                    else if (following.isEmpty()) { if (!subs.failed) item(key = "first") { FirstCard(signedIn) } }
                     else {
                         item(key = "channels") {
                             LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                items(data.channels, key = { it.key }) { c ->
+                                items(following, key = { it.key }) { c ->
                                     ChannelTile(c, on = c.key == picked?.key, onTap = { only = if (only == c.key) null else c.key }) {
-                                        asking = Ask("Stop following ${c.name}?", "Stop following") { TubeStore.unfollow(c.url) }
+                                        asking = if (c.key in keys) Ask("Stop following ${c.name}?", "Stop following") { TubeStore.unfollow(c.url) } else askOnYouTube(c)
                                     }
                                 }
                                 item(key = "add") { AddTile { TubeNav.go(TubeNav.Page.SEARCH) } }
@@ -264,15 +286,16 @@ internal fun TubeHome() {
                         item(key = "new-title") {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.weight(1f, fill = false)) { Heading(picked?.let { "New from ${it.name}" } ?: "New videos", 24) }
-                                if (feedLoading) CircularProgressIndicator(Modifier.size(20.dp), color = TubeColors.Orange, strokeWidth = 2.dp)
+                                if (feedLoading || subs.loading) CircularProgressIndicator(Modifier.size(20.dp), color = TubeColors.Orange, strokeWidth = 2.dp)
                             }
                         }
                         val missing = failed.any { k -> if (picked != null) k == picked.key else k in keys }
                         if (missing && !feedLoading) item(key = "failed") {
                             Note(if (mine.isEmpty()) "YouTube didn't answer. Check your connection." else "Some channels didn't load just now.", "Try again", picked?.url ?: TubeRules.SITE) { again++ }
                         }
-                        if (mine.isEmpty() && !missing && !feedLoading) item(key = "none") { Note("No videos here yet.") }
+                        if (mine.isEmpty() && !missing && !feedLoading && !subs.loading) item(key = "none") { Note("No videos here yet.") }
                         cards(mine, across)
+                        if (signedIn && picked == null && subs.more != null && !subs.failed && !subs.loading) item(key = "subs-more-${subs.videos.size}") { LaunchedEffect(Unit) { TubeSubs.more() }; Busy() }
                     }
                 }
                 else -> when {

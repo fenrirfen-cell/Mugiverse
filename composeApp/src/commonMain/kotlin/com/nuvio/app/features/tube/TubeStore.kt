@@ -169,7 +169,7 @@ object TubeBridge {
     var checkSignIn: (() -> Unit)? = null
     val signedIn = MutableStateFlow(false)
 
-    /** Your own "home" or "history" on YouTube while you're signed in, or what comes after a page of it. Only reads (owner's OK, Dec 24). */
+    /** Your own page on YouTube ([TubeMine.HOME] and the others) while you're signed in, or what comes after a page of it. Only reads (owner's OK, Dec 24). */
     var mine: (suspend (what: String, more: String?) -> TubeMinePage)? = null
 
     /** YouTube's own website inside Tube, for when a list doesn't load (owner's OK, Dec 24). */
@@ -247,7 +247,8 @@ object TubeFeed {
             } finally {
                 loading.value = false
             }
-            val mine = TubeStore.state.value.channels.map { it.key }.toSet()
+            // also what you just looked at from your YouTube
+            val mine = (TubeStore.state.value.channels + TubeSubs.state.value.channels + channels).map { it.key }.toSet()
             _state.update { d -> d.copy(pages = d.pages.filterKeys { it in mine }) }
             runCatching { VoyageBridge.save(KEY, json.encodeToString(TubeFeedData.serializer(), _state.value)) }
         }

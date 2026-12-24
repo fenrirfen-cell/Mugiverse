@@ -234,6 +234,33 @@ class TubeTest {
     }
 
     @Test
+    fun channelsYouFollowOnYouTube() {
+        val a = "UCaaaaaaaaaaaaaaaaaaaaaa"
+        val b = "UCbbbbbbbbbbbbbbbbbbbbbb"
+        val d = "UCdddddddddddddddddddddd"
+        val page = TubeNext.mine("""{"signedIn":true,"rows":[
+          {"c":{"channelId":"$a","title":{"runs":[{"text":"Small Pan"}]},"thumbnails":[{"url":"//yt3.ggpht.com/a=s88"}]}},
+          {"c":{"title":{"simpleText":"Far Rails"},"thumbnail":{"thumbnails":[{"url":"https://yt3.ggpht.com/b"}]},"navigationEndpoint":{"browseEndpoint":{"browseId":"$b"}}}},
+          {"l":{"contentId":"$d","contentType":"LOCKUP_CONTENT_TYPE_CHANNEL","metadata":{"lockupMetadataViewModel":{"title":{"content":"Dog Days"}}}}},
+          {"c":{"channelId":"$a","title":{"simpleText":"Small Pan"}}},{"c":{"title":{"simpleText":"no code"}}}]}""", 0)
+        assertEquals(listOf("Small Pan" to "https://yt3.ggpht.com/a=s88", "Far Rails" to "https://yt3.ggpht.com/b", "Dog Days" to null), page.channels.map { it.name to it.image })
+        assertEquals(listOf(a, b, d), page.channels.map { it.key })
+        assertTrue(page.rows.isEmpty())
+        // the ones you follow here first, each once
+        val here = listOf(TubeChannel("https://www.youtube.com/channel/$b", "Far Rails"), TubeChannel("https://www.youtube.com/@only", "Only here"))
+        fun video(id: String, at: Long, by: String) = TubeVideo(id, id, "x", "https://www.youtube.com/channel/$by", at = at)
+        val s = TubeSubs.State(page.channels, whole = true, videos = listOf(video("new", 90, a), video("suggested", 80, "UCzzzzzzzzzzzzzzzzzzzzzz"), video("undated", 0, d), video("old", 20, a)))
+        val all = TubeSubs.all(here, s)
+        assertEquals(listOf("Far Rails", "Only here", "Small Pan", "Dog Days"), all.map { it.name })
+        assertEquals(listOf("new", "undated", "mine", "old"), TubeSubs.videos(listOf(video("mine", 50, b), video("old", 20, a)), s, all).map { it.id })
+        // without the list, the makers of the videos stand in for it and nothing is left out
+        val bare = s.copy(channels = emptyList(), whole = false)
+        assertEquals(3, TubeSubs.all(emptyList(), bare).size)
+        assertEquals(4, TubeSubs.videos(emptyList(), bare, emptyList()).size)
+        assertTrue(s.follows("https://m.youtube.com/channel/$d") && !s.follows("https://www.youtube.com/@only"))
+    }
+
+    @Test
     fun homeKeepsToWhatYouLike() {
         fun video(id: String, title: String, channel: String) = TubeVideo(id, title, channel, "https://www.youtube.com/@" + channel.replace(" ", ""))
         val data = TubeData()

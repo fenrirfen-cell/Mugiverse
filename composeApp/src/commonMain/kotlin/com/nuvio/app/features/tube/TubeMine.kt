@@ -20,17 +20,22 @@ import kotlinx.coroutines.sync.withLock
 object TubeMine {
     const val HOME = "home"
     const val HISTORY = "history"
+    /** New videos of the channels you follow, and those channels: for [TubeSubs]. */
+    const val SUBS = "subscriptions"
+    const val CHANNELS = "channels"
 
-    fun page(what: String): String = TubeRules.SITE + (if (what == HISTORY) "feed/history" else "") + "?hl=en"
+    fun page(what: String): String = TubeRules.SITE + (if (what == HOME) "" else "feed/$what") + "?hl=en"
 
     /**
-     * Runs in YouTube's page. Picks the videos and headings out of what the page came with, or asks YouTube for the
+     * Runs in YouTube's page. Picks the videos, channels and headings out of what the page came with, or asks YouTube for the
      * next part the way the page itself does. Ads and Shorts are left out. The answer waits in window.__mugi.
      */
     const val SCRIPT = """(function(what,more){
 var skip=/^(adSlot|inFeedAd|promoted|compactPromoted|searchPyv|bannerPromo|statementBanner|reelShelf|reelItem|shorts|gridShelf|miniplayer|engagementPanels|topbar)/i,
 old={videoRenderer:1,compactVideoRenderer:1,videoWithContextRenderer:1,gridVideoRenderer:1,playlistVideoRenderer:1},
-drop={trackingParams:1,menu:1,rendererContext:1,itemPlayback:1,inlinePlaybackEndpoint:1,richThumbnail:1,topStandaloneBadge:1,accessibilityContext:1,loggingDirectives:1,buttons:1};
+followed={channelListItemRenderer:1,channelRenderer:1,gridChannelRenderer:1,compactChannelRenderer:1},
+feeds={history:'FEhistory',subscriptions:'FEsubscriptions',channels:'FEchannels'},
+drop={trackingParams:1,menu:1,rendererContext:1,itemPlayback:1,inlinePlaybackEndpoint:1,richThumbnail:1,topStandaloneBadge:1,accessibilityContext:1,loggingDirectives:1,buttons:1,subscribeButton:1};
 function words(t){return t?(t.simpleText||t.content||(t.runs||[]).map(function(r){return r.text}).join('')):''}
 function slim(k,v){return drop[k]?undefined:v}
 function say(o){window.__mugi=JSON.stringify(o,slim)}
@@ -41,6 +46,7 @@ function read(root){var rows=[],next='';
   for(var k in n){var v=n[k];if(skip.test(k))continue;
    if(k==='lockupViewModel')rows.push({l:v});
    else if(old[k])rows.push({v:v});
+   else if(followed[k]){if(what==='channels')rows.push({c:v})}
    else if(k==='continuationItemRenderer'){var c=v.continuationEndpoint||(v.button&&v.button.buttonRenderer&&v.button.buttonRenderer.command);c=c&&(c.continuationCommand||((c.commandExecutorCommand||{}).commands||[]).map(function(x){return x.continuationCommand}).filter(Boolean)[0]);if(c&&c.token)next=c.token}
    else if(k==='nextContinuationData'){if(v&&v.continuation)next=v.continuation}
    else go(v)}}
@@ -51,7 +57,7 @@ function done(o){o.signedIn=cfg('LOGGED_IN')!==false;say(o)}
 function sign(name,value,at){return crypto.subtle.digest('SHA-1',new TextEncoder().encode(at+' '+value+' '+location.origin)).then(function(b){return name+' '+at+'_'+Array.prototype.map.call(new Uint8Array(b),function(x){return('0'+x.toString(16)).slice(-2)}).join('')})}
 function ask(){var at=Math.floor(Date.now()/1000),body={context:cfg('INNERTUBE_CONTEXT')};
  if(!body.context){say({error:'page'});return}
- if(more)body.continuation=more;else body.browseId=what==='history'?'FEhistory':'FEwhat_to_watch';
+ if(more)body.continuation=more;else body.browseId=feeds[what]||'FEwhat_to_watch';
  var keys=[['SAPISIDHASH',cookie('SAPISID')||cookie('__Secure-3PAPISID')],['SAPISID1PHASH',cookie('__Secure-1PAPISID')],['SAPISID3PHASH',cookie('__Secure-3PAPISID')]].filter(function(k){return k[1]});
  Promise.all(keys.map(function(k){return sign(k[0],k[1],at)})).then(function(a){
   var h={'Content-Type':'application/json','X-Origin':location.origin,'X-Goog-AuthUser':String(cfg('SESSION_INDEX')||0),'X-Youtube-Client-Name':String(cfg('INNERTUBE_CONTEXT_CLIENT_NAME')||2),'X-Youtube-Client-Version':String(cfg('INNERTUBE_CONTEXT_CLIENT_VERSION')||body.context.client.clientVersion)};
@@ -63,8 +69,9 @@ function ask(){var at=Math.floor(Date.now()/1000),body={context:cfg('INNERTUBE_C
 try{window.__mugi=null;
  if(more){ask();return}
  var d=window.ytInitialData;if(typeof d==='string')d=JSON.parse(d);
- var a=d?read(d):null;
- if(a&&a.rows.some(function(r){return r.l||r.v}))done(a);else ask();
+ var there=(what!=='subscriptions'&&what!=='channels')||location.pathname.indexOf('/feed/'+what)===0;
+ var a=d&&there?read(d):null;
+ if(a&&a.rows.some(function(r){return what==='channels'?(r.c||(r.l&&/CHANNEL/.test(r.l.contentType))):(r.l||r.v)}))done(a);else ask();
 }catch(e){say({error:String(e)})}
 })"""
 

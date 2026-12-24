@@ -45,6 +45,7 @@ data class TubeChannelAbout(val channel: TubeChannel, val followers: String, val
  */
 object TubeNext {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+    private val channelId = Regex("UC[A-Za-z0-9_-]{22}")
     private val length = Regex("(?:\\d+:)?\\d{1,2}:\\d{2}")
 
     fun read(answer: String, now: Long): TubeDetails {
@@ -123,14 +124,29 @@ object TubeNext {
         val root = json.parseToJsonElement(answer)
         var day = ""
         val rows = mutableListOf<TubeMineRow>()
+        val channels = mutableListOf<TubeChannel>()
         for (e in (root["rows"] as? JsonArray).orEmpty()) {
             e["h"].text()?.let { day = it.trim() }
+            val channel = (e["c"] ?: e["l"])?.let(::followed)
+            if (channel != null) {
+                channels += channel
+                continue
+            }
             val l = e["l"]
             val video = (if (l != null) lockup(l, now) else older(e["v"], now)) ?: continue
             val part = listOf("startPercent", "percentDurationWatched").firstNotNullOfOrNull { k -> (l ?: e["v"]).find(k).text()?.toFloatOrNull() } ?: 0f
             rows += TubeMineRow(day, video, (part / 100f).coerceIn(0f, 1f))
         }
-        return TubeMinePage(rows.distinctBy { it.day + it.video.id }, root["more"].text()?.takeIf { it.isNotEmpty() }, root["signedIn"].text() != "false")
+        return TubeMinePage(rows.distinctBy { it.day + it.video.id }, root["more"].text()?.takeIf { it.isNotEmpty() }, root["signedIn"].text() != "false", channels.distinctBy { it.key })
+    }
+
+    /** A channel in the list of the ones you follow; YouTube writes it in several ways. */
+    private fun followed(c: JsonElement): TubeChannel? {
+        val title = c["metadata"]["lockupMetadataViewModel"]["title"]
+        val id = listOf(c["channelId"], c["contentId"], c["navigationEndpoint"].find("browseId")).firstNotNullOfOrNull { i -> i.text()?.takeIf(channelId::matches) } ?: return null
+        val name = listOf(c["title"], c["displayName"], title).firstNotNullOfOrNull { t -> (t.text() ?: t.words()).trim().takeIf { it.isNotEmpty() } } ?: return null
+        val picture = listOf(c["thumbnail"], c["contentImage"], c["metadata"], c).firstNotNullOfOrNull { it.pictures().lastOrNull() }
+        return TubeChannel("https://www.youtube.com/channel/$id", name, picture)
     }
 
     /** SponsorBlock's answer for the first letters of a code: many videos, one of them ours. */

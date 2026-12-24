@@ -278,7 +278,7 @@ fun TubeChannelScreen(start: TubeChannel, onBack: () -> Unit, onVideo: (TubeVide
                     Text(c.name, color = Color.White, fontSize = 23.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
                     about?.followers?.takeIf { it.isNotEmpty() }?.let { Text("$it followers", color = TubeColors.Soft, fontSize = 14.sp, lineHeight = 19.sp) }
                 }
-                FollowButton(data.follows(mine.url)) { if (data.follows(mine.url)) TubeStore.unfollow(mine.url) else TubeStore.follow(mine) }
+                FollowOf(mine)
             }
         }
         val tabs = listOfNotNull(VIDEOS, LIVE.takeIf { about?.live == true }, LISTS.takeIf { about?.playlists == true })

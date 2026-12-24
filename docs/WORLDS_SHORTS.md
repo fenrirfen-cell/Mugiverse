@@ -185,3 +185,7 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
 - `ShortsData.withTabAt(keep)`: a drama whose video played keeps a tab of its own when you go on to another drama or the site's own page. The same drama is never in two tabs. 8 tabs, of which at most 5 stay loaded.
 - Holding a link: open in a new tab, or copy its address. Tapping the site's name in the top bar: copy, paste or type an address (checked like a new site; another site opens in a new tab).
 - The + sheet has Add a site, with the same form as the Shorts page (`AddSiteForm`).
+
+## MugiTube: following from your YouTube (beta 61)
+
+`TubeSubs` reads `feed/channels` and `feed/subscriptions` with the sign-in, through the same hidden page as Home and History (`TubeReader`, `TubeMine.SCRIPT`). The mobile site writes the channels as `channelListItemRenderer`; the desktop kinds are read too. Following = `TubeStore.channels` + `TubeSubs.channels`. It never follows or unfollows on YouTube. Signing out deletes it from the phone. The player isn't involved.

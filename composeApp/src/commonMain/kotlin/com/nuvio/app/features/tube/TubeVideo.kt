@@ -32,4 +32,4 @@ data class TubeVideo(
 /** A video on one of your own YouTube pages. [part] = how much of it YouTube says you saw. */
 data class TubeMineRow(val day: String, val video: TubeVideo, val part: Float = 0f)
 
-data class TubeMinePage(val rows: List<TubeMineRow>, val more: String? = null, val signedIn: Boolean = true)
+data class TubeMinePage(val rows: List<TubeMineRow>, val more: String? = null, val signedIn: Boolean = true, /** On the page of the channels you follow. */ val channels: List<TubeChannel> = emptyList())

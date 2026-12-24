@@ -26,19 +26,18 @@ import java.io.IOException
 import kotlin.coroutines.resume
 
 /**
- * Reads your own YouTube pages (Home and History) in a web view nobody sees, with the sign-in from [TubeAccount]. Only
+ * Reads your own YouTube pages (Home, History and the channels you follow) in a web view nobody sees, with the sign-in from [TubeAccount]. Only
  * the page itself loads: no pictures, videos or programs of YouTube's, so nothing plays and nothing is marked as
  * watched. See [TubeMine.SCRIPT] for what it picks out.
  */
 internal object TubeReader {
-    // apart, so History doesn't wait for Home
-    private val home = TubeReaderPage()
-    private val history = TubeReaderPage()
+    // apart, so one doesn't wait for the other
+    private val pages = listOf(TubeMine.HOME, TubeMine.HISTORY, TubeMine.SUBS, TubeMine.CHANNELS).associateWith { TubeReaderPage() }
 
-    suspend fun read(context: Context, what: String, more: String?): TubeMinePage = (if (what == TubeMine.HISTORY) history else home).read(context, what, more)
+    suspend fun read(context: Context, what: String, more: String?): TubeMinePage = pages.getValue(what).read(context, what, more)
 
     /** Main thread only. */
-    fun close() { home.close(); history.close() }
+    fun close() { pages.values.forEach { it.close() } }
 }
 
 private const val KEEP = 3 * 60_000L
