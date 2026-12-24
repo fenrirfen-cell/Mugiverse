@@ -105,3 +105,4 @@ Watch Party in the player: one slim bar that hides with the controls, timing pan
 45: Library: natural voices for read-aloud (2026-12-23)
 46: Library: all voices in one list under Listen (2026-12-23)
 47: Shorts tabs (2026-12-23)
+48: Voices keep their own pitch (2026-12-23)
