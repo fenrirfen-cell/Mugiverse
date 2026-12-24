@@ -1,4 +1,4 @@
-// The daily check of Tube. It reads YouTube with the app's own reader (TubeNext) and the same NewPipeExtractor version.
+// The daily check of Tube. TubeNext may only use what's in the files listed below. It reads YouTube with the app's own reader (TubeNext) and the same NewPipeExtractor version.
 val repo = file("../..")
 val newPipe = Regex("NewPipeExtractor:(v[0-9.]+)").find(repo.resolve("cloudstreamLibrary/build.gradle.kts").readText())!!.groupValues[1]
 

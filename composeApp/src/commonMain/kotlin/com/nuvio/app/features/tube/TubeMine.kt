@@ -12,11 +12,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** A video on one of your own YouTube pages. [part] = how much of it YouTube says you saw. */
-data class TubeMineRow(val day: String, val video: TubeVideo, val part: Float = 0f)
-
-data class TubeMinePage(val rows: List<TubeMineRow>, val more: String? = null, val signedIn: Boolean = true)
-
 /**
  * Your own YouTube: what it picks for you and what you watched, as long as you're signed in in MugiTube (owner's OK,
  * Dec 24). It opens the same page a browser would and reads the list in it. It never changes anything there, and asks
