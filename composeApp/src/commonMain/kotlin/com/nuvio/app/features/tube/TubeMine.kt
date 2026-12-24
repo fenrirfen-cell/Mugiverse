@@ -2,6 +2,10 @@ package com.nuvio.app.features.tube
 
 import com.nuvio.app.voyage.nowMs
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -71,7 +75,7 @@ try{window.__mugi=null;
 
     // --- your history, for its page
 
-    data class State(val rows: List<TubeMineRow> = emptyList(), val more: String? = null, val loading: Boolean = false, val failed: Boolean = false, val asked: Boolean = false)
+    data class State(val rows: List<TubeMineRow> = emptyList(), val more: String? = null, val loading: Boolean = false, val failed: Boolean = false, /** Why, in a few words. */ val why: String = "", val asked: Boolean = false)
 
     private const val FRESH = 2 * 60_000L
     private val _history = MutableStateFlow(State())
@@ -79,7 +83,12 @@ try{window.__mugi=null;
     private val turn = Mutex()
     private var at = 0L
 
-    suspend fun refresh(force: Boolean = false) = turn.withLock {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** Goes on when you leave the page, so coming back finds it ready. */
+    suspend fun refresh(force: Boolean = false) = scope.launch { first(force) }.join()
+
+    private suspend fun first(force: Boolean) = turn.withLock {
         val ask = TubeBridge.mine ?: return@withLock
         val s = _history.value
         if (!force && s.asked && !s.failed && nowMs() - at in 0..FRESH) return@withLock
@@ -107,8 +116,8 @@ try{window.__mugi=null;
         } catch (e: CancellationException) {
             _history.value = before
             throw e
-        } catch (_: Exception) {
-            _history.value = before.copy(loading = false, failed = true, asked = true)
+        } catch (e: Exception) {
+            _history.value = before.copy(loading = false, failed = true, why = e.message.orEmpty().take(60), asked = true)
         }
     }
 

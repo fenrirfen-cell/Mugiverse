@@ -249,7 +249,7 @@ private fun TubeHistory() {
     Page(days.firstOrNull()?.second?.firstOrNull()?.video?.tint) {
         item(key = "title") { Heading("History", 28) }
         if (signedIn && yours.failed) item(key = "failed") {
-            Note("Your YouTube history didn't load. Below is what you watched in MugiTube.", "Try again", TubeMine.page(TubeMine.HISTORY)) { scope.launch { if (yours.rows.isEmpty()) TubeMine.refresh(force = true) else TubeMine.more() } }
+            Note("Your YouTube history didn't load. Below is what you watched in MugiTube." + if (yours.why.isEmpty()) "" else "\nReason: ${yours.why}", "Try again", TubeMine.page(TubeMine.HISTORY)) { scope.launch { if (yours.rows.isEmpty()) TubeMine.refresh(force = true) else TubeMine.more() } }
         }
         if (signedIn && yours.rows.isEmpty() && !yours.asked) item(key = "busy") { Busy() }
         else if (days.isEmpty()) item(key = "none") { Note("What you watch shows up here.") }

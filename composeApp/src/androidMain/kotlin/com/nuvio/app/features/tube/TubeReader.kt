@@ -30,9 +30,20 @@ import kotlin.coroutines.resume
  * the page itself loads: no pictures, videos or programs of YouTube's, so nothing plays and nothing is marked as
  * watched. See [TubeMine.SCRIPT] for what it picks out.
  */
-@SuppressLint("StaticFieldLeak") // the application's context, never a screen's
 internal object TubeReader {
-    private const val KEEP = 3 * 60_000L
+    // apart, so History doesn't wait for Home
+    private val home = TubeReaderPage()
+    private val history = TubeReaderPage()
+
+    suspend fun read(context: Context, what: String, more: String?): TubeMinePage = (if (what == TubeMine.HISTORY) history else home).read(context, what, more)
+
+    /** Main thread only. */
+    fun close() { home.close(); history.close() }
+}
+
+private const val KEEP = 3 * 60_000L
+
+private class TubeReaderPage {
     private val main = Handler(Looper.getMainLooper())
     private val turn = Mutex()
     private var web: WebView? = null
@@ -44,7 +55,7 @@ internal object TubeReader {
             turn.withLock {
                 main.removeCallbacks(away)
                 try {
-                    withTimeout(20_000) {
+                    withTimeout(25_000) {
                         val view = web?.takeIf { more != null } ?: open(context.applicationContext, TubeMine.page(what))
                         ask(view, what, more)
                     }
@@ -72,6 +83,12 @@ internal object TubeReader {
         val view = make(context)
         web = view
         view.loadUrl(page)
+        // the list is in the page long before the page says it's finished
+        while (!done.isCompleted) {
+            delay(120)
+            if (web !== view) throw IOException("The page closed")
+            if (TubeRules.onSite(view.url.orEmpty()) && say(view, "!!(window.ytcfg&&window.ytInitialData)") == "true") return view.also { loading = null }
+        }
         done.await()
         return view
     }
@@ -81,10 +98,13 @@ internal object TubeReader {
         while (true) {
             delay(150)
             if (web !== view) throw IOException("The page closed")
-            val said = suspendCancellableCoroutine<String?> { next -> view.evaluateJavascript("window.__mugi||null") { if (next.isActive) next.resume(it) } }
+            val said = say(view, "window.__mugi||null")
             if (said != null && said != "null") return JSONArray("[$said]").getString(0)
         }
     }
+
+    private suspend fun say(view: WebView, words: String): String? =
+        suspendCancellableCoroutine { next -> view.evaluateJavascript(words) { if (next.isActive) next.resume(it) } }
 
     /** Main thread only. */
     fun close() {

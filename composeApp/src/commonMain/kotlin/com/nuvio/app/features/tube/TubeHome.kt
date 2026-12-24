@@ -167,6 +167,8 @@ internal fun TubeHome() {
         }
     }
     LaunchedEffect(chip) { list.scrollToItem(0) }
+    // newer picks only take the place of what you see while you're at the top
+    LaunchedEffect(Unit) { snapshotFlow { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < 60 }.collect { TubeForYou.top(it) } }
 
     // the picture whose colors the page has: what's on top of the screen
     val songs = if (forYou.music) music else emptyList()
