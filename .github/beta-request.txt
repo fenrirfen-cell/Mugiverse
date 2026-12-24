@@ -120,3 +120,4 @@ Watch Party in the player: one slim bar that hides with the controls, timing pan
 59: Shorts slider, own buttons (Home, History, Saved, Sites), top bars leave by themselves (2026-12-24)
 60: Library pages: Updates with New/History/Calendar, Browse and Friends makeover, Settings background (2026-12-24)
 61: MugiTube shows the channels you follow on YouTube (2026-12-24)
+62: Library scroll handle no longer jumps (2026-12-24)
