@@ -258,4 +258,61 @@ class ShortsRulesTest {
         assertEquals("https://m.example.com/apple-touch-icon.png", ShortsRules.iconsOf("https://m.example.com/a?b=c").first())
         assertTrue(ShortsRules.iconsOf("https://192.168.0.1/a").isEmpty())
     }
+
+    private fun tabbed(vararg names: String) = names.foldIndexed(ShortsData()) { i, d, n ->
+        d.withOpened("https://one.example/watch/$n-1", "One", "t$n", at = 10L * (i + 1)).withTabAt("t$n", "https://one.example/watch/$n-1", ShortDrama("https://one.example/watch/$n-1", n, "One", "Episode 1"))
+    }
+
+    @Test
+    fun everyDramaGetsItsOwnTab() {
+        val d = tabbed("A", "B")
+        assertEquals(listOf("A", "B"), d.tabs.map { it.title })
+        assertEquals("tB", d.front)
+        // the same page again is the same tab
+        val back = d.withOpened("https://one.example/watch/A-1", "One", "new", at = 50)
+        assertEquals("tA", back.front)
+        assertEquals(2, back.tabs.size)
+    }
+
+    @Test
+    fun aDramaOnAnotherEpisodeIsStillTheSameTab() {
+        val d = tabbed("A", "B").opened(ShortDrama("https://one.example/watch/A-7", "A", "One", "Episode 7"))
+        assertEquals("tA", d.withOpened("https://one.example/watch/A-7", "One", "new", at = 50).front)
+    }
+
+    @Test
+    fun aSitesFrontPageIsOpenOnlyOnce() {
+        val d = tabbed("A").withOpened("https://one.example/", "One", "home", at = 50)
+        assertEquals(2, d.tabs.size)
+        assertEquals(2, d.withFront("tA", 60).withOpened("https://one.example/", "One", "again", at = 70).tabs.size)
+    }
+
+    @Test
+    fun theSixthTabReplacesTheOneNotUsedLongest() {
+        val full = tabbed("A", "B", "C", "D", "E").withFront("tA", 100)
+        val d = full.withOpened("https://one.example/watch/F-1", "One", "tF", at = 200)
+        assertEquals(listOf("tA", "tC", "tD", "tE", "tF"), d.tabs.map { it.id })
+    }
+
+    @Test
+    fun closingATabBringsBackTheOneBefore() {
+        val d = tabbed("A", "B", "C").withFront("tA", 100)
+        assertEquals("tC", d.withoutTab("tA").front)
+        assertEquals("tA", d.withoutTab("tB").front)
+        assertEquals(null, tabbed("A").withoutTab("tA").tabInFront)
+    }
+
+    @Test
+    fun aTabFollowsWhereYouGo() {
+        val d = tabbed("A").withTabAt("tA", "https://one.example/watch/A-2", ShortDrama("https://one.example/watch/A-2", "A", "One", "Episode 2"))
+        assertEquals("Episode 2", d.tabs.single().episode)
+        assertEquals("", d.withTabAt("tA", "https://one.example/", null).tabs.single().title)
+        assertEquals(d, d.withTabAt("tA", "about:blank", null))
+    }
+
+    @Test
+    fun dataFromBeforeTabsStillLoads() {
+        val d = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString(ShortsData.serializer(), "{\"sites\":[]}")
+        assertEquals(emptyList(), d.tabs)
+    }
 }

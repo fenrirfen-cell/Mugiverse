@@ -27,6 +27,7 @@ object ShortsBrowsing {
     /** Main thread only. [done] says whether it worked. */
     fun clear(context: Context, done: (Boolean) -> Unit) {
         runCatching {
+            ShortsTabs.forget()
             if (apart) {
                 val p = ProfileStore.getInstance().getOrCreateProfile(name())
                 empty(p.cookieManager, p.webStorage, done)
@@ -47,6 +48,7 @@ object ShortsBrowsing {
     fun clearSite(url: String, done: (Boolean) -> Unit) {
         runCatching {
             val host = requireNotNull(ShortsRules.hostOf(url))
+            ShortsTabs.forget(host)
             val profile = if (apart) ProfileStore.getInstance().getOrCreateProfile(name()) else null
             val cookies = profile?.cookieManager ?: CookieManager.getInstance()
             val storage = profile?.webStorage ?: WebStorage.getInstance()

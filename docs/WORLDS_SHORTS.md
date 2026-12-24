@@ -99,3 +99,13 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
 - Ad blocking is unchanged on purpose (owner, Dec 23): one switch for every site. The shield mockup is parked.
 - **Site tiles** (r901 feedback): 92 dp wide so names fit (two lines at most) and the corners no longer cut the text; an icon under half the tile's
   size sits at 66 % on a dark tile instead of small on a bright color.
+
+## Tabs in Shorts (owner's mockup, Dec 23)
+
+- `ShortsData.tabs` / `front` (common, tested): up to `TABS` = 5. The same drama, or a site's front page, is only open once; a sixth one replaces
+  the tab not used for the longest time. Every drama opened from the Shorts page gets its own tab too.
+- `ShortsPage` = one tab: its WebView, player, shield and notes. `ShortsWatchActivity` = the screen with one page in front. `ShortsTabs` keeps the
+  pages: all 5 on a phone with 5.5 GB memory or more, else 3 or 2; the others keep their address and history and load again when tapped.
+  Pages wait 5 minutes after Shorts closes. Clearing browsing data closes their pages first.
+- Only the page in front plays. `rest()` lets the page pause its own video before the WebView sleeps; `wake()` plays on if it was playing.
+- `ShortsTabStrip.kt`: the strip under the top bar and the + sheet.

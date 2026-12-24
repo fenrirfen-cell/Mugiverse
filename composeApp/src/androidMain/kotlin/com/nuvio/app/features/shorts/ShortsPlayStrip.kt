@@ -173,6 +173,8 @@ internal class ShortsSpeedControl {
         lines.toList().forEach { tell(it, "rate:$to") }
         choosing = false
     }
+    /** Another tab may have picked a new speed meanwhile. */
+    fun catchUp() { if (speed != picked) pick(picked) }
     fun show() { shown = true; touched++ }
     fun hide() { shown = false; choosing = false }
     fun newPage() { stopRace(); hide(); holding = false; here = false; playing = false; lines.clear(); current = null; changed?.invoke() }

@@ -33,6 +33,21 @@ data class ShortDrama(
     fun sameAs(other: ShortDrama): Boolean = site.equals(other.site, true) && title.equals(other.title, true)
 }
 
+/** A drama (or a site's own page) that is open. [title] is empty while you're not on a drama. */
+@Serializable
+data class ShortTab(
+    val id: String,
+    val url: String,
+    val site: String,
+    val title: String = "",
+    val episode: String? = null,
+    val image: String? = null,
+    /** When you last had it in front. */
+    val used: Long = 0,
+) {
+    fun isOn(drama: ShortDrama): Boolean = title.isNotEmpty() && site.equals(drama.site, true) && title.equals(drama.title, true)
+}
+
 @Serializable
 data class ShortsData(
     val sites: List<ShortSite> = emptyList(),
@@ -52,7 +67,47 @@ data class ShortsData(
     val stripTucked: Boolean = false,
     /** Background listening: a playing drama goes on as sound when you leave the app or turn the screen off. */
     val listenAway: Boolean = true,
+    /** What you have open, in the order you opened it, and which one is in front. */
+    val tabs: List<ShortTab> = emptyList(),
+    val front: String = "",
 ) {
+    val tabInFront: ShortTab? get() = tabs.firstOrNull { it.id == front }
+
+    /**
+     * Opens [url]: in the tab that has it already (the same drama, or the same site's front page), else in a new one.
+     * With all [TABS] in use, the one you haven't looked at for the longest time makes room.
+     */
+    fun withOpened(url: String, site: String, id: String, at: Long): ShortsData {
+        val drama = (listOfNotNull(last) + recent + saved).firstOrNull { it.url == url }
+        val same = tabs.firstOrNull { it.url == url }
+            ?: drama?.let { d -> tabs.firstOrNull { it.isOn(d) } }
+            ?: tabs.firstOrNull { !ShortsRules.isDramaPage(url) && it.title.isEmpty() && ShortsRules.sameSite(ShortsRules.hostOf(it.url), ShortsRules.hostOf(url)) }
+        if (same != null) return withFront(same.id, at)
+        val room = if (tabs.size < TABS) tabs else tabs - tabs.minBy { it.used }
+        return copy(tabs = room + ShortTab(id, url, site, drama?.title.orEmpty(), drama?.episode, drama?.image)).withFront(id, at)
+    }
+
+    fun withFront(id: String, at: Long): ShortsData =
+        // the one you leave was in use until now
+        copy(front = id, tabs = tabs.map { if (it.id == id) it.copy(used = at) else if (it.id == front) it.copy(used = at - 1) else it })
+
+    /** The tab moved on: another episode, another drama, or back to the site's own page ([drama] = null). */
+    fun withTabAt(id: String, url: String, drama: ShortDrama?): ShortsData {
+        if (!ShortsRules.isWeb(url)) return this
+        return copy(
+            tabs = tabs.map { t ->
+                if (t.id != id) t
+                else t.copy(url = url, title = drama?.title.orEmpty(), episode = drama?.episode, image = drama?.let { d -> d.image ?: t.image?.takeIf { t.isOn(d) } })
+            },
+        )
+    }
+
+    /** Closing the one in front brings back the one you had before it. */
+    fun withoutTab(id: String): ShortsData {
+        val left = tabs.filterNot { it.id == id }
+        return copy(tabs = left, front = if (front == id) left.maxByOrNull { it.used }?.id.orEmpty() else front)
+    }
+
     fun blocksAdsOn(host: String?): Boolean = blockAds && (host == null || ShortsRules.baseDomain(host) !in adsOkOn)
 
     fun withAdsOn(host: String, ok: Boolean): ShortsData =
@@ -116,7 +171,10 @@ data class ShortsData(
     fun toggled(drama: ShortDrama): ShortsData =
         if (isSaved(drama)) copy(saved = saved.filterNot { it.sameAs(drama) }) else copy(saved = (listOf(drama) + saved).take(200))
 
-    companion object { const val RECENT = 20 }
+    companion object {
+        const val RECENT = 20
+        const val TABS = 5
+    }
 }
 
 /** Your drama sites, saved dramas and where you stopped. Kept on this phone, separately for each profile. */
@@ -151,6 +209,13 @@ object ShortsStore {
     fun blockAds(on: Boolean) = change { it.copy(blockAds = on) }
     fun listenAway(on: Boolean) = change { it.copy(listenAway = on) }
     fun allowAdsOn(host: String, ok: Boolean) = change { it.withAdsOn(host, ok) }
+    fun openTab(url: String, site: String): ShortTab {
+        change { it.withOpened(url, site, id = "t" + nowMs().toString(36) + kotlin.random.Random.nextInt(1_000), at = nowMs()) }
+        return _state.value.tabs.first { it.id == _state.value.front }
+    }
+    fun switchTab(id: String) = change { it.withFront(id, nowMs()) }
+    fun closeTab(id: String) = change { it.withoutTab(id) }
+    fun atTab(id: String, url: String, drama: ShortDrama?) = change { it.withTabAt(id, url, drama) }
     fun shieldExplained() = change { it.copy(knowsShield = true) }
     fun placeStrip(spot: ShortsStrip.Spot) = change { it.copy(stripLeft = spot.left, stripDown = spot.down, stripTucked = spot.tucked) }
     fun tuckStrip(tucked: Boolean) = change { it.copy(stripTucked = tucked) }
