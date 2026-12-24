@@ -21,6 +21,9 @@ internal object TubeAccount {
 
     private fun cookies(): CookieManager = if (apart) ProfileStore.getInstance().getOrCreateProfile(name()).cookieManager else CookieManager.getInstance()
 
+    /** Whose sign-in this is. */
+    fun key(): String = name()
+
     /** Main thread only, before the page is used for anything else. YouTube's player sits inside a page of ours, so it needs [player] to know you. */
     fun use(view: WebView, player: Boolean) {
         if (apart) runCatching { WebViewCompat.setProfile(view, name()) }

@@ -12,6 +12,7 @@ import com.nuvio.app.features.tube.TubeComment
 import com.nuvio.app.features.tube.TubeComments
 import com.nuvio.app.features.tube.TubeDetails
 import com.nuvio.app.features.tube.TubeNext
+import com.nuvio.app.features.tube.TubeNotices
 import com.nuvio.app.features.tube.TubePage
 import com.nuvio.app.features.tube.TubePageActivity
 import com.nuvio.app.features.tube.TubePlaylist
@@ -70,6 +71,7 @@ internal object TubeWiring {
         TubeBridge.signOut = { TubeSiteActivity.signOut() }
         TubeBridge.checkSignIn = { TubeSiteActivity.checkSignIn() }
         TubeBridge.mine = { what, more -> TubeSiteActivity.mine(app, what, more) }
+        TubeNotices.install(app)
         TubeBridge.openList = { videos -> openList(app, videos, start) }
         TubeBridge.openSite = { page -> start(TubeSiteActivity.intent(app, page)) }
         TubeBridge.search = { words -> runInterruptible(Dispatchers.IO) { search(words) } }

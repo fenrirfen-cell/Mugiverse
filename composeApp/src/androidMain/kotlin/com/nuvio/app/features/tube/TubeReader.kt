@@ -36,8 +36,36 @@ internal object TubeReader {
 
     suspend fun read(context: Context, what: String, more: String?): TubeMinePage = pages.getValue(what).read(context, what, more)
 
+    private val bell = TubeReaderPage()
+
+    /**
+     * The list behind the bell, as [TubeAlerts.SCRIPT] gives it. Looked at often, so usually on a page of a few hundred
+     * bytes with what was kept from a full one; when that doesn't work, or once a day, with a full page.
+     */
+    suspend fun alerts(context: Context): String {
+        val prefs = context.getSharedPreferences("mugi_tube_bell", Context.MODE_PRIVATE)
+        val who = withContext(Dispatchers.Main) { TubeAccount.key() }
+        val now = System.currentTimeMillis()
+        val saved = prefs.getString("me", null)?.takeIf { prefs.getString("who", null) == who && now - prefs.getLong("at", 0) in 0..86_400_000L }
+        if (saved != null) {
+            val quick = try {
+                bell.run(context, LIGHT, null, TubeAlerts.SCRIPT + "($saved)", light = true)
+            } catch (e: IOException) {
+                null
+            }
+            if (quick != null && JSONObject(quick).let { it.optString("error").isEmpty() && it.optString("signedIn") == "true" }) return quick
+        }
+        val full = bell.run(context, TubeMine.page(TubeMine.HISTORY), null, TubeAlerts.SCRIPT + "(null)")
+        val answer = JSONObject(full)
+        answer.optString("error").takeIf { it.isNotEmpty() }?.let { throw IOException(it) }
+        answer.optJSONObject("me")?.let { prefs.edit().putString("me", it.toString()).putString("who", who).putLong("at", now).apply() }
+        return full
+    }
+
+    private const val LIGHT = TubeRules.SITE + "robots.txt"
+
     /** Main thread only. */
-    fun close() { pages.values.forEach { it.close() } }
+    fun close() { bell.close(); pages.values.forEach { it.close() } }
 }
 
 private const val KEEP = 3 * 60_000L
@@ -50,13 +78,23 @@ private class TubeReaderPage {
     private val away = Runnable { close() }
 
     suspend fun read(context: Context, what: String, more: String?): TubeMinePage {
-        val answer = withContext(Dispatchers.Main) {
+        val answer = run(context, TubeMine.page(what), more, TubeMine.SCRIPT + "(" + JSONObject.quote(what) + "," + (more?.let(JSONObject::quote) ?: "null") + ")")
+        return withContext(Dispatchers.Default) {
+            val problem = JSONObject(answer).optString("error")
+            if (problem.isNotEmpty()) throw IOException("YouTube: $problem")
+            TubeNext.mine(answer, System.currentTimeMillis())
+        }
+    }
+
+    /** What [script] says in [page]; [light]: a page without YouTube's own things in it. */
+    suspend fun run(context: Context, page: String, more: String?, script: String, light: Boolean = false): String {
+        return withContext(Dispatchers.Main) {
             turn.withLock {
                 main.removeCallbacks(away)
                 try {
                     withTimeout(25_000) {
-                        val view = web?.takeIf { more != null } ?: open(context.applicationContext, TubeMine.page(what))
-                        ask(view, what, more)
+                        val view = web?.takeIf { more != null } ?: open(context.applicationContext, page, light)
+                        ask(view, script)
                     }
                 } catch (e: Exception) {
                     // also when you leave the page: the next question starts with a fresh one
@@ -68,14 +106,9 @@ private class TubeReaderPage {
                 }
             }
         }
-        return withContext(Dispatchers.Default) {
-            val problem = JSONObject(answer).optString("error")
-            if (problem.isNotEmpty()) throw IOException("YouTube: $problem")
-            TubeNext.mine(answer, System.currentTimeMillis())
-        }
     }
 
-    private suspend fun open(context: Context, page: String): WebView {
+    private suspend fun open(context: Context, page: String, light: Boolean): WebView {
         close()
         val done = CompletableDeferred<Unit>()
         loading = done
@@ -86,14 +119,14 @@ private class TubeReaderPage {
         while (!done.isCompleted) {
             delay(120)
             if (web !== view) throw IOException("The page closed")
-            if (TubeRules.onSite(view.url.orEmpty()) && say(view, "!!(window.ytcfg&&window.ytInitialData)") == "true") return view.also { loading = null }
+            if (!light && TubeRules.onSite(view.url.orEmpty()) && say(view, "!!(window.ytcfg&&window.ytInitialData)") == "true") return view.also { loading = null }
         }
         done.await()
         return view
     }
 
-    private suspend fun ask(view: WebView, what: String, more: String?): String {
-        view.evaluateJavascript(TubeMine.SCRIPT + "(" + JSONObject.quote(what) + "," + (more?.let(JSONObject::quote) ?: "null") + ")", null)
+    private suspend fun ask(view: WebView, script: String): String {
+        view.evaluateJavascript(script, null)
         while (true) {
             delay(150)
             if (web !== view) throw IOException("The page closed")
@@ -129,7 +162,7 @@ private class TubeReaderPage {
         }
         webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                val wanted = request.isForMainFrame || (request.url.host.orEmpty().endsWith(".youtube.com") && request.url.path.orEmpty().startsWith("/youtubei/v1/browse"))
+                val wanted = request.isForMainFrame || (request.url.host.orEmpty().endsWith(".youtube.com") && request.url.path.orEmpty().let { it.startsWith("/youtubei/v1/browse") || it == "/youtubei/v1/notification/get_notification_menu" })
                 return if (wanted) null else WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
             }
 

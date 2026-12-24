@@ -131,6 +131,7 @@ internal fun TubeHome() {
     var again by remember { mutableIntStateOf(0) }
     var asking by remember { mutableStateOf<Ask?>(null) }
     var options by remember { mutableStateOf(false) }
+    var alerts by rememberSaveable { mutableStateOf(false) }
     var shelf by remember { mutableStateOf<Pair<String, List<TubeVideo>?>?>(null) }
     var music by remember { mutableStateOf<List<TubeVideo>>(emptyList()) }
     val signedIn by TubeBridge.signedIn.collectAsState()
@@ -147,6 +148,11 @@ internal fun TubeHome() {
         if (TubeBridge.signedIn.value || TubeForYou.state.value.videos.isEmpty()) TubeForYou.start(force = again > 0)
         TubeFeed.refresh(data.channels, force = again > 0)
         if (!TubeForYou.state.value.yours) TubeForYou.start(force = again > 0 && !TubeBridge.signedIn.value)
+    }
+    LaunchedEffect(signedIn, keys.isEmpty()) {
+        val phone = TubeBridge.phone ?: return@LaunchedEffect
+        phone.sync()
+        if (signedIn && (data.alerts || data.alertsLive) && !phone.allowed() && phone.firstTime()) phone.ask()
     }
     LaunchedEffect(again, forYou.music) { if (forYou.music) music = orNull { TubeForYou.shelf("music") }.orEmpty() }
     LaunchedEffect(chip, again) {
@@ -324,7 +330,8 @@ internal fun TubeHome() {
         }
     }
     asking?.let { AskDialog(it) { asking = null } }
-    if (options) TubeOptions { options = false }
+    if (options) TubeOptions(onAlerts = { alerts = true }) { options = false }
+    if (alerts) TubeBridge.phone?.let { TubeAlertsPage(it) { alerts = false } }
 }
 
 /**

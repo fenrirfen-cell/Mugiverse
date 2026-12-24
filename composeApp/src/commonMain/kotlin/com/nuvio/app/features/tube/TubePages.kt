@@ -473,7 +473,7 @@ fun TubeChaptersSheet(chapters: List<TubeChapter>, position: Long, onPick: (Tube
 // --- Tube's own switches
 
 @Composable
-internal fun TubeOptions(onDone: () -> Unit) {
+internal fun TubeOptions(onAlerts: () -> Unit, onDone: () -> Unit) {
     val data by TubeStore.state.collectAsState()
     AlertDialog(
         onDismissRequest = onDone,
@@ -484,6 +484,13 @@ internal fun TubeOptions(onDone: () -> Unit) {
                 Option("Skip sponsors", "Jumps past paid parts that viewers marked", data.skipSponsors, TubeStore::skipSponsors)
                 Option("Dislike count", "An estimate", data.dislikes, TubeStore::dislikes)
                 Option("True black", "No colors behind the page. Easier on the battery", data.black, TubeStore::black)
+                if (TubeBridge.phone != null) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button) { onDone(); onAlerts() }, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Notifications", color = MugiModern.Text, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
+                        Text("New videos and live, from your YouTube bells", color = TubeColors.Soft, fontSize = 13.sp, lineHeight = 18.sp)
+                    }
+                    Text("Open", color = TubeColors.Orange, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp, end = 8.dp))
+                }
                 Account(onDone)
                 Spacer(Modifier.height(4.dp))
                 Text("From SponsorBlock and Return YouTube Dislike, two free services. The second one is asked about each video you open.", color = TubeColors.Soft, fontSize = 13.sp, lineHeight = 18.sp)

@@ -189,3 +189,10 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
 ## MugiTube: following from your YouTube (beta 61)
 
 `TubeSubs` reads `feed/channels` and `feed/subscriptions` with the sign-in, through the same hidden page as Home and History (`TubeReader`, `TubeMine.SCRIPT`). The mobile site writes the channels as `channelListItemRenderer`; the desktop kinds are read too. Following = `TubeStore.channels` + `TubeSubs.channels`. It never follows or unfollows on YouTube. Signing out deletes it from the phone. The player isn't involved.
+
+## MugiTube: notifications (beta 64, owner-approved mockup, Dec 24)
+
+- `TubeNotices` (WorkManager, about every 15 minutes) asks for the list behind the bell on YouTube with the sign-in: `TubeAlerts.SCRIPT` in a hidden page of `TubeReader` (three ways in a row; usually on a tiny page with the context kept for a day). `TubeNext.alerts` reads it, `TubeAlerts.fresh` decides (both tested). The first look only remembers.
+- Backup when signed out, or when the list hasn't come for 2 hours: the channels followed in MugiTube, one by one.
+- "Right away" = `TubeHearing`, a notification listener that is disabled in the manifest until the switch is on. It only reads notifications of `com.google.android.youtube`, then asks for the same list (at once, after 20 s and 60 s more) to find the video. "Hide" only removes YouTube's when MugiTube has shown the same video.
+- Not verified on a signed-in phone yet. The Notifications page says when it last looked and what went wrong. Asking for this list may reset the red number on YouTube's bell. The player isn't involved.

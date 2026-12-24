@@ -157,6 +157,7 @@ class TubeSiteActivity : ComponentActivity() {
             signing = false
             TubeAccount.keep()
             TubeReader.close()
+            TubeNotices.forget()
             Toast.makeText(this, "Signed in to YouTube", Toast.LENGTH_SHORT).show()
             finish()
         }
@@ -220,7 +221,7 @@ class TubeSiteActivity : ComponentActivity() {
         private const val PAGE = "page"
         private const val SIGN_IN = "sign_in"
         fun signIn(context: Context): Intent = Intent(context, TubeSiteActivity::class.java).putExtra(SIGN_IN, true)
-        fun signOut() { TubeReader.close(); TubeAccount.signOut() }
+        fun signOut() { TubeReader.close(); TubeAccount.signOut(); TubeNotices.forget() }
         /** Your own Home or History on YouTube, for Tube's own pages. */
         suspend fun mine(context: Context, what: String, more: String?): TubeMinePage = TubeReader.read(context, what, more)
         fun checkSignIn() { TubeAccount.look() }

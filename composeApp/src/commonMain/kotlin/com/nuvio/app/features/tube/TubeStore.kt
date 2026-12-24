@@ -49,6 +49,11 @@ data class TubeData(
     val dislikes: Boolean = true,
     /** Off: Tube's own dark brown. */
     val black: Boolean = false,
+    /** Notifications: new videos, live, as soon as the YouTube app gets one, and that one put away. */
+    val alerts: Boolean = true,
+    val alertsLive: Boolean = true,
+    val alertsNow: Boolean = false,
+    val alertsHide: Boolean = false,
     /** What you searched for in MugiTube, newest first: Home learns from it. */
     val searched: List<String> = emptyList(),
 ) {
@@ -125,6 +130,10 @@ object TubeStore {
     fun skipSponsors(on: Boolean) = change { it.copy(skipSponsors = on) }
     fun dislikes(on: Boolean) = change { it.copy(dislikes = on) }
     fun lookedFor(words: String) = change { it.lookedFor(words) }
+    fun alerts(on: Boolean) = change { it.copy(alerts = on) }
+    fun alertsLive(on: Boolean) = change { it.copy(alertsLive = on) }
+    fun alertsNow(on: Boolean) = change { it.copy(alertsNow = on) }
+    fun alertsHide(on: Boolean) = change { it.copy(alertsHide = on) }
     fun black(on: Boolean) = change { it.copy(black = on) }
 }
 
@@ -171,6 +180,9 @@ object TubeBridge {
 
     /** Your own page on YouTube ([TubeMine.HOME] and the others) while you're signed in, or what comes after a page of it. Only reads (owner's OK, Dec 24). */
     var mine: (suspend (what: String, more: String?) -> TubeMinePage)? = null
+
+    /** Notifications for new videos (owner-approved mockup, Dec 24). */
+    var phone: TubeAlertsPhone? = null
 
     /** YouTube's own website inside Tube, for when a list doesn't load (owner's OK, Dec 24). */
     var openSite: ((String) -> Unit)? = null

@@ -149,6 +149,29 @@ object TubeNext {
         return TubeChannel("https://www.youtube.com/channel/$id", name, picture)
     }
 
+    private val told = Regex("^(.{1,120}?) (?:just )?(uploaded|is live|is now live|went live|is streaming|started a live ?stream|started streaming|premiered|is premiering|posted a (?:new )?(?:video|short))(?: now)?\\b[:\\s-]*(.*)$", RegexOption.IGNORE_CASE)
+    private val advice = Regex("^(recommended|for you|based on|because you|check out|don't miss|watch again|continue watching|popular|trending)\\b", RegexOption.IGNORE_CASE)
+
+    /** What [TubeAlerts.SCRIPT] found behind the bell. Only videos and live: not comments, posts or YouTube's own tips. */
+    fun alerts(answer: String, now: Long): TubeAlertList {
+        val root = json.parseToJsonElement(answer)
+        val items = (root["alerts"] as? JsonArray).orEmpty().mapNotNull { n ->
+            if (n.find("linkedCommentId") != null || n.find("getCommentsFromInboxCommand") != null) return@mapNotNull null
+            val id = (n["navigationEndpoint"].find("videoId") ?: n.find("watchEndpoint").find("videoId") ?: n.find("videoId")).text()?.takeIf(TubeRules::isVideoId) ?: return@mapNotNull null
+            val text = listOf("shortMessage", "title", "headline", "longMessage").firstNotNullOfOrNull { k -> n.find(k)?.let { (it.text() ?: it.words()).trim() }?.takeIf { it.isNotEmpty() } } ?: return@mapNotNull null
+            val said = text.dropWhile { !it.isLetterOrDigit() && it != '"' }.replace('\n', ' ')
+            if (advice.containsMatchIn(said)) return@mapNotNull null
+            val m = told.find(said)
+            val live = m != null && listOf("live", "stream").any { it in m.groupValues[2].lowercase() }
+            val channel = m?.groupValues?.get(1) ?: said.substringBefore(": ", "").takeIf { it.length in 1..60 }.orEmpty()
+            val title = (if (m != null) m.groupValues[3] else said.substringAfter(": ")).trim().trim('"').ifEmpty { said }
+            val sent = (n["sentTimeText"] ?: n.find("sentTimeText") ?: n.find("timestamp")).let { it.text() ?: it.words() }
+            val at = TubeRules.whenWas(sent, now)
+            TubeAlert(TubeVideo(id, title, channel.trim(), at = at), live, at)
+        }
+        return TubeAlertList(items.distinctBy { it.video.id }, root["signedIn"].text() != "false")
+    }
+
     /** SponsorBlock's answer for the first letters of a code: many videos, one of them ours. */
     fun sponsors(answer: String, videoId: String): List<TubeSkip> =
         (json.parseToJsonElement(answer) as? JsonArray).orEmpty().filter { it["videoID"].text() == videoId }

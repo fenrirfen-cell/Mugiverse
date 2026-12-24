@@ -281,4 +281,34 @@ class TubeTest {
         assertEquals("hot ones", taste.searches(data.lookedFor(" hot ones ")).first())
         assertTrue(TubeTaste.of(TubeData()).empty)
     }
+
+    @Test
+    fun theListBehindTheBell() {
+        val now = 1_000_000_000_000L
+        val hour = 3_600_000L
+        fun row(id: String, text: String, ago: String, extra: String = "") = """{"n":{"notificationId":"9","shortMessage":{"simpleText":${kotlinx.serialization.json.JsonPrimitive(text)}},"sentTimeText":{"simpleText":"$ago"},"navigationEndpoint":{"watchEndpoint":{"videoId":"$id"$extra}}}}"""
+        val rows = listOf(
+            row("aaaaaaaaaaa", "Far Rails uploaded: The night train through the snow", "2 hours ago"),
+            row("bbbbbbbbbbb", "\uD83D\uDD34 Wild Camp is live: Sleeping under the stars", "5 minutes ago"),
+            row("ccccccccccc", "Recommended: Ten cats", "1 hour ago"),
+            row("ddddddddddd", "Ann replied: nice", "1 hour ago", ""","linkedCommentId":"x""""),
+            row("eeeeeeeeeee", "Small Pan: One pan, three dinners", "3 days ago"),
+            """{"n":{"shortMessage":{"simpleText":"Far Rails posted: hello"},"navigationEndpoint":{"browseEndpoint":{"browseId":"x"}}}}""",
+        )
+        val list = TubeNext.alerts("""{"signedIn":"true","alerts":[${rows.joinToString(",") { it.removePrefix("{\"n\":").removeSuffix("}") }}]}""", now)
+        assertTrue(list.signedIn)
+        assertEquals(listOf("The night train through the snow", "Sleeping under the stars", "One pan, three dinners"), list.items.map { it.video.title })
+        assertEquals(listOf("Far Rails uploaded a video", "Wild Camp is live now", "Small Pan uploaded a video"), list.items.map(TubeAlerts::line))
+        assertEquals(now - 2 * hour, list.items[0].at)
+        // switched on: nothing old; later: only what is new, once, and not from days ago
+        assertTrue(TubeAlerts.fresh(list.items, TubeAlerts.Kept(), now).isEmpty())
+        val kept = TubeAlerts.Kept(started = true).with(listOf("aaaaaaaaaaa"))
+        assertEquals(listOf("bbbbbbbbbbb"), TubeAlerts.fresh(list.items, kept, now).map { it.video.id })
+        // which one a notification of the YouTube app is about
+        assertEquals("aaaaaaaaaaa", TubeAlerts.about(list.items, listOf("Far Rails", "The night train through the snow"))?.video?.id)
+        assertEquals("bbbbbbbbbbb", TubeAlerts.about(list.items, listOf("Wild Camp is live: Sleeping under the st\u2026"))?.video?.id)
+        assertEquals("eeeeeeeeeee", TubeAlerts.about(list.items, listOf("Small Pan", "One pan, three din\u2026"))?.video?.id)
+        assertEquals(null, TubeAlerts.about(list.items, listOf("Far Rails", "Something else")))
+        assertFalse(TubeNext.alerts("""{"signedIn":"false","alerts":[]}""", now).signedIn)
+    }
 }

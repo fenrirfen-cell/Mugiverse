@@ -33,6 +33,19 @@
             android:launchMode="singleTop"
             android:supportsPictureInPicture="true"
             android:theme="@android:style/Theme.Material.NoActionBar" />
+        <!-- MugiVerse Tube, "Right away": hears that the YouTube app got a notification. Off until you switch it on -->
+        <service
+            android:name="com.nuvio.app.features.tube.TubeHearing"
+            android:enabled="false"
+            android:exported="true"
+            android:label="MugiVerse"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+            <meta-data android:name="android.service.notification.default_filter_types" android:value="alerting|silent" />
+            <meta-data android:name="android.service.notification.disabled_filter_types" android:value="conversations|ongoing" />
+        </service>
         <!-- MugiVerse Tube: a channel's or a playlist's page -->
         <activity
             android:name="com.nuvio.app.features.tube.TubePageActivity"

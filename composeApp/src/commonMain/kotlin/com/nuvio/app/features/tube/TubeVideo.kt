@@ -33,3 +33,8 @@ data class TubeVideo(
 data class TubeMineRow(val day: String, val video: TubeVideo, val part: Float = 0f)
 
 data class TubeMinePage(val rows: List<TubeMineRow>, val more: String? = null, val signedIn: Boolean = true, /** On the page of the channels you follow. */ val channels: List<TubeChannel> = emptyList())
+
+/** One line of the list behind the bell on YouTube that is about a video. [at] = when, 0 = not known. */
+data class TubeAlert(val video: TubeVideo, val live: Boolean = false, val at: Long = 0)
+
+data class TubeAlertList(val items: List<TubeAlert>, val signedIn: Boolean = true)
