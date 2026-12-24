@@ -103,3 +103,4 @@ Watch Party in the player: one slim bar that hides with the controls, timing pan
 43: Shorts organized: sites row, settings page, site actions (2026-12-23)
 44: Shorts site tiles: full names, better small icons (2026-12-23)
 45: Library: natural voices for read-aloud (2026-12-23)
+46: Library: all voices in one list under Listen (2026-12-23)

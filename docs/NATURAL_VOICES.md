@@ -3,10 +3,12 @@
 Owner, Dec 23: better voices inside the Library itself, no other app, and a way to turn them off. Off until downloaded.
 
 - Code: tsundoku `ui/reader/tts/` (`NaturalText` pure and tested, `NaturalEngine` ONNX, `NaturalSpeaker` playback, `NaturalVoices`
-  download/delete/samples), settings in `NaturalVoiceSettings.kt` (reader settings, the tab with the talking-person icon), wired in `TtsController`.
+  download/delete/samples), the list in `VoiceList.kt`, wired in `TtsController`.
 - Model: Supertonic 3 int8 (sherpa-onnx build), 129 MB download, about 145 MB on the phone in `noBackupFilesDir/natural-voices`. Size and
   SHA-256 are pinned. It runs on the ONNX Runtime the Library already ships (bubble finder), so no new native library.
 - Ten voices (ids 0-4 women, 5-9 men; the names are ours). Samples are in `assets/natural_voices/<id>.ogg`.
 - The phone's own voice takes over for Chinese and other scripts the model can't read, and whenever the engine or the sound fails.
 - 5 steps per piece, 8 once the phone has shown it keeps up. Speed and pitch go through `PlaybackParams`, so they change at once.
 - Checked on a computer with the real model (speech recognition on the output) and a simulated player. Speed on a real phone: not yet known.
+- One list (owner, Dec 23, after r903: "why is it not together?"): Listen → Voices, and the same list in the reader settings. The marked voice
+  is the one that reads; no separate switch. Downloading never changes the voice. A sample pauses the chapter (`NaturalVoices.onSample`).
