@@ -61,10 +61,6 @@ data class ShortsData(
     val adsOkOn: Set<String> = emptySet(),
     /** The "stopped" note was shown once; after that only the shield counts, and tapping it shows the last one. */
     val knowsShield: Boolean = false,
-    /** Where you put the play strip: which side, how far down (0 = top, 1 = bottom), and whether it's tucked into the edge. */
-    val stripLeft: Boolean = false,
-    val stripDown: Float = 0.5f,
-    val stripTucked: Boolean = false,
     /** A playing video fills the screen (owner, Dec 24). */
     val big: Boolean = true,
     /** Background listening: a playing drama goes on as sound when you leave the app or turn the screen off. */
@@ -175,6 +171,13 @@ data class ShortsData(
         return copy(last = now, saved = saved.map { if (it.sameAs(now)) now else it }, recent = (listOf(now) + before.filterNot { it.sameAs(now) }).take(RECENT))
     }
 
+    /** History, newest first, under the day you watched it. [dayOf] = the day a moment falls on, [name] = what a day is called. */
+    fun history(dayOf: (Long) -> Long, name: (Long) -> String): List<Pair<String, List<ShortDrama>>> {
+        val all = listOfNotNull(last?.takeIf { l -> l.at > 0 && recent.none { it.sameAs(l) } }) + recent
+        // from before the time was kept: at the end
+        return all.sortedByDescending { it.at }.groupBy { if (it.at > 0) name(dayOf(it.at)) else "Earlier" }.toList()
+    }
+
     /** The row under Carry on: without the drama that is on that card already. */
     fun recentRow(): List<ShortDrama> = recent.filterNot { r -> last?.sameAs(r) == true }
 
@@ -186,7 +189,7 @@ data class ShortsData(
         if (isSaved(drama)) copy(saved = saved.filterNot { it.sameAs(drama) }) else copy(saved = (listOf(drama) + saved).take(200))
 
     companion object {
-        const val RECENT = 20
+        const val RECENT = 100
         const val TABS = 8
     }
 }
@@ -233,12 +236,13 @@ object ShortsStore {
     fun atTab(id: String, url: String, drama: ShortDrama?, keep: Boolean = false) = change { it.withTabAt(id, url, drama, if (keep) newId() else null) }
     private fun newId() = "t" + nowMs().toString(36) + kotlin.random.Random.nextInt(1_000)
     fun shieldExplained() = change { it.copy(knowsShield = true) }
-    fun placeStrip(spot: ShortsStrip.Spot) = change { it.copy(stripLeft = spot.left, stripDown = spot.down, stripTucked = spot.tucked) }
-    fun tuckStrip(tucked: Boolean) = change { it.copy(stripTucked = tucked) }
     fun forgetLast() = change { it.copy(last = null) }
     fun forgetRecent(drama: ShortDrama) = change { it.withoutRecent(drama) }
+    /** Gone from History: off the Resume card too, or it would still be there. */
+    fun forgetWatched(drama: ShortDrama) = change { d -> d.withoutRecent(drama).let { if (it.last?.sameAs(drama) == true) it.copy(last = null) else it } }
     /** Only the row; the drama on Carry on stays until you take it off there. */
     fun clearRecent() = change { it.copy(recent = emptyList()) }
+    fun clearHistory() = change { it.copy(recent = emptyList(), last = null) }
 }
 
 data class ShortsProbe(val opens: Boolean, val name: String?, val url: String)

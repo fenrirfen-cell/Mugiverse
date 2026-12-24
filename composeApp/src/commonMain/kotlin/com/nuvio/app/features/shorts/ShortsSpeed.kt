@@ -3,7 +3,7 @@ package com.nuvio.app.features.shorts
 /**
  * Speed and skipping for the videos in Shorts (owner, Dec 23). The players belong to the sites, so [script] runs in every
  * part of the page, finds the video, and talks with the app in short words. It says when you tapped the video, when you
- * hold its left or right side (2x), and what the player allows; the app answers with "rate:1.5" or "skip:10", "full:1" (fill the screen as soon as it plays, owner Dec 24), "full:2" (fill it now, you tapped the button), "toggle:0" (play or pause) or "scan:1" (race forward until "scan:0"). Nothing else about
+ * hold its left or right side (2x), and what the player allows; the app answers with "rate:1.5" or "skip:10", "full:1" (fill the screen as soon as it plays, owner Dec 24), "full:2" (fill it now, you tapped the button), "toggle:0" (play or pause) "scan:1" (race forward until "scan:0") or "seek:63.5" (go to that second). Nothing else about
  * the page is passed on.
  */
 object ShortsSpeed {
@@ -26,6 +26,8 @@ object ShortsSpeed {
         data class Here(val on: Boolean) : Said
         /** The video fills the screen, or no longer. */
         data class Full(val on: Boolean) : Said
+        /** Where the video is, and how long it is, in seconds. */
+        data class Time(val at: Int, val of: Int) : Said
         /** How far the race forward or back has come, in seconds. */
         data class Moved(val seconds: Int) : Said
     }
@@ -41,7 +43,7 @@ object ShortsSpeed {
         "full:0" -> Said.Full(false)
         "here:1" -> Said.Here(true)
         "here:0" -> Said.Here(false)
-        else -> if (text?.startsWith("moved:") == true) text.drop(6).takeIf { it.length <= 6 }?.toIntOrNull()?.let(Said::Moved) else text?.takeIf { it.length == 6 || it.length == 7 }?.let { t ->
+        else -> if (text?.startsWith("time:") == true) time(text) else if (text?.startsWith("moved:") == true) text.drop(6).takeIf { it.length <= 6 }?.toIntOrNull()?.let(Said::Moved) else text?.takeIf { it.length == 6 || it.length == 7 }?.let { t ->
             val word = t.substringBefore(':')
             val may = t.substringAfter(':', "")
             if (may.length != 2 || may.any { it != '0' && it != '1' }) return@let null
@@ -51,6 +53,21 @@ object ShortsSpeed {
                 else -> null
             }
         }
+    }
+
+    private fun time(text: String): Said? {
+        val parts = text.drop(5).split('/')
+        if (text.length > 20 || parts.size != 2) return null
+        val of = parts[1].toIntOrNull()?.takeIf { it > 0 } ?: return null
+        val at = parts[0].toIntOrNull()?.takeIf { it >= 0 } ?: return null
+        return Said.Time(minOf(at, of), of)
+    }
+
+    /** 43 = "0:43", 3725 = "1:02:05". */
+    fun clock(seconds: Int): String {
+        val s = seconds.coerceAtLeast(0)
+        fun two(n: Int) = n.toString().padStart(2, '0')
+        return if (s >= 3600) "${s / 3600}:${two(s / 60 % 60)}:${two(s % 60)}" else "${s / 60}:${two(s % 60)}"
     }
 
     /** [door] = the name under which the app listens in the page. */
@@ -109,8 +126,10 @@ addEventListener('message',function(e){if(e.data!=='@DOOR@:1'&&e.data!=='@DOOR@:
 addEventListener('pagehide',shrink);
 // the site moved or restyled its player: lay it out again right away
 setInterval(function(){if(node&&node.isConnected&&!document.hidden&&!intact())lay(node)},250);
-var here=null,told=null;
-function state(v){if(!here){here=true;say('here:1')}var p=v.paused||v.ended?'0':'1';if(p!==told){told=p;say('play:'+p)}if(v===cur&&!v.paused&&!v.ended)grow(v)}
+var here=null,told=null,clock='';
+function time(v){if(!v||!(v.duration>0)||v.duration===Infinity)return;var m=Math.floor(v.currentTime)+'/'+Math.floor(v.duration);if(m!==clock){clock=m;say('time:'+m)}}
+['timeupdate','seeked','durationchange'].forEach(function(n){document.addEventListener(n,function(e){if(e.target===cur)time(cur)},true)});
+function state(v){if(!here){here=true;say('here:1')}var p=v.paused||v.ended?'0':'1';if(p!==told){told=p;say('play:'+p)}time(v);if(v===cur&&!v.paused&&!v.ended)grow(v)}
 setInterval(function(){if(document.hidden||!cur)return;var h=real(cur);if(h!==here){here=h;say('here:'+(h?1:0))}if(h)state(cur);
  if(big){if(h&&!cur.ended){over=0;grow(cur)}else if(++over>2)shrink()}},1000);
 // racing forward or back: about 12 seconds for every second you hold, one jump at a time so the player keeps up
@@ -127,6 +146,10 @@ door.onmessage=function(e){var m=String(e.data).split(':'),n=parseFloat(m[1]);if
  if(m[0]==='full'){full=n>0;if(!full){shrink();return}var y=real(cur)?cur:find();if(!y)return;
   // the button works on a paused video too
   if(n>1){fresh(y);asked=true;undo();grow(y)}else if(!y.paused){fresh(y);grow(y)}return}
+ if(m[0]==='time'){clock='';time(real(cur)?cur:find());return}
+ if(m[0]==='seek'){var k=real(cur)?cur:find();if(!k||!k.seekable||!k.seekable.length)return;fresh(k);var b0=k.currentTime,t0=Math.max(k.seekable.start(0),Math.min(k.seekable.end(k.seekable.length-1)-.3,n));
+  try{k.currentTime=t0}catch(x){}
+  if(Math.abs(t0-b0)>4)setTimeout(function(){if(k===cur&&!k.seeking&&Math.abs(k.currentTime-b0)<2){seekOk=false;say('caps:'+can(k))}},900);return}
  if(m[0]==='toggle'){var g=real(cur)?cur:find();if(!g)return;fresh(g);if(g.paused||g.ended){var q=g.play();if(q&&q.catch)q.catch(function(){told=null;state(g)})}else g.pause();return}
  if(m[0]==='skip'){var w=real(cur)?cur:find();if(!w||!w.seekable||!w.seekable.length)return;fresh(w);
   var from=w.currentTime,to=Math.max(w.seekable.start(0),Math.min(w.seekable.end(w.seekable.length-1)-.3,from+n));if(Math.abs(to-from)<.2)return;
@@ -148,16 +171,4 @@ document.addEventListener('touchcancel',function(){tap=null;release()},true);
 document.addEventListener('contextmenu',function(e){if(held)e.preventDefault()},true);
 addEventListener('pagehide',function(){release();race(0)});
 })()"""
-}
-
-/** Where the play strip lands when you let go of it. All sizes in the same unit. */
-object ShortsStrip {
-    data class Spot(val left: Boolean, val down: Float, val tucked: Boolean)
-
-    /** [x], [y] = its top left corner now; [wide], [tall] = the strip; pushed [push] or more into its own edge = tucked away. */
-    fun drop(left: Boolean, x: Float, y: Float, wide: Float, tall: Float, roomWide: Float, roomTall: Float, push: Float): Spot {
-        val down = if (roomTall > tall) (y / (roomTall - tall)).coerceIn(0f, 1f) else 0.5f
-        val tucked = if (left) x <= -push else x + wide >= roomWide + push
-        return Spot(if (tucked) left else x + wide / 2 < roomWide / 2, down, tucked)
-    }
 }

@@ -2,33 +2,31 @@ package com.nuvio.app.features.shorts
 
 import android.webkit.WebView
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,36 +42,37 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.webkit.JavaScriptReplyProxy
@@ -91,7 +90,7 @@ internal class ShortsSpeedControl {
         private set
     var playing by mutableStateOf(false)
         private set
-    /** The strip shows now (it leaves by itself while the video plays; tap the video for it). */
+    /** The slider shows now (it leaves by itself while the video plays; tap the video for it). */
     var shown by mutableStateOf(false)
         private set
     var choosing by mutableStateOf(false)
@@ -108,7 +107,16 @@ internal class ShortsSpeedControl {
     /** Racing forward or back: how far it has come, in seconds. */
     var moved by mutableStateOf<Int?>(null)
         private set
-    /** Goes up with every touch of the strip, so it waits a little longer before it leaves. */
+    /** Where the video is and how long it is; null until the page says so. */
+    var time by mutableStateOf<ShortsSpeed.Said.Time?>(null)
+        private set
+    /** Your finger is on the slider: the second you'd land on. */
+    var sliding by mutableStateOf<Int?>(null)
+        private set
+    /** Goes up with every tap on the video itself. */
+    var taps by mutableIntStateOf(0)
+        private set
+    /** Goes up with every touch of the slider's bar, so it waits a little longer before it leaves. */
     var touched by mutableIntStateOf(0)
         private set
 
@@ -145,6 +153,7 @@ internal class ShortsSpeedControl {
             is ShortsSpeed.Said.Tapped -> {
                 if (line != current) follow(line)
                 maySpeed = said.speed; maySkip = said.skip
+                taps++
                 if (shown && playing) hide() else show()
             }
             is ShortsSpeed.Said.Allows -> if (line == current) {
@@ -153,6 +162,7 @@ internal class ShortsSpeedControl {
             }
             is ShortsSpeed.Said.Full -> if (line == current || !said.on) big = said.on && ShortsStore.state.value.big
             is ShortsSpeed.Said.Holding -> { holding = said.on; if (said.on) hide() }
+            is ShortsSpeed.Said.Time -> if (line == current) time = said
             is ShortsSpeed.Said.Moved -> if (racing && line == current) moved = said.seconds
         }
     }
@@ -162,7 +172,9 @@ internal class ShortsSpeedControl {
         current = line
         here = true
         maySpeed = true; maySkip = true
+        time = null; sliding = null
         tell(line, wantsBig())
+        tell(line, "time:0")
         show()
     }
 
@@ -183,6 +195,14 @@ internal class ShortsSpeedControl {
 
     fun toggle() = tell("toggle:0")
     fun skip(seconds: Int) = tell("skip:$seconds")
+    fun slide(to: Int?) { sliding = to }
+    fun slid() {
+        val to = sliding ?: return
+        sliding = null
+        // there at once; the page tells the real second a moment later
+        time = time?.copy(at = to)
+        tell("seek:$to")
+    }
     fun race(way: Int) { racing = true; moved = 0; tell("scan:$way") }
     fun stopRace() { if (racing) { racing = false; moved = null; tell("scan:0") } }
     fun choose() { touched++; choosing = !choosing }
@@ -197,7 +217,7 @@ internal class ShortsSpeedControl {
     fun catchUp() { if (speed != picked) pick(picked); lines.toList().forEach { tell(it, wantsBig()) } }
     fun show() { shown = true; touched++ }
     fun hide() { shown = false; choosing = false }
-    fun newPage() { stopRace(); hide(); holding = false; here = false; playing = false; big = false; lines.clear(); current = null; changed?.invoke() }
+    fun newPage() { stopRace(); hide(); holding = false; here = false; playing = false; big = false; time = null; sliding = null; lines.clear(); current = null; changed?.invoke() }
 
     private companion object {
         /** Stays the same for the next episode or site, until the app is closed. */
@@ -206,196 +226,191 @@ internal class ShortsSpeedControl {
 }
 
 private val Pill = RoundedCornerShape(50)
-private val OnGlass = TextStyle(shadow = Shadow(Color(0xCC32001E), Offset(0f, 2f), 8f))
-private val Cell = 48.dp
-private val TouchWide = 54.dp
-private val GlassWide = 36.dp
+private val Glass = Brush.linearGradient(listOf(Color(0xFA6A2558), Color(0xFA451B3D), Color(0xFA7A2650)))
+private val Rim = Color(0x73FFC4D6)
+private val Quiet = Color(0xFFE9DCE6)
 
-/** The Library cover's bubble glass, in the pink of Shorts. */
-private fun Modifier.roseGlass(): Modifier = clip(Pill)
-    .drawBehind {
-        drawRect(Brush.verticalGradient(0f to Color(0x7AFFD6E6), 0.42f to Color(0x94963468), 0.72f to Color(0xA84A0E30), 1f to Color(0x8CFF8CBA)))
-        val w = size.width
-        val h = size.height
-        if (h > w) drawRoundRect(
-            Brush.horizontalGradient(listOf(Color(0x6BFFFFFF), Color(0x05FFFFFF)), startX = w * 0.08f, endX = w * 0.38f),
-            topLeft = Offset(w * 0.08f, w * 0.3f), size = Size(w * 0.3f, h - w * 0.6f), cornerRadius = CornerRadius(w * 0.15f),
-        ) else drawRoundRect(
-            Brush.verticalGradient(listOf(Color(0x80FFFFFF), Color(0x05FFFFFF)), startY = h * 0.05f, endY = h * 0.43f),
-            topLeft = Offset(h * 0.24f, h * 0.05f), size = Size(w - h * 0.48f, h * 0.38f), cornerRadius = CornerRadius(h * 0.19f),
-        )
-    }
-    .border(1.dp, Brush.verticalGradient(0f to Color(0xF2FFFFFF), 0.45f to Color(0x80FFB0CE), 0.7f to Color(0x8CFF96BE), 1f to Color(0xF2FFE2EE)), Pill)
+private fun Modifier.roseBar(shape: Shape): Modifier = clip(shape).background(Glass).border(1.dp, Rim, shape)
 
 /**
- * The play strip (owner's pick "B+", Dec 23): a thin glass strip at the side with speed, forward, play/pause and back.
- * Drag it anywhere, it snaps to the nearest side; push it into its edge and only a thin line of light stays, tap that to
- * bring it back. The buttons reach a little past the glass so they're easy to hit.
+ * The fast-forward bar (owner-approved mockup, Dec 24): the Library's slider, for the video. Tap the video and it comes up
+ * from the bottom; slide to go somewhere else, the buttons are under it. While the video plays it leaves by itself.
+ *
+ * [wide]: over the site's own full screen, which has its own way out. When the video fills the screen the site's own
+ * buttons (next episode, sound) are at its bottom, so the bar stays just above those.
  */
 @Composable
 internal fun ShortsSpeedLayer(control: ShortsSpeedControl, wide: Boolean) {
-    val data by ShortsStore.state.collectAsState()
-    LaunchedEffect(control.shown, control.touched, control.choosing, control.playing, control.moved != null) {
-        if (control.shown && control.playing && control.moved == null) { delay(if (control.choosing) 7_000 else 4_000); control.hide() }
+    LaunchedEffect(control.shown, control.touched, control.choosing, control.playing, control.moved != null, control.sliding != null) {
+        if (control.shown && control.playing && control.moved == null && control.sliding == null) { delay(if (control.choosing) 7_000 else 4_000); control.hide() }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().then(if (wide) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier)) {
-        val density = LocalDensity.current
-        val roomWide = constraints.maxWidth.toFloat()
-        val roomTall = constraints.maxHeight.toFloat()
-        // the site's own full screen has its own way out
-        val cells = 1 + (if (control.maySpeed) 1 else 0) + (if (control.maySkip) 2 else 0) + (if (wide) 0 else 1)
-        val stripWide = with(density) { TouchWide.toPx() }
-        val stripTall = with(density) { (Cell * cells).toPx() }
-        val left = data.stripLeft
-        val restX = if (left) 0f else roomWide - stripWide
-        val restY = (roomTall - stripTall).coerceAtLeast(0f) * data.stripDown.coerceIn(0f, 1f)
+    BoxWithConstraints(Modifier.fillMaxSize().then(if (wide || control.big) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier)) {
+        // a phone on its side: no names under the buttons, so the picture keeps its room
+        val low = maxHeight < 480.dp
+        val lift by animateDpAsState(if (wide || control.big) 80.dp else 12.dp, label = "lift")
 
         AnimatedVisibility(control.holding, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter).padding(top = 14.dp)) {
             Row(
-                Modifier.roseGlass().padding(horizontal = 18.dp, vertical = 7.dp).semantics(mergeDescendants = true) { contentDescription = "Playing at double speed" },
+                Modifier.roseBar(Pill).padding(horizontal = 18.dp, vertical = 7.dp).semantics(mergeDescendants = true) { contentDescription = "Playing at double speed" },
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                Text(ShortsSpeed.label(ShortsSpeed.HOLD), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, style = OnGlass)
+                Text(ShortsSpeed.label(ShortsSpeed.HOLD), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Icon(Icons.Rounded.FastForward, null, tint = Color.White, modifier = Modifier.size(21.dp))
             }
         }
 
-        // tucked away: a thin line of light
         AnimatedVisibility(
-            control.here && data.stripTucked, enter = fadeIn(), exit = fadeOut(),
-            modifier = Modifier.align(if (left) Alignment.TopStart else Alignment.TopEnd)
-                .offset { IntOffset(0, (restY + stripTall / 2 - 48.dp.toPx()).coerceIn(0f, (roomTall - 96.dp.toPx()).coerceAtLeast(0f)).roundToInt()) },
+            control.here && control.shown, enter = fadeIn(tween(160)) + slideInVertically { it / 2 }, exit = fadeOut(tween(220)) + slideOutVertically { it / 2 },
+            modifier = Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = lift),
         ) {
-            val glow by animateFloatAsState(if (control.shown || !control.playing) 1f else 0.5f, tween(500), label = "line")
-            Box(
-                Modifier.width(28.dp).height(96.dp).systemGestureExclusion()
-                    .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = "Show the play buttons") { ShortsStore.tuckStrip(false); control.show() }
-                    .semantics { contentDescription = "Play buttons" }
-                    .graphicsLayer { alpha = glow },
-                contentAlignment = if (left) Alignment.CenterStart else Alignment.CenterEnd,
-            ) {
-                Box(
-                    Modifier.padding(horizontal = 3.dp).width(12.dp).height(74.dp)
-                        .background(Brush.horizontalGradient(listOf(Color.Transparent, Color(0x66FF78A5), Color.Transparent)), Pill),
-                    contentAlignment = Alignment.Center,
-                ) { Box(Modifier.width(4.dp).height(62.dp).background(Brush.verticalGradient(listOf(Color.White, Color(0xFFFF9DB4), Color(0xFFFF6F9B))), Pill)) }
-            }
-        }
-
-        var drag by remember { mutableStateOf<Offset?>(null) }
-        val at = drag
-        val x by animateFloatAsState(at?.x ?: restX, if (at != null) snap() else spring(dampingRatio = 0.8f, stiffness = 500f), label = "x")
-        val y by animateFloatAsState(at?.y ?: restY, if (at != null) snap() else spring(dampingRatio = 0.8f, stiffness = 500f), label = "y")
-        val rest by rememberUpdatedState(Offset(restX, restY))
-        val now by rememberUpdatedState(data)
-        // the buttons keep to the side the strip is nearest to while you drag it
-        val onLeft = if (at != null) at.x + stripWide / 2 < roomWide / 2 else left
-
-        AnimatedVisibility(
-            control.here && !data.stripTucked && (control.shown || at != null), enter = fadeIn(tween(160)), exit = fadeOut(tween(220)),
-            modifier = Modifier.offset { IntOffset(x.roundToInt(), y.roundToInt()) },
-        ) {
-            Box(
-                Modifier.width(TouchWide).height(Cell * cells).systemGestureExclusion()
-                    .pointerInput(roomWide, roomTall, stripTall) {
-                        detectDragGestures(
-                            onDragStart = { drag = rest; control.show() },
-                            onDragCancel = { drag = null },
-                            onDragEnd = {
-                                drag?.let { d ->
-                                    val spot = ShortsStrip.drop(now.stripLeft, d.x, d.y, stripWide, stripTall, roomWide, roomTall, 18.dp.toPx())
-                                    if (spot.tucked) control.hide() else control.show()
-                                    ShortsStore.placeStrip(spot)
-                                }
-                                drag = null
-                            },
-                        ) { change, by ->
-                            change.consume()
-                            drag = drag?.let { d -> Offset((d.x + by.x).coerceIn(-stripWide, roomWide), (d.y + by.y).coerceIn(0f, (roomTall - stripTall).coerceAtLeast(0f))) }
-                        }
-                    },
-            ) {
-                val side = if (onLeft) Alignment.CenterStart else Alignment.CenterEnd
-                Box(Modifier.align(side).padding(horizontal = 4.dp).width(GlassWide).fillMaxHeight().roseGlass())
-                Column {
-                    if (control.maySpeed) StripButton(onLeft, "Speed ${ShortsSpeed.label(control.speed)}. Change", control::choose) {
-                        Text(ShortsSpeed.label(control.speed), color = if (control.speed != 1f) ShortsColors.Rose else Color.White, fontSize = if (control.speed == 1.25f) 11.sp else 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, style = OnGlass)
-                    }
-                    if (control.maySkip) RaceButton(control, onLeft, 1, Icons.Rounded.FastForward, "Forward 10 seconds")
-                    StripButton(onLeft, if (control.playing) "Pause" else "Play", control::toggle) {
-                        Box(
-                            Modifier.size(30.dp).background(Brush.radialGradient(0f to Color(0xFFFFE3EB), 0.55f to ShortsColors.Rose, 1f to Color(0xFFE2618C)), CircleShape).border(1.dp, Color(0x8CFFFFFF), CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) { Icon(if (control.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = ShortsColors.Ink, modifier = Modifier.size(20.dp)) }
-                    }
-                    if (control.maySkip) RaceButton(control, onLeft, -1, Icons.Rounded.FastRewind, "Back 10 seconds")
-                    if (!wide) StripButton(onLeft, if (control.big) "Smaller, show the page" else "Full screen", control::toggleBig) {
-                        Box(Modifier.size(30.dp).then(if (control.big) Modifier.background(ShortsColors.Rose, CircleShape) else Modifier), contentAlignment = Alignment.Center) {
-                            Icon(if (control.big) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, null, tint = if (control.big) ShortsColors.Ink else Color.White, modifier = Modifier.size(24.dp))
-                        }
-                    }
-                }
-            }
-        }
-
-        // next to the strip, on the inner side: the speeds, or how far you've raced
-        val gap = with(density) { 6.dp.toPx() }
-        if (control.here && !data.stripTucked && control.shown && at == null) {
-            if (control.choosing && control.maySpeed) {
-                val tall = with(density) { (44.dp * ShortsSpeed.speeds.size).toPx() }
-                val broad = with(density) { 52.dp.toPx() }
+            Column(Modifier.widthIn(max = 560.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (control.choosing && control.maySpeed) Speeds(control)
+                val moved = control.moved
+                if (moved != null) Bubble((if (moved > 0) "+" else if (moved < 0) "\u2212" else "") + "${kotlin.math.abs(moved)}s", null)
+                val time = control.time
+                val slot = control.sliding
+                if (slot != null && time != null) Bubble(ShortsSpeed.clock(slot), slot.toFloat() / time.of)
                 Column(
-                    Modifier.offset { IntOffset((if (left) x + stripWide + gap else x - broad - gap).roundToInt(), y.coerceAtMost(roomTall - tall).coerceAtLeast(0f).roundToInt()) }
-                        .width(52.dp).roseGlass(),
+                    Modifier.fillMaxWidth().roseBar(RoundedCornerShape(32.dp))
+                        // a touch between the buttons isn't one on the video
+                        .pointerInput(control) { detectTapGestures { control.show() } }.padding(horizontal = 6.dp, vertical = 6.dp),
                 ) {
-                    ShortsSpeed.speeds.forEach { s ->
-                        val lit = s == control.speed
-                        Box(
-                            Modifier.fillMaxWidth().height(44.dp).clickable(role = Role.Button, onClickLabel = "Speed ${ShortsSpeed.label(s)}") { control.pick(s) }.semantics { selected = lit },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(Modifier.width(44.dp).height(30.dp).clip(Pill).background(if (lit) ShortsColors.Rose else Color.Transparent), contentAlignment = Alignment.Center) {
-                                Text(ShortsSpeed.label(s), color = if (lit) ShortsColors.Ink else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, style = if (lit) TextStyle.Default else OnGlass)
-                            }
+                    if (time != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Clock(ShortsSpeed.clock(slot ?: time.at))
+                        Slider(control, time, Modifier.weight(1f))
+                        Clock(ShortsSpeed.clock(time.of))
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        val each = Modifier.weight(1f).height(if (low) 48.dp else 56.dp)
+                        if (control.maySpeed) BarButton(each, if (low) null else "Speed", "Speed ${ShortsSpeed.label(control.speed)}. Change", control::choose) {
+                            Text(ShortsSpeed.label(control.speed), color = if (control.speed != 1f) ShortsColors.Rose else Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        }
+                        if (control.maySkip) RaceButton(each, control, -1, Icons.Rounded.FastRewind, "Back 10", low)
+                        BarButton(each, null, if (control.playing) "Pause" else "Play", control::toggle) {
+                            Box(
+                                Modifier.size(46.dp).background(Brush.radialGradient(0f to Color(0xFFFFE3EB), 0.55f to ShortsColors.Rose, 1f to Color(0xFFE2618C)), CircleShape).border(1.dp, Color(0x8CFFFFFF), CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(if (control.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = ShortsColors.Ink, modifier = Modifier.size(28.dp)) }
+                        }
+                        if (control.maySkip) RaceButton(each, control, 1, Icons.Rounded.FastForward, "Forward 10", low)
+                        if (!wide) BarButton(each, if (low) null else if (control.big) "Smaller" else "Full", if (control.big) "Smaller, show the page" else "Full screen", control::toggleBig) {
+                            Icon(if (control.big) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, null, tint = Color.White, modifier = Modifier.size(26.dp))
                         }
                     }
                 }
-            }
-            control.moved?.let { m ->
-                val broad = with(density) { 64.dp.toPx() }
-                val cell = with(density) { Cell.toPx() }
-                val row = if (m < 0) (if (control.maySpeed) 3 else 2) else if (control.maySpeed) 1 else 0
-                Box(
-                    Modifier.offset { IntOffset((if (left) x + stripWide + gap else x - broad - gap).roundToInt(), (y + cell * row + (cell - 32.dp.toPx()) / 2).roundToInt()) }
-                        .width(64.dp).height(32.dp).roseGlass(),
-                    contentAlignment = Alignment.Center,
-                ) { Text((if (m > 0) "+" else if (m < 0) "−" else "") + "${kotlin.math.abs(m)}s", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, style = OnGlass) }
             }
         }
     }
 }
 
-/** The part of a button over the glass; the button itself reaches further. */
 @Composable
-private fun OverGlass(onLeft: Boolean, content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize().padding(horizontal = 4.dp), contentAlignment = if (onLeft) Alignment.CenterStart else Alignment.CenterEnd) {
-        Box(Modifier.width(GlassWide), contentAlignment = Alignment.Center) { content() }
+private fun Clock(text: String) {
+    Text(text, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 48.dp).padding(horizontal = 6.dp))
+}
+
+/** Room at both ends of the slider, so its first and last second are easy to reach. */
+private val Ends = 10.dp
+
+/** The Library's thumbwheel, as a time line: rose up to where you are. Nothing moves in the video until you let go. */
+@Composable
+private fun Slider(control: ShortsSpeedControl, time: ShortsSpeed.Said.Time, modifier: Modifier) {
+    val of by rememberUpdatedState(time.of)
+    val at = (control.sliding ?: time.at).toFloat() / time.of
+    val haptic = LocalHapticFeedback.current
+    Box(
+        modifier.height(48.dp).systemGestureExclusion()
+            .semantics {
+                contentDescription = "Where you are in the video"
+                stateDescription = "${ShortsSpeed.clock(time.at)} of ${ShortsSpeed.clock(time.of)}"
+                if (control.maySkip) {
+                    progressBarRangeInfo = ProgressBarRangeInfo(time.at.toFloat(), 0f..time.of.toFloat())
+                    setProgress { control.slide(it.roundToInt().coerceIn(0, time.of)); control.slid(); true }
+                }
+            }
+            .then(
+                if (!control.maySkip) Modifier else Modifier.pointerInput(control) {
+                    val end = Ends.toPx()
+                    fun second(x: Float) = ((x - end) / (size.width - 2 * end) * of).roundToInt().coerceIn(0, of)
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        down.consume()
+                        control.slide(second(down.position.x))
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        var kept = false
+                        try {
+                            while (true) {
+                                val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                c.consume()
+                                if (!c.pressed) { kept = true; break }
+                                control.slide(second(c.position.x))
+                            }
+                        } finally {
+                            if (kept) control.slid() else control.slide(null)
+                        }
+                    }
+                },
+            )
+            .drawBehind {
+                val end = Ends.toPx()
+                val room = size.width - 2 * end
+                val marks = (room / 11.dp.toPx()).toInt().coerceAtLeast(8)
+                val mid = size.height / 2
+                fun line(x: Float, half: Float, wide: Float, color: Color) = drawLine(color, Offset(x, mid - half), Offset(x, mid + half), wide, StrokeCap.Round)
+                for (n in 0..marks) {
+                    val f = n.toFloat() / marks
+                    line(end + room * f, (if (n % 5 == 0) 11.dp else 7.dp).toPx(), 2.dp.toPx(), if (f <= at) ShortsColors.Rose else Color(0x6BFFFFFF))
+                }
+                val x = end + room * at.coerceIn(0f, 1f)
+                val tall = 17.dp.toPx()
+                line(x, tall, 15.dp.toPx(), ShortsColors.Rose.copy(alpha = 0.22f))
+                line(x, tall, 8.dp.toPx(), ShortsColors.Rose.copy(alpha = 0.45f))
+                line(x, tall, 3.5.dp.toPx(), Color(0xFFFFF1F5))
+            },
+    )
+}
+
+/** Where you'd land, over your finger ([at] = 0..1 of the video), or in the middle. */
+@Composable
+private fun Bubble(text: String, at: Float?) {
+    // over the slider itself: the two clocks beside it are about as wide as this
+    Box(Modifier.fillMaxWidth().padding(horizontal = if (at == null) 0.dp else 34.dp).padding(bottom = 8.dp), contentAlignment = BiasAlignment(if (at == null) 0f else at.coerceIn(0f, 1f) * 2 - 1, 0f)) {
+        Text(text, color = ShortsColors.Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.background(ShortsColors.Rose, Pill).padding(horizontal = 14.dp, vertical = 6.dp))
     }
 }
 
 @Composable
-private fun StripButton(onLeft: Boolean, label: String, onClick: () -> Unit, content: @Composable () -> Unit) {
-    Box(
-        Modifier.width(TouchWide).height(Cell).clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = label, onClick = onClick)
-            .semantics { contentDescription = label },
-    ) { OverGlass(onLeft, content) }
+private fun Speeds(control: ShortsSpeedControl) {
+    Row(Modifier.padding(bottom = 8.dp).fillMaxWidth().roseBar(Pill).padding(4.dp)) {
+        ShortsSpeed.speeds.forEach { s ->
+            val lit = s == control.speed
+            Box(
+                Modifier.weight(1f).height(48.dp).clip(Pill).background(if (lit) ShortsColors.Rose else Color.Transparent)
+                    .clickable(role = Role.Button, onClickLabel = "Speed ${ShortsSpeed.label(s)}") { control.pick(s) }.semantics { selected = lit },
+                contentAlignment = Alignment.Center,
+            ) { Text(ShortsSpeed.label(s), color = if (lit) ShortsColors.Ink else Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
+        }
+    }
+}
+
+@Composable
+private fun Face(name: String?, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        content()
+        if (name != null) Text(name, color = Quiet, fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+    }
+}
+
+@Composable
+private fun BarButton(modifier: Modifier, name: String?, label: String, onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(modifier.clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button, onClickLabel = label, onClick = onClick).semantics { contentDescription = label }) { Face(name, content) }
 }
 
 /** Tap: 10 seconds. Hold: races until you let go. */
 @Composable
-private fun RaceButton(control: ShortsSpeedControl, onLeft: Boolean, way: Int, icon: ImageVector, label: String) {
+private fun RaceButton(modifier: Modifier, control: ShortsSpeedControl, way: Int, icon: ImageVector, name: String, low: Boolean) {
+    val label = "$name seconds"
     Box(
-        Modifier.width(TouchWide).height(Cell)
+        modifier
             .pointerInput(way) {
                 detectTapGestures(
                     onPress = { tryAwaitRelease(); control.stopRace() },
@@ -404,5 +419,5 @@ private fun RaceButton(control: ShortsSpeedControl, onLeft: Boolean, way: Int, i
                 )
             }
             .semantics { role = Role.Button; contentDescription = label; onClick(label) { control.skip(way * ShortsSpeed.SKIP); true } },
-    ) { OverGlass(onLeft) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(24.dp)) } }
+    ) { Face(if (low) null else name) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(26.dp)) } }
 }

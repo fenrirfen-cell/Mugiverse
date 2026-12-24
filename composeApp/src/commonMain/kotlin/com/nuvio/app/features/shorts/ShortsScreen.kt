@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -27,7 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -93,10 +94,14 @@ import coil3.compose.AsyncImage
 import com.nuvio.app.core.ui.NuvioModalBottomSheet
 import com.nuvio.app.core.ui.NuvioToastController
 import com.nuvio.app.core.ui.PlatformBackHandler
+import com.nuvio.app.features.tube.TubeRules
 import com.nuvio.app.mugi.MugiBarSpace
 import com.nuvio.app.mugi.MugiGlass
 import com.nuvio.app.mugi.MugiModern
+import com.nuvio.app.voyage.VoyageBridge
+import com.nuvio.app.voyage.nowMs
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 internal object ShortsColors {
@@ -106,18 +111,25 @@ internal object ShortsColors {
     val Panel = Color(0xFF3A1628)
 }
 
-/** The bottom bar's Home button, while you're in Shorts: back to the top of the page. */
-object ShortsHome {
+/** The pages behind the bottom bar's buttons while you're in Shorts (owner-approved mockup, Dec 24). */
+object ShortsNav {
+    enum class Page(val label: String) { HOME("Home"), HISTORY("History"), SAVED("Saved"), SITES("Sites") }
+
+    val page = MutableStateFlow(Page.HOME)
     val toTop = MutableStateFlow(0)
+
+    /** Tapping the page you're on goes back to its top. */
+    fun go(to: Page) { if (page.value == to) toTop.value++ else page.value = to }
 }
 
-/** Shorts (owner-approved mockup "Organized Shorts", Dec 23): what you watch first, then your sites; settings are a page of their own. */
+/** Shorts: Home, History, Saved and Sites, picked in the bottom bar; settings are a page of their own. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ShortsScreen(modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) { ShortsStore.ensureLoaded(); ShortsBridge.prepare?.invoke() }
     val data by ShortsStore.state.collectAsState()
-    val list = rememberLazyListState()
+    val page by ShortsNav.page.collectAsState()
+    val lists = ShortsNav.Page.entries.associateWith { rememberLazyListState() }
     var adding by rememberSaveable { mutableStateOf(false) }
     var settings by rememberSaveable { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<ShortSite?>(null) }
@@ -127,10 +139,14 @@ fun ShortsScreen(modifier: Modifier = Modifier) {
     val open: (ShortDrama) -> Unit = { ShortsBridge.open?.invoke(it.url, it.site) }
 
     LaunchedEffect(Unit) {
-        val seen = ShortsHome.toTop.value
-        ShortsHome.toTop.collect { if (it != seen) { settings = false; list.animateScrollToItem(0) } }
+        val seen = ShortsNav.toTop.value
+        ShortsNav.toTop.collect { if (it != seen) { settings = false; lists.getValue(ShortsNav.page.value).animateScrollToItem(0) } }
     }
-    PlatformBackHandler(enabled = settings) { settings = false }
+    LaunchedEffect(Unit) {
+        // another page from the bottom bar closes the settings
+        ShortsNav.page.drop(1).collect { settings = false }
+    }
+    PlatformBackHandler(enabled = settings || page != ShortsNav.Page.HOME) { if (settings) settings = false else ShortsNav.page.value = ShortsNav.Page.HOME }
 
     Box(
         modifier.fillMaxSize().drawBehind {
@@ -147,59 +163,73 @@ fun ShortsScreen(modifier: Modifier = Modifier) {
         if (settings) ShortsSettings(
             data, onBack = { settings = false }, onAdd = { adding = true }, onSite = { held = it },
             onClear = if (ShortsBridge.clearBrowsing != null) ({ clearing = true }) else null,
-        ) else LazyColumn(
-            state = list,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 14.dp,
-                bottom = MugiBarSpace.height.value + 20.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item(key = "title") {
-                Row(Modifier.fillMaxWidth().padding(end = 12.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { Heading("Shorts", 26) }
-                    ShortsUpdateButton()
-                    Spacer(Modifier.width(8.dp))
-                    SettingsButton { settings = true }
-                }
-            }
-            data.last?.let { d -> item(key = "last") { CarryOnCard(d, data.labelOn(d.url, d.site), { open(d) }) { asking = Ask("Take ${d.title} off the Resume card?") { ShortsStore.forgetLast() } } } }
-            if (data.sites.isEmpty()) {
-                item(key = "first") { FirstSiteCard { adding = true } }
-            } else {
-                item(key = "sites-title") { Heading("Your sites", 20) }
-                item(key = "sites") {
-                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp - (TileWidth - 60.dp) / 2)) {
-                        items(data.shelf(), key = { it.url }) { s -> SiteTile(s, { ShortsBridge.open?.invoke(s.url, s.name) }) { held = s } }
-                        item(key = "add-a-site") { AddTile("Add") { adding = true } }
-                    }
-                }
-            }
-            val recent = data.recentRow()
-            if (recent.isNotEmpty()) {
-                item(key = "recent-title") {
-                    Row(Modifier.fillMaxWidth().padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f)) { Heading("Recently watched", 20) }
-                        TextButton(onClick = { asking = Ask("Clear Recently watched? Saved dramas stay.", "Clear") { ShortsStore.clearRecent() } }) {
-                            Text("Clear", color = ShortsColors.Rose, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        ) else BoxWithConstraints(Modifier.fillMaxSize()) {
+            // as many as fit: 3 on a phone, more on an open foldable
+            val across = ((maxWidth - 22.dp) / 122.dp).toInt().coerceAtLeast(3)
+            val tiles = ((maxWidth - 16.dp) / TileWidth).toInt().coerceAtLeast(3)
+            LazyColumn(
+                state = lists.getValue(page),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 14.dp,
+                    bottom = MugiBarSpace.height.value + 20.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                when (page) {
+                    ShortsNav.Page.HOME -> {
+                        item(key = "title") {
+                            Row(Modifier.fillMaxWidth().padding(end = 12.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.weight(1f)) { Heading("Shorts", 26) }
+                                ShortsUpdateButton()
+                                Spacer(Modifier.width(8.dp))
+                                SettingsButton { settings = true }
+                            }
+                        }
+                        data.last?.let { d -> item(key = "last") { CarryOnCard(d, data.labelOn(d.url, d.site), { open(d) }) { asking = Ask("Take ${d.title} off the Resume card?") { ShortsStore.forgetLast() } } } }
+                        if (data.sites.isEmpty()) item(key = "first") { FirstSiteCard { adding = true } }
+                        val recent = data.recentRow().take(across * 4)
+                        if (recent.isNotEmpty()) {
+                            item(key = "recent-title") { Heading("Recently watched", 20) }
+                            posters("recent", recent, across, data, open) { d -> asking = Ask("Remove ${d.title} from Recently watched?") { ShortsStore.forgetRecent(d) } }
+                        } else if (data.last == null && data.sites.isNotEmpty()) item(key = "none") {
+                            Empty("Nothing watched yet. Pick a site to start.", "Open Sites") { ShortsNav.page.value = ShortsNav.Page.SITES }
                         }
                     }
-                }
-                item(key = "recent") {
-                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(recent, key = { it.site + "|" + it.title }) { d ->
-                            DramaPoster(d, data.labelOn(d.url, d.site), { open(d) }, "Remove from Recently watched") { asking = Ask("Remove ${d.title} from Recently watched?") { ShortsStore.forgetRecent(d) } }
+                    ShortsNav.Page.HISTORY -> {
+                        val today = VoyageBridge.localDay(nowMs())
+                        val days = data.history({ VoyageBridge.localDay(it) }) { TubeRules.dayName(it, today) }
+                        item(key = "title") {
+                            Row(Modifier.fillMaxWidth().padding(end = 6.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.weight(1f)) { Heading("History", 26) }
+                                if (days.isNotEmpty()) TextButton(onClick = { asking = Ask("Clear your History? Saved dramas stay.", "Clear") { ShortsStore.clearHistory() } }) {
+                                    Text("Clear", color = ShortsColors.Rose, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                        if (days.isEmpty()) item(key = "none") { Empty("What you watch shows up here.") }
+                        days.forEach { (day, seen) ->
+                            item(key = "day-$day") { Heading(day, 20) }
+                            posters("on-$day", seen, across, data, open, "Remove from History") { d -> asking = Ask("Remove ${d.title} from History?") { ShortsStore.forgetWatched(d) } }
                         }
                     }
-                }
-            }
-            if (data.saved.isNotEmpty()) {
-                item(key = "saved-title") { Heading("Saved", 20) }
-                item(key = "saved") {
-                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(data.saved, key = { it.site + "|" + it.title }) { d ->
-                            DramaPoster(d, data.labelOn(d.url, d.site), { open(d) }) { asking = Ask("Remove ${d.title} from Saved?") { ShortsStore.toggleSaved(d) } }
+                    ShortsNav.Page.SAVED -> {
+                        item(key = "title") { Title("Saved") }
+                        if (data.saved.isEmpty()) item(key = "none") { Empty("Tap the bookmark at the top while you watch, and the drama is kept here.") }
+                        else posters("saved", data.saved, across, data, open, "Remove from Saved") { d -> asking = Ask("Remove ${d.title} from Saved?") { ShortsStore.toggleSaved(d) } }
+                    }
+                    ShortsNav.Page.SITES -> {
+                        item(key = "title") { Title("Sites") }
+                        val shelf = buildList<ShortSite?> { addAll(data.shelf()); add(null) }
+                        items(shelf.chunked(tiles), key = { row -> row.first()?.url ?: "add" }) { row ->
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+                                row.forEach { s ->
+                                    Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
+                                        if (s == null) AddTile("Add a site") { adding = true } else SiteTile(s, { ShortsBridge.open?.invoke(s.url, s.name) }) { held = s }
+                                    }
+                                }
+                                repeat(tiles - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
                         }
                     }
                 }
@@ -249,6 +279,28 @@ fun ShortsScreen(modifier: Modifier = Modifier) {
             confirmButton = { TextButton(onClick = { asking = null; ask.action() }) { Text(ask.yes, color = ShortsColors.Rose, fontWeight = FontWeight.Bold) } },
             dismissButton = { TextButton(onClick = { asking = null }) { Text(ask.no, color = MugiModern.Text) } },
         )
+    }
+}
+
+/** Rows of posters, [across] next to each other. */
+private fun LazyListScope.posters(
+    name: String, dramas: List<ShortDrama>, across: Int, data: ShortsData, open: (ShortDrama) -> Unit,
+    holdLabel: String = "Remove from Recently watched", onHold: (ShortDrama) -> Unit,
+) = items(dramas.chunked(across), key = { row -> name + "|" + row.first().site + "|" + row.first().title }) { row ->
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        row.forEach { d -> DramaPoster(d, data.labelOn(d.url, d.site), { open(d) }, holdLabel, Modifier.weight(1f)) { onHold(d) } }
+        repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
+    }
+}
+
+@Composable
+private fun Title(text: String) = Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) { Heading(text, 26) }
+
+@Composable
+private fun Empty(text: String, action: String? = null, onAction: () -> Unit = {}) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(18.dp)).background(Color(0x1FFF9DB4)).padding(18.dp)) {
+        Text(text, color = MugiModern.Text, fontSize = 16.sp, lineHeight = 22.sp)
+        if (action != null) { Spacer(Modifier.height(12.dp)); RosePill(action, null, onAction) }
     }
 }
 
@@ -342,8 +394,8 @@ internal fun RosePill(label: String, icon: androidx.compose.ui.graphics.vector.I
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DramaPoster(d: ShortDrama, site: String, onOpen: () -> Unit, holdLabel: String = "Remove from Saved", onHold: () -> Unit) {
-    Column(Modifier.width(112.dp)) {
+private fun DramaPoster(d: ShortDrama, site: String, onOpen: () -> Unit, holdLabel: String, modifier: Modifier, onHold: () -> Unit) {
+    Column(modifier) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp))
                 .combinedClickable(onClickLabel = "Open ${d.title}", onLongClickLabel = holdLabel, onLongClick = onHold, onClick = onOpen),

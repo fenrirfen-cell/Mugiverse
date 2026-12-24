@@ -170,6 +170,15 @@ class ShortsRulesTest {
     }
 
     @Test
+    fun historyGoesByDay() {
+        fun d(title: String, at: Long) = ShortDrama("https://example.com/$title", title, "Site", at = at)
+        val data = ShortsData(last = d("C", 25), recent = listOf(d("B", 21), d("A", 12), d("Old", 0)))
+        val days = data.history({ it / 10 }) { "day $it" }
+        assertEquals(listOf("day 2" to listOf("C", "B"), "day 1" to listOf("A"), "Earlier" to listOf("Old")), days.map { (n, l) -> n to l.map { it.title } })
+        assertEquals(2, data.copy(last = d("B", 21)).history({ it / 10 }) { "day $it" }.sumOf { it.second.size } - 1)
+    }
+
+    @Test
     fun aSiteIsListedOnce() {
         val data = ShortsData().withSite(ShortSite("https://example.com", "One")).withSite(ShortSite("https://m.example.com/home", "Two"))
         assertEquals(listOf("Two"), data.sites.map { it.name })
@@ -242,9 +251,9 @@ class ShortsRulesTest {
         assertEquals(listOf("B", "Old"), data.recentRow().map { it.title })
         assertEquals(3, data.copy(last = null).recentRow().size)
         assertEquals(listOf("a", "Old"), data.withoutRecent(d("B", "Episode 7")).recent.map { it.title })
-        val many = (1..40).fold(ShortsData()) { all, n -> all.opened(d("Drama $n", "Episode 1")) }
+        val many = (1..140).fold(ShortsData()) { all, n -> all.opened(d("Drama $n", "Episode 1")) }
         assertEquals(ShortsData.RECENT, many.recent.size)
-        assertEquals("Drama 40", many.recent.first().title)
+        assertEquals("Drama 140", many.recent.first().title)
     }
 
     @Test

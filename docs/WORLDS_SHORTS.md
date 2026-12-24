@@ -60,17 +60,23 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
   the opening animation and the profile picker. The picture is two files: `mugi_library_cover_sky` and `mugi_library_cover_book`.
   Dec 23 (owner): `ClearWaterReadBar(cover = true)` is the only button (bubble glass, `coverBubbleGlass`: Worlds bubble + "Open Library" centered on the screen); no header title, no second button.
 
-## Play strip in Shorts (owner picked "B+", Dec 23)
+## The fast-forward slider in Shorts (owner-approved mockup, Dec 24; before that a strip at the side, "B+")
 
-- `ShortsSpeed.kt` (common): speeds, the page script, the words it uses, and `ShortsStrip.drop` (which side / tucked). The script runs in every
-  frame at document start and finds the real `<video>` (not live, not a small preview; open shadow roots too). It talks through a
-  WebMessageListener under a random name.
-- `ShortsPlayStrip.kt` (android): `ShortsSpeedControl` (state) and `ShortsSpeedLayer`, over the page and over full screen. Glass 36 dp wide, touch
-  54 x 48 dp per button. Untucked it fades 4 s after the last touch while playing, stays while paused, and a tap on the video shows or hides it.
-- Side, height and tucked are kept in `ShortsData` (`stripLeft`, `stripDown`, `stripTucked`). Tucked = thin line, opens by tap only (edge swipe is Back).
+- `ShortsSpeed.kt` (common): speeds, the page script and the words it uses. The script runs in every frame at document start and finds the real
+  `<video>` (not live, not a small preview; open shadow roots too). It talks through a WebMessageListener under a random name.
+- `ShortsPlayStrip.kt` (android): `ShortsSpeedControl` (state) and `ShortsSpeedLayer`, over the page and over full screen. Bottom bar: the slider
+  (`time:at/of` from the page, `seek:s` when you let go; nothing moves before that), under it Speed, Back 10, Play, Forward 10, Full.
+- It leaves 4 s after the last touch while playing, stays while paused; a tap on the video shows or hides it. Over a full screen video it sits 80 dp up,
+  because the site's own buttons (next episode, sound) are at the bottom there.
 - Forward/back: tap 10 s, hold = `scan` (about 12 s per second, muted, one seek at a time). Hold either side of the video: 2x.
-- A player that puts the speed back 4 times, or doesn't move on a skip, is "locked": those buttons go away there.
+- A player that puts the speed back 4 times, or doesn't move on a skip, is "locked": those buttons go away there and the slider only shows the time.
+- Over a full screen video the bars at the top (site, tabs) leave 4 s after a tap, also while paused; touching them keeps them.
 - Refresh sits in the top bar (owner, Dec 23), an X while loading; it was "Reload" under the three dots.
+
+## Shorts has its own bottom bar (owner-approved mockup, Dec 24)
+
+- `ShortsNav` (Home, History, Saved, Sites) + Worlds. No Search (sites search themselves), no My List or Profile (those are Watch's).
+- Home: Resume card and Recently watched. History: `ShortsData.history`, by day, last 100 (`RECENT`). Your sites and Saved are pages of their own.
 
 ## Home button and background listening (owner, Dec 23)
 
@@ -84,7 +90,7 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
 
 ## Recently watched (owner, Dec 23)
 
-- `ShortsData.recent`: the last 20 dramas, one entry each at the newest episode, per profile and on this phone only. The row sits under Carry on and leaves
+- `ShortsData.recent`: the last 100 dramas (20 before Dec 24), one entry each at the newest episode, per profile and on this phone only. The row sits under Carry on and leaves
   out the drama on that card (`recentRow`). Hold = remove one, "Clear" = the whole row; Saved and Carry on stay. Taking a drama off Carry on keeps it here.
 
 ## Organized Shorts (owner-approved mockup, Design page "Organized Shorts", Dec 23)

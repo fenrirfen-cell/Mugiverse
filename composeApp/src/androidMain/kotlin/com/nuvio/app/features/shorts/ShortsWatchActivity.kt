@@ -66,6 +66,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -95,6 +96,9 @@ class ShortsWatchActivity : ComponentActivity() {
     private var fullscreen by mutableStateOf<View?>(null)
     private var fullscreenDone: WebChromeClient.CustomViewCallback? = null
     private var crashedAt = 0L
+    /** The three dots are open; and how often the bars at the top were touched. */
+    private var topMenu by mutableStateOf(false)
+    private var topTouched by androidx.compose.runtime.mutableIntStateOf(0)
 
     internal fun shows(p: ShortsPage) = page === p
 
@@ -219,10 +223,11 @@ class ShortsWatchActivity : ComponentActivity() {
         runCatching { callback?.onCustomViewHidden() }
     }
 
-    /** Home: the top of your Shorts page (Resume, Your sites, Saved), which is right behind this screen. */
+    /** Home: the top of your Shorts page, which is right behind this screen. */
     private fun goHome() {
         com.nuvio.app.mugi.MugiWorlds.show(com.nuvio.app.mugi.MugiWorld.SHORTS)
-        ShortsHome.toTop.value++
+        ShortsNav.page.value = ShortsNav.Page.HOME
+        ShortsNav.toTop.value++
         finish()
     }
 
@@ -273,6 +278,13 @@ class ShortsWatchActivity : ComponentActivity() {
         val big = page.speed.big && !page.failed && fullscreen == null
         val density = LocalDensity.current
         var barsTall by remember { mutableStateOf(112.dp) }
+        // over a full screen video the bars at the top leave by themselves, also while it's paused (owner, Dec 24); a tap
+        // on the video brings them back, touching them keeps them
+        var top by remember { mutableStateOf(false) }
+        LaunchedEffect(page, big, page.speed.shown, page.speed.taps, topTouched, topMenu) {
+            top = page.speed.shown || topMenu
+            if (top && !topMenu) { kotlinx.coroutines.delay(4_000); top = false }
+        }
         LaunchedEffect(big, fullscreen != null) {
             if (fullscreen != null) return@LaunchedEffect
             WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -301,9 +313,10 @@ class ShortsWatchActivity : ComponentActivity() {
                     if (fullscreen == null) com.nuvio.app.mugi.timer.MugiTimerFloat(menuVisible = false, reading = false)
                 }
             }
-            AnimatedVisibility(visible = !big || page.speed.shown, enter = fadeIn(), exit = fadeOut()) {
+            AnimatedVisibility(visible = !big || top, enter = fadeIn(), exit = fadeOut()) {
                 Column(
                     Modifier.fillMaxWidth().then(if (big) Modifier.background(Brush.verticalGradient(listOf(Color(0xD912040C), Color(0x9912040C), Color.Transparent))).displayCutoutPadding().padding(bottom = 24.dp) else Modifier.statusBarsPadding())
+                        .pointerInput(Unit) { awaitPointerEventScope { while (true) { awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); topTouched++ } } }
                         .onSizeChanged { if (!big) barsTall = with(density) { it.height.toDp() } },
                 ) {
                     TopRow(saved = data.isSaved(d), canSave = d != null, onSave = { d?.let(ShortsStore::toggleSaved) }, page = page)
@@ -343,7 +356,6 @@ class ShortsWatchActivity : ComponentActivity() {
     private fun TopRow(saved: Boolean, canSave: Boolean, onSave: () -> Unit, page: ShortsPage) {
         val view = page.web
         val host = page.host
-        var menu by remember { mutableStateOf(false) }
         val data by ShortsStore.state.collectAsState()
         val shape = RoundedCornerShape(50)
         Row(
@@ -373,22 +385,22 @@ class ShortsWatchActivity : ComponentActivity() {
                 if (busy) { view.stopLoading(); page.loading = 100 } else page.reloadPage()
             }
             Box {
-                BarIcon(Icons.Rounded.MoreVert, "More") { menu = true }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = ShortsColors.Panel) {
+                BarIcon(Icons.Rounded.MoreVert, "More") { topMenu = true }
+                DropdownMenu(expanded = topMenu, onDismissRequest = { topMenu = false }, containerColor = ShortsColors.Panel) {
                     if (data.blockAds) {
                         val blocked = data.blocksAdsOn(host)
                         DropdownMenuItem(text = { Text(if (blocked) "Video won't play? Allow ads here" else "Block ads here again", color = Color.White) }, onClick = {
-                            menu = false
+                            topMenu = false
                             ShortsStore.allowAdsOn(host, blocked)
                             view.reload()
                         })
                     }
                     DropdownMenuItem(text = { Text(if (data.listenAway) "Background listening: on" else "Background listening: off", color = Color.White) }, onClick = {
-                        menu = false
+                        topMenu = false
                         ShortsStore.listenAway(!data.listenAway)
                     })
                     DropdownMenuItem(text = { Text("Open in browser", color = Color.White) }, onClick = {
-                        menu = false
+                        topMenu = false
                         view.url?.takeIf(ShortsRules::isWeb)?.let { u -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) } }
                     })
                 }

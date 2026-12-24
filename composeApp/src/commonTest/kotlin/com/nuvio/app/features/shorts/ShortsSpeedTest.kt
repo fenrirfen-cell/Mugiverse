@@ -23,16 +23,11 @@ class ShortsSpeedTest {
         listOf(null, "", "moved:", "moved:x", "moved:99999999", "tap:", "tap:1", "tap:12", "caps:0x", "open:11", "full:2", "https://a.com").forEach { assertNull(ShortsSpeed.read(it), it) }
     }
 
-    @Test fun stripSnapsToTheNearestSideOrTucksAway() {
-        fun drop(left: Boolean, x: Float, y: Float = 100f) = ShortsStrip.drop(left, x, y, 50f, 200f, 400f, 600f, 20f)
-        assertEquals(ShortsStrip.Spot(left = false, down = 0.25f, tucked = false), drop(false, 350f))
-        assertEquals(true, drop(false, 120f).left)
-        assertEquals(false, drop(true, 240f).left)
-        assertEquals(ShortsStrip.Spot(left = false, down = 0.25f, tucked = true), drop(false, 372f))
-        assertEquals(ShortsStrip.Spot(left = true, down = 1f, tucked = true), drop(true, -25f, 900f))
-        // pushed past the other edge: it only changes sides
-        assertEquals(ShortsStrip.Spot(left = true, down = 0.25f, tucked = false), drop(false, -30f))
-        assertEquals(0.5f, ShortsStrip.drop(true, 0f, 0f, 50f, 200f, 400f, 150f, 20f).down)
+    @Test fun theSliderKnowsTheTime() {
+        assertEquals(ShortsSpeed.Said.Time(43, 120), ShortsSpeed.read("time:43/120"))
+        assertEquals(ShortsSpeed.Said.Time(120, 120), ShortsSpeed.read("time:121/120"))
+        listOf("time:", "time:4", "time:4/0", "time:-4/9", "time:a/9", "time:1/2/3", "time:1111111111/2222222222").forEach { assertNull(ShortsSpeed.read(it), it) }
+        assertEquals(listOf("0:00", "0:43", "2:00", "1:02:05"), listOf(-3, 43, 120, 3725).map(ShortsSpeed::clock))
     }
 
     @Test fun scriptUsesTheDoor() {
