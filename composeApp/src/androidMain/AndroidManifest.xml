@@ -30,6 +30,13 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
+        <!-- MugiVerse Tube: YouTube's website, for when a list doesn't load -->
+        <activity
+            android:name="com.nuvio.app.features.tube.TubeSiteActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode"
+            android:exported="false"
+            android:hardwareAccelerated="true"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
         <!-- MugiVerse Shorts and Tube: background listening -->
         <service
             android:name="com.nuvio.app.features.shorts.ShortsListenService"

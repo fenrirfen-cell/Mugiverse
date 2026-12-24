@@ -146,4 +146,14 @@ class TubeTest {
         assertTrue(TubeData().kept(p).keeps(p.url))
         assertFalse(TubeData().kept(p).kept(p).keeps(p.url))
     }
+
+    @Test
+    fun youTubesWebsiteAsBackup() {
+        assertEquals("https://m.youtube.com/results?search_query=slow%20trains%20%26%20caf%C3%A9", TubeRules.searchPage(" slow trains & caf\u00e9 "))
+        assertTrue(TubeRules.onSite("https://www.youtube.com/channel/UC1"))
+        assertTrue(TubeRules.onSite("https://m.youtube.com"))
+        assertTrue(TubeRules.onSite("https://youtu.be/dQw4w9WgXcQ"))
+        for (other in listOf("https://notyoutube.com/", "https://youtube.com.evil.org/", "http://youtube.com/", "intent://m.youtube.com/", "https://evil.org/?youtube.com"))
+            assertFalse(TubeRules.onSite(other), other)
+    }
 }

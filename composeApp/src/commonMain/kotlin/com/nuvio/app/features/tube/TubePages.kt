@@ -248,14 +248,14 @@ fun TubeChannelScreen(start: TubeChannel, onBack: () -> Unit, onVideo: (TubeVide
         }
         val tabs = listOfNotNull(VIDEOS, LIVE.takeIf { about?.live == true }, LISTS.takeIf { about?.playlists == true })
         if (tabs.size > 1) item(key = "tabs") { Chips(tabs, tab) { tab = it } }
-        if (failed) item(key = "failed") { Note("YouTube didn't answer. Check your connection.", "Try again") { again++ } }
+        if (failed) item(key = "failed") { Note("YouTube didn't answer. Check your connection.", "Try again", mine.url) { again++ } }
         else if (busy) item(key = "busy") { Busy() }
         else if (tab == LISTS) {
             if (lists?.isEmpty() == true) item(key = "none") { Note("No playlists here.") }
             items(lists.orEmpty(), key = { it.url }) { p -> Box(Modifier.padding(horizontal = 16.dp)) { PlaylistRow(p) } }
         } else {
             val list = if (tab == LIVE) live else videos
-            if (list.items.isEmpty()) item(key = "none") { Note("No videos here yet.") }
+            if (list.items.isEmpty()) item(key = "none") { Note("No videos here yet.", site = mine.url) }
             items(list.items, key = { it.id }) { v -> Box(Modifier.padding(horizontal = 16.dp)) { ShortRow(v, dots(v.views, TubeRules.ago(v.at, nowMs()))) { onVideo(v) } } }
             item(key = "end-$tab") { End(list) }
         }
@@ -333,9 +333,9 @@ fun TubePlaylistScreen(start: TubePlaylist, onBack: () -> Unit, onVideo: (TubeVi
             }
             when (state) {
                 0 -> item(key = "busy") { Busy() }
-                2 -> item(key = "failed") { Note("YouTube didn't answer. Check your connection.", "Try again") { again++ } }
+                2 -> item(key = "failed") { Note("YouTube didn't answer. Check your connection.", "Try again", start.url) { again++ } }
                 else -> {
-                    if (videos.items.isEmpty()) item(key = "none") { Note("No videos here.") }
+                    if (videos.items.isEmpty()) item(key = "none") { Note("No videos here.", site = start.url) }
                     items(videos.items, key = { it.id }) { v -> ShortRow(v, dots(v.channel, v.views)) { onVideo(v, videos.items) } }
                     item(key = "end") { End(videos) }
                 }

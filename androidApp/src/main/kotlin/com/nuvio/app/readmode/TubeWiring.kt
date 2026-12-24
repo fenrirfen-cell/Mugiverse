@@ -18,6 +18,7 @@ import com.nuvio.app.features.tube.TubePlaylistPage
 import com.nuvio.app.features.tube.TubeQueue
 import com.nuvio.app.features.tube.TubeResults
 import com.nuvio.app.features.tube.TubeRules
+import com.nuvio.app.features.tube.TubeSiteActivity
 import com.nuvio.app.features.tube.TubeSkip
 import com.nuvio.app.features.tube.TubeVideo
 import com.nuvio.app.features.tube.TubeWatchActivity
@@ -64,6 +65,7 @@ internal object TubeWiring {
         TubeBridge.open = { video -> TubeQueue.videos = emptyList(); start(TubeWatchActivity.intent(app, video)) }
         TubeBridge.openChannel = { c -> start(TubePageActivity.intent(app, c)) }
         TubeBridge.openPlaylist = { p -> start(TubePageActivity.intent(app, p)) }
+        TubeBridge.openSite = { page -> start(TubeSiteActivity.intent(app, page)) }
         TubeBridge.search = { words -> runInterruptible(Dispatchers.IO) { search(words) } }
         TubeBridge.channel = { url -> runInterruptible(Dispatchers.IO) { channel(url) } }
         TubeBridge.video = { id -> runInterruptible(Dispatchers.IO) { video(id) } }

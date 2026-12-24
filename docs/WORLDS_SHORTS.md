@@ -131,3 +131,9 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
 - Comments, channel tabs and playlists come from NewPipeExtractor; `TubeWiring.Rest` keeps the "what comes after" of a list. It can't sort comments by newest.
 - SponsorBlock (first four letters of a hash; only "sponsor", each part jumped once) and Return YouTube Dislike (gets the video id). Both can be turned off with the gear.
 - YouTube's own ads are not blocked. Left for later (screens 7 to 12): better search, history, likes, own playlists, mini player, alerts, own feeds, bringing channels over.
+
+### When YouTube changes something (owner's OK, Dec 24)
+
+- `SiteButton` ("Use YouTube's website") shows only where a list or video didn't load. It opens the same page in `TubeSiteActivity`: YouTube's mobile website in a WebView, untouched (with its ads). `TubeRules.onSite` says which addresses may open there.
+- `.github/workflows/tube-check.yml` asks YouTube every day what Tube asks (`.github/tube-check`, with the app's own `TubeNext` and the same NewPipeExtractor version). Broken = an issue with the label `tube-check`, assigned to the owner; it closes itself when all works. No answer isn't called broken.
+  Daily runs start from the copy on the default branch (`read-mode`), so a change to the workflow file has to go there too.

@@ -239,7 +239,7 @@ private fun TubeHome() {
                 }
                 val missing = failed.any { k -> if (picked != null) k == picked.key else k in keys }
                 if (missing && !feedLoading) item(key = "failed") {
-                    Note(if (mine.isEmpty()) "YouTube didn't answer. Check your connection." else "Some channels didn't load just now.", "Try again") { again++ }
+                    Note(if (mine.isEmpty()) "YouTube didn't answer. Check your connection." else "Some channels didn't load just now.", "Try again", picked?.url ?: TubeRules.SITE) { again++ }
                 }
                 if (mine.isEmpty() && !missing && !feedLoading) item(key = "none") { Note("No videos here yet.") }
                 cards(mine.map { v -> if (v.face != null) v else v.copy(face = data.channels.firstOrNull { v.isFrom(it) }?.image) }, across)
@@ -247,7 +247,7 @@ private fun TubeHome() {
                 cards(forYou.videos, across)
                 when {
                     forYou.failed -> item(key = "more-failed") {
-                        Note("YouTube didn't answer. Check your connection.", "Try again") { if (forYou.videos.isEmpty()) again++ else scope.launch { TubeForYou.more() } }
+                        Note("YouTube didn't answer. Check your connection.", "Try again", TubeRules.SITE) { if (forYou.videos.isEmpty()) again++ else scope.launch { TubeForYou.more() } }
                     }
                     forYou.videos.isEmpty() -> item(key = "busy") { Busy() }
                     !forYou.end -> item(key = "more-${forYou.videos.size}") { LaunchedEffect(Unit) { TubeForYou.more() }; Busy() }
@@ -256,7 +256,7 @@ private fun TubeHome() {
                 val now = shelf?.takeIf { it.first == chip }
                 when {
                     now == null -> item(key = "busy") { Busy() }
-                    now.second.isNullOrEmpty() -> item(key = "shelf-failed") { Note("YouTube didn't answer. Check your connection.", "Try again") { again++ } }
+                    now.second.isNullOrEmpty() -> item(key = "shelf-failed") { Note("YouTube didn't answer. Check your connection.", "Try again", TubeRules.searchPage(chip)) { again++ } }
                     else -> cards(now.second.orEmpty(), across)
                 }
             }
@@ -283,6 +283,7 @@ private fun TubeSearch() {
     var results by remember { mutableStateOf(lastResults) }
     var busy by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
+    var asked by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -293,6 +294,7 @@ private fun TubeSearch() {
             job?.cancel()
             busy = true
             problem = null
+            asked = q
             job = scope.launch {
                 try {
                     val link = TubeRules.videoId(q)
@@ -331,7 +333,7 @@ private fun TubeSearch() {
             )
         }
         if (busy) item(key = "busy") { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = TubeColors.Orange) } }
-        problem?.let { p -> item(key = "problem") { Note(p) } }
+        problem?.let { p -> item(key = "problem") { Note(p, site = TubeRules.searchPage(asked)) } }
         if (!busy && problem == null) results?.let { r ->
             items(r.channels, key = { "c" + it.key }) { c -> ChannelRow(c, data.follows(c.url)) }
             items(r.videos, key = { it.id }) { v -> VideoCard(v) }
@@ -380,14 +382,28 @@ internal fun Heading(text: String, size: Int) {
 }
 
 @Composable
-internal fun Note(text: String, action: String? = null, onAction: () -> Unit = {}) {
+internal fun Note(text: String, action: String? = null, site: String? = null, onAction: () -> Unit = {}) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(18.dp)).background(TubeColors.Orange.copy(alpha = 0.12f)).padding(16.dp)) {
         Text(text, color = Color(0xFFF0DCD1), fontSize = 15.sp, lineHeight = 21.sp)
         if (action != null) {
             Spacer(Modifier.height(10.dp))
             Pill(action, onClick = onAction)
         }
+        if (site != null) {
+            Spacer(Modifier.height(10.dp))
+            SiteButton(site)
+        }
     }
+}
+
+/** The way out when a list doesn't load: the same page on YouTube's own website, still inside Tube. */
+@Composable
+internal fun SiteButton(site: String, before: () -> Unit = {}) {
+    Box(
+        Modifier.heightIn(min = 46.dp).clip(CircleShape).border(1.dp, TubeColors.Orange, CircleShape)
+            .clickable(role = Role.Button) { before(); TubeBridge.openSite?.invoke(site) }.padding(horizontal = 18.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text("Use YouTube's website", color = TubeColors.Orange, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
 }
 
 @Composable

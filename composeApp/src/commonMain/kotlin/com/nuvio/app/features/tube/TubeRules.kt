@@ -94,5 +94,20 @@ object TubeRules {
         return out
     }
 
+    const val SITE = "https://m.youtube.com/"
+
+    /** The same search on YouTube's own website. */
+    fun searchPage(words: String): String = SITE + "results?search_query=" + words.trim().encodeToByteArray().joinToString("") { b ->
+        val c = (b.toInt() and 0xFF)
+        if (c.toChar() in 'a'..'z' || c.toChar() in 'A'..'Z' || c.toChar() in '0'..'9') c.toChar().toString() else "%" + c.toString(16).uppercase().padStart(2, '0')
+    }
+
+    /** Pages that may open in Tube's website view: YouTube itself, and Google's question about cookies. */
+    fun onSite(link: String): Boolean {
+        if (!link.startsWith("https://", ignoreCase = true)) return false
+        val host = link.substring(8).substringBefore('/').substringBefore('?').substringBefore('#').lowercase()
+        return host == "youtube.com" || host.endsWith(".youtube.com") || host == "youtu.be" || host == "consent.google.com"
+    }
+
     private const val DAY = 86_400_000L
 }

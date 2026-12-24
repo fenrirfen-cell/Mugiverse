@@ -233,6 +233,7 @@ class TubeWatchActivity : ComponentActivity() {
         var info by remember(v.id) { mutableStateOf<TubeDetails?>(null) }
         var tried by remember(v.id) { mutableStateOf(false) }
         var comments by remember(v.id) { mutableStateOf<TubeComments?>(null) }
+        var noComments by remember(v.id) { mutableStateOf(false) }
         var dislikes by remember(v.id) { mutableStateOf<Long?>(null) }
         LaunchedEffect(v.id) {
             launch { if (data.skipSponsors) orNull { TubeBridge.sponsors?.invoke(v.id) }?.let { p.jumpPast(v.id, it) } }
@@ -243,6 +244,7 @@ class TubeWatchActivity : ComponentActivity() {
             }
             tried = true
             comments = orNull { TubeBridge.comments?.invoke(v.id) }
+            noComments = comments == null
         }
         val known = data.channels.firstOrNull { v.isFrom(it) }
         val channel = info?.channel?.let { c -> if (known != null) known.copy(image = c.image ?: known.image) else c } ?: known ?: TubeChannel(v.channelUrl, v.channel, v.face)
@@ -309,6 +311,10 @@ class TubeWatchActivity : ComponentActivity() {
                                 ) { sheet = Sheet.COMMENTS }
                             }
                         }
+                        val site = "https://m.youtube.com/watch?v=${v.id}"
+                        if (noComments && next.isNotEmpty()) item(key = "no-comments") {
+                            Door("Comments didn't load", "See them on YouTube's website") { p.pause(); TubeBridge.openSite?.invoke(site) }
+                        }
                         item(key = "next") {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text("Up next", color = Color.White, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).semantics { heading() })
@@ -317,6 +323,12 @@ class TubeWatchActivity : ComponentActivity() {
                             }
                         }
                         if (!tried && next.isEmpty()) item(key = "busy") { Busy() }
+                        if (tried && next.isEmpty()) item(key = "no-next") {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("YouTube didn't answer.", color = TubeColors.Soft, fontSize = 15.sp)
+                                SiteButton(site) { p.pause() }
+                            }
+                        }
                         items(next, key = { it.id }) { n -> ShortRow(n, dots(n.channel, n.views)) { change(n) } }
                     }
                     when (sheet) {
@@ -385,7 +397,10 @@ class TubeWatchActivity : ComponentActivity() {
             )
             if (t != TubePlayer.Trouble.REMOVED && !small) {
                 Spacer(Modifier.height(12.dp))
-                if (t == TubePlayer.Trouble.NO_ANSWER) Pill("Try again") { p.retry() } else Pill("Open YouTube") { p.openOutside() }
+                if (t == TubePlayer.Trouble.NO_ANSWER) Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Pill("Try again") { p.retry() }
+                    SiteButton("https://m.youtube.com/watch?v=${p.video.id}") { p.pause() }
+                } else Pill("Open YouTube") { p.openOutside() }
             }
         }
     }

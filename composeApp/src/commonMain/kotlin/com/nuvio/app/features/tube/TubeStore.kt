@@ -17,29 +17,6 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-@Serializable
-data class TubeChannel(val url: String, val name: String, val image: String? = null) {
-    val key: String get() = TubeRules.channelKey(url)
-}
-
-@Serializable
-data class TubeVideo(
-    val id: String,
-    val title: String,
-    val channel: String = "",
-    val channelUrl: String = "",
-    /** 0 = not known yet, or live. */
-    val seconds: Long = 0,
-    /** When it came out, as well as YouTube tells ("3 days ago"); 0 = not known. */
-    val at: Long = 0,
-    /** The channel's picture and "1.2M views", when the list it came from says so. */
-    val face: String? = null,
-    val views: String = "",
-) {
-    val picture: String get() = TubeRules.picture(id)
-    fun isFrom(c: TubeChannel): Boolean = channelUrl.isNotEmpty() && TubeRules.channelKey(channelUrl) == c.key
-}
-
 /** A video you started, and the second you stopped at. */
 @Serializable
 data class TubeWatched(val video: TubeVideo, val position: Long = 0, val length: Long = 0) {
@@ -155,6 +132,8 @@ object TubeBridge {
     var dislikes: (suspend (String) -> Long?)? = null
     var openChannel: ((TubeChannel) -> Unit)? = null
     var openPlaylist: ((TubePlaylist) -> Unit)? = null
+    /** YouTube's own website inside Tube, for when a list doesn't load (owner's OK, Dec 24). */
+    var openSite: ((String) -> Unit)? = null
 
     /** All of YouTube, so never for Kids profiles (the same rule as Shorts). */
     val available: Boolean

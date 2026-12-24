@@ -1,0 +1,60 @@
+name: Tube check
+
+# Every day: does YouTube still answer the way Tube reads it? When something broke, an issue is opened for the owner,
+# and closed again once it works. It builds nothing and changes nothing in the app.
+on:
+  schedule:
+    - cron: "41 11 * * *"   # daily, 11:41 UTC (early morning in New York)
+  push:
+    branches: ["feature/atlas-4"]
+    paths: [".github/workflows/tube-check.yml", ".github/tube-check/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: tube-check
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # the line the newest betas come from
+      - uses: actions/checkout@v5
+        with:
+          ref: feature/atlas-4
+          submodules: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Ask YouTube
+        id: ask
+        run: |
+          ./gradlew -p .github/tube-check -q --console=plain run --args="$RUNNER_TEMP/report.md $RUNNER_TEMP/out.txt"
+          cat "$RUNNER_TEMP/out.txt" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Tell the owner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          BROKEN: ${{ steps.ask.outputs.broken }}
+          SILENT: ${{ steps.ask.outputs.silent }}
+        run: |
+          OPEN=$(gh issue list --state open --label tube-check --json number --jq '.[0].number // empty')
+          if [ -n "$BROKEN" ]; then
+            # without a label the daily clean-up would close it
+            gh label create tube-check --color FF9A6B --description "Found by the daily check of Tube" --force
+            if [ -z "$OPEN" ]; then
+              { printf 'YouTube changed something, and these parts of Tube stopped working: **%s**\n\nUntil it is fixed, use the "Use YouTube'"'"'s website" button in Tube.\n\n' "$BROKEN"; cat "$RUNNER_TEMP/report.md"; } > "$RUNNER_TEMP/body.md"
+              gh issue create --title "Tube: something broke on YouTube's side" --label tube-check --assignee "$OWNER" --body-file "$RUNNER_TEMP/body.md"
+            fi
+          elif [ "$SILENT" = "0" ] && [ -n "$OPEN" ]; then
+            gh issue close "$OPEN" --comment "Everything in Tube works again."
+          elif [ "$SILENT" != "0" ]; then
+            echo "::warning::$SILENT parts gave no answer, so they couldn't be checked today."
+          fi
