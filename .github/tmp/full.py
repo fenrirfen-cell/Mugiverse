@@ -17,19 +17,22 @@ def show(q,t):
         except Exception as e: print('frame err',f.url[:80],str(e)[:100])
 with sync_playwright() as p:
     b=p.chromium.launch(channel='chrome',args=['--autoplay-policy=no-user-gesture-required']); c=b.new_context(viewport={'width':416,'height':572},has_touch=True,is_mobile=True,device_scale_factor=2,user_agent="Mozilla/5.0 (Linux; Android 16; SM-F966U Build/BP2A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/143.0.0.0 Mobile Safari/537.36",locale='en-US'); c.add_init_script(door+js)
-    q=c.new_page(); q.on('popup',lambda w:w.close()); q.goto('https://dramaexpress.net/series/let-me-go-brother/episode-1',timeout=60000); q.wait_for_timeout(6000); show(q,'loaded'); q.screenshot(path='f1.png')
-    vf=None
-    for f in q.frames:
-        try:
-            if f.evaluate("!!document.querySelector('video')"): vf=f
-        except Exception: pass
-    print('video frame',vf and vf.url[:90])
-    if vf:
-        try: q.touchscreen.tap(208,500)
-        except Exception as e: print(e)
-        q.wait_for_timeout(3000)
-        vf.evaluate("()=>{const v=document.querySelector('video');v.muted=true;const p=v.play();p&&p.catch(e=>said.push('ERR '+e))}"); q.wait_for_timeout(5000); show(q,'playing'); q.screenshot(path='f2.png')
+    q=c.new_page(); c.on('page',lambda w: w!=q and print('POPUP',w.url[:60])) ; q.goto('https://dramaexpress.net/series/let-me-go-brother/episode-1',timeout=60000)
+    import base64
+    def shot(n):
+        b64=base64.b64encode(q.screenshot(type='jpeg',quality=35,scale='css')).decode(); print('IMG',n,b64)
+    try: q.get_by_role('button',name='Play',exact=True).first.wait_for(timeout=25000)
+    except Exception as e: print('no play',str(e)[:100])
+    print(q.evaluate("document.body.innerText.slice(0,400)")); shot('a')
+    for t in range(3):
+        try: q.get_by_role('button',name='Play',exact=True).first.tap(timeout=4000)
+        except Exception as e: print('tap',str(e)[:160])
+        q.wait_for_timeout(5000); q.bring_to_front()
+        if any(f.evaluate("!!document.querySelector('video')") for f in q.frames if not f.is_detached()): break
+    q.wait_for_timeout(6000); show(q,'playing'); shot('b')
+    def ask(m):
         for f in q.frames:
-            try: f.evaluate("()=>mugiX.onmessage&&mugiX.onmessage({data:'full:1'})")
+            try: f.evaluate("m=>window.mugiX&&mugiX.onmessage&&mugiX.onmessage({data:m})",m)
             except Exception as e: print('x',str(e)[:80])
-        q.wait_for_timeout(3000); show(q,'asked full'); q.screenshot(path='f3.png'); q.wait_for_timeout(2500); show(q,'later'); q.screenshot(path='f4.png')
+    ask('full:1'); q.wait_for_timeout(3000); show(q,'asked full'); shot('c'); q.wait_for_timeout(3000); shot('d')
+    ask('full:0'); q.wait_for_timeout(1500); show(q,'asked small'); shot('e')
