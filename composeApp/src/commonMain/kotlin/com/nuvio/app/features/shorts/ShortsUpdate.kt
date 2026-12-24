@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -91,12 +92,12 @@ internal fun ShortsUpdateButton(modifier: Modifier = Modifier) {
     }
 }
 
-private fun AppUpdaterUiState.label() = ShortsUpdateText.button(isDownloading, downloadProgress, downloadedApkPath != null, errorMessage != null)
+internal fun AppUpdaterUiState.label() = ShortsUpdateText.button(isDownloading, downloadProgress, downloadedApkPath != null, errorMessage != null)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun UpdateSheet(update: AppUpdate, state: AppUpdaterUiState, onGo: () -> Unit, onDone: () -> Unit) {
-    NuvioModalBottomSheet(onDismissRequest = onDone, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = ShortsColors.Panel) {
+internal fun UpdateSheet(update: AppUpdate, state: AppUpdaterUiState, onGo: () -> Unit, color: Color = ShortsColors.Rose, ink: Color = ShortsColors.Ink, panel: Color = ShortsColors.Panel, onDone: () -> Unit) {
+    NuvioModalBottomSheet(onDismissRequest = onDone, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = panel) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 22.dp, end = 22.dp, bottom = 18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Image(painterResource(Res.drawable.mugi_launcher_icon), null, Modifier.size(56.dp).clip(CircleShape))
@@ -110,13 +111,13 @@ private fun UpdateSheet(update: AppUpdate, state: AppUpdaterUiState, onGo: () ->
             if (points.isNotEmpty()) Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 points.forEach { p ->
                     Row {
-                        Box(Modifier.padding(top = 8.dp).size(7.dp).clip(CircleShape).background(ShortsColors.Rose))
+                        Box(Modifier.padding(top = 8.dp).size(7.dp).clip(CircleShape).background(color))
                         Spacer(Modifier.width(10.dp))
                         Text(p, color = MugiModern.Text, fontSize = 15.sp, lineHeight = 21.sp)
                     }
                 }
             }
-            state.errorMessage?.let { Text(it, color = ShortsColors.Rose, fontSize = 14.sp, modifier = Modifier.padding(top = 14.dp)) }
+            state.errorMessage?.let { Text(it, color = color, fontSize = 14.sp, modifier = Modifier.padding(top = 14.dp)) }
             Spacer(Modifier.height(20.dp))
             RosePill(
                 when {
@@ -125,7 +126,7 @@ private fun UpdateSheet(update: AppUpdate, state: AppUpdaterUiState, onGo: () ->
                     state.errorMessage != null -> "Try again"
                     else -> "Update now"
                 },
-                null, onGo, Modifier.fillMaxWidth(), enabled = !state.isDownloading,
+                null, onGo, Modifier.fillMaxWidth(), enabled = !state.isDownloading, color = color, ink = ink,
             )
             TextButton(onClick = onDone, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
                 Text(if (state.isDownloading) "Hide" else "Later", color = MugiModern.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)

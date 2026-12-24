@@ -121,3 +121,4 @@ Watch Party in the player: one slim bar that hides with the controls, timing pan
 60: Library pages: Updates with New/History/Calendar, Browse and Friends makeover, Settings background (2026-12-24)
 61: MugiTube shows the channels you follow on YouTube (2026-12-24)
 62: Library: steady scroll handle, three shelves with "new", Updates number goes away once seen (2026-12-24)
+63: Library shelf names fit, Updates number counts every shelf, MugiTube update button (2026-12-24)

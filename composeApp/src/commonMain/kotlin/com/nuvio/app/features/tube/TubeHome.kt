@@ -77,6 +77,11 @@ import coil3.request.ImageRequest
 import com.nuvio.app.core.build.AppFeaturePolicy
 import com.nuvio.app.mugi.MugiBarSpace
 import com.nuvio.app.mugi.MugiModern
+import com.nuvio.app.core.ui.NuvioToastController
+import com.nuvio.app.features.shorts.RosePill
+import com.nuvio.app.features.shorts.UpdateSheet
+import com.nuvio.app.features.shorts.label
+import com.nuvio.app.features.updater.AppUpdaterPlatform
 import com.nuvio.app.readmode.FenrirAppUpdates
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -310,19 +315,7 @@ internal fun TubeHome() {
         Column(Modifier.fillMaxWidth().then(if (scrolled) Modifier.background(Brush.verticalGradient(0f to Color(0xF2070709), 0.8f to Color(0xD9070709), 1f to Color.Transparent)) else Modifier).padding(top = top + 6.dp, bottom = if (scrolled) 12.dp else 0.dp)) {
             if (!scrolled) Row(Modifier.fillMaxWidth().height(48.dp).padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("MugiTube", color = Color.White, fontSize = 28.sp, lineHeight = 34.sp, letterSpacing = (-0.6).sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 16.dp).semantics { heading() })
-                if (AppFeaturePolicy.inAppUpdaterEnabled) {
-                    // the same updater as everywhere in the app; it says so when there's nothing new
-                    val updater = FenrirAppUpdates.controller
-                    val update by updater.uiState.collectAsState()
-                    Box(
-                        Modifier.size(48.dp).clip(CircleShape).clickable(enabled = !update.isChecking, role = Role.Button) { updater.checkForUpdates(force = true, showNoUpdateFeedback = true) }.semantics { contentDescription = "Update the app" }, contentAlignment = Alignment.Center,
-                    ) {
-                        Box(Modifier.size(40.dp).clip(CircleShape).background(TubeColors.Glass), contentAlignment = Alignment.Center) {
-                            if (update.isChecking) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-                            else Icon(Icons.Rounded.SystemUpdate, null, tint = Color.White, modifier = Modifier.size(21.dp))
-                        }
-                    }
-                }
+                TubeUpdateButton()
                 Box(
                     Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { options = true }.semantics { contentDescription = "MugiTube settings" }, contentAlignment = Alignment.Center,
                 ) { Box(Modifier.size(40.dp).clip(CircleShape).background(TubeColors.Glass), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Settings, null, tint = Color.White, modifier = Modifier.size(21.dp)) } }
@@ -332,6 +325,48 @@ internal fun TubeHome() {
     }
     asking?.let { AskDialog(it) { asking = null } }
     if (options) TubeOptions { options = false }
+}
+
+/**
+ * App updates without leaving MugiTube. A tap looks for one and shows it right away; when one is waiting, the button says
+ * so. (The app's own message only shows in Watch, so a tap here seemed to do nothing: owner's report, Dec 24.)
+ */
+@Composable
+private fun TubeUpdateButton() {
+    if (!AppFeaturePolicy.inAppUpdaterEnabled || !AppUpdaterPlatform.isSupported) return
+    val updater = FenrirAppUpdates.controller
+    val state by updater.uiState.collectAsState()
+    var tapped by remember { mutableStateOf(false) }
+    var looking by remember { mutableStateOf(false) }
+    var open by remember { mutableStateOf(false) }
+    val update = state.update
+    LaunchedEffect(tapped, state.isChecking, update?.tag, state.errorMessage) {
+        if (state.isChecking) { looking = tapped; return@LaunchedEffect }
+        if (!looking) return@LaunchedEffect
+        // the answer to your tap; when there's nothing new the updater says so itself
+        looking = false
+        tapped = false
+        if (update != null) open = true
+        else if (state.errorMessage != null) NuvioToastController.show("Couldn't look for an update. Check your internet and try again.")
+    }
+    if (update != null) {
+        RosePill(state.label(), Icons.Rounded.SystemUpdate, { open = true }, Modifier.padding(end = 6.dp), color = TubeColors.Orange, ink = TubeColors.Ink)
+        if (open) UpdateSheet(
+            update, state, { if (state.downloadedApkPath != null) updater.installDownloadedUpdate() else updater.downloadUpdate() },
+            color = TubeColors.Orange, ink = TubeColors.Ink, panel = TubeColors.Panel,
+        ) { open = false }
+        return
+    }
+    Box(
+        Modifier.size(48.dp).clip(CircleShape).clickable(enabled = !state.isChecking, role = Role.Button) { tapped = true; updater.checkForUpdates(force = true, showNoUpdateFeedback = true) }
+            .semantics { contentDescription = "Update the app" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(TubeColors.Glass), contentAlignment = Alignment.Center) {
+            if (state.isChecking) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+            else Icon(Icons.Rounded.SystemUpdate, null, tint = Color.White, modifier = Modifier.size(21.dp))
+        }
+    }
 }
 
 internal fun LazyListScope.cards(videos: List<TubeVideo>, across: Int) {

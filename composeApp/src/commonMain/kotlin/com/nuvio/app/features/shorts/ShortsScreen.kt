@@ -381,14 +381,14 @@ private fun CarryOnCard(d: ShortDrama, site: String, onOpen: () -> Unit, onHold:
 }
 
 @Composable
-internal fun RosePill(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector?, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+internal fun RosePill(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector?, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, color: Color = ShortsColors.Rose, ink: Color = ShortsColors.Ink) {
     Row(
-        modifier.heightIn(min = 46.dp).clip(CircleShape).background(ShortsColors.Rose.copy(alpha = if (enabled) 1f else 0.4f))
+        modifier.heightIn(min = 46.dp).clip(CircleShape).background(color.copy(alpha = if (enabled) 1f else 0.4f))
             .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick).padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
-        if (icon != null) { Icon(icon, null, tint = ShortsColors.Ink, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)) }
-        Text(label, color = ShortsColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (icon != null) { Icon(icon, null, tint = ink, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)) }
+        Text(label, color = ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
