@@ -3,7 +3,7 @@ package com.nuvio.app.features.shorts
 /**
  * Speed and skipping for the videos in Shorts (owner, Dec 23). The players belong to the sites, so [script] runs in every
  * part of the page, finds the video, and talks with the app in short words. It says when you tapped the video, when you
- * hold its left or right side (2x), and what the player allows; the app answers with "rate:1.5" or "skip:10", "full:1" (fill the screen, owner Dec 24), "toggle:0" (play or pause) or "scan:1" (race forward until "scan:0"). Nothing else about
+ * hold its left or right side (2x), and what the player allows; the app answers with "rate:1.5" or "skip:10", "full:1" (fill the screen as soon as it plays, owner Dec 24), "full:2" (fill it now, you tapped the button), "toggle:0" (play or pause) or "scan:1" (race forward until "scan:0"). Nothing else about
  * the page is passed on.
  */
 object ShortsSpeed {
@@ -83,7 +83,7 @@ function started(e){var v=e.target;if(!v||v.tagName!=='VIDEO'||!real(v))return;
 ['pause','ended'].forEach(function(n){document.addEventListener(n,function(e){if(e.target===cur)state(cur)},true)});
 // full screen: the smallest box around the video that still holds its own buttons is laid over the whole page. Only
 // styles change, and all of them go back. It starts when the video plays and ends when the video is gone.
-var full=false,big=false,kept=[],node=null,over=0,Z='1999999999';
+var full=false,big=false,asked=false,kept=[],node=null,over=0,Z='1999999999';
 function up(e){return e.parentElement||(e.getRootNode&&e.getRootNode().host)||null}
 function put(e,p){for(var k in p){var o=e.style.getPropertyValue(k),i=e.style.getPropertyPriority(k);e.style.setProperty(k,p[k],'important');var n=e.style.getPropertyValue(k);if(n)kept.push([e,k,o,i,n])}}
 function undo(){for(var i=kept.length-1;i>=0;i--){var k=kept[i],s=k[0].style;
@@ -91,7 +91,7 @@ function undo(){for(var i=kept.length-1;i>=0;i--){var k=kept[i],s=k[0].style;
  if(s.getPropertyValue(k[1])===k[4]&&s.getPropertyPriority(k[1])==='important'){if(k[2])s.setProperty(k[1],k[2],k[3]);else s.removeProperty(k[1])}}kept=[];node=null}
 function lay(v){undo();node=v;var r=box(v);
  // it fills the page already
- if(r.width>=innerWidth*.9&&r.height>=innerHeight*.7)return;
+ if(r.width>=innerWidth*(asked?.98:.9)&&r.height>=innerHeight*(asked?.98:.7))return;
  var all=[v],c=v,p;
  while((p=up(c))&&p!==document.body&&p!==document.documentElement&&all.length<9){var q=box(p);if(q.width>r.width*1.15||q.height>r.height*1.15||q.width<r.width*.9||q.height<r.height*.9)break;c=p;all.push(p)}
  for(p=up(c);p;p=up(p)){var s=getComputedStyle(p),f={};['transform','filter','perspective','backdrop-filter','clip-path','contain','translate','scale','rotate'].forEach(function(k){var x=s.getPropertyValue(k);if(x&&x!=='none')f[k]='none'});
@@ -101,7 +101,7 @@ function lay(v){undo();node=v;var r=box(v);
 function intact(){return node&&node.isConnected&&kept.every(function(k){return k[0].isConnected&&k[0].style.getPropertyValue(k[1])===k[4]})}
 function tellUp(on){if(window.parent!==window)try{window.parent.postMessage('@DOOR@:'+on,'*')}catch(x){}}
 function grow(v){if(!full||!v)return;if(!big||node!==v||!intact())lay(v);if(!big){big=true;say('full:1')}tellUp(1)}
-function shrink(){over=0;undo();if(big){big=false;say('full:0');tellUp(0)}}
+function shrink(){over=0;asked=false;undo();if(big){big=false;say('full:0');tellUp(0)}}
 // the video is in a frame of the page: then the frame has to grow too
 addEventListener('message',function(e){if(e.data!=='@DOOR@:1'&&e.data!=='@DOOR@:0')return;e.stopImmediatePropagation();
  var f=[].slice.call(document.querySelectorAll('iframe')).filter(function(x){return x.contentWindow===e.source})[0];if(!f)return;
@@ -124,7 +124,9 @@ function race(d){var v=real(cur)?cur:find();
 door.onmessage=function(e){var m=String(e.data).split(':'),n=parseFloat(m[1]);if(!isFinite(n))return;
  if(m[0]==='rate'){var was=want;want=Math.min(4,Math.max(.25,n));var v=real(cur)?cur:find();if(v){fresh(v);if(!held&&(want!==1||was!==1))pace(v,want)}}
  if(m[0]==='scan'){race(n);return}
- if(m[0]==='full'){full=n>0;if(!full)shrink();else if(cur&&real(cur)&&!cur.paused)grow(cur);return}
+ if(m[0]==='full'){full=n>0;if(!full){shrink();return}var y=real(cur)?cur:find();if(!y)return;
+  // the button works on a paused video too
+  if(n>1){fresh(y);asked=true;undo();grow(y)}else if(!y.paused){fresh(y);grow(y)}return}
  if(m[0]==='toggle'){var g=real(cur)?cur:find();if(!g)return;fresh(g);if(g.paused||g.ended){var q=g.play();if(q&&q.catch)q.catch(function(){told=null;state(g)})}else g.pause();return}
  if(m[0]==='skip'){var w=real(cur)?cur:find();if(!w||!w.seekable||!w.seekable.length)return;fresh(w);
   var from=w.currentTime,to=Math.max(w.seekable.start(0),Math.min(w.seekable.end(w.seekable.length-1)-.3,from+n));if(Math.abs(to-from)<.2)return;

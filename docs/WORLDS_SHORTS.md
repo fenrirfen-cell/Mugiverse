@@ -156,7 +156,7 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
 ### Shorts full screen, and the name MugiTube (owner, Dec 24)
 
 - `ShortsSpeed` script: "full:1" lays the smallest box around the playing video that still holds the site's own buttons over the whole page (styles only, all put back; z-index just under what `ShortsGuard` calls an ad). Works through frames. Videos that fill the page already are left alone. It ends when the video is gone or 3 s after it ended.
-- `ShortsData.big` (on from the start) remembers the choice; the last button of the play strip changes it. While `ShortsSpeedControl.big`, the page lies under everything, the phone's bars hide, and our bars come with the strip. The site's own full screen works as before.
+- `ShortsData.big` (on from the start) remembers the choice; the last button of the play strip changes it. While `ShortsSpeedControl.big`, the page lies under everything, the phone's bars hide, and our bars come with the strip. The site's own full screen works as before. The button follows what you see (`control.big`), and sends `full:2`: fill now, paused or not (`full:1` waits until it plays).
 - People see "MugiTube"; the code keeps the short name Tube. The update button there uses `FenrirAppUpdates.controller`, the same as "Check for updates" in Settings.
 
 ### MugiTube: your own picks and history, dates, its own bar (owner's OK, Dec 24, after a warning about the small account risk)

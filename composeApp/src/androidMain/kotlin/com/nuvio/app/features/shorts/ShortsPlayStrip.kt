@@ -170,10 +170,12 @@ internal class ShortsSpeedControl {
 
     /** Full screen or not; it stays that way for the next video. */
     fun toggleBig() {
-        ShortsStore.big(!ShortsStore.state.value.big)
+        // what you see decides, not what was picked before: a video that isn't big yet gets big
+        val on = !big
+        ShortsStore.big(on)
         touched++
-        if (!ShortsStore.state.value.big) big = false
-        lines.toList().forEach { tell(it, wantsBig()) }
+        if (!on) big = false
+        lines.toList().forEach { tell(it, if (on && it == current) "full:2" else wantsBig()) }
     }
 
     private fun tell(line: JavaScriptReplyProxy, text: String) { runCatching { line.postMessage(text) } }
@@ -327,9 +329,9 @@ internal fun ShortsSpeedLayer(control: ShortsSpeedControl, wide: Boolean) {
                         ) { Icon(if (control.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = ShortsColors.Ink, modifier = Modifier.size(20.dp)) }
                     }
                     if (control.maySkip) RaceButton(control, onLeft, -1, Icons.Rounded.FastRewind, "Back 10 seconds")
-                    if (!wide) StripButton(onLeft, if (data.big) "Smaller, show the page" else "Full screen", control::toggleBig) {
-                        Box(Modifier.size(30.dp).then(if (data.big) Modifier.background(ShortsColors.Rose, CircleShape) else Modifier), contentAlignment = Alignment.Center) {
-                            Icon(if (data.big) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, null, tint = if (data.big) ShortsColors.Ink else Color.White, modifier = Modifier.size(24.dp))
+                    if (!wide) StripButton(onLeft, if (control.big) "Smaller, show the page" else "Full screen", control::toggleBig) {
+                        Box(Modifier.size(30.dp).then(if (control.big) Modifier.background(ShortsColors.Rose, CircleShape) else Modifier), contentAlignment = Alignment.Center) {
+                            Icon(if (control.big) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, null, tint = if (control.big) ShortsColors.Ink else Color.White, modifier = Modifier.size(24.dp))
                         }
                     }
                 }
