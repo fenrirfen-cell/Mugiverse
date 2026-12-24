@@ -29,7 +29,9 @@ internal suspend fun <T> orNull(block: suspend () -> T): T? = try {
  * popular as long as Tube doesn't know you yet. Scrolling on asks what goes with the videos already shown, so it doesn't end.
  */
 object TubeForYou {
-    data class State(val videos: List<TubeVideo> = emptyList(), val loading: Boolean = false, val failed: Boolean = false, val end: Boolean = false)
+    data class Because(val video: TubeVideo, val videos: List<TubeVideo>)
+
+    data class State(val videos: List<TubeVideo> = emptyList(), val because: List<Because> = emptyList(), val loading: Boolean = false, val failed: Boolean = false, val end: Boolean = false)
 
     private const val FRESH = 30 * 60_000L
     private val _state = MutableStateFlow(State())
@@ -54,7 +56,9 @@ object TubeForYou {
                 (near + popular).awaitAll().map { it.orEmpty() }
             }
             val mine = TubeFeed.state.value.videos(data.channels, null).take(20)
-            val videos = TubeRules.mix(listOf(mine) + lists, data.watched.map { it.video.id }.toSet())
+            val seen = data.watched.map { it.video.id }.toSet()
+            val because = rows(data.watched.take(4).map { it.video }, lists, seen)
+            val videos = TubeRules.mix(listOf(mine) + lists, seen + because.flatMap { b -> b.videos.map { it.id } })
             if (videos.isEmpty()) {
                 _state.value = s.copy(loading = false, failed = true)
             } else {
@@ -62,12 +66,27 @@ object TubeForYou {
                 asked += seeds
                 from = seeds
                 at = nowMs()
-                _state.value = State(videos)
+                _state.value = State(videos, because)
             }
         } catch (e: CancellationException) {
             _state.value = _state.value.copy(loading = false)
             throw e
         }
+    }
+
+    /** "Because you watched": two rows at most, without a video twice, and only rows worth having. */
+    fun rows(watched: List<TubeVideo>, near: List<List<TubeVideo>>, seen: Set<String>): List<Because> {
+        val used = seen.toMutableSet()
+        val out = mutableListOf<Because>()
+        for ((v, list) in watched.zip(near)) {
+            if (out.size == 2) break
+            // the other half stays for "For you"
+            val row = list.filter { it.id !in used }.distinctBy { it.id }.take(10)
+            if (row.size < 4) continue
+            used += row.map { it.id }
+            out += Because(v, row)
+        }
+        return out
     }
 
     suspend fun more() = turn.withLock {
@@ -84,7 +103,7 @@ object TubeForYou {
                 if (next == null) wrong++
                 val fresh = next.orEmpty().filter { it.id !in seen }.distinctBy { it.id }
                 if (fresh.isNotEmpty()) {
-                    _state.value = State(s.videos + fresh, end = s.videos.size + fresh.size > 600)
+                    _state.value = State(s.videos + fresh, s.because, end = s.videos.size + fresh.size > 600)
                     return@withLock
                 }
             }

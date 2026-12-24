@@ -58,17 +58,21 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 
-/** YouTube's own website inside Tube, as it is. Only for when one of Tube's own lists doesn't load (owner's OK, Dec 24). */
+/** YouTube's own website inside Tube, as it is: for when one of Tube's own lists doesn't load, for signing in, and for your list (owner's OK, Dec 24). */
 class TubeSiteActivity : ComponentActivity() {
     private var web: WebView? = null
     private var busy by mutableStateOf(true)
     private var failed by mutableStateOf(false)
+    private var refused by mutableStateOf(false)
+    /** Here to sign in: it closes by itself when that worked. */
+    private var signing = false
     private var full by mutableStateOf<View?>(null)
     private var fullDone: WebChromeClient.CustomViewCallback? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val page = (savedInstanceState?.getString(PAGE) ?: intent.getStringExtra(PAGE))?.takeIf(TubeRules::onSite) ?: TubeRules.SITE
+        signing = intent.getBooleanExtra(SIGN_IN, false)
+        val page = if (signing) TubeRules.SIGN_IN else (savedInstanceState?.getString(PAGE) ?: intent.getStringExtra(PAGE))?.takeIf(TubeRules::onSite) ?: TubeRules.SITE
         if (!TubeBridge.available) { finish(); return }
         enableEdgeToEdge()
         WindowCompat.getInsetsController(window, window.decorView).apply { isAppearanceLightStatusBars = false; isAppearanceLightNavigationBars = false }
@@ -94,12 +98,15 @@ class TubeSiteActivity : ComponentActivity() {
                             Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { finish() }.semantics { contentDescription = "Back to Tube" },
                             contentAlignment = Alignment.Center,
                         ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = Color.White) }
-                        Text("YouTube's website", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text(if (signing) "Sign in to YouTube" else "YouTube's website", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                         if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = TubeColors.Orange, strokeWidth = 2.dp)
                     }
                     Box(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
                         AndroidView(factory = { view.also { (it.parent as? ViewGroup)?.removeView(it) } }, modifier = Modifier.fillMaxSize())
-                        if (failed) Box(Modifier.fillMaxSize().background(tubePage()).padding(top = 16.dp)) {
+                        if (refused) Box(Modifier.fillMaxSize().background(tubePage()).padding(top = 16.dp)) {
+                            Note("Google doesn't allow signing in here. That's its rule for sign-ins inside other apps, not a mistake of yours. Tube works as before, and in My List, History you can send today's list to YouTube.", "Back to Tube") { finish() }
+                        }
+                        else if (failed) Box(Modifier.fillMaxSize().background(tubePage()).padding(top = 16.dp)) {
                             Note("YouTube's website didn't answer. Check your connection.", "Try again") { failed = false; web?.reload() }
                         }
                     }
@@ -111,7 +118,7 @@ class TubeSiteActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        web?.url?.let { outState.putString(PAGE, it) }
+        web?.url?.takeIf(TubeRules::onSite)?.let { outState.putString(PAGE, it) }
     }
 
     override fun onPause() {
@@ -142,8 +149,21 @@ class TubeSiteActivity : ComponentActivity() {
         runCatching { callback?.onCustomViewHidden() }
     }
 
+    /** Google changes its page without loading a new one, so this hears about every address. */
+    private fun at(url: String?) {
+        if (url == null || !signing) return
+        if (TubeRules.onSignIn(url) && ("/rejected" in url || "disallowed_useragent" in url)) refused = true
+        if (TubeRules.onSite(url) && TubeAccount.look()) {
+            signing = false
+            TubeAccount.keep()
+            Toast.makeText(this, "Signed in to YouTube", Toast.LENGTH_SHORT).show()
+            finish()
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun newWeb() = WebView(this).apply {
+        TubeAccount.use(this, player = false)
         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         setBackgroundColor(android.graphics.Color.BLACK)
         keepScreenOn = true
@@ -157,15 +177,16 @@ class TubeSiteActivity : ComponentActivity() {
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         }
         webViewClient = object : WebViewClient() {
-            /** YouTube's pages stay here. Other sites open in your browser, and "Open the app" does nothing. */
+            /** YouTube's pages and Google's sign-in stay here. Other sites open in your browser, and "Open the app" does nothing. */
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                if (!request.isForMainFrame || TubeRules.onSite(request.url.toString())) return false
+                if (!request.isForMainFrame || TubeRules.onSite(request.url.toString()) || TubeRules.onSignIn(request.url.toString())) return false
                 if (request.hasGesture() && request.url.scheme == "https") runCatching { startActivity(Intent(Intent.ACTION_VIEW, request.url)) }
                 return true
             }
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) { busy = true }
-            override fun onPageFinished(view: WebView, url: String?) { busy = false }
+            override fun onPageFinished(view: WebView, url: String?) { busy = false; at(url) }
+            override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) = at(url)
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 if (request.isForMainFrame) failed = true
@@ -196,6 +217,10 @@ class TubeSiteActivity : ComponentActivity() {
 
     companion object {
         private const val PAGE = "page"
+        private const val SIGN_IN = "sign_in"
+        fun signIn(context: Context): Intent = Intent(context, TubeSiteActivity::class.java).putExtra(SIGN_IN, true)
+        fun signOut() = TubeAccount.signOut()
+        fun checkSignIn() { TubeAccount.look() }
         fun intent(context: Context, page: String): Intent = Intent(context, TubeSiteActivity::class.java).putExtra(PAGE, page)
     }
 }

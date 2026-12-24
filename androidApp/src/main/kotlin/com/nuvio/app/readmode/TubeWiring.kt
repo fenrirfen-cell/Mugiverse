@@ -2,6 +2,7 @@ package com.nuvio.app.readmode
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.text.Html
 import com.nuvio.app.features.tube.TubeBridge
 import com.nuvio.app.features.tube.TubeChannel
@@ -65,6 +66,10 @@ internal object TubeWiring {
         TubeBridge.open = { video -> TubeQueue.videos = emptyList(); start(TubeWatchActivity.intent(app, video)) }
         TubeBridge.openChannel = { c -> start(TubePageActivity.intent(app, c)) }
         TubeBridge.openPlaylist = { p -> start(TubePageActivity.intent(app, p)) }
+        TubeBridge.signIn = { start(TubeSiteActivity.signIn(app)) }
+        TubeBridge.signOut = { TubeSiteActivity.signOut() }
+        TubeBridge.checkSignIn = { TubeSiteActivity.checkSignIn() }
+        TubeBridge.openList = { videos -> openList(app, videos, start) }
         TubeBridge.openSite = { page -> start(TubeSiteActivity.intent(app, page)) }
         TubeBridge.search = { words -> runInterruptible(Dispatchers.IO) { search(words) } }
         TubeBridge.channel = { url -> runInterruptible(Dispatchers.IO) { channel(url) } }
@@ -80,6 +85,20 @@ internal object TubeWiring {
         TubeBridge.popular = { kind -> runInterruptible(Dispatchers.IO) { popular(kind) } }
         TubeBridge.sponsors = { id -> runInterruptible(Dispatchers.IO) { sponsors(id) } }
         TubeBridge.dislikes = { id -> runInterruptible(Dispatchers.IO) { TubeNext.dislikes(read("https://returnyoutubedislikeapi.com/votes?videoId=$id")) } }
+    }
+
+    /** Where you're signed in to YouTube: in Tube, or else in your phone's browser. The YouTube app doesn't know this kind of link. */
+    private fun openList(context: Context, videos: List<TubeVideo>, start: (Intent) -> Unit) {
+        val day = java.text.SimpleDateFormat("MMM d", Locale.US).format(java.util.Date())
+        val page = TubeRules.listPage(videos.map { it.id }, "Watched in Tube, $day")
+        TubeSiteActivity.checkSignIn()
+        if (TubeBridge.signedIn.value) { start(TubeSiteActivity.intent(context, page)); return }
+        val open = Intent(Intent.ACTION_VIEW, Uri.parse(page)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val any = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")).addCategory(Intent.CATEGORY_BROWSABLE)
+        val browser = runCatching { context.packageManager.resolveActivity(any, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName }.getOrNull()
+        // no usual browser chosen: Android asks which one
+        val named = browser != null && browser != "android" && !browser.contains("resolver") && runCatching { context.startActivity(Intent(open).setPackage(browser)) }.isSuccess
+        if (!named) runCatching { context.startActivity(open) }.onFailure { android.widget.Toast.makeText(context, "No browser found to open YouTube", android.widget.Toast.LENGTH_LONG).show() }
     }
 
     @Synchronized
@@ -215,6 +234,7 @@ internal object TubeWiring {
             e.fetchPage()
             videos(KioskInfo.getInfo(e).relatedItems, "", "")
         }.getOrDefault(emptyList())
+        if (chart.isNotEmpty()) TubeBridge.charts += kind else TubeBridge.charts -= kind
         // YouTube takes these charts away in some countries, or for a while
         return chart.ifEmpty { search(if (kind == "music") "official music video" else "gaming").videos }
     }

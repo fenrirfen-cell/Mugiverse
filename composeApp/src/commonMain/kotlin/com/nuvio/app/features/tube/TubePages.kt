@@ -1,7 +1,6 @@
 package com.nuvio.app.features.tube
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -9,6 +8,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -66,6 +67,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -73,7 +75,7 @@ import com.nuvio.app.mugi.MugiModern
 import com.nuvio.app.voyage.nowMs
 import kotlinx.coroutines.launch
 
-/** Tube's own brown, or real black for screens that turn black pixels off. */
+/** Tube's nearly black, or real black for screens that turn black pixels off. */
 @Composable
 internal fun tubePage(): Color {
     val data by TubeStore.state.collectAsState()
@@ -82,27 +84,32 @@ internal fun tubePage(): Color {
 
 @Composable
 internal fun Chips(names: List<String>, on: String, modifier: Modifier = Modifier, onPick: (String) -> Unit) {
-    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         names.forEach { n ->
             val here = n == on
-            Box(
-                Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(14.dp)).background(if (here) TubeColors.Orange else Color(0x21FFFFFF))
-                    .clickable(role = Role.Tab) { onPick(n) }.semantics { selected = here }.padding(horizontal = 17.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text(n, color = if (here) TubeColors.Ink else MugiModern.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+            Column(
+                Modifier.width(IntrinsicSize.Max).heightIn(min = 48.dp).clickable(interactionSource = null, indication = null, role = Role.Tab) { onPick(n) }.semantics { selected = here },
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            ) {
+                Text(n, color = if (here) Color.White else Color(0xD1FFFFFF), fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Box(Modifier.padding(top = 5.dp).fillMaxWidth().height(3.dp).clip(CircleShape).background(if (here) TubeColors.Orange else Color.Transparent))
+            }
         }
     }
 }
 
+/** Some lists only say "49K". */
+internal fun viewsOf(v: TubeVideo): String = if (v.views.lastOrNull()?.let { it.isDigit() || it in "KMB" } == true) v.views + " views" else v.views
+
 /** "31K likes · 3 days ago", without the parts we don't know. */
 internal fun dots(vararg parts: String): String = parts.filter { it.isNotBlank() }.joinToString(" · ")
 
-/** A video on Home: the picture from edge to edge, the channel's face under it. */
+/** A video on Home: a large picture, the channel's face under it. */
 @Composable
-internal fun FeedCard(v: TubeVideo, modifier: Modifier = Modifier) {
-    Column(modifier) {
-        Box(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Play") { TubeBridge.open?.invoke(v) }) { VideoPicture(v, Modifier.fillMaxWidth().aspectRatio(16f / 9f), 0.dp) }
-        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 16.dp, top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+internal fun FeedCard(v: TubeVideo, modifier: Modifier = Modifier, side: Dp = 16.dp) {
+    Column(modifier.padding(horizontal = side)) {
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button, onClickLabel = "Play") { TubeBridge.open?.invoke(v) }) { VideoPicture(v, Modifier.fillMaxWidth().aspectRatio(16f / 9f), 24.dp, large = true) }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val channel = TubeChannel(v.channelUrl, v.channel, v.face)
             Box(
                 Modifier.size(48.dp).clip(CircleShape)
@@ -110,8 +117,8 @@ internal fun FeedCard(v: TubeVideo, modifier: Modifier = Modifier) {
                 contentAlignment = Alignment.Center,
             ) { ChannelFace(v.channel, v.face, 40.dp) }
             Column(Modifier.weight(1f).clickable(role = Role.Button, onClickLabel = "Play") { TubeBridge.open?.invoke(v) }.padding(top = 4.dp, bottom = 6.dp)) {
-                Text(v.title, color = MugiModern.Text, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(dots(v.channel, v.views, TubeRules.ago(v.at, nowMs())), color = TubeColors.Soft, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(v.title, color = MugiModern.Text, fontSize = 17.sp, lineHeight = 22.sp, letterSpacing = (-0.2).sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(dots(v.channel, viewsOf(v), TubeRules.ago(v.at, nowMs())), color = TubeColors.Soft, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -227,7 +234,7 @@ fun TubeChannelScreen(start: TubeChannel, onBack: () -> Unit, onVideo: (TubeVide
         item(key = "top") {
             Box(Modifier.fillMaxWidth()) {
                 val banner = about?.banner
-                Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.horizontalGradient(listOf(TubeColors.Panel, Color(0xFF8A3E22))))) {
+                Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.horizontalGradient(listOf(TubeColors.Panel, Color(0xFF343747))))) {
                     if (banner != null) AsyncImage(model = banner, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 }
                 Box(
@@ -256,7 +263,7 @@ fun TubeChannelScreen(start: TubeChannel, onBack: () -> Unit, onVideo: (TubeVide
         } else {
             val list = if (tab == LIVE) live else videos
             if (list.items.isEmpty()) item(key = "none") { Note("No videos here yet.", site = mine.url) }
-            items(list.items, key = { it.id }) { v -> Box(Modifier.padding(horizontal = 16.dp)) { ShortRow(v, dots(v.views, TubeRules.ago(v.at, nowMs()))) { onVideo(v) } } }
+            items(list.items, key = { it.id }) { v -> Box(Modifier.padding(horizontal = 16.dp)) { ShortRow(v, dots(viewsOf(v), TubeRules.ago(v.at, nowMs()))) { onVideo(v) } } }
             item(key = "end-$tab") { End(list) }
         }
     }
@@ -267,13 +274,14 @@ private const val LIVE = "Live"
 private const val LISTS = "Playlists"
 
 /** A video in a list: a small picture with its length, and one line of facts. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun ShortRow(v: TubeVideo, facts: String, onTap: () -> Unit) {
+internal fun ShortRow(v: TubeVideo, facts: String, onHold: (() -> Unit)? = null, onTap: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClickLabel = "Play", onClick = onTap),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).combinedClickable(onClickLabel = "Play", onLongClickLabel = if (onHold != null) "Remove" else null, onLongClick = onHold, onClick = onTap),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        VideoPicture(v, Modifier.width(138.dp).aspectRatio(16f / 9f), 12.dp)
+        VideoPicture(v, Modifier.width(150.dp).aspectRatio(16f / 9f), 14.dp)
         Column(Modifier.weight(1f)) {
             Text(v.title, color = MugiModern.Text, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (facts.isNotEmpty()) Text(facts, color = TubeColors.Soft, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -325,10 +333,10 @@ fun TubePlaylistScreen(start: TubePlaylist, onBack: () -> Unit, onVideo: (TubeVi
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (videos.items.isNotEmpty()) Pill("Play all", icon = true) { onVideo(videos.items.first(), videos.items) }
                     Box(
-                        Modifier.heightIn(min = 46.dp).clip(CircleShape).background(if (keeps) TubeColors.Orange.copy(alpha = 0.22f) else Color.Transparent).border(1.dp, TubeColors.Orange, CircleShape)
+                        Modifier.heightIn(min = 46.dp).clip(CircleShape).background(TubeColors.Glass)
                             .clickable(role = Role.Button) { TubeStore.keep(list) }.padding(horizontal = 20.dp),
                         contentAlignment = Alignment.Center,
-                    ) { Text(if (keeps) "Kept in My List" else "Keep it", color = TubeColors.Orange, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+                    ) { Text(if (keeps) "Kept in My List" else "Keep it", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
                 }
             }
             when (state) {
@@ -336,7 +344,7 @@ fun TubePlaylistScreen(start: TubePlaylist, onBack: () -> Unit, onVideo: (TubeVi
                 2 -> item(key = "failed") { Note("YouTube didn't answer. Check your connection.", "Try again", start.url) { again++ } }
                 else -> {
                     if (videos.items.isEmpty()) item(key = "none") { Note("No videos here.", site = start.url) }
-                    items(videos.items, key = { it.id }) { v -> ShortRow(v, dots(v.channel, v.views)) { onVideo(v, videos.items) } }
+                    items(videos.items, key = { it.id }) { v -> ShortRow(v, dots(v.channel, viewsOf(v))) { onVideo(v, videos.items) } }
                     item(key = "end") { End(videos) }
                 }
             }
@@ -441,19 +449,40 @@ internal fun TubeOptions(onDone: () -> Unit) {
     val data by TubeStore.state.collectAsState()
     AlertDialog(
         onDismissRequest = onDone,
-        containerColor = if (data.black) Color(0xFF141414) else TubeColors.Panel,
+        containerColor = TubeColors.Panel,
         title = { Text("Tube", color = MugiModern.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Option("Skip sponsors", "Jumps past paid parts that viewers marked", data.skipSponsors, TubeStore::skipSponsors)
                 Option("Dislike count", "An estimate", data.dislikes, TubeStore::dislikes)
-                Option("True black", "Easier on the battery", data.black, TubeStore::black)
+                Option("True black", "No colors behind the page. Easier on the battery", data.black, TubeStore::black)
+                Account(onDone)
                 Spacer(Modifier.height(4.dp))
                 Text("From SponsorBlock and Return YouTube Dislike, two free services. The second one is asked about each video you open.", color = TubeColors.Soft, fontSize = 13.sp, lineHeight = 18.sp)
             }
         },
         confirmButton = { TextButton(onClick = onDone) { Text("Done", color = TubeColors.Orange, fontWeight = FontWeight.Bold) } },
     )
+}
+
+/** Signing in is Google's own page; Tube only shows it. Whether Google allows it here is up to Google. */
+@Composable
+private fun Account(onDone: () -> Unit) {
+    val go = TubeBridge.signIn ?: return
+    val on by TubeBridge.signedIn.collectAsState()
+    LaunchedEffect(Unit) { TubeBridge.checkSignIn?.invoke() }
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(18.dp)).background(TubeColors.Glass).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(if (on) "Signed in to YouTube" else "Your YouTube account", color = MugiModern.Text, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
+        Text(
+            if (on) "What you watch in Tube should now show up in your YouTube history. Anyone who uses Tube in your profile counts as you."
+            else "Sign in on Google's own page, and what you watch in Tube can go into your YouTube history. A test: Google may not allow it.",
+            color = TubeColors.Soft, fontSize = 13.sp, lineHeight = 18.sp,
+        )
+        if (on) Box(
+            Modifier.heightIn(min = 46.dp).clip(CircleShape).background(TubeColors.Glass).clickable(role = Role.Button) { TubeBridge.signOut?.invoke() }.padding(horizontal = 18.dp), contentAlignment = Alignment.Center,
+        ) { Text("Sign out", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+        else Pill("Sign in to YouTube") { onDone(); go() }
+    }
 }
 
 @Composable

@@ -18,7 +18,6 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +26,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -265,9 +265,11 @@ class TubeWatchActivity : ComponentActivity() {
                     p.trouble?.let { Trouble(it, p) }
                 }
                 if (!small) Box(Modifier.fillMaxSize()) {
+                    // the light of the video on the page under it
+                    TubeWash(v.tint, Modifier.fillMaxWidth().fillMaxHeight(0.75f))
                     LazyColumn(
                         Modifier.fillMaxSize().navigationBarsPadding(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
+                        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         item(key = "title") { About(v, info, dislikes.takeIf { data.dislikes }) }
                         if (channel.name.isNotBlank()) item(key = "channel") {
@@ -317,7 +319,7 @@ class TubeWatchActivity : ComponentActivity() {
                         }
                         item(key = "next") {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text("Up next", color = Color.White, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).semantics { heading() })
+                                Text("Up next", color = Color.White, fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).semantics { heading() })
                                 Text("Autoplay", color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(end = 8.dp))
                                 TubeSwitch(data.autoplay, TubeStore::autoplay)
                             }
@@ -329,7 +331,7 @@ class TubeWatchActivity : ComponentActivity() {
                                 SiteButton(site) { p.pause() }
                             }
                         }
-                        items(next, key = { it.id }) { n -> ShortRow(n, dots(n.channel, n.views)) { change(n) } }
+                        items(next, key = { it.id }) { n -> ShortRow(n, dots(n.channel, viewsOf(n))) { change(n) } }
                     }
                     when (sheet) {
                         Sheet.COMMENTS -> comments?.let { TubeCommentsSheet(it) { sheet = null } }
@@ -355,14 +357,14 @@ class TubeWatchActivity : ComponentActivity() {
         )
         val text = info?.description.orEmpty()
         Column {
-            Text(v.title.ifBlank { info?.title.orEmpty() }, color = Color.White, fontSize = 21.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+            Text(v.title.ifBlank { info?.title.orEmpty() }, color = Color.White, fontSize = 23.sp, lineHeight = 29.sp, letterSpacing = (-0.4).sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
             if (facts.isNotEmpty() || text.isNotEmpty()) Row(
                 Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(enabled = text.isNotEmpty(), role = Role.Button) { open = !open }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(facts, color = Color(0xFFE4D3CA), fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.weight(1f, fill = false))
-                if (text.isNotEmpty()) Text(if (open) "less" else "more", color = TubeColors.Orange, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(facts, color = Color(0xFFD3D5DC), fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.weight(1f, fill = false))
+                if (text.isNotEmpty()) Text(if (open) "less" else "more", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
-            if (open) SelectionContainer { Text(text, color = Color(0xFFF0DCD1), fontSize = 14.sp, lineHeight = 21.sp) }
+            if (open) SelectionContainer { Text(text, color = Color(0xFFE6E7EC), fontSize = 14.sp, lineHeight = 21.sp) }
         }
     }
 
@@ -370,21 +372,21 @@ class TubeWatchActivity : ComponentActivity() {
     @Composable
     private fun Door(title: String, text: String, onTap: () -> Unit) {
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0x14FFFFFF)).clickable(role = Role.Button, onClick = onTap).padding(14.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onTap).padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(Modifier.weight(1f)) {
                 Text(title, color = Color.White, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
-                Text(text, color = Color(0xFFE4D3CA), fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(text, color = Color(0xFFD3D5DC), fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = TubeColors.Orange)
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = TubeColors.Soft)
         }
     }
 
     @Composable
     private fun Trouble(t: TubePlayer.Trouble, p: TubePlayer) {
         Column(
-            Modifier.fillMaxSize().background(Color(0xFF120704)).padding(16.dp),
+            Modifier.fillMaxSize().background(Color(0xFF0B0B0D)).padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
         ) {
             Text(
@@ -407,13 +409,13 @@ class TubeWatchActivity : ComponentActivity() {
 
     @Composable
     private fun Action(icon: ImageVector, text: String, on: Boolean, modifier: Modifier, onTap: () -> Unit) {
-        val shape = RoundedCornerShape(18.dp)
         Column(
-            modifier.heightIn(min = 70.dp).clip(shape).background(TubeColors.Orange.copy(alpha = if (on) 0.28f else 0.1f)).border(1.dp, if (on) TubeColors.Orange else Color(0x29FFFFFF), shape)
-                .clickable(role = Role.Button, onClick = onTap).semantics { selected = on }.padding(horizontal = 4.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+            modifier.clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = onTap).semantics { selected = on }.padding(vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            Icon(icon, null, tint = Color.White, modifier = Modifier.size(23.dp))
+            Box(Modifier.size(52.dp).clip(CircleShape).background(if (on) Color.White else TubeColors.Glass), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = if (on) TubeColors.Ink else Color.White, modifier = Modifier.size(23.dp))
+            }
             Text(text, color = Color.White, fontSize = 13.sp, lineHeight = 17.sp, textAlign = TextAlign.Center, maxLines = 2)
         }
     }

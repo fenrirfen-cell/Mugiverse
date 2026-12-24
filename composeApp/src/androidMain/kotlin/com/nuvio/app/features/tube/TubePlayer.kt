@@ -194,6 +194,7 @@ internal class TubePlayer(private val context: Context, first: TubeVideo, start:
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun newWeb() = ShortsWebView(context).apply {
+        TubeAccount.use(this, player = true)
         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         setBackgroundColor(android.graphics.Color.BLACK)
         keepScreenOn = true

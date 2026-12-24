@@ -22,5 +22,9 @@ data class TubeVideo(
     val views: String = "",
 ) {
     val picture: String get() = TubeRules.picture(id)
+    /** For large cards. Older videos don't have it. */
+    val sharp: String get() = "https://i.ytimg.com/vi/$id/hq720.jpg"
+    /** Small and without black edges: only for its colors. */
+    val tint: String get() = "https://i.ytimg.com/vi/$id/mqdefault.jpg"
     fun isFrom(c: TubeChannel): Boolean = channelUrl.isNotEmpty() && TubeRules.channelKey(channelUrl) == c.key
 }

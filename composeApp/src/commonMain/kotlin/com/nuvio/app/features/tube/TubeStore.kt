@@ -19,8 +19,19 @@ import kotlinx.serialization.json.Json
 
 /** A video you started, and the second you stopped at. */
 @Serializable
-data class TubeWatched(val video: TubeVideo, val position: Long = 0, val length: Long = 0) {
+data class TubeWatched(
+    val video: TubeVideo,
+    val position: Long = 0,
+    val length: Long = 0,
+    /** When you last watched it; 0 = before Tube kept that. */
+    val at: Long = 0,
+    /** Taken off the Resume card. It stays in History. */
+    val put: Boolean = false,
+) {
     val unfinished: Boolean get() = TubeRules.unfinished(position, length)
+
+    /** How much of its picture gets the orange line. */
+    val part: Float get() = if (!unfinished && position >= 10) 1f else if (length <= 0) 0.04f else (position.toFloat() / length).coerceIn(0.04f, 1f)
 }
 
 @Serializable
@@ -29,8 +40,8 @@ data class TubeData(
     val saved: List<TubeVideo> = emptyList(),
     /** Newest first, one entry per video. */
     val watched: List<TubeWatched> = emptyList(),
-    /** "Just listen": the sound goes on when you leave the app or turn the screen off. */
-    val listen: Boolean = false,
+    /** "Just listen": the sound goes on when you leave the app or turn the screen off. On from the start (owner, Dec 24). */
+    val listen: Boolean = true,
     /** Playlists you kept, newest first. */
     val playlists: List<TubePlaylist> = emptyList(),
     val autoplay: Boolean = true,
@@ -39,7 +50,7 @@ data class TubeData(
     /** Off: Tube's own dark brown. */
     val black: Boolean = false,
 ) {
-    val carryOn: TubeWatched? get() = watched.firstOrNull { it.unfinished }
+    val carryOn: TubeWatched? get() = watched.firstOrNull { it.unfinished && !it.put }
 
     fun follows(channelUrl: String): Boolean = channelUrl.isNotEmpty() && TubeRules.channelKey(channelUrl).let { k -> channels.any { it.key == k } }
 
@@ -61,8 +72,10 @@ data class TubeData(
 
     fun positionOf(id: String): Long = watched.firstOrNull { it.video.id == id }?.takeIf { it.unfinished }?.position ?: 0
 
-    fun at(v: TubeVideo, position: Long, length: Long): TubeData =
-        copy(watched = (listOf(TubeWatched(v.copy(seconds = if (length > 0) length else v.seconds), position, length)) + watched.filterNot { it.video.id == v.id }).take(100))
+    fun at(v: TubeVideo, position: Long, length: Long, now: Long = 0): TubeData =
+        copy(watched = (listOf(TubeWatched(v.copy(seconds = if (length > 0) length else v.seconds), position, length, now)) + watched.filterNot { it.video.id == v.id }).take(300))
+
+    fun withoutResume(id: String): TubeData = copy(watched = watched.map { if (it.video.id == id) it.copy(put = true) else it })
 
     fun withoutWatched(id: String): TubeData = copy(watched = watched.filterNot { it.video.id == id })
 }
@@ -73,19 +86,25 @@ object TubeStore {
     private val json = Json { ignoreUnknownKeys = true }
     private val _state = MutableStateFlow(TubeData())
     val state: StateFlow<TubeData> = _state.asStateFlow()
+    /** By video: how far you got, for the orange line. */
+    val parts = MutableStateFlow<Map<String, Float>>(emptyMap())
     private var loaded = false
 
     fun ensureLoaded() {
         if (loaded) return
         loaded = true
-        runCatching { VoyageBridge.load(KEY)?.let { json.decodeFromString(TubeData.serializer(), it) } }.getOrNull()?.let { _state.value = it }
+        runCatching { VoyageBridge.load(KEY)?.let { json.decodeFromString(TubeData.serializer(), it) } }.getOrNull()?.let { _state.value = it; count(it) }
     }
+
+    private fun count(d: TubeData) { parts.value = d.watched.associate { it.video.id to it.part } }
 
     private fun change(block: (TubeData) -> TubeData) {
         ensureLoaded()
         val next = block(_state.value)
         if (next == _state.value) return
+        val seen = next.watched !== _state.value.watched
         _state.value = next
+        if (seen) count(next)
         runCatching { VoyageBridge.save(KEY, json.encodeToString(TubeData.serializer(), next)) }
     }
 
@@ -93,8 +112,9 @@ object TubeStore {
     fun details(c: TubeChannel) = change { it.withDetails(c) }
     fun unfollow(url: String) = change { it.withoutChannel(url) }
     fun toggleSaved(v: TubeVideo) = change { it.toggled(v) }
-    fun at(v: TubeVideo, position: Long, length: Long) = change { it.at(v, position, length) }
+    fun at(v: TubeVideo, position: Long, length: Long) = change { it.at(v, position, length, nowMs()) }
     fun forget(id: String) = change { it.withoutWatched(id) }
+    fun putAway(id: String) = change { it.withoutResume(id) }
     fun listen(on: Boolean) = change { it.copy(listen = on) }
     fun keep(p: TubePlaylist) = change { it.kept(p) }
     fun autoplay(on: Boolean) = change { it.copy(autoplay = on) }
@@ -132,6 +152,18 @@ object TubeBridge {
     var dislikes: (suspend (String) -> Long?)? = null
     var openChannel: ((TubeChannel) -> Unit)? = null
     var openPlaylist: ((TubePlaylist) -> Unit)? = null
+    /** The kinds ("music", "gaming") YouTube gave a real chart for; only those get numbers. */
+    val charts = mutableSetOf<String>()
+    /** Opens these videos as one list on YouTube, to save there (owner's OK, Dec 24). */
+    var openList: ((List<TubeVideo>) -> Unit)? = null
+
+    // Signing in to YouTube on Google's own page, so that YouTube's player knows you (owner's OK, Dec 24)
+    var signIn: (() -> Unit)? = null
+    var signOut: (() -> Unit)? = null
+    /** Looks again whether you're signed in, for [signedIn]. */
+    var checkSignIn: (() -> Unit)? = null
+    val signedIn = MutableStateFlow(false)
+
     /** YouTube's own website inside Tube, for when a list doesn't load (owner's OK, Dec 24). */
     var openSite: ((String) -> Unit)? = null
 

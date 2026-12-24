@@ -96,16 +96,41 @@ object TubeRules {
 
     const val SITE = "https://m.youtube.com/"
 
-    /** The same search on YouTube's own website. */
-    fun searchPage(words: String): String = SITE + "results?search_query=" + words.trim().encodeToByteArray().joinToString("") { b ->
+    private fun inLink(words: String): String = words.trim().encodeToByteArray().joinToString("") { b ->
         val c = (b.toInt() and 0xFF)
         if (c.toChar() in 'a'..'z' || c.toChar() in 'A'..'Z' || c.toChar() in '0'..'9') c.toChar().toString() else "%" + c.toString(16).uppercase().padStart(2, '0')
     }
 
+    /** The same search on YouTube's own website. */
+    fun searchPage(words: String): String = SITE + "results?search_query=" + inLink(words)
+
+    /** Makes one list of these videos on YouTube (it takes at most 50), which you can save there. */
+    fun listPage(ids: List<String>, name: String): String =
+        "https://www.youtube.com/watch_videos?video_ids=" + ids.filter(::isVideoId).distinct().take(50).joinToString(",") + "&title=" + inLink(name)
+
+    /** Google's own page for signing in to YouTube, which brings you back to YouTube. */
+    const val SIGN_IN = "https://accounts.google.com/ServiceLogin?service=youtube&uilel=3&passive=true&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26app%3Dm%26next%3D%252F"
+
+    private val google = Regex("(?:accounts|myaccount|gds|consent)\\.google\\.(?:com|co|com?\\.[a-z]{2}|[a-z]{2})")
+
+    /** Pages Google leads you through while you sign in. */
+    fun onSignIn(link: String): Boolean = secureHost(link)?.let { google.matches(it) } == true
+
+    private fun secureHost(link: String): String? =
+        if (!link.startsWith("https://", ignoreCase = true)) null
+        else link.substring(8).substringBefore('/').substringBefore('?').substringBefore('#').lowercase().takeIf { '@' !in it && '\\' !in it }
+
+    /** Under which heading a video stands in History. The days are the phone's own. */
+    fun heading(day: Long, today: Long): String = when {
+        day >= today -> "Today"
+        day == today - 1 -> "Yesterday"
+        day > today - 7 -> "Last days"
+        else -> "Earlier"
+    }
+
     /** Pages that may open in Tube's website view: YouTube itself, and Google's question about cookies. */
     fun onSite(link: String): Boolean {
-        if (!link.startsWith("https://", ignoreCase = true)) return false
-        val host = link.substring(8).substringBefore('/').substringBefore('?').substringBefore('#').lowercase()
+        val host = secureHost(link) ?: return false
         return host == "youtube.com" || host.endsWith(".youtube.com") || host == "youtu.be" || host == "consent.google.com"
     }
 

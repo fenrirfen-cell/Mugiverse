@@ -156,4 +156,40 @@ class TubeTest {
         for (other in listOf("https://notyoutube.com/", "https://youtube.com.evil.org/", "http://youtube.com/", "intent://m.youtube.com/", "https://evil.org/?youtube.com"))
             assertFalse(TubeRules.onSite(other), other)
     }
+
+    @Test
+    fun historyKeepsWhatLeavesTheResumeCard() {
+        val a = v("aaaaaaaaaaa", rails)
+        val d = TubeData().at(a, 120, 600, 1_000)
+        assertEquals(0.2f, d.watched.single().part)
+        assertNull(d.withoutResume(a.id).carryOn)
+        assertEquals(1, d.withoutResume(a.id).watched.size)
+        // watching on brings the card back
+        assertEquals(a.id, d.withoutResume(a.id).at(a, 200, 600, 2_000).carryOn?.video?.id)
+        assertEquals(1f, d.at(a, 599, 600).watched.single().part)
+        assertTrue(TubeData().listen)
+        assertEquals(listOf("Today", "Yesterday", "Last days", "Earlier"), listOf(20L, 19L, 15L, 3L).map { TubeRules.heading(it, 20) })
+    }
+
+    @Test
+    fun becauseYouWatched() {
+        val seen = listOf(v("aaaaaaaaaaa", rails), v("bbbbbbbbbbb", pan), v("ccccccccccc", pan))
+        val near = listOf((1..14).map { v("near-one-" + it.toString().padStart(2, '0'), rails) }, (1..3).map { v("near-two--$it", pan) }, (8..16).map { v("near-one-" + it.toString().padStart(2, '0'), rails) } + seen[0])
+        val rows = TubeForYou.rows(seen, near, seen.map { it.id }.toSet())
+        // the second had too little to show
+        assertEquals(listOf("aaaaaaaaaaa", "ccccccccccc"), rows.map { it.video.id })
+        val all = rows.flatMap { r -> r.videos.map { it.id } }
+        assertEquals(all.size, all.toSet().size)
+        assertFalse("aaaaaaaaaaa" in all)
+    }
+
+    @Test
+    fun yourListAndSigningIn() {
+        assertEquals("https://www.youtube.com/watch_videos?video_ids=dQw4w9WgXcQ,yPYZpwSpKmA&title=Watched%20in%20Tube", TubeRules.listPage(listOf("dQw4w9WgXcQ", "no", "yPYZpwSpKmA", "dQw4w9WgXcQ"), "Watched in Tube"))
+        assertTrue(TubeRules.onSite(TubeRules.listPage(listOf("dQw4w9WgXcQ"), "x")))
+        assertTrue(TubeRules.onSignIn(TubeRules.SIGN_IN))
+        assertTrue(TubeRules.onSignIn("https://accounts.google.co.uk/accounts/SetSID"))
+        for (other in listOf("https://accounts.google.com.evil.org/", "https://accounts-google.com/", "http://accounts.google.com/", "https://drive.google.com/", "https://accounts.google.com@evil.org/", "https://evil.org/accounts.google.com"))
+            assertFalse(TubeRules.onSignIn(other), other)
+    }
 }

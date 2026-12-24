@@ -137,3 +137,18 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
 - `SiteButton` ("Use YouTube's website") shows only where a list or video didn't load. It opens the same page in `TubeSiteActivity`: YouTube's mobile website in a WebView, untouched (with its ads). `TubeRules.onSite` says which addresses may open there.
 - `.github/workflows/tube-check.yml` asks YouTube every day what Tube asks (`.github/tube-check`, with the app's own `TubeNext` and the same NewPipeExtractor version). Broken = an issue with the label `tube-check`, assigned to the owner; it closes itself when all works. No answer isn't called broken.
   Daily runs start from the copy on the default branch (`read-mode`), so a change to the workflow file has to go there too.
+
+### Tube, premium look (owner-approved mockup "Premium look", Dec 24)
+
+- `TubeHome`: large cards (Resume first), For you, "Because you watched" (`TubeForYou.rows`, tested), Music, More for you. Channels are only under Following (owner: most people don't follow any).
+- `TubeWash` = the colors behind the page: the video's picture loaded about 24 px wide and blurred. The picture on top of the screen decides. True black turns it off.
+- `SharpPicture`: `hq720.jpg`, else the ordinary picture. `VideoPicture` draws the orange line from `TubeStore.parts`.
+- History = `TubeData.watched` (300, with a time). Holding the Resume card only takes it off the card (`put`); it stays in History. `listen` is on from the start.
+- Numbers in the Music row only when YouTube gave a real chart (`TubeBridge.charts`).
+
+### Signing in to YouTube: a test (owner's OK, Dec 24)
+
+- Goal: what you watch in Tube goes into your YouTube history without a pop-up. `TubeSiteActivity.signIn` shows Google's own page; `TubeAccount` keeps the sign-in in a web view store of Tube's own, per person, and lets YouTube's player in `TubePlayer` see it (third-party cookies, only when signed in).
+- The web views don't hide what they are. Google often refuses sign-ins inside apps; then a note says so. Don't disguise them. If Google refuses, take the sign-in out again (agreed with the owner).
+- Backup: History, "Send today's list to YouTube" (`watch_videos?video_ids=`, at most 50), opened in the phone's browser, or in Tube when signed in.
+- Not built: pop-up window, TV code, page for the computer, Google Takeout file.
