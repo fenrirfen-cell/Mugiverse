@@ -109,3 +109,15 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
   Pages wait 5 minutes after Shorts closes. Clearing browsing data closes their pages first.
 - Only the page in front plays. `rest()` lets the page pause its own video before the WebView sleeps; `wake()` plays on if it was playing.
 - `ShortsTabStrip.kt`: the strip under the top bar and the + sheet.
+
+## Tube (owner-approved mockup "Tube", Dec 23)
+
+- `features/tube/` (common): `TubeRules` and the data classes are tested; `TubeStore` (channels, My List, where you stopped; per profile, this phone only),
+  `TubeFeed` (new videos per channel, kept, renewed after 15 minutes), `TubeScreen` (Home, Search, My List). `MugiWorld.TUBE`; not for Kids profiles.
+- In Tube the bar's Home, Search and My List are Tube's own (`TubeNav`); Profile stays the app's.
+- `TubeWiring` (androidApp, because the library is there): search and channel pages through NewPipeExtractor, already bundled for CloudStream. No account, no key.
+- `TubePlayer` (androidMain): YouTube's own IFrame player in a WebView, with YouTube's buttons and ads. Nothing is blocked or taken out of it. The page's address
+  is `https://<package>`: without it YouTube answers error 153. We ask it once a second where it is.
+- "Just listen" uses Shorts' background listening (`ShortsListenService`, `ShortsListener.opens` = which screen the notification opens). Off by default.
+- Different from the mockup: the back arrow is above the video and the play buttons are YouTube's. `drawable/worlds_tube.webp` is our own drawing.
+- Not verified on a phone yet: playing, small window, listening with the screen off.

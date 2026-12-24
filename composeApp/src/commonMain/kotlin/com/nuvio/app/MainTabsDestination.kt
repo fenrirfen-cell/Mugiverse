@@ -125,6 +125,10 @@ internal fun MainTabsDestination(
         androidx.compose.runtime.LaunchedEffect(Unit) { com.nuvio.app.mugi.MugiWorlds.restore() }
         val shortsShown = mugi && com.nuvio.app.mugi.MugiAether.on && world == com.nuvio.app.mugi.MugiWorld.SHORTS &&
             (selectedTab == AppScreenTab.Home || selectedTab == AppScreenTab.AniDrama)
+        // Tube (owner, Dec 23) works the same way, but Home, Search and My List in the bar are its own
+        val inTube = mugi && com.nuvio.app.mugi.MugiAether.on && world == com.nuvio.app.mugi.MugiWorld.TUBE
+        val tubeShown = inTube && (selectedTab == AppScreenTab.Home || selectedTab == AppScreenTab.AniDrama)
+        val tubePage by com.nuvio.app.features.tube.TubeNav.page.collectAsStateWithLifecycle()
         // switching modes keeps your place (no time limit): see mugiReturnTab
         androidx.compose.runtime.LaunchedEffect(selectedTab) {
             when (selectedTab) {
@@ -138,7 +142,7 @@ internal fun MainTabsDestination(
         androidx.compose.runtime.SideEffect {
             com.nuvio.app.mugi.MugiAniMode.on.value = mugi && mugiMode == com.nuvio.app.mugi.MugiMode.ANI_DRAMA
             com.nuvio.app.mugi.MugiModeRequest.handledByMugi = mugi
-            com.nuvio.app.readmode.SpotlightGate.homeShowing.value = !shortsShown && (selectedTab == AppScreenTab.Home || selectedTab == AppScreenTab.AniDrama)
+            com.nuvio.app.readmode.SpotlightGate.homeShowing.value = !shortsShown && !tubeShown && (selectedTab == AppScreenTab.Home || selectedTab == AppScreenTab.AniDrama)
         }
         // Read handed back to Watch or Ani-Drama: show exactly that mode, on the tab it was left on
         val mugiRequest by com.nuvio.app.mugi.MugiModeRequest.pending.collectAsStateWithLifecycle()
@@ -808,9 +812,10 @@ internal fun MainTabsDestination(
                 }
 
                 if (shortsShown) com.nuvio.app.features.shorts.ShortsScreen()
+                if (tubeShown) com.nuvio.app.features.tube.TubeScreen()
 
                 if (mugi) {
-                    androidx.compose.runtime.LaunchedEffect(selectedTab, shortsShown) { com.nuvio.app.readmode.FenrirBarScroll.reset() }
+                    androidx.compose.runtime.LaunchedEffect(selectedTab, shortsShown, tubeShown) { com.nuvio.app.readmode.FenrirBarScroll.reset() }
                     val mugiArt = com.nuvio.app.mugi.rememberMugiArt()
                     val inAni = mugiMode == com.nuvio.app.mugi.MugiMode.ANI_DRAMA
                     val mugiListIcon = org.jetbrains.compose.resources.painterResource(Res.drawable.sidebar_library)
@@ -838,22 +843,33 @@ internal fun MainTabsDestination(
                         val mugiItemsFor: (com.nuvio.app.mugi.MugiMode) -> List<com.nuvio.app.mugi.MugiNavItem> = { m ->
                             val ani = m == com.nuvio.app.mugi.MugiMode.ANI_DRAMA
                             val here = m == mugiMode
+                            val home = here && (selectedTab == AppScreenTab.Home || selectedTab == AppScreenTab.AniDrama)
+                            // in Tube: one of its own pages, from any tab
+                            val tube: (com.nuvio.app.features.tube.TubeNav.Page) -> Unit = { page ->
+                                if (tubeShown) com.nuvio.app.features.tube.TubeNav.go(page)
+                                else {
+                                    com.nuvio.app.features.tube.TubeNav.page.value = page
+                                    onTabSelected(if (ani && aniDramaAvailable) AppScreenTab.AniDrama else AppScreenTab.Home)
+                                }
+                            }
                             listOf(
                                 com.nuvio.app.mugi.MugiNavItem(
                                     label = mugiHomeLabel,
-                                    selected = here && (selectedTab == AppScreenTab.Home || selectedTab == AppScreenTab.AniDrama),
+                                    selected = home && (!inTube || tubePage == com.nuvio.app.features.tube.TubeNav.Page.HOME),
                                     // Home is the home of the world you're in: in Shorts, the top of the Shorts page
                                     onClick = {
-                                        if (shortsShown) com.nuvio.app.features.shorts.ShortsHome.toTop.value++
+                                        if (inTube) tube(com.nuvio.app.features.tube.TubeNav.Page.HOME)
+                                        else if (shortsShown) com.nuvio.app.features.shorts.ShortsHome.toTop.value++
                                         else onTabSelected(if (ani && aniDramaAvailable) AppScreenTab.AniDrama else AppScreenTab.Home)
                                     },
                                     icon = Icons.Filled.Home,
                                 ),
                                 com.nuvio.app.mugi.MugiNavItem(
                                     label = "Search",
-                                    selected = here && selectedTab == AppScreenTab.Search,
+                                    selected = if (inTube) home && tubePage == com.nuvio.app.features.tube.TubeNav.Page.SEARCH else here && selectedTab == AppScreenTab.Search,
                                     onClick = {
-                                        com.nuvio.app.mugi.mugiSearch(
+                                        if (inTube) tube(com.nuvio.app.features.tube.TubeNav.Page.SEARCH)
+                                        else com.nuvio.app.mugi.mugiSearch(
                                             onSearchTab = { onTabSelected(AppScreenTab.Search) },
                                             inWatch = !ani,
                                             onWatchHome = { if (selectedTab != AppScreenTab.Home) onTabSelected(AppScreenTab.Home) },
@@ -863,8 +879,8 @@ internal fun MainTabsDestination(
                                 ),
                                 com.nuvio.app.mugi.MugiNavItem(
                                     label = "My List",
-                                    selected = here && selectedTab == AppScreenTab.Library,
-                                    onClick = { onTabSelected(AppScreenTab.Library) },
+                                    selected = if (inTube) home && tubePage == com.nuvio.app.features.tube.TubeNav.Page.LIST else here && selectedTab == AppScreenTab.Library,
+                                    onClick = { if (inTube) tube(com.nuvio.app.features.tube.TubeNav.Page.LIST) else onTabSelected(AppScreenTab.Library) },
                                     painter = mugiListIcon,
                                 ),
                                 com.nuvio.app.mugi.MugiNavItem(
@@ -933,13 +949,14 @@ internal fun MainTabsDestination(
                         onOpen = tabActions.onPosterClick,
                     )
                 }
-                // Worlds: Watch, Read and Shorts as cards (above the page and the bottom bar)
+                // Worlds: Watch, Read, Shorts and Tube as cards (above the page and the bottom bar)
                 if (mugi && com.nuvio.app.mugi.MugiAether.on) {
                     com.nuvio.app.mugi.MugiWorldsHost(
                         page = worldsPage,
                         onContinue = tabActions.onContinueWatchingClick,
                         onShow = { picked ->
                             com.nuvio.app.mugi.MugiWorlds.show(picked)
+                            if (picked == com.nuvio.app.mugi.MugiWorld.TUBE) com.nuvio.app.features.tube.TubeNav.page.value = com.nuvio.app.features.tube.TubeNav.Page.HOME
                             // from Search, My List or Profile: a picked world opens on its own home
                             if (selectedTab != AppScreenTab.Home && selectedTab != AppScreenTab.AniDrama) {
                                 onTabSelected(if (mugiMode == com.nuvio.app.mugi.MugiMode.ANI_DRAMA && aniDramaAvailable) AppScreenTab.AniDrama else AppScreenTab.Home)

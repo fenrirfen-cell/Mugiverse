@@ -404,12 +404,16 @@ fun ClearWaterBar(
         MugiFoldCinemaDock(
             items = rowFor(shown).items,
             compact = !com.nuvio.app.readmode.FenrirBarScroll.visible,
-            // owner Dec 22: the round button opens the worlds as cards (Watch, Read, Shorts). Home keeps its own job.
+            // owner Dec 22: the round button opens the worlds as cards (Watch, Read, Shorts, Tube). Home keeps its own job.
             switchEnabled = !busy && !popoverOpen,
             onSwitch = { if (!busy) MugiWorlds.openDeck(world) },
             switchLabel = "Worlds",
             switchIcon = Icons.Rounded.ViewCarousel,
-            accent = if (world == MugiWorld.SHORTS) Color(0xFFFF9DB4) else MugiFold.Cyan,
+            accent = when (world) {
+                MugiWorld.SHORTS -> Color(0xFFFF9DB4)
+                MugiWorld.TUBE -> Color(0xFFFFB08A)
+                else -> MugiFold.Cyan
+            },
         )
     }
     if (!foldDock) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.Bottom) {

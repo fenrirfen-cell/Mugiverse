@@ -2,7 +2,7 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build. Keep it to at most 4 short points (only the first 4 are shown).
 
-- No more chipmunk voice: the pitch of your phone's voice is back to normal, and natural voices always keep their own
-- Changing the speed, pitch or voice while a novel is read works right away. Before, nothing changed until the next chapter
-- Your phone's voice is now the one you picked in Android's settings. Its pitch is in Listen, then Voices
-- Shorts tabs: keep up to 5 shorts open and tap to switch. Tap + to open another
+- New world: Tube. Follow YouTube channels and see their new videos in one place. Tap Worlds, then Tube
+- Tube has its own Search and My List in the bottom bar, and you can paste a YouTube link in Search
+- Under a video: Just listen (sound goes on when you leave), My List and Small window
+- Hold a channel to stop following it, or hold the big card to take a video off it

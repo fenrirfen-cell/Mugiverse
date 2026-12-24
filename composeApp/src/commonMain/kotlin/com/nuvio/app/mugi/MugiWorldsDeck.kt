@@ -83,6 +83,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.compose.AsyncImage
 import com.nuvio.app.features.shorts.ShortsBridge
 import com.nuvio.app.features.shorts.ShortsStore
+import com.nuvio.app.features.tube.TubeBridge
+import com.nuvio.app.features.tube.TubeRules
+import com.nuvio.app.features.tube.TubeStore
 import com.nuvio.app.features.watchprogress.ContinueWatchingItem
 import com.nuvio.app.readmode.ReadModeBridge
 import com.nuvio.app.voyage.PrivacySurface
@@ -96,6 +99,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.worlds_read
 import nuvio.composeapp.generated.resources.worlds_shorts
+import nuvio.composeapp.generated.resources.worlds_tube
 import nuvio.composeapp.generated.resources.worlds_watch
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
@@ -122,6 +126,7 @@ internal class WorldCard(
 private val Sky = Color(0xFF74DAFB)
 private val Gold = Color(0xFFFFD78C)
 private val Pink = Color(0xFFFE94D0)
+private val Orange = Color(0xFFFF9A6B)
 private val Ink = Color(0xFF12081F)
 
 @Composable
@@ -130,6 +135,7 @@ private fun worldCards(worlds: List<MugiWorld>, onContinue: ((ContinueWatchingIt
     val reading by VoyageData.readSnapshot.collectAsState()
     val privacy by ReadingPrivacy.state.collectAsState()
     val shorts by ShortsStore.state.collectAsState()
+    val tube by TubeStore.state.collectAsState()
     return worlds.map { w ->
         when (w) {
             MugiWorld.WATCH -> {
@@ -166,6 +172,16 @@ private fun worldCards(worlds: List<MugiWorld>, onContinue: ((ContinueWatchingIt
                     title = d?.title ?: "Short dramas", line = d?.let { it.episode ?: it.site }, progress = null,
                     image = if (d != null) d.image else shorts.saved.firstOrNull { it.image != null }?.image, art = Res.drawable.worlds_shorts, action = if (d == null) "Open" else "Carry on",
                     carryOn = d?.let { x -> { ShortsBridge.open?.invoke(x.url, x.site); Unit } },
+                )
+            }
+            MugiWorld.TUBE -> {
+                val t = tube.carryOn
+                WorldCard(
+                    w, Orange, listOf(Color(0xFFB7502F), Color(0xFF6B2618), Color(0xFF1C0B06)),
+                    title = t?.video?.title ?: "Your YouTube channels", line = t?.let { TubeRules.left(it.position, it.length) }?.ifEmpty { null },
+                    progress = t?.takeIf { it.length > 0 }?.let { it.position.toFloat() / it.length },
+                    image = t?.video?.picture, art = Res.drawable.worlds_tube, action = if (t == null) "Open" else "Resume",
+                    carryOn = t?.let { x -> { TubeBridge.open?.invoke(x.video); Unit } },
                 )
             }
         }
@@ -206,6 +222,7 @@ private fun WorldsDeck(
 
     LaunchedEffect(Unit) {
         ShortsStore.ensureLoaded()
+        TubeStore.ensureLoaded()
         ReadingPrivacy.current()
         VoyageData.refreshRead()
         launch { if (rise.value < 1f) rise.animateTo(1f, tween(320, easing = Settle)) }

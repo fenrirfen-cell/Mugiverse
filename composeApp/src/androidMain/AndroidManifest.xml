@@ -15,7 +15,16 @@
             android:exported="false"
             android:hardwareAccelerated="true"
             android:theme="@android:style/Theme.Material.NoActionBar" />
-        <!-- MugiVerse Shorts: background listening -->
+        <!-- MugiVerse Tube: a YouTube video inside the app, also in a small window -->
+        <activity
+            android:name="com.nuvio.app.features.tube.TubeWatchActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode"
+            android:exported="false"
+            android:hardwareAccelerated="true"
+            android:launchMode="singleTop"
+            android:supportsPictureInPicture="true"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <!-- MugiVerse Shorts and Tube: background listening -->
         <service
             android:name="com.nuvio.app.features.shorts.ShortsListenService"
             android:exported="false"

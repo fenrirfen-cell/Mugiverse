@@ -1,6 +1,7 @@
 package com.nuvio.app.mugi
 
 import com.nuvio.app.features.shorts.ShortsBridge
+import com.nuvio.app.features.tube.TubeBridge
 import com.nuvio.app.voyage.VoyageBridge
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -12,12 +13,12 @@ import kotlin.math.round
  * MugiVerse's worlds (owner, Dec 22). The round button in the bottom bar opens them as cards; Home stays the home of
  * the world you're in. A new world is one more entry here plus its card in [MugiWorldsHost]: nothing else moves.
  */
-enum class MugiWorld(val title: String) { WATCH("Watch"), READ("Read"), SHORTS("Shorts") }
+enum class MugiWorld(val title: String) { WATCH("Watch"), READ("Read"), SHORTS("Shorts"), TUBE("Tube") }
 
 object MugiWorlds {
     private const val KEY = "mugi_world"
 
-    /** The world Cinema's screen shows: Watch or Shorts. (Read has its own screen, with its own lock.) */
+    /** The world Cinema's screen shows: Watch, Shorts or Tube. (Read has its own screen, with its own lock.) */
     private val _current = MutableStateFlow(MugiWorld.WATCH)
     val current: StateFlow<MugiWorld> = _current.asStateFlow()
 
@@ -31,12 +32,14 @@ object MugiWorlds {
 
     private var restored = false
 
-    /** Once per start: back in Shorts if that's where you were (only when the app opens on "Last used"). */
+    /** Once per start: back in Shorts or Tube if that's where you were (only when the app opens on "Last used"). */
     fun restore() {
         if (restored) return
         restored = true
         val saved = runCatching { VoyageBridge.load(KEY) }.getOrNull()
-        if (saved == MugiWorld.SHORTS.name && MugiStartup.value == MugiStartup.Start.LAST && ShortsBridge.available) _current.value = MugiWorld.SHORTS
+        if (MugiStartup.value != MugiStartup.Start.LAST) return
+        if (saved == MugiWorld.SHORTS.name && ShortsBridge.available) _current.value = MugiWorld.SHORTS
+        if (saved == MugiWorld.TUBE.name && TubeBridge.available) _current.value = MugiWorld.TUBE
     }
 
     fun show(world: MugiWorld) {
@@ -60,6 +63,7 @@ object MugiWorlds {
             MugiWorld.WATCH -> true
             MugiWorld.READ -> readAvailable
             MugiWorld.SHORTS -> ShortsBridge.available
+            MugiWorld.TUBE -> TubeBridge.available
         }
     }
 

@@ -47,6 +47,8 @@ internal interface ShortsListener {
     val site: String
     val playing: Boolean
     val maySkip: Boolean
+    /** The screen a tap on the notification goes back to (Tube has its own). */
+    val opens: Class<out android.app.Activity> get() = ShortsWatchActivity::class.java
     fun toggle()
     fun skip(seconds: Int)
     /** Closed from the notification, or paused for a long time. */
@@ -67,7 +69,7 @@ class ShortsListenService : Service() {
     override fun onCreate() {
         super.onCreate()
         running = this
-        session = MediaSession(this, "MugiVerse Shorts").apply {
+        session = MediaSession(this, "MugiVerse listening").apply {
             setCallback(object : MediaSession.Callback() {
                 override fun onPlay() { page?.let { if (!it.playing) it.toggle() } }
                 override fun onPause() { page?.let { if (it.playing) it.toggle() } }
@@ -135,7 +137,7 @@ class ShortsListenService : Service() {
             Notification.Builder(this)
         }
         val open = PendingIntent.getActivity(
-            this, 0, Intent(this, ShortsWatchActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            this, 0, Intent(this, p.opens).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         b.setSmallIcon(com.nuvio.app.R.drawable.ic_notification_small).setContentTitle(p.title).setContentText(p.site)

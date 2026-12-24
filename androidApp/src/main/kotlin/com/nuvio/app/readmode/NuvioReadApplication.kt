@@ -133,6 +133,7 @@ class NuvioReadApplication : App() {
         com.nuvio.app.mugi.timer.MugiTimerAndroid.install(this)
         EmbeddedHost.readerTimer = { menu -> com.nuvio.app.mugi.timer.MugiTimerFloat(menuVisible = menu, reading = true) }
         runCatching { com.nuvio.app.features.shorts.ShortsAndroid.install(this, modes::startFromCurrent) }
+        runCatching { TubeWiring.install(this, modes::startFromCurrent) }
         // Debrid at home: how this phone is called on your other devices
         com.nuvio.app.features.debrid.DebridTurns.deviceName = {
             runCatching { android.provider.Settings.Global.getString(contentResolver, android.provider.Settings.Global.DEVICE_NAME) }.getOrNull()

@@ -1,0 +1,201 @@
+package com.nuvio.app.features.tube
+
+import com.nuvio.app.voyage.VoyageBridge
+import com.nuvio.app.voyage.nowMs
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+@Serializable
+data class TubeChannel(val url: String, val name: String, val image: String? = null) {
+    val key: String get() = TubeRules.channelKey(url)
+}
+
+@Serializable
+data class TubeVideo(
+    val id: String,
+    val title: String,
+    val channel: String = "",
+    val channelUrl: String = "",
+    /** 0 = not known yet, or live. */
+    val seconds: Long = 0,
+    /** When it came out, as well as YouTube tells ("3 days ago"); 0 = not known. */
+    val at: Long = 0,
+) {
+    val picture: String get() = TubeRules.picture(id)
+    fun isFrom(c: TubeChannel): Boolean = channelUrl.isNotEmpty() && TubeRules.channelKey(channelUrl) == c.key
+}
+
+/** A video you started, and the second you stopped at. */
+@Serializable
+data class TubeWatched(val video: TubeVideo, val position: Long = 0, val length: Long = 0) {
+    val unfinished: Boolean get() = TubeRules.unfinished(position, length)
+}
+
+@Serializable
+data class TubeData(
+    val channels: List<TubeChannel> = emptyList(),
+    val saved: List<TubeVideo> = emptyList(),
+    /** Newest first, one entry per video. */
+    val watched: List<TubeWatched> = emptyList(),
+    /** "Just listen": the sound goes on when you leave the app or turn the screen off. */
+    val listen: Boolean = false,
+) {
+    val carryOn: TubeWatched? get() = watched.firstOrNull { it.unfinished }
+
+    fun follows(channelUrl: String): Boolean = channelUrl.isNotEmpty() && TubeRules.channelKey(channelUrl).let { k -> channels.any { it.key == k } }
+
+    fun withChannel(c: TubeChannel): TubeData = if (follows(c.url)) withDetails(c) else copy(channels = channels + c)
+
+    /** A newer name or picture of a channel you follow; its place stays. */
+    fun withDetails(c: TubeChannel): TubeData =
+        copy(channels = channels.map { if (it.key == c.key) it.copy(name = c.name.ifBlank { it.name }, image = c.image ?: it.image) else it })
+
+    fun withoutChannel(url: String): TubeData = TubeRules.channelKey(url).let { k -> copy(channels = channels.filterNot { it.key == k }) }
+
+    fun isSaved(id: String): Boolean = saved.any { it.id == id }
+
+    fun toggled(v: TubeVideo): TubeData = if (isSaved(v.id)) copy(saved = saved.filterNot { it.id == v.id }) else copy(saved = (listOf(v) + saved).take(500))
+
+    fun positionOf(id: String): Long = watched.firstOrNull { it.video.id == id }?.takeIf { it.unfinished }?.position ?: 0
+
+    fun at(v: TubeVideo, position: Long, length: Long): TubeData =
+        copy(watched = (listOf(TubeWatched(v.copy(seconds = if (length > 0) length else v.seconds), position, length)) + watched.filterNot { it.video.id == v.id }).take(100))
+
+    fun withoutWatched(id: String): TubeData = copy(watched = watched.filterNot { it.video.id == id })
+}
+
+/** Your channels, My List and where you stopped. On this phone, separately for each profile. */
+object TubeStore {
+    private const val KEY = "mugi_tube"
+    private val json = Json { ignoreUnknownKeys = true }
+    private val _state = MutableStateFlow(TubeData())
+    val state: StateFlow<TubeData> = _state.asStateFlow()
+    private var loaded = false
+
+    fun ensureLoaded() {
+        if (loaded) return
+        loaded = true
+        runCatching { VoyageBridge.load(KEY)?.let { json.decodeFromString(TubeData.serializer(), it) } }.getOrNull()?.let { _state.value = it }
+    }
+
+    private fun change(block: (TubeData) -> TubeData) {
+        ensureLoaded()
+        val next = block(_state.value)
+        if (next == _state.value) return
+        _state.value = next
+        runCatching { VoyageBridge.save(KEY, json.encodeToString(TubeData.serializer(), next)) }
+    }
+
+    fun follow(c: TubeChannel) = change { it.withChannel(c) }
+    fun details(c: TubeChannel) = change { it.withDetails(c) }
+    fun unfollow(url: String) = change { it.withoutChannel(url) }
+    fun toggleSaved(v: TubeVideo) = change { it.toggled(v) }
+    fun at(v: TubeVideo, position: Long, length: Long) = change { it.at(v, position, length) }
+    fun forget(id: String) = change { it.withoutWatched(id) }
+    fun listen(on: Boolean) = change { it.copy(listen = on) }
+}
+
+@Serializable
+data class TubeChannelPage(val channel: TubeChannel, val videos: List<TubeVideo>, val loadedAt: Long = 0)
+
+data class TubeResults(val channels: List<TubeChannel>, val videos: List<TubeVideo>)
+
+/** Filled in by the Android app. Without it (iOS, desktop) Tube isn't offered. */
+object TubeBridge {
+    var open: ((TubeVideo) -> Unit)? = null
+    var search: (suspend (String) -> TubeResults)? = null
+    /** A channel's name, picture and newest videos. */
+    var channel: (suspend (String) -> TubeChannelPage)? = null
+    /** What a pasted link is. */
+    var video: (suspend (String) -> TubeVideo)? = null
+
+    /** All of YouTube, so never for Kids profiles (the same rule as Shorts). */
+    val available: Boolean
+        get() = open != null && !com.nuvio.app.mugi.MugiLocalProfiles.isKids &&
+            runCatching { com.nuvio.app.mugi.MugiLocalProfiles.active()?.isKids }.getOrNull() != true
+}
+
+@Serializable
+data class TubeFeedData(val pages: Map<String, TubeChannelPage> = emptyMap()) {
+    /** New videos of the channels you follow, newest first; of [only] one when you tapped it. */
+    fun videos(channels: List<TubeChannel>, only: String?): List<TubeVideo> =
+        channels.filter { only == null || it.key == only }.flatMap { pages[it.key]?.videos.orEmpty() }
+            .distinctBy { it.id }.sortedByDescending { it.at }.take(60)
+
+    /** More to watch under a video: the same channel first, then your other channels. */
+    fun upNext(video: TubeVideo, channels: List<TubeChannel>, own: List<TubeVideo>): List<TubeVideo> {
+        val same = own.ifEmpty { pages[TubeRules.channelKey(video.channelUrl)]?.videos.orEmpty() }.filterNot { it.id == video.id }.take(4)
+        val others = videos(channels, null).filterNot { v -> v.id == video.id || same.any { it.id == v.id } }
+        return (same + others).take(8)
+    }
+}
+
+/** What's new on your channels. The last lists are kept, so the page opens at once and works through a short outage. */
+object TubeFeed {
+    private const val KEY = "mugi_tube_feed"
+    private const val FRESH = 15 * 60_000L
+    private val json = Json { ignoreUnknownKeys = true }
+    private val _state = MutableStateFlow(TubeFeedData())
+    val state: StateFlow<TubeFeedData> = _state.asStateFlow()
+    val loading = MutableStateFlow(false)
+    /** Channels that didn't load the last time. */
+    val failed = MutableStateFlow<Set<String>>(emptySet())
+    private var loaded = false
+    private val turn = Mutex()
+
+    fun ensureLoaded() {
+        if (loaded) return
+        loaded = true
+        runCatching { VoyageBridge.load(KEY)?.let { json.decodeFromString(TubeFeedData.serializer(), it) } }.getOrNull()?.let { _state.value = it }
+    }
+
+    suspend fun refresh(channels: List<TubeChannel>, force: Boolean = false) {
+        val ask = TubeBridge.channel ?: return
+        ensureLoaded()
+        turn.withLock {
+            val now = nowMs()
+            val due = channels.filter { force || now - (_state.value.pages[it.key]?.loadedAt ?: 0) !in 0..FRESH }
+            if (due.isEmpty()) return
+            loading.value = true
+            try {
+                val gate = Semaphore(3)
+                val wrong = coroutineScope {
+                    due.map { c ->
+                        async {
+                            gate.withPermit {
+                                try {
+                                    val page = ask(c.url)
+                                    _state.update { d -> d.copy(pages = d.pages + (c.key to page.copy(videos = page.videos.take(20), loadedAt = nowMs()))) }
+                                    TubeStore.details(page.channel.copy(url = c.url))
+                                    null
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    c.key
+                                }
+                            }
+                        }
+                    }.awaitAll().filterNotNull().toSet()
+                }
+                failed.value = wrong
+            } finally {
+                loading.value = false
+            }
+            val mine = TubeStore.state.value.channels.map { it.key }.toSet()
+            _state.update { d -> d.copy(pages = d.pages.filterKeys { it in mine }) }
+            runCatching { VoyageBridge.save(KEY, json.encodeToString(TubeFeedData.serializer(), _state.value)) }
+        }
+    }
+}
