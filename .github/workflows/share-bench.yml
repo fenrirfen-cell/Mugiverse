@@ -2,6 +2,8 @@ name: share-bench
 on:
   push:
     branches: [feature/share-bench]
+permissions:
+  contents: write
 jobs:
   bench:
     runs-on: ubuntu-latest
@@ -26,6 +28,9 @@ jobs:
           ram-size: 4096M
           emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim
           script: bash sharebench/run.sh
-      - uses: actions/upload-artifact@v4
+      - name: Keep the pictures
         if: always()
-        with: { name: bench, path: out }
+        run: |
+          mkdir shots && cp out/*.jpg out/log.txt shots/ || true
+          cd shots && git init -q && git checkout -qb shots && git add -A && git -c user.name=bench -c user.email=bench@example.com commit -qm shots
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" shots:feature/share-bench-shots
