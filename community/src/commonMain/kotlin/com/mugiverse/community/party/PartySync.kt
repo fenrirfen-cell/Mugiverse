@@ -57,6 +57,8 @@ object PartySync {
     const val MEASURES_FIRST = 2
     /** On pause everyone stands on the same picture. */
     const val PAUSED_EXACT_MS = 30L
+    /** Still this far off after that: a few more tries, then leave it. */
+    const val PAUSED_NEAR_MS = 150L
     const val PAUSED_TOLERANCE_MS = 500L
     const val REJOIN_GAP_MS = 2_000L
     const val SEEK_SETTLE_MS = 1_500L
@@ -100,7 +102,15 @@ class PartyClock(private val timeSource: TimeSource = TimeSource.Monotonic) {
 
     fun addSample(serverMs: Long, sentAt: TimeMark) {
         val roundTripMs = sentAt.elapsedNow().inWholeMilliseconds.coerceAtLeast(0L)
-        if (roundTripMs > bestRoundTripMs) return
+        val mark = anchorMark
+        val server = anchorServerMs
+        if (mark != null && server != null) {
+            val age = mark.elapsedNow().inWholeMilliseconds
+            // the two clocks drift apart a little (about 0.1 s in 20 minutes), so an old good answer slowly counts less
+            val apart = abs(serverMs + roundTripMs / 2 - (server + age))
+            val changed = apart > roundTripMs / 2 + bestRoundTripMs / 2 + 100L
+            if (!changed && roundTripMs > bestRoundTripMs + age / 10_000L) return
+        }
         bestRoundTripMs = roundTripMs
         anchorServerMs = serverMs + roundTripMs / 2
         anchorMark = timeSource.markNow()
@@ -135,6 +145,7 @@ class SyncDriver {
     private var fresh = true
     /** The paused state this video was already put on the exact picture for. */
     private var pausedAt: Long? = null
+    private var pausedTries = 0
     var behind: Boolean = false
         private set
     /** After [step], host only: the party's position should become this. */
@@ -191,6 +202,7 @@ class SyncDriver {
         if (state.seq != lastSeq) {
             val first = lastSeq == null
             lastSeq = state.seq
+            pausedTries = 0
             recent.clear()
             fresh = true
             if (nudging != null && state.playing) {
@@ -234,8 +246,10 @@ class SyncDriver {
         if (!state.playing) {
             val far = abs(player.positionMs - expected)
             // once to the exact picture (some videos can only stop near it); after that only when really off
-            if (settled && (far > PartySync.PAUSED_TOLERANCE_MS || far > PartySync.PAUSED_EXACT_MS && pausedAt != state.seq)) {
+            val again = far > PartySync.PAUSED_TOLERANCE_MS || far > PartySync.PAUSED_NEAR_MS && pausedTries < 3
+            if (settled && (again || far > PartySync.PAUSED_EXACT_MS && pausedAt != state.seq)) {
                 pausedAt = state.seq
+                pausedTries++
                 clearNudge(state, out)
                 out += PlayerCommand.SeekTo(expected)
             }

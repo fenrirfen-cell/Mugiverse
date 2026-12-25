@@ -121,6 +121,9 @@ class WatchPartySession(
     private var lastSeekMark: TimeMark? = null
     /** The server understands when a position was measured (it says so when connecting). */
     private var stamps = false
+    /** How long this device's video takes to play again after a jump: a usual one at first, then learned from the last ones. */
+    private var seekLead = 450L
+    private var leadLearned = false
     private var reactionSeq = 0L
     private var gathering: TimeMark? = null
     private var gatherFor: Pair<Int, Int>? = null
@@ -156,12 +159,18 @@ class WatchPartySession(
      * [moving]: the video plays on while this message travels. The server hears when the position was true ([serverNow]);
      * a server that doesn't know that yet gets the position it will have on arrival.
      */
-    private fun control(action: String, positionMs: Long? = null, moving: Boolean = false) = send(buildJsonObject {
+    private fun control(action: String, positionMs: Long? = null, moving: Boolean = false) {
+        onTheWay++
+        send(buildJsonObject {
         put("t", "control"); put("action", action)
         val stamped = moving && stamps && clock.isSynced
         positionMs?.let { put("positionMs", if (moving && !stamped) it + clock.oneWayMs else it) }
         if (stamped) put("at", serverNow())
-    })
+        })
+    }
+
+    /** Your changes the server hasn't answered: with two quick taps, the answer to the first says nothing about the second. */
+    private var onTheWay = 0
 
     /** Joining a party that's already playing: where to start, and what to look for. */
     val hasPlayer: Boolean get() = player != null
@@ -227,6 +236,7 @@ class WatchPartySession(
         _view.update { it.copy(waitingFor = null) }
         val p = player ?: return
         if (!waiting || !_view.value.isHost || !verified(p.snapshot())) return
+        acted()
         p.apply(PlayerCommand.Play)
         play(p.snapshot().positionMs)
     }
@@ -271,6 +281,7 @@ class WatchPartySession(
             send(buildJsonObject { put("t", "ask"); put("what", what) })
             return true
         }
+        acted()
         val synced = verified(player?.snapshot())
         val at = (if (synced) player?.snapshot()?.positionMs?.minus(driver.offsetMs) else null) ?: positionNow() ?: return false
         if (what == ASK_PAUSE) {
@@ -322,20 +333,62 @@ class WatchPartySession(
         _view.update { it.copy(behindMs = null, notice = null) }
     }
     /**
+     * You just used a button, and the server hasn't answered yet: until then the party's last word is older than yours.
+     * Without this, a tap on pause was undone for a moment (the party was still "playing"), and the picture went on.
+     */
+    private var actedAt: TimeMark? = null
+    private var actedSeq = 0L
+    private var retold = false
+    private var hangUp: (() -> Unit)? = null
+    private fun acted() {
+        if (!_view.value.canControl) return
+        actedAt = timeSource.markNow()
+        actedSeq = _view.value.state?.seq ?: 0L
+        retold = false
+    }
+
+    /** Connected again: what you did meanwhile, unless someone changed something since. */
+    private fun tellAgain(state: PartyState?) {
+        if (actedAt == null) return
+        actedAt = timeSource.markNow()
+        val snapshot = player?.snapshot()
+        if (state == null || state.seq != actedSeq || !verified(snapshot) || snapshot == null || !_view.value.canControl) {
+            actedAt = null
+            return
+        }
+        val at = (snapshot.positionMs - driver.offsetMs).coerceAtLeast(0L)
+        if (snapshot.isPlaying) play(at) else pause(at)
+    }
+
+    private fun answered(state: PartyState): Boolean {
+        val at = actedAt ?: return true
+        if (!_view.value.connected) return false
+        if (onTheWay <= 0) actedAt = null
+        else if (at.elapsedNow().inWholeMilliseconds > UNANSWERED_MS) {
+            // no answer at all: this connection is dead, and what you did went nowhere. A new one, and tell it again (see hello)
+            if (retold) { actedAt = null; retold = false } else { retold = true; hangUp?.invoke() }
+        }
+        return actedAt == null
+    }
+
+    /**
      * The app's player reports what the viewer did with its own controls. The host's actions go
      * to the party; a viewer without control simply falls behind and can rejoin.
      */
     fun onLocalPlay(positionMs: Long) {
+        acted()
         val v = _view.value
         if (v.canControl) play(positionMs) else rejoin()
     }
 
     fun onLocalPause(positionMs: Long) {
+        acted()
         val v = _view.value
         if (v.canControl) pause(positionMs) else driver.goBehind()
     }
 
     fun onLocalSeek(positionMs: Long) {
+        acted()
         val v = _view.value
         if (v.canControl) seek(positionMs) else driver.goBehind()
     }
@@ -373,8 +426,6 @@ class WatchPartySession(
             var lastHeartbeat = timeSource.markNow()
             var holding = false
             var lastAlign: TimeMark? = null
-            // how long this video takes to play again after a jump (learned from the last ones)
-            var seekLead = 0L
             var seekStarted: TimeMark? = null
             var seekLoaded = false
             var hostLoadingSince: TimeMark? = null
@@ -402,6 +453,10 @@ class WatchPartySession(
                         _view.update { it.copy(unsupported = null) }
                         lastStatus = null
                     }
+                    if (!answered(state)) {
+                        delay(TICK_MS / 2)
+                        continue
+                    }
                     startNextWhenReady()
                     gather(state, snapshot)
                     val v = _view.value
@@ -410,7 +465,8 @@ class WatchPartySession(
                         if (snapshot.isLoading) seekLoaded = true
                         else if (seekLoaded || took > 1_000L) {
                             val cost = if (seekLoaded) took.coerceAtMost(PartySync.MAX_SEEK_LEAD_MS) else 0L
-                            seekLead = if (seekLead == 0L) cost else (seekLead + cost) / 2
+                            seekLead = if (!leadLearned) cost else (seekLead + cost) / 2
+                            leadLearned = true
                             seekStarted = null
                         }
                     }
@@ -538,25 +594,29 @@ class WatchPartySession(
                 opener.open("/v1/parties/$partyId/live") {
                     val opened = timeSource.markNow()
                     steady = { opened.elapsedNow().inWholeMilliseconds > 10_000L }
-                    clock.reset()
                     pendingSync.clear()
                     _view.update { it.copy(connected = true, notice = null) }
                     val ws = this
+                    hangUp = { ws.cancel() }
+                    // buttons used while offline: what they came to is told once connected (tellAgain), not each of them
+                    val keep = generateSequence { sendQueue.tryReceive().getOrNull() }.filterNot { "\"t\":\"control\"" in it }.toList()
+                    keep.forEach { sendQueue.trySend(it) }
+                    onTheWay = 0
                     var heard = timeSource.markNow()
                     val sender = launch { for (text in this@WatchPartySession.sendQueue) send(Frame.Text(text)) }
                     val keepAlive = launch {
                         // Clock samples: a quick burst, then one every two minutes. Keep-alive pings are
                         // answered by Cloudflare without waking the party (no billed duration).
-                        for (n in 1..5) {
+                        for (n in 1..10) {
                             sample(n)
                             delay(300)
                         }
-                        var n = 6
+                        var n = 11
                         while (isActive) {
                             delay(PING_MS)
                             val asked = timeSource.markNow()
                             send(Frame.Text("ping")) // answered by the server without waking the party
-                            if (n % 6 == 0) sample(n)
+                            if (n % 12 == 0) sample(n)
                             n++
                             // a connection can die without a word (another Wi-Fi, a phone that slept): don't wait for minutes
                             delay(ANSWER_MS)
@@ -620,9 +680,11 @@ class WatchPartySession(
                 stamps = msg["stamps"]?.jsonPrimitive?.content == "true"
                 driver.reset()
                 _view.update { it.copy(state = state, presence = presence ?: it.presence, you = msg["you"]?.jsonPrimitive?.content ?: it.you) }
+                tellAgain(state)
             }
             "state" -> {
                 val state = msg["state"]?.let { json.decodeFromJsonElement(PartyState.serializer(), it) } ?: return
+                if (state.by == _view.value.you && msg["action"]?.jsonPrimitive?.content.let { it == "play" || it == "pause" || it == "seek" } && onTheWay > 0) onTheWay--
                 val current = _view.value.state
                 if (current != null && state.seq < current.seq) return
                 val notice = when (msg["action"]?.jsonPrimitive?.content) {
@@ -667,7 +729,10 @@ class WatchPartySession(
                     if (typingSeen[from] == mark) stoppedTyping(from)
                 }
             }
-            "error" -> _view.update { it.copy(notice = msg["message"]?.jsonPrimitive?.content) }
+            "error" -> {
+                if (onTheWay > 0) onTheWay-- // refused: not coming
+                _view.update { it.copy(notice = msg["message"]?.jsonPrimitive?.content) }
+            }
             "ended" -> _view.update { it.copy(ended = true, state = it.state?.copy(ended = true, playing = false)) }
             "kicked" -> _view.update { it.copy(removed = true) }
         }
@@ -689,8 +754,10 @@ class WatchPartySession(
         const val MAX_OFFSET_MS = 60_000L
         const val TICK_MS = 250L
         const val HEARTBEAT_MS = 120_000L
-        const val PING_MS = 20_000L
-        const val ANSWER_MS = 6_000L
+        const val PING_MS = 10_000L
+        const val ANSWER_MS = 5_000L
+        /** A change that got no answer after this long never arrived. */
+        const val UNANSWERED_MS = 2_500L
     }
 }
 
