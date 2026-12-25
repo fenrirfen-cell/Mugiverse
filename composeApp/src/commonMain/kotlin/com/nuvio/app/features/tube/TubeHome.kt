@@ -83,6 +83,7 @@ import com.nuvio.app.features.shorts.UpdateSheet
 import com.nuvio.app.features.shorts.label
 import com.nuvio.app.features.updater.AppUpdaterPlatform
 import com.nuvio.app.readmode.FenrirAppUpdates
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -186,7 +187,38 @@ internal fun TubeHome() {
     val rest = forYou.videos.drop(large.size)
 
     val list = rememberLazyListState()
-    val refresh: () -> Unit = { again++ }
+    val renew = rememberTubeRefresh()
+    val looking by rememberUpdatedState(chip to picked)
+    val refresh: () -> Unit = {
+        renew.go {
+            val (here, one) = looking
+            TubeBridge.checkSignIn?.invoke()
+            val account = TubeBridge.signedIn.value
+            when (here) {
+                FOR_YOU -> coroutineScope {
+                    val before = TubeForYou.state.value.videos
+                    val job = launch {
+                        // without an account the picks also come from your channels
+                        if (!account) TubeFeed.refresh(TubeStore.state.value.channels, force = true)
+                        TubeForYou.start(force = true)
+                    }
+                    // the circle goes as soon as there's something new; the rows about what you watched follow by themselves
+                    while (job.isActive && TubeForYou.state.value.videos === before) delay(150)
+                    val news = TubeForYou.state.value.videos !== before
+                    job.cancel()
+                    news || TubeForYou.justNow()
+                }
+                FOLLOWING -> coroutineScope {
+                    val mineToo = if (account) launch { TubeSubs.refresh(force = true) } else null
+                    val asked = (TubeStore.state.value.channels + listOfNotNull(one)).distinctBy { it.key }
+                    TubeFeed.refresh(asked, force = true)
+                    mineToo?.join()
+                    (account && !TubeSubs.state.value.failed) || asked.isEmpty() || asked.any { it.key !in TubeFeed.failed.value }
+                }
+                else -> orNull { TubeForYou.shelf(if (here == MUSIC) "music" else "gaming", force = true) }?.takeIf { it.isNotEmpty() }?.also { if (looking.first == here) shelf = here to it } != null
+            }
+        }
+    }
     LaunchedEffect(Unit) {
         val seen = TubeNav.toTop.value
         TubeNav.toTop.collect {
@@ -232,6 +264,7 @@ internal fun TubeHome() {
         val cardWidth = minOf(340.dp, maxWidth * 0.8f)
         TubeWash(tint, Modifier.fillMaxSize())
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        TubePull(renew, top + 104.dp, refresh) {
         LazyColumn(
             state = list, modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = top + 112.dp, bottom = MugiBarSpace.height.value + 20.dp),
@@ -315,6 +348,7 @@ internal fun TubeHome() {
                     else -> cards(now.second.orEmpty(), across)
                 }
             }
+        }
         }
         // the name goes away when you scroll; the tabs and the clock stay readable
         val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 40 } }

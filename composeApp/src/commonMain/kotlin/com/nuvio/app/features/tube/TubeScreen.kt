@@ -122,16 +122,18 @@ fun TubeScreen(modifier: Modifier = Modifier) {
 
 /** Search, History and Saved: a list on the colors of [tint], with the clock always readable. */
 @Composable
-private fun Page(tint: String?, content: LazyListScope.() -> Unit) {
+private fun Page(tint: String?, onRefresh: (suspend () -> Boolean)? = null, content: LazyListScope.() -> Unit) {
     LaunchedEffect(tint) { TubeNav.tint.value = tint }
     val list = rememberLazyListState()
     LaunchedEffect(Unit) {
         val seen = TubeNav.toTop.value
         TubeNav.toTop.collect { if (it != seen) list.animateScrollToItem(0) }
     }
+    val renew = rememberTubeRefresh()
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     Box(Modifier.fillMaxSize()) {
         TubeWash(tint, Modifier.fillMaxWidth().fillMaxHeight(0.6f))
+        val page: @Composable () -> Unit = {
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize().padding(top = top),
@@ -139,6 +141,8 @@ private fun Page(tint: String?, content: LazyListScope.() -> Unit) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
             content = content,
         )
+        }
+        if (onRefresh == null) page() else TubePull(renew, top + 4.dp, { renew.go(onRefresh) }) { page() }
     }
 }
 
@@ -246,7 +250,9 @@ private fun TubeHistory() {
         val there = yours.rows.map { it.video.id }.toSet()
         data.watched.filter { it.at > 0 && VoyageBridge.localDay(it.at) == today && it.video.id !in there }.map { it.video }
     }
-    Page(days.firstOrNull()?.second?.firstOrNull()?.video?.tint) {
+    // without an account there's nothing to ask for: the list is your own
+    val renew: suspend () -> Boolean = { TubeMine.refresh(force = true); !TubeMine.history.value.failed }
+    Page(days.firstOrNull()?.second?.firstOrNull()?.video?.tint, renew.takeIf { signedIn }) {
         item(key = "title") { Heading("History", 28) }
         if (signedIn && yours.failed) item(key = "failed") {
             Note("Your YouTube history didn't load. Below is what you watched in MugiTube." + if (yours.why.isEmpty()) "" else "\nReason: ${yours.why}", "Try again", TubeMine.page(TubeMine.HISTORY)) { scope.launch { if (yours.rows.isEmpty()) TubeMine.refresh(force = true) else TubeMine.more() } }

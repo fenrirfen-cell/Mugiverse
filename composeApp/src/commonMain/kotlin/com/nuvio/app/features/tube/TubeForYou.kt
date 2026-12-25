@@ -93,6 +93,9 @@ object TubeForYou {
 
     private fun keep(s: State) { runCatching { VoyageBridge.save(KEY, json.encodeToString(Kept.serializer(), Kept(s.videos.take(60), s.yours, s.music))) } }
 
+    /** YouTube answered just now. */
+    fun justNow(): Boolean = at > 0 && nowMs() - at in 0..30_000L
+
     suspend fun start(force: Boolean = false) = scope.launch { load(force) }.join()
 
     private suspend fun load(force: Boolean) = turn.withLock {
@@ -237,8 +240,8 @@ object TubeForYou {
     private val shelves = mutableMapOf<String, Pair<Long, List<TubeVideo>>>()
 
     /** Music or Gaming. Throws when YouTube doesn't answer. */
-    suspend fun shelf(kind: String): List<TubeVideo> {
-        shelves[kind]?.let { (t, v) -> if (nowMs() - t in 0..FRESH) return v }
+    suspend fun shelf(kind: String, force: Boolean = false): List<TubeVideo> {
+        if (!force) shelves[kind]?.let { (t, v) -> if (nowMs() - t in 0..FRESH) return v }
         val videos = TubeBridge.popular?.invoke(kind).orEmpty()
         if (videos.isNotEmpty()) shelves[kind] = nowMs() to videos
         return videos

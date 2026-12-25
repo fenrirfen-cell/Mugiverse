@@ -202,7 +202,8 @@ private class Endless<T>(private val key: (T) -> Any, private val ask: suspend (
         try {
             val page = orNull { ask(from) }
             if (page == null) failed = true
-            else {
+            // refreshed meanwhile: this was the end of the old list
+            else if (next == from) {
                 items = (items + page.items).distinctBy(key)
                 next = page.more?.takeIf { page.items.isNotEmpty() }
             }
@@ -255,6 +256,22 @@ fun TubeChannelScreen(start: TubeChannel, onBack: () -> Unit, onVideo: (TubeVide
     val c = about?.channel ?: start
     // the way it's written where you follow it stays the same
     val mine = c.copy(url = data.channels.firstOrNull { it.key == start.key }?.url ?: c.url.ifEmpty { start.url })
+    val renew = rememberTubeRefresh()
+    val refresh: () -> Unit = {
+        renew.go {
+            val on = tab
+            val url = mine.url
+            val page = orNull { TubeBridge.about?.invoke(url) }
+            if (page != null) { about = page; videos.first(page.videos) }
+            val rest = when (on) {
+                LIVE -> orNull { TubeBridge.live?.invoke(url) }?.also { live.first(it) } != null
+                LISTS -> orNull { TubeBridge.playlists?.invoke(url) }?.also { lists = it } != null
+                else -> true
+            }
+            (page != null && rest).also { if (it) { failed = false; busy = false } }
+        }
+    }
+    TubePull(renew, WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 4.dp, refresh) {
     LazyColumn(
         Modifier.fillMaxSize().background(tubePage()),
         contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -294,6 +311,7 @@ fun TubeChannelScreen(start: TubeChannel, onBack: () -> Unit, onVideo: (TubeVide
             items(list.items, key = { it.id }) { v -> Box(Modifier.padding(horizontal = 16.dp)) { ShortRow(v, dots(viewsOf(v), TubeRules.ago(v.at, nowMs()))) { onVideo(v) } } }
             item(key = "end-$tab") { End(list) }
         }
+    }
     }
 }
 
