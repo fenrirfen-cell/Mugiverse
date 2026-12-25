@@ -98,6 +98,11 @@ test("push: messages, requests and invitations reach the right people", async ()
 
   await say(a, { sticker: undefined, body: "again" });
   took();
+  const one = (await w.call("GET", "/v1/unread", undefined, b.token)).data;
+  await say(a, { body: "and again" });
+  took();
+  const two = (await w.call("GET", "/v1/unread", undefined, b.token)).data;
+  assert.deepEqual([one.chats, two.chats, two.latest > one.latest], [1, 1, true]);
   const made = await w.call("POST", "/v1/parties", { mediaKey: "tmdb:movie:603", mediaType: "movie", title: "The Matrix", invite: [b.publicId] }, a.token);
   assert.equal(made.status, 201);
   got = took();

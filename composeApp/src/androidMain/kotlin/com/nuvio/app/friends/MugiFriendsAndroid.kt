@@ -124,7 +124,7 @@ object MugiFriendsAndroid {
                         val profile = "p${com.nuvio.app.features.profiles.ProfileRepository.activeProfileId}"
                         val chats = if (u.chats > 0) controller.call { it.conversations() }.filter { it.unread && !it.muted && it.id != controller.openChat } else emptyList()
                         val waiting = chats.map { FriendsWaiting("chat:${it.id}", it.lastActivity) } + invites.map { FriendsWaiting("party:${it.partyId}", it.invitedAt) }
-                        MugiFriendsPush.keepUp(context, profile, controller)
+                        launch { MugiFriendsPush.keepUp(context, profile, controller) } // Google may take its time
                         // Google usually brings it first, with the words: give that a moment before saying it from here
                         if (MugiFriendsPush.works(context) && MugiFriendsNews.hasNews(context, profile, FriendsBridge.badge.value, waiting)) kotlinx.coroutines.delay(4_000)
                         val news = MugiFriendsNews.whileOpen(context, profile, FriendsBridge.badge.value, waiting)
@@ -421,10 +421,17 @@ private class MugiWatchHook(private val controller: CommunityController, private
         .flatMapLatest { s -> s?.view?.map { v -> v.state?.episode?.let { it.season to it.episode } } ?: flowOf(null) }
         .stateIn(scope, SharingStarted.Eagerly, null)
 
+    override val mayInvite: StateFlow<Boolean> = controller.state.map { it is com.mugiverse.community.state.CommunityState.Ready }.stateIn(scope, SharingStarted.Eagerly, false)
+
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    override val mayInvite: StateFlow<Boolean> = kotlinx.coroutines.flow.combine(
-        controller.state, controller.activeParty.flatMapLatest { s -> s?.view?.map { it.ended || it.removed || it.isHost } ?: flowOf(true) },
-    ) { state, free -> free && state is com.mugiverse.community.state.CommunityState.Ready }.stateIn(scope, SharingStarted.Eagerly, false)
+    override val guest: StateFlow<Boolean> = controller.activeParty
+        .flatMapLatest { s -> s?.view?.map { !it.ended && !it.removed && !it.isHost } ?: flowOf(false) }
+        .stateIn(scope, SharingStarted.Eagerly, false)
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    override val company: StateFlow<Boolean> = controller.activeParty
+        .flatMapLatest { s -> s?.view?.map { v -> v.presence.any { it.id != v.you && it.status != "away" } } ?: flowOf(false) }
+        .stateIn(scope, SharingStarted.Eagerly, false)
 
     @Composable
     override fun InviteCard(modifier: Modifier, title: FriendsWatchRequest, positionMs: Long, onClose: () -> Unit) {

@@ -174,6 +174,8 @@ internal class PlayerScreenRuntime(
     /** This player and the party are on the same episode: then the party's "ready" card comes instead of the own countdown. */
     var friendsTogether by mutableStateOf(false)
     var friendsAtNext by mutableStateOf(false)
+    /** What's on here is what the party watches, alone or not. */
+    var friendsMatches by mutableStateOf(false)
     /** The party chat next to (or below) the video, in dp. */
     var friendsChatDp by mutableStateOf(0f)
     /** The cards behind the friends and timer buttons in the top row. */

@@ -190,10 +190,17 @@ internal fun PlayerScreenRuntime.BindFriendsEffects() {
     val c = catalog ?: return
     val partyEpisode by hook.episode.collectAsState()
     val matches = hook.matches(c.first, activeSeasonNumber, activeEpisodeNumber) // looked at again when partyEpisode changes
+    val company by hook.company.collectAsState()
     DisposableEffect(matches) {
-        friendsTogether = matches
-        onDispose { friendsTogether = false }
+        friendsMatches = matches
+        onDispose { friendsMatches = false }
     }
+    // nobody else is watching: the next episode comes by itself, as always. A short drop-out doesn't count as leaving
+    LaunchedEffect(matches, company) {
+        if (matches && !company && friendsTogether) kotlinx.coroutines.delay(20_000)
+        friendsTogether = matches && company
+    }
+    DisposableEffect(Unit) { onDispose { friendsTogether = false } }
     val upNext = nextEpisodeInfo?.takeIf { friendsAtNext }?.let { it.season to it.episode }
     LaunchedEffect(hook, matches, upNext) {
         if (!matches) return@LaunchedEffect

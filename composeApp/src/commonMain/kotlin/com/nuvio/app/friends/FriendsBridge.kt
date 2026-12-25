@@ -203,8 +203,12 @@ interface FriendsWatchHook {
     /** True while this person is in a Watch Together party. */
     val inParty: StateFlow<Boolean>
 
-    /** You may invite people to watch along: signed in, and not a guest in someone else's party. */
+    /** You may invite people to watch along: signed in to Friends. */
     val mayInvite: StateFlow<Boolean>
+    /** You're in someone else's party (perhaps one you joined earlier and never left). */
+    val guest: StateFlow<Boolean>
+    /** Someone else in the party has their player open right now. */
+    val company: StateFlow<Boolean>
 
     /** The card behind the friends button. Inviting starts a party for [title] right where your video is. */
     @Composable

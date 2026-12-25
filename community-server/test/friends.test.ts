@@ -118,7 +118,7 @@ test("direct messages: friends only, one per pair, members only (staff included)
   }
   // Unread counts carry no names or text.
   const unread = await w.call("GET", "/v1/unread", undefined, b.token);
-  assert.deepEqual(unread.data, { requests: 0, chats: 1 });
+  assert.deepEqual([unread.data.requests, unread.data.chats], [0, 1]);
   await w.call("PUT", `/v1/conversations/${dm.id}/read`, undefined, b.token);
   assert.equal((await w.call("GET", "/v1/unread", undefined, b.token)).data.chats, 0);
   // Muted chats don't count.

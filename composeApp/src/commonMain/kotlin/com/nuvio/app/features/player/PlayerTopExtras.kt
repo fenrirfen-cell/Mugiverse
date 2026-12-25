@@ -97,7 +97,9 @@ private fun PlayerScreenRuntime.friendsInviteTitle(): FriendsWatchRequest? {
     if (!FriendsBridge.available) return null
     val may by hook.mayInvite.collectAsState()
     val (key, type, name) = friendsPublic ?: return null
-    if (!may) return null
+    val guest by hook.guest.collectAsState()
+    // the host does the inviting for what you watch together; anything else you watch is yours to share
+    if (!may || guest && friendsMatches) return null
     val season = activeSeasonNumber.takeIf { type != "movie" }
     val episode = activeEpisodeNumber.takeIf { type != "movie" }
     if (type != "movie" && (season == null || episode == null)) return null

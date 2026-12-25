@@ -611,13 +611,16 @@ export const SOCIAL = {
   },
 
   /** Unread counts for the app badge (no names, titles or text). */
-  socialUnread(this: Directory, session: Session): { requests: number; chats: number } {
+  socialUnread(this: Directory, session: Session): { requests: number; chats: number; latest: number } {
+    const waiting = this.sql.exec<Row>(
+      `select count(*) as n, max(c.last_activity) as latest from conversation_members m join conversations c on c.id = m.conversation_id where m.account_id = ? and m.muted = 0 and c.last_activity > m.last_read_at`,
+      session.accountId,
+    )[0];
     return {
       requests: num(this.sql.exec<Row>(`select count(*) as n from friend_requests where to_id = ?`, session.accountId)[0], "n"),
-      chats: num(this.sql.exec<Row>(
-        `select count(*) as n from conversation_members m join conversations c on c.id = m.conversation_id where m.account_id = ? and m.muted = 0 and c.last_activity > m.last_read_at`,
-        session.accountId,
-      )[0], "n"),
+      chats: num(waiting, "n"),
+      // so the small check notices one more message in a chat that already waits
+      latest: num(waiting, "latest"),
     };
   },
 
