@@ -91,4 +91,18 @@ Resync → one person switches to a different source (re-check) → episode chan
 - App open: counts every 15 s, right away when the app opens or Friends signs in. New things become a normal notification (`MugiFriendsNews.whileOpen`), in every world and inside Friends too, except for the chat that's on the screen (`CommunityController.openChat`). Each unread message is news once (`FriendsWaiting`, by the chat's last activity).
 - Counting no longer marks anything as known: before, a message counted while the app was open was never announced.
 - App closed: a check one minute after leaving, then about every 5 minutes, plus the 15 minute safety net. It still asks for counts only (the chat list would show you as active), so a second message in a chat that's already announced stays quiet until you open the app.
-- Really instant while closed needs push (FCM and a server change). Not built.
+- Really instant while closed: see beta 70 below.
+
+## Beta 70: notifications at once, party chat, sync, invite while you watch (owner-approved mockups, Dec 25)
+
+**Push** (`MugiFriendsPush`, `community/.../push/PushMail.kt`, server `src/push.ts`): standard Web Push. The app asks the phone's own Google service for an address that only our server's key may send to (no Google library, project or account), gives it to the server (`PUT /v1/push`), and the server encrypts every notification for that phone (RFC 8291), so Google can't read it. The server makes its own signing key once (settings `push_keys`). A silent "hello" proves it works (`MugiFriendsPush.works`); then the minute checks stop and only the 15 minute one stays. Sent for: private chat messages (not muted, not blocked), screen sharing, friend requests and accepts, party invitations. Signing out, switching Friends off, unlinking a device or deleting the account removes the address. Phones without Google keep the old check.
+- This replaces "a notification never carries a name, a title or a message": the owner chose names and words. Spoiler-marked messages stay covered; the lock screen follows Android's setting (`VISIBILITY_PRIVATE`).
+- `MugiFriendsNotes`: Answer in the notification, Join / Not now ("Not now" keeps the invitation in Friends). Join accepts, connects, and goes straight to finding your own video (`joinInvite`); it waits for "Who's watching?" when the app was closed.
+- No double ones: `pushed:<key>` remembers what Google brought; the open app waits 4 s for it before saying it itself.
+
+**Watch Party** (server needs the same update: `ask`, `typing`, `next`, `next_ready`, control `at`; it says `stamps: true`, otherwise the app uses the old way): `PartySync` / `PartyClock` (measured moments, small speed nudges, learned seek time), quick reconnects, a tap is never undone by an older answer; "Waiting for …" after the host's next episode; `NextUpBar` (everyone says ready); chat beside or below the show with its own see-through keys, ready answers, mic, typing, looks.
+**Invite while you watch**: friends button in the player's top row (`PlayerTopExtras`), only for a public, non-adult title and not while you're a guest. `startPartyHere` + `startFromHere`: the party begins where the host's video is; the host's video never jumps.
+**Timer**: its button is in the same row; it floats only while running with the controls hidden.
+**Screen share**: ends on both sides at once, clears the picture, 1080p for one viewer.
+
+The server in this folder is the live one again (branch `friends-deploy` had moved ahead). Tests: server 125, plus simulated parties outside the repo. Not tried on real phones: Google's delivery, the mic, Samsung's battery rules ("Deep sleeping apps" block every notification).
