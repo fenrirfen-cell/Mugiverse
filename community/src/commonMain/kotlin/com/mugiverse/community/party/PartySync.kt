@@ -47,20 +47,27 @@ interface WatchPartyPlayer {
 }
 
 object PartySync {
-    const val NUDGE_START_MS = 250L
-    const val NUDGE_STOP_MS = 80L
-    const val SEEK_THRESHOLD_MS = 1_500L
+    /** Closer than this is together: nobody hears or sees it, and correcting all the time would be noticed. */
+    const val NUDGE_FROM_MS = 60L
+    /** Further off than this: jump. Up to here a slightly different speed gets there without a break. */
+    const val SEEK_THRESHOLD_MS = 700L
+    /** Measurements that count together, so one odd one changes nothing. */
+    const val MEASURES = 5
+    /** Right after a play, a jump or a new place: fewer, to be together sooner. */
+    const val MEASURES_FIRST = 2
+    /** On pause everyone stands on the same picture. */
+    const val PAUSED_EXACT_MS = 30L
+    /** Still this far off after that: a few more tries, then leave it. */
+    const val PAUSED_NEAR_MS = 150L
     const val PAUSED_TOLERANCE_MS = 500L
-    const val NUDGE_FACTOR = 0.05f
     const val REJOIN_GAP_MS = 2_000L
     const val SEEK_SETTLE_MS = 1_500L
-    const val CORRECTION_INTERVAL_MS = 1_000L
     /** The host is this far from the party's clock: the clock moves, not the host. */
-    const val HOST_ALIGN_MS = 400L
+    const val HOST_ALIGN_MS = 40L
     /** Further than this the host isn't "a bit behind": they just joined, or opened another part of the video. */
     const val HOST_ALIGN_MAX_MS = 30_000L
-    /** Speed changes that didn't help after this many tries (about one a second): jump instead. */
-    const val NUDGE_TRIES = 15
+    /** Speed changes in a row that didn't help: some players or sound systems can't, so jump instead. */
+    const val NUDGE_TRIES = 3
     const val MAX_SEEK_LEAD_MS = 5_000L
 
     fun expectedPositionMs(state: PartyState, serverNowMs: Long, durationMs: Long = 0L): Long {
@@ -69,23 +76,8 @@ object PartySync {
         return if (durationMs > 0L) clamped.coerceAtMost(durationMs) else clamped
     }
 
-    sealed interface Correction {
-        data object InSync : Correction
-        data class Seek(val positionMs: Long) : Correction
-        data class Nudge(val rate: Float) : Correction
-    }
-
-    fun correction(localPositionMs: Long, expectedPositionMs: Long, state: PartyState, nudging: Boolean): Correction {
-        val drift = localPositionMs - expectedPositionMs
-        val distance = abs(drift)
-        if (!state.playing) return if (distance > PAUSED_TOLERANCE_MS) Correction.Seek(expectedPositionMs) else Correction.InSync
-        val threshold = if (nudging) NUDGE_STOP_MS else NUDGE_START_MS
-        return when {
-            distance > SEEK_THRESHOLD_MS -> Correction.Seek(expectedPositionMs)
-            distance > threshold -> Correction.Nudge(state.rate * if (drift > 0L) 1f - NUDGE_FACTOR else 1f + NUDGE_FACTOR)
-            else -> Correction.InSync
-        }
-    }
+    /** How much faster or slower, for a gap of [offMs]: a voice keeps its pitch, and it lasts a few seconds at most. */
+    fun nudgeFor(offMs: Long): Float = if (abs(offMs) > 200L) 0.1f else 0.04f
 }
 
 /** Estimates the server clock from round trips (keeps the sample with the shortest round trip). */
@@ -110,7 +102,15 @@ class PartyClock(private val timeSource: TimeSource = TimeSource.Monotonic) {
 
     fun addSample(serverMs: Long, sentAt: TimeMark) {
         val roundTripMs = sentAt.elapsedNow().inWholeMilliseconds.coerceAtLeast(0L)
-        if (roundTripMs > bestRoundTripMs) return
+        val mark = anchorMark
+        val server = anchorServerMs
+        if (mark != null && server != null) {
+            val age = mark.elapsedNow().inWholeMilliseconds
+            // the two clocks drift apart a little (about 0.1 s in 20 minutes), so an old good answer slowly counts less
+            val apart = abs(serverMs + roundTripMs / 2 - (server + age))
+            val changed = apart > roundTripMs / 2 + bestRoundTripMs / 2 + 100L
+            if (!changed && roundTripMs > bestRoundTripMs + age / 10_000L) return
+        }
         bestRoundTripMs = roundTripMs
         anchorServerMs = serverMs + roundTripMs / 2
         anchorMark = timeSource.markNow()
@@ -138,6 +138,14 @@ class PartyClock(private val timeSource: TimeSource = TimeSource.Monotonic) {
 class SyncDriver {
     private var lastSeq: Long? = null
     private var nudging: Float? = null
+    /** Server time when the speed change has done its work. */
+    private var nudgeUntil = 0L
+    private val recent = ArrayDeque<Long>()
+    private var quietUntil = 0L
+    private var fresh = true
+    /** The paused state this video was already put on the exact picture for. */
+    private var pausedAt: Long? = null
+    private var pausedTries = 0
     var behind: Boolean = false
         private set
     /** After [step], host only: the party's position should become this. */
@@ -155,6 +163,10 @@ class SyncDriver {
     fun reset() {
         lastSeq = null
         nudging = null
+        recent.clear()
+        quietUntil = 0L
+        pausedAt = null
+        nudges = 0
         behind = false
     }
 
@@ -169,12 +181,11 @@ class SyncDriver {
     }
 
     /**
-     * One step. [msSinceSeek] is the time since the engine's last seek (null = none yet);
-     * [msSinceCorrection] since the last drift correction. [leads] = this is the host; [mine] = the newest change was made
+     * One step, about four a second. [msSinceSeek] is the time since the engine's last seek (null = none yet). [leads] = this is the host; [mine] = the newest change was made
      * here; [seekLeadMs] = how long this person's video takes to start again after a jump.
      */
     fun step(
-        state: PartyState, player: PlayerSnapshot, serverNowMs: Long, msSinceSeek: Long?, msSinceCorrection: Long?,
+        state: PartyState, player: PlayerSnapshot, serverNowMs: Long, msSinceSeek: Long?,
         leads: Boolean = false, mine: Boolean = false, seekLeadMs: Long = 0L,
     ): List<PlayerCommand> {
         alignTo = null
@@ -191,53 +202,98 @@ class SyncDriver {
         if (state.seq != lastSeq) {
             val first = lastSeq == null
             lastSeq = state.seq
+            pausedTries = 0
+            recent.clear()
+            fresh = true
+            if (nudging != null && state.playing) {
+                // the party moved a little: the old speed change was for the old place
+                clearNudge(state, out)
+                quietUntil = 0L
+            }
             // your own play, pause or jump: the video is already there
-            if (mine && !first) return clearNudge(state, out)
-            out += if (state.playing) PlayerCommand.Play else PlayerCommand.Pause
-            if (abs(player.positionMs - expected) > PartySync.PAUSED_TOLERANCE_MS) out += PlayerCommand.SeekTo(jump)
-            if (nudging == null && abs(player.speed - state.rate) > 0.01f) out += PlayerCommand.SetSpeed(state.rate)
-            return out
-        }
-        if (player.isLoading) return out
-        if (player.isPlaying != state.playing) {
-            out += if (state.playing) PlayerCommand.Play else PlayerCommand.Pause
-            return out
-        }
-        val settled = msSinceSeek == null || msSinceSeek > PartySync.SEEK_SETTLE_MS
-        val due = msSinceCorrection == null || msSinceCorrection >= PartySync.CORRECTION_INTERVAL_MS
-        if (leads && state.playing) {
-            val distance = abs(player.positionMs - expected)
-            if (distance <= PartySync.HOST_ALIGN_MAX_MS) {
-                if (due && distance > PartySync.HOST_ALIGN_MS) alignTo = (player.positionMs - offsetMs).coerceAtLeast(0L)
+            if (mine && !first) {
+                pausedAt = state.seq // you paused it here: your own picture stays where it is
                 return clearNudge(state, out)
             }
-        }
-        if (!settled || !due) return out
-        when (val c = PartySync.correction(player.positionMs, expected, state, nudging != null)) {
-            is PartySync.Correction.Seek -> {
+            if (!state.playing) clearNudge(state, out)
+            out += if (state.playing) PlayerCommand.Play else PlayerCommand.Pause
+            val far = abs(player.positionMs - expected)
+            if (state.playing && far > PartySync.SEEK_THRESHOLD_MS) {
                 clearNudge(state, out)
-                out += PlayerCommand.SeekTo(if (player.durationMs > 0L) jump.coerceAtMost(player.durationMs) else jump)
+                out += PlayerCommand.SeekTo(jump)
+            } else if (!state.playing && far > PartySync.PAUSED_EXACT_MS) {
+                pausedAt = state.seq
+                out += PlayerCommand.SeekTo(expected)
             }
-            is PartySync.Correction.Nudge -> {
-                val distance = abs(player.positionMs - expected)
-                if (nudging != c.rate) {
-                    nudging = c.rate
-                    nudges = 0
-                    nudgedFrom = distance
-                    out += PlayerCommand.SetSpeed(c.rate)
-                } else if (++nudges >= PartySync.NUDGE_TRIES) {
-                    // some players or sound systems can't change speed
-                    if (distance > PartySync.PAUSED_TOLERANCE_MS && nudgedFrom - distance < 300L) {
-                        clearNudge(state, out)
-                        out += PlayerCommand.SeekTo(jump)
-                    } else {
-                        nudges = 0
-                        nudgedFrom = distance
-                    }
-                }
-            }
-            PartySync.Correction.InSync -> clearNudge(state, out)
+            if (nudging == null && abs(player.speed - state.rate) > 0.01f && out.none { it is PlayerCommand.SetSpeed }) out += PlayerCommand.SetSpeed(state.rate)
+            return out
         }
+        if (player.isLoading) {
+            recent.clear()
+            return clearNudge(state, out)
+        }
+        // the end of the video: nothing to correct, and pressing play there could start it over
+        if (state.playing && player.durationMs > 0L && expected >= player.durationMs - 300L && player.positionMs >= player.durationMs - 2_000L) {
+            recent.clear()
+            return clearNudge(state, out)
+        }
+        if (player.isPlaying != state.playing) {
+            recent.clear()
+            out += if (state.playing) PlayerCommand.Play else PlayerCommand.Pause
+            return out
+        }
+        val settled = (msSinceSeek == null || msSinceSeek > PartySync.SEEK_SETTLE_MS) && (serverNowMs >= quietUntil || quietUntil - serverNowMs > 5_000L)
+        if (!state.playing) {
+            val far = abs(player.positionMs - expected)
+            // once to the exact picture (some videos can only stop near it); after that only when really off
+            val again = far > PartySync.PAUSED_TOLERANCE_MS || far > PartySync.PAUSED_NEAR_MS && pausedTries < 3
+            if (settled && (again || far > PartySync.PAUSED_EXACT_MS && pausedAt != state.seq)) {
+                pausedAt = state.seq
+                pausedTries++
+                clearNudge(state, out)
+                out += PlayerCommand.SeekTo(expected)
+            }
+            return out
+        }
+        nudging?.let {
+            // the end is known: exactly as long as the gap needs (the clock can move after a reconnect)
+            if (serverNowMs < nudgeUntil && nudgeUntil - serverNowMs < 20_000L) return out
+            clearNudge(state, out)
+            quietUntil = serverNowMs + 400L
+            return out
+        }
+        if (!settled) return out
+        recent.addLast(player.positionMs - expected)
+        if (recent.size < if (fresh) PartySync.MEASURES_FIRST else PartySync.MEASURES) return out
+        fresh = false
+        if (recent.size > PartySync.MEASURES) recent.removeFirst()
+        val off = if (recent.size < 3) recent.minBy { abs(it) } else recent.sorted()[recent.size / 2]
+        val distance = abs(off)
+        if (leads && distance <= PartySync.HOST_ALIGN_MAX_MS) {
+            nudges = 0
+            if (distance > PartySync.HOST_ALIGN_MS) alignTo = (expected + off - offsetMs).coerceAtLeast(0L)
+            return out
+        }
+        if (distance < PartySync.NUDGE_FROM_MS) {
+            nudges = 0
+            return out
+        }
+        // a speed change that brings nothing, a few times in a row: this player can't
+        if (nudges > 0 && distance > nudgedFrom / 2) nudges++ else nudges = 1
+        nudgedFrom = distance
+        if (distance > PartySync.SEEK_THRESHOLD_MS || nudges > PartySync.NUDGE_TRIES && distance > 150L) {
+            nudges = 0
+            recent.clear()
+            quietUntil = serverNowMs + 600L
+            out += PlayerCommand.SeekTo(if (player.durationMs > 0L) jump.coerceAtMost(player.durationMs) else jump)
+            return out
+        }
+        val by = PartySync.nudgeFor(off)
+        val rate = state.rate * if (off > 0L) 1f - by else 1f + by
+        nudging = rate
+        nudgeUntil = serverNowMs + (distance / (by * state.rate)).toLong()
+        recent.clear()
+        out += PlayerCommand.SetSpeed(rate)
         return out
     }
 

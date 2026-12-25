@@ -105,9 +105,14 @@ text is never written to logs. We can't promise total anonymity.
 
 ## Notifications
 
-There's no push service. While Friends is open, your app checks for changes; your app may also check
-in the background if you allow it. Notifications say only that something is new, never names,
-titles, message text or spoilers. Scheduled Watch Party reminders are set on your phone.
+Notifications for private chats, friend requests and Watch Party invitations show the sender's name and
+the message or title. Spoiler-marked messages stay covered, and your phone's lock screen settings decide
+what shows while it's locked. To arrive while the app is closed, they travel through Google's delivery
+service (Firebase Cloud Messaging). Each one is encrypted for your phone, so Google can't read it; Google
+does see that a notification was sent to your phone, and when. For this we store the delivery address
+Google gave your phone and the keys it reads with, and remove them when you sign out, switch Friends off
+or delete your account. Phones without Google check for changes in the background instead. Turn
+notifications off in Android's settings, or mute a chat. Scheduled Watch Party reminders are set on your phone.
 
 ## Your choices
 

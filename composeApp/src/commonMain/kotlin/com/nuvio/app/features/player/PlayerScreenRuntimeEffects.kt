@@ -267,8 +267,9 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         subtitleAutoSyncState = SubtitleAutoSyncUiState()
     }
 
-    LaunchedEffect(playerController, subtitleStyle) {
-        playerController?.applySubtitleStyle(subtitleStyle)
+    val shownSubtitleStyle = subtitleStyleNow()
+    LaunchedEffect(playerController, shownSubtitleStyle) {
+        playerController?.applySubtitleStyle(shownSubtitleStyle)
     }
 
     val subtitlePreferenceKey = listOf(
@@ -864,8 +865,12 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
         playerSettingsUiState.nextEpisodeThresholdMinutesBeforeEnd,
         playerSettingsUiState.streamAutoPlayNextEpisodeEnabled,
         nextEpisodeCardDismissed,
+        friendsTogether,
     ) {
-        val shouldShow = nextEpisodeInfo != null && !nextEpisodeCardDismissed && isAtNextEpisodeThreshold()
+        val atNext = nextEpisodeInfo != null && isAtNextEpisodeThreshold()
+        // MugiVerse Friends: in a party everyone says "ready" first, so nobody's own countdown runs ahead
+        friendsAtNext = friendsTogether && nextEpisodeInfo?.hasAired == true && (atNext || playbackSnapshot.isEnded)
+        val shouldShow = atNext && !nextEpisodeCardDismissed && !friendsTogether
         if (nextEpisodeAutoPlayAutomatic &&
             (!shouldShow || !playerSettingsUiState.streamAutoPlayNextEpisodeEnabled)
         ) {

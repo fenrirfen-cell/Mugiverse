@@ -1,6 +1,8 @@
 package com.nuvio.app.friends
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,6 +31,13 @@ object FriendsBridge {
      */
     val available: Boolean get() = FriendsConfig.SERVER_URL.isNotBlank() && hook != null && FriendsSwitch.enabled.value
 
+    /** The party chat is open: the player may also be held upright (it's locked sideways otherwise). */
+    var mayTurn by androidx.compose.runtime.mutableStateOf(false)
+
+    /** You're talking into the mic: it takes the sound for a moment, and the show must not stop for that. */
+    @kotlin.concurrent.Volatile
+    var listening = false
+
     /** Opens Friends at a starting point (set by the Android app; the shared UI only calls it). */
     var open: ((FriendsEntry) -> Unit)? = null
 
@@ -43,6 +52,9 @@ object FriendsBridge {
 
     /** A new party invitation shown on the Cinema island for a few seconds (null = the island shows its tabs). */
     val islandInvite = MutableStateFlow<FriendsInvite?>(null)
+
+    /** "Join" on a notification: once the app is ready, straight to your own video for that party. */
+    val pendingJoin = MutableStateFlow<FriendsInvite?>(null)
 
     /** Accepts an invitation and opens its party (set by the Android app). */
     var join: ((FriendsInvite) -> Unit)? = null
@@ -143,6 +155,8 @@ data class FriendsInvite(val partyId: String, val hostName: String, val title: S
 sealed interface FriendsEntry {
     data object Home : FriendsEntry
     data class Party(val partyId: String, val chat: Boolean = false) : FriendsEntry
+    /** One chat, from its notification; [at] makes every tap count. */
+    data class Chat(val chatId: String, val at: Long) : FriendsEntry
     /** A book from the Library's book page: share it, or [readTogether] to start Reading Together. */
     data class ShareBook(val format: String, val title: String, val author: String?, val readTogether: Boolean) : FriendsEntry
     data object ShareExtensions : FriendsEntry
@@ -189,8 +203,24 @@ interface FriendsWatchHook {
     /** True while this person is in a Watch Together party. */
     val inParty: StateFlow<Boolean>
 
+    /** You may invite people to watch along: signed in, and not a guest in someone else's party. */
+    val mayInvite: StateFlow<Boolean>
+
+    /** The card behind the friends button. Inviting starts a party for [title] right where your video is. */
+    @Composable
+    fun InviteCard(modifier: Modifier, title: FriendsWatchRequest, positionMs: Long, onClose: () -> Unit)
+
     /** The party's title / episode is the one this player is playing (public id + episode). */
     fun matches(catalogId: String?, season: Int?, episode: Int?): Boolean
+
+    /** The party's episode now (season, episode); changes when the host goes on. */
+    val episode: StateFlow<Pair<Int, Int>?>
+
+    /** The host's player went on to another episode of the same show: the party goes along. Does nothing for others. */
+    fun hostWentTo(season: Int, episode: Int)
+
+    /** The host's episode is ending and [next] (season, episode) comes after it; null = not anymore. Only the host's counts. */
+    fun upNext(next: Pair<Int, Int>?)
 
     /** The player opened (or closed: null) for the party, with the checked source. */
     fun attach(player: FriendsPlayer?, source: FriendsSourceFacts?)
@@ -216,8 +246,11 @@ interface FriendsWatchHook {
 
     /** The party's bar over the video; it comes and goes with the player's own controls. */
     @Composable
-    fun Overlay(modifier: Modifier, controlsVisible: Boolean)
+    fun Overlay(modifier: Modifier, controlsVisible: Boolean, onTalk: (FriendsTalk, Float) -> Unit)
 }
+
+/** What chatting over the video needs: nothing, the side, the mic (the show goes quiet), the bottom corners, the keyboard, or a chat next to it. */
+enum class FriendsTalk { None, Side, Listening, Keys, Keyboard, ChatBeside, ChatBelow }
 
 /** Settings › Advanced › Experimental › Friends. Off by default; while off, Friends makes no network calls at all. */
 /** Personal Audio, timing test: opens its plain test page (set by the Android app; null = not on this device). */

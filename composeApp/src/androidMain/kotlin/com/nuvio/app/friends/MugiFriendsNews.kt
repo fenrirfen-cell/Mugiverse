@@ -28,9 +28,10 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Friends notifications (owner's request, Dec 21; also while the app is open, Dec 25). Open: [whileOpen], a few seconds
- * after the app counted. Closed: no push service, so Android runs a small check, a minute after you leave and then about
- * every 5 minutes (later while the phone sleeps), with a 15 minute one as a safety net. That check asks for counts only,
- * so it never shows you as active. The notification never carries a name, a title or a message.
+ * after the app counted. Closed: Google brings it at once, with the friend's name and the words ([MugiFriendsPush]). Where
+ * that doesn't work, Android runs a small check, a minute after you leave and then about every 5 minutes (later while the
+ * phone sleeps); a 15 minute one always stays as a safety net. That check asks for counts only, so it never shows you as
+ * active, and its notification carries no name, title or message.
  * Runs only after you signed in to Friends on this phone, and stops when you sign out or switch Friends off.
  */
 internal object MugiFriendsNews {
@@ -54,29 +55,67 @@ internal object MugiFriendsNews {
 
     private const val SOON = "mugi_friends_soon"
 
+    private fun newIn(context: Context, waiting: List<FriendsWaiting>): List<FriendsWaiting> {
+        val p = prefs(context)
+        return FriendsWaiting.news(waiting, p.getStringSet("told", null).orEmpty(), p.getLong("toldAt", 0))
+            .filter { it.at > p.getLong("pushed:${it.key}", 0) } // Google already brought it
+    }
+
+    fun hasNews(context: Context, profile: String, counts: FriendsBadge, waiting: List<FriendsWaiting>): Boolean =
+        prefs(context).getString("profile", null) == profile && (newIn(context, waiting).isNotEmpty() || counts.requests > seen(context).requests)
+
     /**
-     * The app is open and just asked the server what's waiting. Anything you haven't been told about becomes a normal
-     * notification, wherever you are in the app. The chat on the screen is not in [waiting].
+     * The app is open and just asked the server what's waiting. Returns what you haven't been told about, to become normal
+     * notifications wherever you are in the app. The chat on the screen is not in [waiting].
      */
     @Synchronized
-    fun whileOpen(context: Context, profile: String, counts: FriendsBadge, waiting: List<FriendsWaiting>) {
+    fun whileOpen(context: Context, profile: String, counts: FriendsBadge, waiting: List<FriendsWaiting>): List<FriendsWaiting> {
         val p = prefs(context)
-        if (p.getString("profile", null) != profile) p.edit().putString("profile", profile).remove("told").remove("toldAt").putInt("requests", 0).putInt("chats", 0).putInt("invites", 0).apply()
-        val news = FriendsWaiting.news(waiting, p.getStringSet("told", null).orEmpty(), p.getLong("toldAt", 0)).isNotEmpty() || counts.requests > seen(context).requests
-        p.edit().putStringSet("told", waiting.map { it.mark }.toSet()).apply()
-        if (news) {
-            // switched off for MugiVerse in Android: say it on the screen at least
-            if (NotificationManagerCompat.from(context).areNotificationsEnabled()) show(context, counts)
-            else com.nuvio.app.core.ui.NuvioToastController.show(counts.notificationText + ". It's in Friends.")
+        if (p.getString("profile", null) != profile) {
+            p.edit().apply { p.all.keys.filter { it.startsWith("pushed:") }.forEach { remove(it) } }
+                .putString("profile", profile).remove("told").remove("toldAt").putInt("requests", 0).putInt("chats", 0).putInt("invites", 0).apply()
         }
+        val news = newIn(context, waiting)
+        val asked = counts.requests - seen(context).requests
+        p.edit().apply {
+            putStringSet("told", waiting.map { it.mark }.toSet())
+            // only what still waits needs remembering
+            val keys = waiting.map { "pushed:${it.key}" }.toSet()
+            p.all.keys.filter { it.startsWith("pushed:") && it !in keys && System.currentTimeMillis() - p.getLong(it, 0) > 60_000 }.forEach { remove(it) }
+        }.apply()
         setSeen(context, counts)
-        if (counts.total == 0) clear(context)
+        MugiFriendsNotes.keepOnly(context, waiting.map { it.key }.toSet())
         keepChecking(context)
+        if (NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+            if (asked > 0) MugiFriendsNotes.request(context, null)
+            return news
+        }
+        // switched off for MugiVerse in Android: say it on the screen at least
+        if (news.isNotEmpty() || asked > 0) com.nuvio.app.core.ui.NuvioToastController.show(counts.notificationText + ". It's in Friends.")
+        return emptyList()
     }
+
+    /** Google brought this one, and it's on the screen: neither the open app nor the small check says it again. */
+    @Synchronized
+    fun onPushed(context: Context, key: String, at: Long) {
+        val p = prefs(context)
+        val s = seen(context)
+        // a chat that already waits isn't counted twice by the server either
+        val again = p.getLong("pushed:$key", 0) > 0
+        p.edit().putLong("pushed:$key", at).apply()
+        if (!again) setSeen(context, when {
+            key.startsWith("chat:") -> s.copy(chats = s.chats + 1)
+            key.startsWith("party:") -> s.copy(invites = s.invites + 1)
+            else -> s.copy(requests = s.requests + 1)
+        })
+    }
+
+    /** The profile whose Friends this phone hears about. */
+    fun profile(context: Context): String? = prefs(context).getString("profile", null)
 
     /** You left the app: look again soon, not only in 15 minutes. Two names in turn, because a check can't replace itself. */
     fun soon(context: Context, minutes: Long = 1, after: String? = null) {
-        if (!FriendsSwitch.enabled.value || prefs(context).getString("profile", null) == null) return
+        if (!FriendsSwitch.enabled.value || prefs(context).getString("profile", null) == null || MugiFriendsPush.works(context)) return
         val name = if (after == "a") "b" else "a"
         val request = androidx.work.OneTimeWorkRequestBuilder<MugiFriendsNewsWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
@@ -111,9 +150,11 @@ internal object MugiFriendsNews {
         val p = prefs(context)
         val current = p.getString("profile", null) ?: return
         if (profile != null && profile != current) return
-        p.edit().remove("profile").remove("requests").remove("chats").remove("invites").remove("told").remove("toldAt").apply()
+        MugiFriendsPush.forget(context, current)
+        p.edit().clear().putBoolean("asked", p.getBoolean("asked", false)).apply()
         session = null
         clear(context)
+        MugiFriendsNotes.cancelAll(context)
         runCatching { WorkManager.getInstance(context).run { cancelUniqueWork(WORK); cancelUniqueWork(SOON + "a"); cancelUniqueWork(SOON + "b") } }
     }
 
@@ -124,6 +165,17 @@ internal object MugiFriendsNews {
         if (prefs(context).getBoolean("asked", false)) return false
         prefs(context).edit().putBoolean("asked", true).apply()
         return true
+    }
+
+    /** One thing with the server while the app is closed: answering from a notification, or signing this phone off. */
+    suspend fun <T> withServer(context: Context, profile: String, block: suspend (CommunityApi) -> T): T {
+        val open = session?.takeIf { it.first == profile }?.second
+        return try {
+            block(open ?: signIn(context, profile))
+        } catch (e: CommunityException) {
+            if (e.status != 401 || open == null) throw e
+            block(signIn(context, profile)) // the 12-hour session ended
+        }
     }
 
     private suspend fun signIn(context: Context, profile: String): CommunityApi {
@@ -147,13 +199,7 @@ internal object MugiFriendsNews {
         // on screen: the app shows its own dot and counts
         if (onScreen() || !NotificationManagerCompat.from(context).areNotificationsEnabled()) return
         val counts = try {
-            val open = session?.takeIf { it.first == profile }?.second
-            try {
-                count(open ?: signIn(context, profile))
-            } catch (e: CommunityException) {
-                if (e.status != 401 || open == null) throw e
-                count(signIn(context, profile)) // the 12-hour session ended
-            }
+            withServer(context, profile) { count(it) }
         } catch (e: CommunityException) {
             if (e.code == "no_account") stop(context, profile)
             return // offline or resting: the next check tries again
@@ -161,6 +207,8 @@ internal object MugiFriendsNews {
         if (onScreen() || prefs(context).getString("profile", null) != profile) return
         val news = counts.newSince(seen(context))
         setSeen(context, counts)
+        // all read on your other screen: the next message in the same chat counts as new again
+        if (counts.total == 0) prefs(context).let { p -> p.edit().apply { p.all.keys.filter { it.startsWith("pushed:") }.forEach { remove(it) } }.apply() }
         if (counts.total == 0) clear(context) else if (news.total > 0) {
             show(context, counts)
             prefs(context).edit().putLong("toldAt", System.currentTimeMillis()).apply()
@@ -179,7 +227,7 @@ internal object MugiFriendsNews {
 
     private fun show(context: Context, counts: FriendsBadge) = notify(context, NOTIF_ID, counts.notificationText)
 
-    fun notify(context: Context, notificationId: Int, text: String) {
+    fun channel(context: Context): String {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(
                 NotificationChannel(CHANNEL, "Friends", NotificationManager.IMPORTANCE_HIGH).apply {
@@ -187,6 +235,11 @@ internal object MugiFriendsNews {
                 },
             )
         }
+        return CHANNEL
+    }
+
+    fun notify(context: Context, notificationId: Int, text: String) {
+        channel(context)
         val open = Intent(context, MainActivity::class.java).putExtra(EXTRA_OPEN, true)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val notification = NotificationCompat.Builder(context, CHANNEL)

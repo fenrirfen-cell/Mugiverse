@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.mugiverse.community.ui
 
 import androidx.compose.animation.AnimatedVisibility
@@ -12,10 +14,13 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -27,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.SentimentSatisfied
@@ -34,17 +40,21 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -53,6 +63,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mugiverse.community.model.PublicProfile
+import com.mugiverse.community.party.OnBack
+import com.mugiverse.community.party.PartyTyping
 import com.mugiverse.community.party.SyncStatus
 import com.mugiverse.community.party.WatchPartySession
 import com.mugiverse.community.state.CommunityController
@@ -61,7 +73,7 @@ import kotlinx.coroutines.delay
 internal val BarGlass = Color(0xD608142A)
 internal val BarRim = Color(0x42A6EBFF)
 
-internal fun clockTime(ms: Long): String {
+fun clockTime(ms: Long): String {
     val s = ms / 1000
     val tail = "${(s / 60 % 60).toString().padStart(2, '0')}:${(s % 60).toString().padStart(2, '0')}"
     return if (s >= 3600) "${s / 3600}:$tail" else tail
@@ -71,15 +83,45 @@ internal fun clockTime(ms: Long): String {
  * Watch Party over the video (owner-approved mockup, Dec 21): one slim bar at the right with the people and their sync
  * dot, reactions and chat. It comes and goes with the player's own controls; while you just watch there are only short
  * notes ("testluffy paused") and floating reactions. Tapping the people opens timing.
+ *
+ * The chat button opens the ready answers (PartyTalk.kt); [onTalk] tells the player how much room chatting needs.
  */
 @Composable
-fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPartySession, controlsVisible: Boolean, onOpenChat: () -> Unit) {
+fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPartySession, controlsVisible: Boolean, onTalk: (PartyTalkRoom, Float) -> Unit) {
     val view by session.view.collectAsState()
-    val chatSeen by session.chatSeen.collectAsState()
     var people by remember(session) { mutableStateOf<Map<String, PublicProfile>>(emptyMap()) }
     var panel by remember(session) { mutableStateOf(false) }
     var reacting by remember(session) { mutableStateOf(false) }
     var note by remember(session) { mutableStateOf<Pair<PublicProfile?, String>?>(null) }
+    // with the party, not with this screen: what you send goes out even when you leave the player right after
+    val talk = remember(session) { session.talk as? PartyTalkState ?: PartyTalkState(controller, session, session.scope).also { session.talk = it } }
+    var mode by remember(session) { mutableStateOf(TalkMode.Off) }
+    var look by remember(session) { mutableStateOf(controller.chatLook()) }
+    var wide by remember { mutableStateOf(800f) }
+    var high by remember { mutableStateOf(360f) }
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    val upright = !PartyTyping.beside(wide, high)
+    val camera = WindowInsets.safeDrawing.getTop(androidx.compose.ui.platform.LocalDensity.current) / density
+    var listening by remember(session) { mutableStateOf(false) }
+    val room = when {
+        listening -> PartyTalkRoom.Listening
+        mode == TalkMode.Off -> PartyTalkRoom.None
+        mode == TalkMode.Thumbs -> if (upright) PartyTalkRoom.ChatBelow else PartyTalkRoom.Keys
+        mode == TalkMode.Keyboard -> PartyTalkRoom.Keyboard
+        mode == TalkMode.Chat -> if (upright) PartyTalkRoom.ChatBelow else PartyTalkRoom.ChatBeside
+        else -> PartyTalkRoom.Side
+    }
+    // how much of the screen the chat takes; the show fits in the rest
+    val chatSize = when (room) {
+        PartyTalkRoom.ChatBeside -> (wide * 0.4f).coerceIn(270f, 400f)
+        PartyTalkRoom.ChatBelow -> PartyTyping.below(wide, high, camera)
+        else -> 0f
+    }
+    val tell by rememberUpdatedState(onTalk)
+    LaunchedEffect(room, chatSize) { tell(room, chatSize) }
+    DisposableEffect(session) { onDispose { tell(PartyTalkRoom.None, 0f) } }
+    LaunchedEffect(session, view.chatVersion, view.connected, view.you) { if (view.connected && view.you != null) talk.refresh(view.you) }
+    LaunchedEffect(view.ended) { if (view.ended) mode = TalkMode.Off }
     val ids = view.presence.map { it.id }.toSet()
     LaunchedEffect(session, ids) {
         if (ids.any { it !in people }) runCatching { controller.call { it.party(session.partyId) } }.onSuccess { p -> people = p.profiles.associateBy { it.id } }
@@ -109,6 +151,19 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
         note = null
     }
 
+    // a short word from the chat ("Asked the host to pause")
+    var said by remember(session) { mutableStateOf<String?>(null) }
+    LaunchedEffect(said) {
+        if (said == null) return@LaunchedEffect
+        delay(3_000)
+        said = null
+    }
+    LaunchedEffect(view.ask?.id) {
+        val ask = view.ask ?: return@LaunchedEffect
+        delay(10_000)
+        session.dropAsk(ask.id)
+    }
+
     val others = view.presence.filter { it.id != view.you }
     val hostName = state?.host?.let { people[it]?.handle }
     val synced = view.connected && view.behindMs == null && view.syncStatus == SyncStatus.InSync
@@ -123,27 +178,65 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
         else -> null
     }
     // the bar stays while its panel is open, so the player hiding its controls doesn't take it away
-    val show = (controlsVisible || panel || reacting) && !view.ended
+    val show = (controlsVisible || panel || reacting) && !view.ended && mode == TalkMode.Off
 
-    Box(Modifier.matchParentSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+    // back closes the chat, not the show
+    if (mode != TalkMode.Off) OnBack { mode = TalkMode.Off }
+    Box(Modifier.matchParentSize().onSizeChanged { wide = it.width / density; high = it.height / density })
+    if (mode == TalkMode.Chat) PartyChat(
+        session, talk, people, view.typing, look, onLook = { look = it; controller.saveChatLook(it) }, onClose = { session.markChatSeen(); mode = TalkMode.Off }, onCopy = { controller.copyText(it); said = "Copied" }, heightDp = if (room == PartyTalkRoom.ChatBelow) chatSize else high,
+        modifier = if (room == PartyTalkRoom.ChatBelow) Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(chatSize.dp).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+        else Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(chatSize.dp).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Vertical)),
+    )
+    val nextUp = state?.next?.takeIf { !view.ended && view.waitingFor == null && it.let { n -> n.season to n.episode } != state.episode?.let { e -> e.season to e.episode } }
+    val nextBar = room == PartyTalkRoom.None || room == PartyTalkRoom.ChatBeside
+    Box(Modifier.matchParentSize().padding(end = if (room == PartyTalkRoom.ChatBeside) chatSize.dp else 0.dp).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))) {
+        // while the player's own title and buttons show, the messages sit below them
+        val besideRoom = mode != TalkMode.Off // the answers, the mic and the keys sit at the right
+        LaunchedEffect(look.over) { talk.quiet = !look.over }
+        if (mode != TalkMode.Chat) PartyMessages(
+            talk, people, look, if (look.over) view.typing else emptyList(), hold = state?.playing == false || besideRoom, right = look.right && !besideRoom && !show,
+            top = if (controlsVisible && !besideRoom) 108 else if (mode == TalkMode.Thumbs) (if (upright) (wide * 9f / 16f + 8f).toInt() else 70) else 16,
+        ) { session.markChatSeen(); mode = TalkMode.Answers }
+        PartyTalk(session, talk, mode, onMode = { mode = it }, canControl = view.canControl, playing = state?.playing == true, onNote = { said = it }, onListening = { listening = it }, widthDp = wide, upright = upright, keysDark = look.keys)
         // top: something to decide, else what just happened
         val check = state?.readyCheck
-        Column(Modifier.align(Alignment.TopCenter).padding(top = 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.align(Alignment.TopCenter).padding(top = if (mode == TalkMode.Thumbs && !upright) 124.dp else 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when {
                 check != null && view.you !in check.ready && !view.ended -> TopNote(null, "Ready to watch?") { MainButton("I'm ready", compact = true) { session.answerReady(true) } }
                 view.behindMs != null && view.unsupported == null -> TopNote(null, problem ?: "") { MainButton("Catch up", compact = true) { session.rejoin() } }
+                view.waitingFor?.isNotEmpty() == true -> TopNote(people[view.waitingFor!!.first()], "Waiting for ${view.waitingFor!!.map { people[it]?.handle ?: "your friend" }.joinToString(" and ")}…") {
+                    MainButton("Resume now", compact = true) { session.startNow() }
+                }
+                // typing, or the chat below: a line at the top; else the bar at the bottom
+                nextUp != null && !nextBar -> TopNote(null, "Up next: ${nextUp.title(state.episode?.season)}") {
+                    if (view.you !in nextUp.ready) MainButton("I'm ready", compact = true) { session.readyForNext(true) }
+                    else if (view.isHost) MainButton("Start now", compact = true) { session.nextNow() }
+                }
+                view.ask != null -> view.ask?.let { a ->
+                    TopNote(people[a.from], "${people[a.from]?.handle ?: "Your friend"} wants to ${if (a.what == WatchPartySession.ASK_PAUSE) "pause" else "go back 10 sec"}") {
+                        MainButton(if (a.what == WatchPartySession.ASK_PAUSE) "Pause" else "Go back", compact = true) { session.grantAsk() }
+                    }
+                }
+                said != null -> TopNote(null, said ?: "")
                 note != null -> note?.let { (who, text) -> TopNote(who, text) }
                 !view.connected || view.ended || view.waitingForHost -> TopNote(null, problem ?: "")
             }
         }
 
+        if (nextUp != null && nextBar) NextUpBar(
+            nextUp, state.episode?.season, view.presence.filter { it.status != "away" && it.status != "unsupported" }.map { it.id }.distinct(), session.nextWaitsFor(view), people, view.you, view.isHost,
+            onReady = { session.readyForNext(it) }, onNow = { session.nextNow() },
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = if (controlsVisible) 112.dp else 22.dp, start = 12.dp, end = 12.dp),
+        )
+
         AnimatedVisibility(show, Modifier.align(Alignment.CenterEnd).padding(end = 18.dp), enter = fadeIn(), exit = fadeOut()) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (panel) TimingPanel(session, view, problem, hostName, others.mapNotNull { people[it.id]?.handle }) { panel = false }
-                if (reacting) Row(Modifier.clip(CommunityGlass.Pill).background(BarGlass).border(1.dp, BarRim, CommunityGlass.Pill).padding(5.dp)) {
-                    listOf("laugh", "love", "wow", "fire").forEach { r ->
+                if (reacting) androidx.compose.foundation.layout.FlowRow(Modifier.clip(RoundedCornerShape(30.dp)).background(BarGlass).border(1.dp, BarRim, RoundedCornerShape(30.dp)).padding(6.dp), maxItemsInEachRow = 4) {
+                    WatchPartySession.REACTIONS.forEach { r ->
                         Box(
-                            Modifier.size(46.dp).clip(CircleShape).clickable(role = Role.Button) { session.react(r); reacting = false }.semantics { contentDescription = "React $r" },
+                            Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { session.react(r); reacting = false }.semantics { contentDescription = "React $r" },
                             contentAlignment = Alignment.Center,
                         ) { Text(PARTY_EMOJI[r] ?: r, fontSize = 25.sp) }
                     }
@@ -165,22 +258,76 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
                     Box(Modifier.width(26.dp).height(1.dp).background(Color(0x29FFFFFF)))
                     RailButton(Icons.Rounded.SentimentSatisfied, "React", on = reacting) { reacting = !reacting; panel = false }
                     Box {
-                        RailButton(Icons.Rounded.ChatBubbleOutline, if (view.chatVersion > chatSeen) "Party chat, new messages" else "Party chat") { session.markChatSeen(); onOpenChat() }
-                        if (view.chatVersion > chatSeen) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(10.dp).clip(CircleShape).background(FriendsLook.Accent))
+                        RailButton(Icons.Rounded.ChatBubbleOutline, if (talk.missed > 0) "Party chat, ${talk.missed} new" else "Party chat") { session.markChatSeen(); panel = false; reacting = false; mode = TalkMode.Answers }
+                        if (talk.missed > 0) Box(
+                            Modifier.align(Alignment.TopEnd).heightIn(min = 20.dp).widthIn(min = 20.dp).clip(CommunityGlass.Pill).background(FriendsLook.Accent).padding(horizontal = 5.dp), contentAlignment = Alignment.Center,
+                        ) { Text(if (talk.missed > 9) "9+" else "${talk.missed}", color = FriendsLook.Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
                     }
                 }
             }
         }
 
-        // recent reactions float at the lower right, the newest at the bottom
+        // reactions float next to the bar for three seconds, the newest at the bottom, with who it was
         Column(
-            Modifier.align(Alignment.BottomEnd).padding(end = if (show) 96.dp else 34.dp, bottom = 58.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
+            Modifier.align(Alignment.CenterEnd).padding(end = if (show) 96.dp else 34.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            view.reactions.takeLast(4).forEachIndexed { i, r -> Text(PARTY_EMOJI[r.emoji] ?: "", fontSize = (24 + i * 3).sp, modifier = Modifier.offset(x = if (i % 2 == 0) (-8).dp else 8.dp)) }
+            if (!reacting && (mode == TalkMode.Off || mode == TalkMode.Chat)) view.reactions.takeLast(3).forEach { r ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(PARTY_EMOJI[r.emoji] ?: "", fontSize = 34.sp)
+                    val who = if (r.from == view.you) "You" else people[r.from]?.handle
+                    if (who != null) Text(who, color = CommunityGlass.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold, style = NameOverVideo)
+                }
+            }
         }
     }
 }
+
+private val NameOverVideo = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black, blurRadius = 8f))
+
+private fun com.mugiverse.community.model.PartyNext.title(now: Int?): String = if (now == null || season == now) "Episode $episode" else "Season $season, episode $episode"
+
+/** The episode ends: who is ready for the next one. It starts by itself when everyone watching is. */
+@Composable
+private fun NextUpBar(
+    next: com.mugiverse.community.model.PartyNext, season: Int?, watching: List<String>, waiting: List<String>, people: Map<String, PublicProfile>, you: String?, host: Boolean,
+    onReady: (Boolean) -> Unit, onNow: () -> Unit, modifier: Modifier,
+) {
+    val ready = you in next.ready
+    val late = waiting.filter { it != you }.map { people[it]?.handle ?: "your friend" }
+    val shape = RoundedCornerShape(34.dp)
+    Row(
+        modifier.widthIn(max = 560.dp).clip(shape).background(Color(0xF208142A)).border(1.dp, BarRim, shape).padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            watching.take(4).forEach { id ->
+                val isReady = id !in waiting
+                Box(Modifier.semantics { contentDescription = "${if (id == you) "You" else people[id]?.handle ?: "Friend"}: ${if (isReady) "ready" else "not ready yet"}" }) {
+                    Box(Modifier.alpha(if (isReady) 1f else 0.45f)) { PresetAvatar(people[id]?.avatar ?: "avatar_01", 38.dp) }
+                    if (isReady) Box(Modifier.align(Alignment.BottomEnd).size(17.dp).clip(CircleShape).background(FriendsLook.Online), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Check, contentDescription = null, tint = FriendsLook.Ink, modifier = Modifier.size(13.dp))
+                    }
+                }
+            }
+        }
+        Column(Modifier.weight(1f, fill = false)) {
+            Text("Up next: ${next.title(season)}", color = CommunityGlass.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                if (late.isEmpty()) (if (ready) "Starting…" else if (watching.size > 1) "Everyone is ready but you" else "Starts when you're ready") else "Waiting for ${late.joinToString(" and ")}",
+                color = FriendsLook.Muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        when {
+            !ready -> MainButton("I'm ready") { onReady(true) }
+            host && late.isNotEmpty() -> GlassPill("Start now", false) { onNow() }
+            else -> GlassPill("Not yet", false) { onReady(false) }
+        }
+    }
+}
+
+/** How much of the player chatting needs right now. */
+enum class PartyTalkRoom { None, Side, Listening, Keys, Keyboard, ChatBeside, ChatBelow }
 
 @Composable
 internal fun RailButton(icon: ImageVector, label: String, on: Boolean = false, onClick: () -> Unit) {
@@ -233,13 +380,13 @@ private fun TimingPanel(session: WatchPartySession, view: WatchPartySession.View
             Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(CommunityGlass.Pill).background(Color(0x12FFFFFF)),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            IconButton(onClick = { session.adjustTiming(view.offsetMs - 1_000) }) { Icon(Icons.Rounded.Remove, contentDescription = "1 second earlier", tint = FriendsLook.AccentSoft) }
-            val s = view.offsetMs / 1000
+            IconButton(onClick = { session.adjustTiming(view.offsetMs - 100) }) { Icon(Icons.Rounded.Remove, contentDescription = "A tenth of a second earlier", tint = FriendsLook.AccentSoft) }
+            val tenths = kotlin.math.abs(view.offsetMs) / 100
             Text(
-                if (view.offsetMs == 0L) "Automatic" else "${if (s > 0) "+" else ""}$s s · Reset", color = CommunityGlass.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                if (view.offsetMs == 0L) "Automatic" else "${if (view.offsetMs > 0) "+" else "−"}${tenths / 10}.${tenths % 10} sec · Reset", color = CommunityGlass.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.clip(CommunityGlass.Pill).clickable(enabled = view.offsetMs != 0L, role = Role.Button) { session.adjustTiming(0) }.padding(horizontal = 10.dp, vertical = 8.dp),
             )
-            IconButton(onClick = { session.adjustTiming(view.offsetMs + 1_000) }) { Icon(Icons.Rounded.Add, contentDescription = "1 second later", tint = FriendsLook.AccentSoft) }
+            IconButton(onClick = { session.adjustTiming(view.offsetMs + 100) }) { Icon(Icons.Rounded.Add, contentDescription = "A tenth of a second later", tint = FriendsLook.AccentSoft) }
         }
         if (view.isHost) Text("You host, so everyone follows your video.", color = Color(0xFFA9BBD2), fontSize = 13.sp)
         else MainButton("Match ${host ?: "the host"} now", Modifier.fillMaxWidth()) { session.resync(); onClose() }

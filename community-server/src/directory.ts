@@ -26,6 +26,7 @@ import { MEDIA_TYPES, validMediaKey } from "./lib/media.ts";
 import { newRecoveryPhrase, phraseToEntropy, recoveryHash } from "./lib/recovery.ts";
 import { checkText, cleanText, type FilterTerms, TextRuleError } from "./lib/text.ts";
 import { DIRECTORY_SCHEMA } from "./schema.ts";
+import { newPushKeys, type PushJob, type PushKeys, validTarget } from "./push.ts";
 import { SOCIAL, SOCIAL_SCHEMA, type SocialMethods } from "./social.ts";
 import { AuditLog, type AuditKeys, type CheckpointStore } from "./audit.ts";
 
@@ -51,6 +52,8 @@ export interface Session {
   needsTerms: boolean;
   matureEligible: boolean;
   createdAt: number;
+  /** Set when this session belongs to a linked device (a TV), not the account's own phone. */
+  device?: string;
 }
 
 export interface DirectorySecrets {
@@ -68,6 +71,8 @@ export interface DirectoryHooks {
   inboxChanged?(accountIds: string[]): void;
   /** Size of this object's database in bytes. */
   databaseSize?(): number;
+  /** Notifications to send to phones (nothing waits for them). */
+  push?(jobs: PushJob[]): void;
 }
 
 export type LoadLevel = "normal" | "conserve" | "rest";
@@ -100,6 +105,9 @@ const SYSTEM_ROOMS: Array<{ id: string; kind: string; area: Area; title: string 
   { id: "feedback", kind: "feedback", area: "general", title: "Feedback & Suggestions" },
   { id: "mature-lounge", kind: "lounge", area: "mature", title: "Mature Lounge" },
 ];
+
+/** Phones and tablets of one person that are notified. */
+const PUSH_DEVICES = 5;
 
 function countRange(n: number): string {
   if (n < 10) return "<10";
@@ -240,10 +248,73 @@ export class Directory {
     return true;
   }
 
+  // ------------------------------------------------------------------ notifications for closed apps
+
+  /** This server's own sending keys, made once. */
+  async pushKeys(): Promise<PushKeys> {
+    const saved = this.setting("push_keys");
+    if (saved) return JSON.parse(saved) as PushKeys;
+    const made = await newPushKeys();
+    const raced = this.setting("push_keys"); // someone else asked while these were being made
+    if (raced) return JSON.parse(raced) as PushKeys;
+    this.putSetting("push_keys", JSON.stringify(made));
+    return made;
+  }
+
+  async pushKey(): Promise<{ key: string }> {
+    return { key: (await this.pushKeys()).publicKey };
+  }
+
+  /** This phone wants to hear about new things. One phone belongs to whoever signed in there last. */
+  savePush(session: Session, input: Record<string, unknown>): { ok: true } {
+    const target = validTarget(input);
+    if (!target) throw new ApiError(400, "push", "This phone can't be notified.");
+    if (!this.rate(`push:save:${session.accountId}`, DAY, 60)) throw new ApiError(429, "slow_down", "Please wait a moment.");
+    this.sql.exec(
+      `insert into push_targets(endpoint, account_id, p256dh, auth, device, updated_at) values (?, ?, ?, ?, ?, ?)
+       on conflict(endpoint) do update set account_id = excluded.account_id, p256dh = excluded.p256dh, auth = excluded.auth, device = excluded.device, updated_at = excluded.updated_at`,
+      target.endpoint, session.accountId, target.p256dh, target.auth, session.device ?? null, this.clock.now(),
+    );
+    // the newest few phones and tablets of one person
+    // a silent hello: the phone then knows this way works, and can stop looking by itself so often
+    this.hooks.push?.([{ ...target, ttl: 3600, quiet: true, payload: JSON.stringify({ k: "hello", to: session.publicId, at: this.clock.now() }) }]);
+    this.sql.exec(`delete from push_targets where account_id = ? and endpoint not in (select endpoint from push_targets where account_id = ? order by updated_at desc limit ${PUSH_DEVICES})`, session.accountId, session.accountId);
+    return { ok: true };
+  }
+
+  dropPush(session: Session, endpoint: unknown): { ok: true } {
+    if (typeof endpoint === "string") this.sql.exec(`delete from push_targets where endpoint = ? and account_id = ?`, endpoint, session.accountId);
+    return { ok: true };
+  }
+
+  /** Google says these phones no longer have the app. */
+  forgetPush(endpoints: string[]): void {
+    for (const e of endpoints) this.sql.exec(`delete from push_targets where endpoint = ?`, e);
+  }
+
+  /** Tells these people's phones. [what] is small: who, where to open it, and the text. */
+  push(accountIds: string[], what: Record<string, unknown>, ttl = DAY / 1000): void {
+    if (!this.hooks.push || !accountIds.length || !this.features().all) return;
+    const jobs: PushJob[] = [];
+    for (const id of accountIds) {
+      const rows = this.sql.exec<Row>(
+        `select t.endpoint, t.p256dh, t.auth, a.public_id from push_targets t join accounts a on a.id = t.account_id
+         where t.account_id = ? and a.status not in ('deleted', 'suspended', 'protective', 'banned')`, id,
+      );
+      for (const r of rows) {
+        jobs.push({
+          endpoint: str(r, "endpoint"), p256dh: str(r, "p256dh"), auth: str(r, "auth"), ttl,
+          payload: JSON.stringify({ ...what, to: str(r, "public_id"), at: this.clock.now() }),
+        });
+      }
+    }
+    if (jobs.length) this.hooks.push(jobs);
+  }
+
   // ------------------------------------------------------------------ challenges
 
   issueChallenge(purpose: string): { id: string; nonce: string; message: string; expiresAt: number } {
-    if (!["register", "login", "recover"].includes(purpose)) {
+    if (!["register", "login", "recover", "link"].includes(purpose)) {
       throw new ApiError(400, "bad_purpose", "Unknown request.");
     }
     const now = this.clock.now();
@@ -360,6 +431,9 @@ export class Directory {
     if (this.sql.exec<Row>(`select id from accounts where device_key_hash = ?`, keyHash)[0]) {
       throw new ApiError(409, "exists", "This device already has a Community account. Sign in instead.");
     }
+    if (this.sql.exec<Row>(`select 1 from linked_devices where key_hash = ?`, keyHash)[0]) {
+      throw new ApiError(409, "exists", "This device is linked to an account. Sign in instead.");
+    }
     const inviteId = await this.useInvite(input.invite);
 
     const { phrase, entropy } = await newRecoveryPhrase();
@@ -380,7 +454,18 @@ export class Directory {
     await this.requireSignature(input.challengeId, "login", input.deviceKey, input.signature);
     const keyHash = await sha256Hex(input.deviceKey as string);
     const row = this.sql.exec<Row>(`select id, status from accounts where device_key_hash = ?`, keyHash)[0];
-    if (!row || str(row, "status") === "deleted") throw new ApiError(404, "no_account", "No Community account on this device.");
+    if (!row) {
+      // A linked device (a TV) signs in to the account it was linked to.
+      const linked = this.sql.exec<Row>(
+        `select a.id, a.status from linked_devices l join accounts a on a.id = l.account_id where l.key_hash = ?`, keyHash,
+      )[0];
+      if (!linked || str(linked, "status") === "deleted") throw new ApiError(404, "no_account", "No Community account on this device.");
+      const session = await this.newSession(str(linked, "id"));
+      this.sql.exec(`insert or replace into device_sessions(token_hash, key_hash) values (?, ?)`, await sha256Hex(session.token), keyHash);
+      this.sql.exec(`update linked_devices set last_seen_at = ? where key_hash = ?`, this.clock.now(), keyHash);
+      return { ...session, me: this.me(str(linked, "id")) };
+    }
+    if (str(row, "status") === "deleted") throw new ApiError(404, "no_account", "No Community account on this device.");
     const session = await this.newSession(str(row, "id"));
     return { ...session, me: this.me(str(row, "id")) };
   }
@@ -404,6 +489,9 @@ export class Directory {
       deviceKey, keyHash, await recoveryHash(fresh.entropy, this.secrets.recoveryPepper), id,
     );
     this.sql.exec(`delete from sessions where account_id = ?`, id); // old devices are signed out
+    this.unlinkAll(id); // and linked TVs have to be linked again from the new phone
+    const linkedHere = this.sql.exec<Row>(`select account_id from linked_devices where key_hash = ?`, keyHash)[0];
+    if (linkedHere) this.sql.exec(`delete from linked_devices where key_hash = ?`, keyHash);
     if (this.roleOf(id) !== "member") {
       this.notifyOwner("security", "A staff account was moved to a new phone with its recovery phrase. If this wasn't expected, review Staff security.");
       await this.audit("system", "staff:recovered", this.staffAliasOf(id), "Staff account recovered to a new device");
@@ -425,7 +513,8 @@ export class Directory {
     if (!token) throw new ApiError(401, "signed_out", "Sign in to Community.");
     const now = this.clock.now();
     const row = this.sql.exec<Row>(
-      `select s.expires_at, s.elevated_until, s.fresh_until, a.* from sessions s join accounts a on a.id = s.account_id where s.token_hash = ?`,
+      `select s.expires_at, s.elevated_until, s.fresh_until, d.key_hash as linked_key, a.* from sessions s join accounts a on a.id = s.account_id
+        left join device_sessions d on d.token_hash = s.token_hash where s.token_hash = ?`,
       await sha256Hex(token),
     )[0];
     if (!row || num(row, "expires_at") < now || str(row, "status") === "deleted") throw new ApiError(401, "signed_out", "Sign in to Community.");
@@ -451,15 +540,191 @@ export class Directory {
       needsTerms: str(row, "terms_version") !== v.terms || str(row, "guidelines_version") !== v.guidelines || str(row, "privacy_version") !== v.privacy,
       matureEligible: this.matureCheck(row, now).eligible,
       createdAt: num(row, "created_at"),
+      ...(row.linked_key == null ? {} : { device: deviceId(str(row, "linked_key")) }),
     };
   }
 
   async logout(token: string): Promise<void> {
-    this.sql.exec(`delete from sessions where token_hash = ?`, await sha256Hex(token));
+    const hash = await sha256Hex(token);
+    this.sql.exec(`delete from sessions where token_hash = ?`, hash);
+    this.sql.exec(`delete from device_sessions where token_hash = ?`, hash);
   }
 
+  /** "Sign out everywhere" also unlinks every TV. */
   revokeAll(accountId: string): void {
+    this.sql.exec(`delete from push_targets where account_id = ?`, accountId);
     this.sql.exec(`delete from sessions where account_id = ?`, accountId);
+    this.unlinkAll(accountId);
+  }
+
+  // ------------------------------------------------------------------ linked devices
+
+  private unlinkAll(accountId: string): void {
+    const keys = this.sql.exec<Row>(`select key_hash from linked_devices where account_id = ?`, accountId).map((r) => str(r, "key_hash"));
+    for (const key of keys) this.unlinkKey(key);
+    this.sql.exec(`delete from link_requests where account_id = ?`, accountId);
+  }
+
+  private unlinkKey(keyHash: string): void {
+    const tokens = this.sql.exec<Row>(`select token_hash from device_sessions where key_hash = ?`, keyHash).map((r) => str(r, "token_hash"));
+    for (const t of tokens) this.sql.exec(`delete from sessions where token_hash = ?`, t);
+    this.sql.exec(`delete from device_sessions where key_hash = ?`, keyHash);
+    this.sql.exec(`delete from linked_devices where key_hash = ?`, keyHash);
+    this.sql.exec(`delete from push_targets where device = ?`, deviceId(keyHash));
+    this.sql.exec(`delete from device_inbox where key_hash = ?`, keyHash);
+  }
+
+  /**
+   * Step 1 (the TV, not signed in): proves it holds its device key and gets a short code to show
+   * as text and QR ("MUGILINK:<code>"). Nothing about any account is revealed.
+   */
+  async startLink(input: Record<string, unknown>): Promise<{ linkId: string; code: string; expiresAt: number }> {
+    if (this.emergency()) throw new ApiError(503, "paused", "Community is paused right now.");
+    this.requireCapacity("rest");
+    await this.requireSignature(input.challengeId, "link", input.deviceKey, input.signature);
+    const deviceKey = input.deviceKey as string;
+    const keyHash = await sha256Hex(deviceKey);
+    const label = typeof input.label === "string" ? input.label.replace(/[\u0000-\u001f]/g, "").trim().slice(0, 40) : "";
+    if (!label) throw new ApiError(400, "label", "Give this TV a name.");
+    if (this.sql.exec<Row>(`select 1 from accounts where device_key_hash = ? and status != 'deleted'`, keyHash)[0]
+      || this.sql.exec<Row>(`select 1 from linked_devices where key_hash = ?`, keyHash)[0]) {
+      throw new ApiError(409, "exists", "This device is already signed in to an account. Sign in instead.");
+    }
+    if (!this.rate(`link_start:${keyHash}`, HOUR, 6) || !this.rate("link_start_all", 60_000, 30)) {
+      throw new ApiError(429, "rate", "Too many tries. Wait a little and try again.");
+    }
+    const now = this.clock.now();
+    this.sql.exec(`delete from link_requests where expires_at < ?`, now - DAY);
+    this.sql.exec(`delete from link_requests where key_hash = ? and status = 'pending'`, keyHash);
+    const code = newLinkCode();
+    const linkId = randomToken(24);
+    const expiresAt = now + 10 * 60_000;
+    this.sql.exec(
+      `insert into link_requests(id, code_hash, key_hash, device_key, label, expires_at, created_at) values (?, ?, ?, ?, ?, ?, ?)`,
+      await sha256Hex(linkId), await this.linkCodeHash(code), keyHash, deviceKey, label, expiresAt, now,
+    );
+    return { linkId, code: formatLinkCode(code), expiresAt };
+  }
+
+  /** The TV checks whether its code was approved; then it signs in with /v1/auth/login. */
+  async linkStatus(linkId: unknown): Promise<{ status: "pending" | "approved" | "expired" }> {
+    if (typeof linkId !== "string" || linkId.length < 16) throw new ApiError(400, "link", "Unknown link.");
+    const row = this.sql.exec<Row>(`select status, expires_at from link_requests where id = ?`, await sha256Hex(linkId))[0];
+    if (!row) return { status: "expired" };
+    if (str(row, "status") === "approved") return { status: "approved" };
+    return { status: num(row, "expires_at") < this.clock.now() ? "expired" : "pending" };
+  }
+
+  private async linkCodeHash(code: string): Promise<string> {
+    return hmacHex(this.secrets.recoveryPepper, `link:${normalizeLinkCode(code)}`);
+  }
+
+  private async pendingLink(session: Session, code: unknown): Promise<Row> {
+    if (session.device) throw new ApiError(403, "linked_device", "Link a TV from your phone.");
+    if (session.status === "suspended" || session.status === "protective" || session.status === "banned") {
+      throw new ApiError(403, "restricted", "You can't link devices right now.");
+    }
+    if (!this.rate(`link_code:${session.accountId}`, HOUR, 10)) throw new ApiError(429, "rate", "Too many tries. Wait a little and try again.");
+    if (typeof code !== "string" || normalizeLinkCode(code).length !== 8) throw new ApiError(400, "code", "That code isn't right.");
+    const row = this.sql.exec<Row>(`select * from link_requests where code_hash = ?`, await this.linkCodeHash(code))[0];
+    if (!row || str(row, "status") !== "pending" || num(row, "expires_at") < this.clock.now()) {
+      throw new ApiError(404, "code", "That code isn't right or has expired. Show a new one on the TV.");
+    }
+    return row;
+  }
+
+  /** Step 2a (the phone): what will be linked, before the member confirms. */
+  async previewLink(session: Session, code: unknown): Promise<{ label: string }> {
+    const row = await this.pendingLink(session, code);
+    return { label: str(row, "label") };
+  }
+
+  /** Step 2b (the phone): links the TV to this account. Up to 5 TVs per account. */
+  async approveLink(session: Session, code: unknown): Promise<{ label: string; devices: Record<string, unknown>[] }> {
+    const row = await this.pendingLink(session, code);
+    const count = num(this.sql.exec<Row>(`select count(*) as n from linked_devices where account_id = ?`, session.accountId)[0], "n");
+    if (count >= 5) throw new ApiError(409, "too_many", "You already have 5 TVs linked. Unlink one first.");
+    const keyHash = str(row, "key_hash");
+    if (this.sql.exec<Row>(`select 1 from accounts where device_key_hash = ? and status != 'deleted'`, keyHash)[0]
+      || this.sql.exec<Row>(`select 1 from linked_devices where key_hash = ?`, keyHash)[0]) {
+      throw new ApiError(409, "exists", "That TV is already signed in to an account.");
+    }
+    const now = this.clock.now();
+    this.sql.exec(
+      `insert into linked_devices(key_hash, account_id, device_key, label, created_at, last_seen_at) values (?, ?, ?, ?, ?, ?)`,
+      keyHash, session.accountId, str(row, "device_key"), str(row, "label"), now, now,
+    );
+    this.sql.exec(`update link_requests set status = 'approved', account_id = ? where id = ?`, session.accountId, str(row, "id"));
+    if (session.role !== "member") {
+      await this.audit("system", "staff:device_linked", this.staffAliasOf(session.accountId), "A TV was linked to a staff account");
+    }
+    return { label: str(row, "label"), devices: this.devices(session).devices };
+  }
+
+  /** Linked TVs (never the key itself). */
+  devices(session: Session): { devices: Record<string, unknown>[]; thisDevice: string | null } {
+    const rows = this.sql.exec<Row>(
+      `select key_hash, label, created_at, last_seen_at from linked_devices where account_id = ? order by created_at`, session.accountId,
+    );
+    return {
+      devices: rows.map((r) => ({
+        id: deviceId(str(r, "key_hash")), label: str(r, "label"), createdAt: num(r, "created_at"), lastSeenAt: num(r, "last_seen_at"),
+        current: session.device === deviceId(str(r, "key_hash")),
+      })),
+      thisDevice: session.device ?? null,
+    };
+  }
+
+  /** The phone can unlink any TV; a TV can only unlink itself. */
+  unlinkDevice(session: Session, id: unknown): { ok: true } {
+    if (typeof id !== "string") throw new ApiError(400, "device", "Unknown device.");
+    if (session.device && session.device !== id) throw new ApiError(403, "linked_device", "Unlink other TVs from your phone.");
+    const row = this.sql.exec<Row>(`select key_hash from linked_devices where account_id = ?`, session.accountId)
+      .find((r) => deviceId(str(r, "key_hash")) === id);
+    if (!row) throw new ApiError(404, "device", "That TV isn't linked.");
+    this.unlinkKey(str(row, "key_hash"));
+    return { ok: true };
+  }
+
+  /**
+   * "Send my extensions" to one of your own TVs (the phone only). The pack is the phone's own packed list
+   * (base64url, at most 12,000 characters); the server never reads it. A newer pack replaces a waiting one.
+   */
+  sendToDevice(session: Session, id: unknown, pack: unknown): { ok: true } {
+    if (session.device) throw new ApiError(403, "linked_device", "Send extensions from your phone.");
+    if (typeof id !== "string") throw new ApiError(400, "device", "Unknown device.");
+    if (typeof pack !== "string" || pack.length === 0 || pack.length > 12_000 || !/^[A-Za-z0-9_-]+$/.test(pack)) {
+      throw new ApiError(400, "pack", "That extension list can't be sent.");
+    }
+    const row = this.sql.exec<Row>(`select key_hash from linked_devices where account_id = ?`, session.accountId)
+      .find((r) => deviceId(str(r, "key_hash")) === id);
+    if (!row) throw new ApiError(404, "device", "That TV isn't linked.");
+    this.sql.exec(
+      `insert or replace into device_inbox(key_hash, pack, sent_at) values (?, ?, ?)`, str(row, "key_hash"), pack, this.clock.now(),
+    );
+    return { ok: true };
+  }
+
+  /** The TV's waiting pack, if any (the TV only). Packs older than 7 days are dropped. */
+  deviceInbox(session: Session): { pack: string | null; sentAt: number | null } {
+    const keyHash = this.deviceKeyHash(session);
+    this.sql.exec(`delete from device_inbox where sent_at < ?`, this.clock.now() - 7 * 24 * 3_600_000);
+    const row = this.sql.exec<Row>(`select pack, sent_at from device_inbox where key_hash = ?`, keyHash)[0];
+    return row ? { pack: str(row, "pack"), sentAt: num(row, "sent_at") } : { pack: null, sentAt: null };
+  }
+
+  /** The TV took (or declined) its waiting pack. */
+  clearDeviceInbox(session: Session): { ok: true } {
+    this.sql.exec(`delete from device_inbox where key_hash = ?`, this.deviceKeyHash(session));
+    return { ok: true };
+  }
+
+  private deviceKeyHash(session: Session): string {
+    if (!session.device) throw new ApiError(403, "not_device", "Only a linked TV has an inbox.");
+    const row = this.sql.exec<Row>(`select key_hash from linked_devices where account_id = ?`, session.accountId)
+      .find((r) => deviceId(str(r, "key_hash")) === session.device);
+    if (!row) throw new ApiError(404, "device", "This TV isn't linked.");
+    return str(row, "key_hash");
   }
 
   /** The signed-in person's own view of their account (never shown to anyone else). */
@@ -552,7 +817,14 @@ export class Directory {
     );
     this.sql.exec(`update parties set ended_at = ? where host_account_id = ? and ended_at is null`, now, id);
     this.sql.exec(`update party_members set left_at = ? where account_id = ? and left_at is null`, now, id);
-    for (const table of ["sessions", "follows", "account_rooms", "blocks", "passkeys", "enrollments", "handle_reservations", "notifications", "owner_recovery"]) {
+    if (restrictive) {
+      const until = status === "banned" || status === "protective" ? now + this.config.retention.seriousMs : num(row, "status_until") || now + DAY;
+      for (const r of this.sql.exec<Row>(`select key_hash from linked_devices where account_id = ?`, id)) {
+        this.sql.exec(`insert or replace into restricted_keys(key_hash, until) values (?, ?)`, str(r, "key_hash"), until);
+      }
+    }
+    this.unlinkAll(id);
+    for (const table of ["sessions", "follows", "account_rooms", "blocks", "passkeys", "enrollments", "handle_reservations", "notifications", "owner_recovery", "push_targets"]) {
       this.sql.exec(`delete from ${table} where account_id = ?`, id);
     }
     this.sql.exec(`delete from settings where key = ?`, `notify:${id}`);
@@ -1219,6 +1491,7 @@ export class Directory {
    * A local screen-lock prompt alone never authorizes anything: the server checks the signature.
    */
   async stepUp(session: Session, token: string, input: Record<string, unknown>): Promise<{ elevatedUntil: number; freshUntil: number }> {
+    if (session.device) throw new ApiError(403, "linked_device", "Staff tools only open on your phone.");
     if (session.role === "member") throw new ApiError(404, "not_found", "Not found.");
     if (!this.rate(`stepup:${session.accountId}`, 15 * 60_000, 10)) throw new ApiError(429, "slow_down", "Too many attempts.");
     const challenge = this.takePasskeyChallenge(input.challengeId, "pk_assert", session.accountId);
@@ -1819,7 +2092,8 @@ export class Directory {
     this.requireCapacity("conserve");
     if (session.status !== "active") throw new ApiError(403, "restricted", "You can't start a party while your account is restricted.");
     const mediaKey = typeof input.mediaKey === "string" ? input.mediaKey : "";
-    const mediaType = typeof input.mediaType === "string" ? input.mediaType : "";
+    // the apps call shows "series"; it was refused here, so parties only worked for movies
+    const mediaType = input.mediaType === "series" ? "tv" : typeof input.mediaType === "string" ? input.mediaType : "";
     if (!validMediaKey(mediaKey) || !(MEDIA_TYPES as readonly string[]).includes(mediaType)) throw new ApiError(400, "media", "Watch Parties are only for titles from the public catalog.");
     const area: Area = input.area === "mature" && !this.config.privateOnly ? "mature" : "general";
     // Scheduled parties: up to two weeks ahead. Invitations go to friends only.
@@ -1855,6 +2129,7 @@ export class Directory {
     for (const friend of invitees) {
       this.sql.exec(`insert or ignore into party_invites(party_id, account_id, invited_by, created_at) values (?, ?, ?, ?)`, id, friend, session.accountId, now);
     }
+    this.pushPartyInvite(session, id, invitees);
     this.count("party_starts");
     const season = Number.isInteger(input.season) ? (input.season as number) : null;
     const ep = Number.isInteger(input.episode) ? (input.episode as number) : null;
@@ -2606,7 +2881,7 @@ export class Directory {
       appeals: this.sql.exec<Row>(`select text, status, created_at, decided_at from appeals where account_id = ?`, id).map((r) => ({ text: r.text, status: r.status, at: r.created_at, decidedAt: r.decided_at ?? null })),
       roomsPostedIn: this.sql.exec<Row>(`select room_id from account_rooms where account_id = ?`, id).map((r) => str(r, "room_id")),
       ...this.socialExport(id),
-      notStored: "Community doesn't store your email, real name, birth date, IP address, location, contacts, viewing or reading history, or Spoiler Shield progress.",
+      notStored: "Community doesn't store your email, real name, birth date, IP address, location, contacts, reading history, or Spoiler Shield progress. What you watch is kept only while you share it with friends (Privacy), and only the titles listed here.",
     };
   }
 
@@ -2633,3 +2908,25 @@ Object.assign(Directory.prototype, SOCIAL);
 
 // Re-exported for tests.
 export { b64Decode };
+
+// ---------------------------------------------------------------- link codes
+
+const LINK_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I
+
+function newLinkCode(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  return Array.from(bytes, (b) => LINK_ALPHABET[b % LINK_ALPHABET.length]).join("");
+}
+
+function normalizeLinkCode(code: string): string {
+  return code.toUpperCase().replace(/^MUGILINK:/, "").split("").filter((c) => LINK_ALPHABET.includes(c)).join("");
+}
+
+function formatLinkCode(code: string): string {
+  return `${code.slice(0, 4)}-${code.slice(4)}`;
+}
+
+/** Short public id of a linked device (part of its key hash; reveals nothing about the key). */
+function deviceId(keyHash: string): string {
+  return keyHash.slice(0, 16);
+}

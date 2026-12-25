@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.hardware.display.DisplayManager
-import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioPlaybackCaptureConfiguration
 import android.media.AudioRecord
@@ -37,7 +36,7 @@ import java.nio.ByteBuffer
 internal class ScreenSource(
     private val context: Context,
     permission: Intent,
-    private val quality: ShareQuality,
+    private var quality: ShareQuality,
     sound: Boolean,
     /** Android ended it (its own Stop button, the screen was locked, another app started sharing). */
     private val onStopped: () -> Unit,
@@ -50,6 +49,10 @@ internal class ScreenSource(
     /** Sharing one app: its size, which isn't the screen's. */
     private var content: Pair<Int, Int>? = null
     private var size = 0 to 0
+    /** MugiVerse isn't on the screen: nothing leaves this phone. */
+    @Volatile var hidden = false
+        set(on) { field = on; phoneSound?.hidden = on }
+    private val senders = mutableMapOf<Peer, org.webrtc.RtpSender>()
 
     private val projectionEvents = object : MediaProjection.Callback() {
         override fun onStop() { main.post { if (!closed) onStopped() } }
@@ -104,6 +107,7 @@ internal class ScreenSource(
             override fun onCapturerStarted(success: Boolean) = videoSource.capturerObserver.onCapturerStarted(success)
             override fun onCapturerStopped() = videoSource.capturerObserver.onCapturerStopped()
             override fun onFrameCaptured(frame: VideoFrame?) {
+                if (hidden) return
                 lastFrameAt = SystemClock.elapsedRealtime()
                 videoSource.capturerObserver.onFrameCaptured(frame)
             }
@@ -119,6 +123,16 @@ internal class ScreenSource(
         displays.getDisplay(Display.DEFAULT_DISPLAY).getRealMetrics(m)
         return quality.fit(m.widthPixels, m.heightPixels)
     }
+
+    /** Sharper for one friend, a bit smaller for more. */
+    fun use(next: ShareQuality) {
+        if (closed || next == quality) return
+        quality = next
+        senders.forEach { (peer, sender) -> runCatching { limit(sender, next.maxBitsPerSecond); peer.expect(next.maxBitsPerSecond) } }
+        resize()
+    }
+
+    fun forget(peer: Peer) { senders.remove(peer) }
 
     private fun resize() {
         if (closed) return
@@ -140,16 +154,28 @@ internal class ScreenSource(
     /** A connection to one friend, sending only (nothing of theirs is ever played here). */
     fun connect(ice: List<IceServer>, scope: CoroutineScope, send: (JsonObject) -> Unit, onState: (PeerConnection.PeerConnectionState) -> Unit): Peer {
         val peer = Peer(factory, ice, scope, send, onState)
-        add(peer, videoTrack, quality.maxBitsPerSecond)
+        senders[peer] = add(peer, videoTrack, quality.maxBitsPerSecond)
+        peer.expect(quality.maxBitsPerSecond)
         audioTrack?.let { add(peer, it, 96_000) }
         peer.offer()
         return peer
     }
 
-    private fun add(peer: Peer, track: MediaStreamTrack, maxBits: Int) {
-        val sender = peer.pc.addTransceiver(track, RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_ONLY, listOf("share"))).sender
+    private fun add(peer: Peer, track: MediaStreamTrack, maxBits: Int): org.webrtc.RtpSender {
+        val t = peer.pc.addTransceiver(track, RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_ONLY, listOf("share")))
+        if (track === videoTrack) runCatching {
+            // the video chip of nearly every phone makes H.264: sharper, cooler, and it doesn't stutter
+            val all = factory.getRtpSenderCapabilities(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO).codecs
+            t.setCodecPreferences(all.sortedBy { if (it.name.equals("H264", ignoreCase = true)) 0 else 1 })
+        }
+        limit(t.sender, maxBits)
+        return t.sender
+    }
+
+    private fun limit(sender: org.webrtc.RtpSender, maxBits: Int) {
         val p = sender.parameters
         p.encodings.forEach { it.maxBitrateBps = maxBits }
+        if (sender.track()?.kind() == MediaStreamTrack.VIDEO_TRACK_KIND) p.degradationPreference = org.webrtc.RtpParameters.DegradationPreference.BALANCED
         sender.parameters = p
     }
 
@@ -158,19 +184,12 @@ internal class ScreenSource(
         if (closed) return
         closed = true
         displays.unregisterDisplayListener(displayEvents)
-        runCatching { capturer.stopCapture() }
-        phoneSound?.close()
-        runCatching {
-            capturer.dispose()
-            videoTrack.dispose()
-            videoSource.dispose()
-            audioTrack?.dispose()
-            audioSource?.dispose()
-            helper.dispose()
-            factory.dispose()
-            audio.release()
-            egl.release()
-        }
+        hidden = true
+        senders.clear()
+        Rtc.later(
+            { capturer.stopCapture() }, { phoneSound?.close() }, { capturer.dispose() }, { videoTrack.dispose() }, { videoSource.dispose() }, { audioTrack?.dispose() },
+            { audioSource?.dispose() }, { helper.dispose() }, { factory.dispose() }, { audio.release() }, { egl.release() },
+        )
     }
 }
 
@@ -187,6 +206,7 @@ private class PhoneSound(private val projection: () -> MediaProjection?) : JavaA
     private var piece = ByteArray(0)
     private var incoming = ByteArray(0)
     @Volatile private var closed = false
+    @Volatile var hidden = false
 
     override fun onBuffer(into: ByteBuffer, audioFormat: Int, channelCount: Int, sampleRate: Int, bytesRead: Int, captureTimeNs: Long): Long {
         val count = into.capacity()
@@ -206,7 +226,7 @@ private class PhoneSound(private val projection: () -> MediaProjection?) : JavaA
             if (r != null && b != null) {
                 val got = r.read(incoming, 0, incoming.size, AudioRecord.READ_NON_BLOCKING)
                 b.add(incoming, got)
-                b.next(piece)
+                if (hidden) piece.fill(0) else b.next(piece)
             }
         }
         into.clear()
@@ -219,9 +239,7 @@ private class PhoneSound(private val projection: () -> MediaProjection?) : JavaA
     private fun open(format: Int, channels: Int, rate: Int, count: Int): AudioRecord? {
         val p = projection() ?: return null
         val config = AudioPlaybackCaptureConfiguration.Builder(p)
-            .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
-            .addMatchingUsage(AudioAttributes.USAGE_GAME)
-            .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
+            .addMatchingUid(android.os.Process.myUid()) // only MugiVerse, never another app's sound
             .build()
         val mask = if (channels == 2) AudioFormat.CHANNEL_IN_STEREO else AudioFormat.CHANNEL_IN_MONO
         val r = AudioRecord.Builder()

@@ -217,3 +217,7 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
 - `epList` in `ShortsSpeed.script` finds the site's own list in the page ("Episode 7", or numbers that link to an episode), only one list, and `epNow` reads where you are from the address or title. Then the row in full screen has "EP 3" at the left; the time moves above the line, and Speed only has speeds. A folded rest ("Show all 71 episodes") is unfolded when the list opens.
 - Picking one presses the site's own entry. The new video is started if the site waits for a tap; touching the screen first cancels that.
 - No list found (or the player is in a frame of another site): the row stays as in beta 65, with Next and Previous under Speed.
+
+## Shorts: Next episode again (beta 70)
+
+- Beta 68 had put "Next" only in the episode list. The row in full screen now has its own Next button beside "EP 3" (owner's report, Dec 25), and Next is in the Speed list again where it was.

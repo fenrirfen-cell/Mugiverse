@@ -18,6 +18,11 @@ const num = (r: Row, k: string) => Number(r[k] ?? 0);
 export const SOCIAL_SCHEMA: string[] = [
   `create table if not exists friend_codes(account_id text primary key, code text not null unique, created_at integer not null)`,
   `create table if not exists presence(account_id text primary key, visible integer not null default 0, seen_at integer not null default 0)`,
+  // Who can see what you watch, and who can invite you (owner-approved, Dec 21). Nothing is kept while it's "nobody".
+  `create table if not exists privacy(account_id text not null, what text not null, who text not null, primary key(account_id, what))`,
+  `create table if not exists privacy_chosen(account_id text not null, what text not null, friend_id text not null, primary key(account_id, what, friend_id))`,
+  `create table if not exists watching(account_id text primary key, media_key text not null, media_type text not null, title text not null, started_at integer not null, seen_at integer not null)`,
+  `create table if not exists watched_lately(account_id text not null, media_key text not null, media_type text not null, title text not null, at integer not null, primary key(account_id, media_key))`,
   `create table if not exists friends(account_id text not null, friend_id text not null, created_at integer not null, primary key(account_id, friend_id))`,
   `create table if not exists friend_requests(id text primary key, from_id text not null, to_id text not null, created_at integer not null, unique(from_id, to_id))`,
   `create index if not exists friend_requests_to on friend_requests(to_id)`,
@@ -60,7 +65,17 @@ const FEATURE_OF: Record<ConversationKind, Feature> = { dm: "messages", group: "
 /** Formats a Story Room or shared title can be: catalog kinds plus original web novels and "other". */
 export const STORY_FORMATS = [...MEDIA_TYPES, "original_web_novel", "other"] as const;
 
+export const PRIVACY_DEFAULTS = { watching: "nobody", lately: "nobody", invites: "friends" } as const;
+export type PrivacyWhat = keyof typeof PRIVACY_DEFAULTS;
+const WHO = ["nobody", "chosen", "friends"];
+
 export const SOCIAL_LIMITS = {
+  /** "Watching now" ends by itself when the app stops saying so. */
+  watchingMs: 10 * 60_000,
+  /** This long on a title before it counts as watched lately. */
+  latelyAfterMs: 10 * 60_000,
+  latelyKept: 5,
+  latelyMs: 30 * 24 * 3_600_000,
   friends: 200,
   pendingOutgoing: 50,
   groupMembers: 20,
@@ -86,9 +101,14 @@ export interface StoryIdentity {
 }
 
 export interface TitleCardInput {
-  kind: "share" | "recommend" | "extensions";
+  kind: "share" | "recommend" | "extensions" | "party";
   titles: StoryIdentity[];
   pack?: string;
+  /** kind "party" only: an invitation to the sender's own Watch Party. */
+  partyId?: string;
+  season?: number;
+  episode?: number;
+  scheduledAt?: number | null;
 }
 
 export interface Goal {
@@ -173,12 +193,15 @@ export const SOCIAL = {
     const theirs = this.sql.exec<Row>(`select id from friend_requests where from_id = ? and to_id = ?`, id, session.accountId)[0];
     if (theirs) {
       this.makeFriends(session.accountId, id);
+      this.push([id], { k: "friends", n: this.nameOf(session) });
       return { status: "friends" };
     }
     const outgoing = num(this.sql.exec<Row>(`select count(*) as n from friend_requests where from_id = ?`, session.accountId)[0], "n");
     if (outgoing >= SOCIAL_LIMITS.pendingOutgoing) throw new ApiError(429, "too_many", "You have a lot of requests waiting already.");
     this.requireFriendRoom(session.accountId);
+    const waiting = this.sql.exec<Row>(`select 1 from friend_requests where from_id = ? and to_id = ?`, session.accountId, id)[0];
     this.sql.exec(`insert or ignore into friend_requests(id, from_id, to_id, created_at) values (?, ?, ?, ?)`, randomId(), session.accountId, id, this.clock.now());
+    if (!waiting && this.rate(`push:request:${session.accountId}:${id}`, DAY, 2)) this.push([id], { k: "request", n: this.nameOf(session) });
     return { status: "sent" };
   },
 
@@ -191,6 +214,7 @@ export const SOCIAL = {
     this.requireWritable(session);
     if (this.eitherBlocked(session.accountId, str(row, "from_id"))) throw new ApiError(404, "request", "That request is no longer there.");
     this.makeFriends(session.accountId, str(row, "from_id"));
+    this.push([str(row, "from_id")], { k: "friends", n: this.nameOf(session) });
     return { status: "friends" };
   },
 
@@ -224,10 +248,104 @@ export const SOCIAL = {
         ...profiles.get(str(r, "public_id")),
         since: r.created_at,
         activeRecently: num(r, "visible") === 1 && now - num(r, "seen_at") < SOCIAL_LIMITS.activeWindowMs,
+        ...this.sharedWatching(this.accountIdFor(str(r, "public_id")), session.accountId),
       })),
       incoming: incoming.map((r) => ({ id: r.id, from: requestProfiles.get(str(r, "public_id")), at: r.created_at })),
       outgoing: outgoing.map((r) => ({ id: r.id, to: requestProfiles.get(str(r, "public_id")), at: r.created_at })),
     };
+  },
+
+  // ---------------------------------------------------------------- who can see what you watch
+
+  privacyOf(this: Directory, accountId: string, what: PrivacyWhat): string {
+    const row = this.sql.exec<Row>(`select who from privacy where account_id = ? and what = ?`, accountId, what)[0];
+    return row ? str(row, "who") : PRIVACY_DEFAULTS[what];
+  },
+
+  /** May [friendId] (already a friend) see or do this with [accountId]? */
+  privacyAllows(this: Directory, accountId: string, what: PrivacyWhat, friendId: string): boolean {
+    const who = this.privacyOf(accountId, what);
+    if (who !== "chosen") return who === "friends";
+    return this.sql.exec<Row>(`select 1 from privacy_chosen where account_id = ? and what = ? and friend_id = ?`, accountId, what, friendId).length > 0;
+  },
+
+  privacySettings(this: Directory, session: Session): Record<string, unknown> {
+    const me = this.sql.exec<Row>(`select visible from presence where account_id = ?`, session.accountId)[0];
+    const chosen = (what: PrivacyWhat) => this.sql.exec<Row>(
+      `select a.public_id from privacy_chosen c join accounts a on a.id = c.friend_id join friends f on f.account_id = c.account_id and f.friend_id = c.friend_id
+       where c.account_id = ? and c.what = ? order by a.handle_key`, session.accountId, what,
+    ).map((r) => str(r, "public_id"));
+    const one = (what: PrivacyWhat) => ({ who: this.privacyOf(session.accountId, what), chosen: chosen(what) });
+    return { active: me ? num(me, "visible") === 1 : false, watching: one("watching"), lately: one("lately"), invites: one("invites") };
+  },
+
+  setPrivacy(this: Directory, session: Session, input: Record<string, unknown>): Record<string, unknown> {
+    const what = input.what as PrivacyWhat;
+    if (!Object.hasOwn(PRIVACY_DEFAULTS, String(what)) || !WHO.includes(input.who as string)) throw new ApiError(400, "privacy", "Choose who can see this.");
+    if (!this.rate(`privacy:${session.accountId}`, 3_600_000, 120)) throw new ApiError(429, "slow_down", "Please wait a moment.");
+    if (input.chosen !== undefined) {
+      if (!Array.isArray(input.chosen) || input.chosen.length > SOCIAL_LIMITS.friends) throw new ApiError(400, "privacy", "Choose from your friends.");
+      const ids = [...new Set(input.chosen)].map((p) => this.accountIdFor(p));
+      if (ids.some((id) => !this.areFriends(session.accountId, id))) throw new ApiError(403, "not_friends", "Choose from your friends.");
+      this.sql.exec(`delete from privacy_chosen where account_id = ? and what = ?`, session.accountId, what);
+      for (const id of ids) this.sql.exec(`insert into privacy_chosen(account_id, what, friend_id) values (?, ?, ?)`, session.accountId, what, id);
+    }
+    this.sql.exec(`insert into privacy(account_id, what, who) values (?, ?, ?) on conflict(account_id, what) do update set who = excluded.who`, session.accountId, what, input.who as string);
+    // "nobody" also forgets what was kept
+    if (input.who === "nobody") this.forgetWatching(session.accountId, what);
+    return this.privacySettings(session);
+  },
+
+  forgetWatching(this: Directory, accountId: string, what: PrivacyWhat): void {
+    if (what === "lately") this.sql.exec(`delete from watched_lately where account_id = ?`, accountId);
+    if (what !== "invites" && this.privacyOf(accountId, "watching") === "nobody" && this.privacyOf(accountId, "lately") === "nobody") this.sql.exec(`delete from watching where account_id = ?`, accountId);
+  },
+
+  /** The app says what's on: a public catalog title only, never the episode's source. Kept only when someone may see it. */
+  setWatching(this: Directory, session: Session, input: Record<string, unknown>): { shared: boolean } {
+    const now = this.privacyOf(session.accountId, "watching") !== "nobody";
+    const lately = this.privacyOf(session.accountId, "lately") !== "nobody";
+    if (input.stop === true || (!now && !lately)) {
+      this.sql.exec(`delete from watching where account_id = ?`, session.accountId);
+      return { shared: now || lately };
+    }
+    const type = input.mediaType === "series" ? "tv" : input.mediaType;
+    if (typeof input.mediaKey !== "string" || !validMediaKey(input.mediaKey) || typeof type !== "string" || !(MEDIA_TYPES as readonly string[]).includes(type)) throw new ApiError(400, "media", "Only titles from the public catalog can be shown.");
+    if (!this.rate(`watching:${session.accountId}`, 3_600_000, 60)) throw new ApiError(429, "slow_down", "Please wait a moment.");
+    if (typeof input.title !== "string" || this.hate().nameProblem(input.title) === "censor") throw new ApiError(400, "title", "That title can't be shown.");
+    const title = this.checkUserText(input.title, "general", 120).text.replace(/\n/g, " ");
+    const at = this.clock.now();
+    const before = this.sql.exec<Row>(`select media_key, started_at, seen_at from watching where account_id = ?`, session.accountId)[0];
+    const same = before && str(before, "media_key") === input.mediaKey && at - num(before, "seen_at") < SOCIAL_LIMITS.watchingMs;
+    const started = same ? num(before, "started_at") : at;
+    this.sql.exec(
+      `insert into watching(account_id, media_key, media_type, title, started_at, seen_at) values (?, ?, ?, ?, ?, ?)
+       on conflict(account_id) do update set media_key = excluded.media_key, media_type = excluded.media_type, title = excluded.title, started_at = excluded.started_at, seen_at = excluded.seen_at`,
+      session.accountId, input.mediaKey, type, title, started, at,
+    );
+    if (lately && at - started >= SOCIAL_LIMITS.latelyAfterMs) {
+      this.sql.exec(
+        `insert into watched_lately(account_id, media_key, media_type, title, at) values (?, ?, ?, ?, ?) on conflict(account_id, media_key) do update set title = excluded.title, at = excluded.at`,
+        session.accountId, input.mediaKey, type, title, at,
+      );
+      this.sql.exec(`delete from watched_lately where account_id = ? and media_key not in (select media_key from watched_lately where account_id = ? order by at desc limit ?)`, session.accountId, session.accountId, SOCIAL_LIMITS.latelyKept);
+    }
+    return { shared: true };
+  },
+
+  /** What one friend may see of another: only what that person shares, with them. */
+  sharedWatching(this: Directory, accountId: string, viewerId: string): Record<string, unknown> {
+    const now = this.clock.now();
+    const out: Record<string, unknown> = {};
+    if (this.privacyAllows(accountId, "watching", viewerId)) {
+      const w = this.sql.exec<Row>(`select media_key, media_type, title, seen_at from watching where account_id = ?`, accountId)[0];
+      if (w && now - num(w, "seen_at") < SOCIAL_LIMITS.watchingMs) out.watching = { mediaKey: w.media_key, mediaType: w.media_type, title: w.title };
+    }
+    if (this.privacyAllows(accountId, "lately", viewerId)) {
+      const list = this.sql.exec<Row>(`select media_key, media_type, title from watched_lately where account_id = ? and at > ? order by at desc`, accountId, now - SOCIAL_LIMITS.latelyMs);
+      if (list.length) out.lately = list.map((r) => ({ mediaKey: r.media_key, mediaType: r.media_type, title: r.title }));
+    }
+    return out;
   },
 
   /** Hidden by default. When shown, friends only ever see "active recently". */
@@ -623,6 +741,9 @@ export const SOCIAL = {
       const id = this.accountIdFor(publicId);
       if (id === session.accountId) throw new ApiError(400, "self", "You're already in it.");
       if (!this.areFriends(session.accountId, id) || this.eitherBlocked(session.accountId, id)) throw new ApiError(403, "not_friends", "You can only invite your friends.");
+      if (!this.privacyAllows(id, "invites", session.accountId)) {
+        throw new ApiError(403, "invites_off", `${this.publicProfiles([publicId])[0]?.handle ?? "This friend"} isn't taking party invites right now.`);
+      }
       return id;
     });
   },
@@ -635,10 +756,38 @@ export const SOCIAL = {
     if (num(party, "locked") === 1) throw new ApiError(403, "locked", "Unlock the party to invite people.");
     const pending = num(this.sql.exec<Row>(`select count(*) as n from party_invites where party_id = ?`, partyId)[0], "n");
     const now = this.clock.now();
-    for (const id of this.partyInvitees(session, members, this.partyMembers(partyId).length + pending)) {
+    const invited = this.partyInvitees(session, members, this.partyMembers(partyId).length + pending);
+    for (const id of invited) {
       this.sql.exec(`insert or ignore into party_invites(party_id, account_id, invited_by, created_at) values (?, ?, ?, ?)`, partyId, id, session.accountId, now);
     }
+    this.pushPartyInvite(session, partyId, invited);
     return this.partyInfo(session, partyId);
+  },
+
+  nameOf(this: Directory, session: Session): string {
+    return this.publicProfiles([session.publicId])[0]?.handle ?? "A friend";
+  },
+
+  /** "Come watch": to everyone just invited (asking the same person again works after half a minute). */
+  pushPartyInvite(this: Directory, session: Session, partyId: string, accountIds: string[]): void {
+    const party = this.partyRow(partyId);
+    const inside = new Set(this.partyMembers(partyId).map((m) => str(m, "account_id")));
+    const to = accountIds.filter((id) => !inside.has(id) && this.rate(`push:party:${partyId}:${id}`, 30_000, 1));
+    // an invitation to something happening now is old news after a few hours
+    this.push(to, { k: "party", p: partyId, n: this.nameOf(session), t: str(party, "title"), when: party.scheduled_at ?? null }, party.scheduled_at == null ? 3 * 3600 : 86_400);
+  },
+
+  /** A new message in a private chat, to everyone in it who didn't mute it or block the sender. */
+  pushPost(this: Directory, session: Session, conversationId: string, post: { id: string; text: string; sticker: boolean; spoiler: boolean; card: { kind: string; title: string | null } | null }): void {
+    if (!this.hooks.push) return;
+    const row = this.conversationRow(conversationId);
+    const to = this.sql.exec<Row>(`select account_id from conversation_members where conversation_id = ? and account_id != ? and muted = 0`, conversationId, session.accountId)
+      .map((r) => str(r, "account_id")).filter((id) => !this.eitherBlocked(session.accountId, id));
+    const text = [...post.text].slice(0, 300).join("");
+    this.push(to, {
+      k: "chat", c: conversationId, i: post.id, n: this.nameOf(session), g: str(row, "kind") === "dm" ? null : row.title ?? "Group chat",
+      ...(post.spoiler ? { s: "spoiler" } : post.card ? { s: post.card.kind, m: post.card.title, b: text } : post.sticker ? { s: "sticker" } : { b: text }),
+    });
   },
 
   /** Invitations waiting for you: title, host and time only. */
@@ -653,6 +802,25 @@ export const SOCIAL = {
       partyId: r.id, title: r.title, mediaKey: r.media_key, mediaType: r.media_type, scheduledAt: r.scheduled_at ?? null,
       invitedAt: r.created_at, host: hosts.get(str(r, "host")) ?? null,
     }));
+  },
+
+  /**
+   * Where invitation cards in your chats stand, for you: invited (Join), joined (Open), ended, or closed (declined,
+   * removed or never invited). Says nothing else about a party you aren't in.
+   */
+  partyStatuses(this: Directory, session: Session, ids: string[]): { id: string; state: string }[] {
+    const now = this.clock.now();
+    return [...new Set(ids)].slice(0, 20).map((id) => {
+      const party = this.sql.exec<Row>(`select * from parties where id = ?`, id)[0];
+      // an idle party ends after 12 hours; anything a day past its start is over
+      const started = party ? num(party, party.scheduled_at == null ? "created_at" : "scheduled_at") : 0;
+      if (!party || party.ended_at != null || started < now - DAY) return { id, state: "ended" };
+      const member = this.sql.exec<Row>(`select kicked, left_at from party_members where party_id = ? and account_id = ?`, id, session.accountId)[0];
+      if (member && num(member, "kicked") === 1) return { id, state: "closed" };
+      if (member && member.left_at == null) return { id, state: "joined" };
+      const invited = this.sql.exec<Row>(`select 1 from party_invites where party_id = ? and account_id = ?`, id, session.accountId)[0];
+      return { id, state: invited ? "invited" : "closed" };
+    });
   },
 
   /** Accept (join without a code) or decline an invitation. */
@@ -686,7 +854,7 @@ export const SOCIAL = {
    * A title card for a message: up to 10 titles, metadata only (format, title, optional author,
    * year and public catalog id). Links, files, sources and anything else are refused.
    */
-  titleCard(this: Directory, input: unknown): TitleCardInput | null {
+  titleCard(this: Directory, session: Session, input: unknown): TitleCardInput | null {
     if (input === undefined || input === null) return null;
     const c = input as Record<string, unknown>;
     // Owner decision (Dec 18): a friend can send their extension list (repository addresses and plugin names, packed on
@@ -695,6 +863,22 @@ export const SOCIAL = {
       if (Object.keys(c).some((k) => k !== "kind" && k !== "pack" && k !== "titles")) throw new ApiError(400, "card", "Only an extension list can be sent here.");
       if (typeof c.pack !== "string" || !/^[A-Za-z0-9_-]{16,12000}$/.test(c.pack)) throw new ApiError(400, "card", "That extension list can't be sent.");
       return { kind: "extensions", titles: [], pack: c.pack };
+    }
+    // Owner decision (Dec 21): a Watch Party invitation inside a chat. The title and time come from the party itself,
+    // and only its host can send it. The card alone lets nobody in: joining still needs the invitation.
+    if (c.kind === "party") {
+      if (Object.keys(c).some((k) => !["kind", "partyId", "season", "episode", "titles"].includes(k)) || typeof c.partyId !== "string") throw new ApiError(400, "card", "Only an invitation can be sent here.");
+      const party = this.partyRow(c.partyId);
+      if (str(party, "host_account_id") !== session.accountId) throw new ApiError(403, "not_host", "Only the host can invite people.");
+      const whole = (v: unknown, max: number) => (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= max ? v : null);
+      const season = whole(c.season, 200);
+      const episode = whole(c.episode, 5000);
+      return {
+        kind: "party", partyId: c.partyId,
+        titles: [{ format: str(party, "media_type"), title: str(party, "title"), author: null, year: null, mediaKey: str(party, "media_key") }],
+        ...(season !== null && episode !== null ? { season, episode } : {}),
+        scheduledAt: party.scheduled_at == null ? null : num(party, "scheduled_at"),
+      };
     }
     if (c.kind !== "share" && c.kind !== "recommend") throw new ApiError(400, "card", "Choose share or recommend.");
     if (!Array.isArray(c.titles) || c.titles.length < 1 || c.titles.length > 10) throw new ApiError(400, "card", "Share between 1 and 10 titles.");
@@ -760,7 +944,8 @@ export const SOCIAL = {
   forgetSocial(this: Directory, accountId: string): string[] {
     this.sql.exec(`delete from friends where account_id = ? or friend_id = ?`, accountId, accountId);
     this.sql.exec(`delete from friend_requests where from_id = ? or to_id = ?`, accountId, accountId);
-    for (const table of ["friend_codes", "presence"]) this.sql.exec(`delete from ${table} where account_id = ?`, accountId);
+    this.sql.exec(`delete from privacy_chosen where friend_id = ?`, accountId);
+    for (const table of ["friend_codes", "presence", "privacy", "privacy_chosen", "watching", "watched_lately"]) this.sql.exec(`delete from ${table} where account_id = ?`, accountId);
     const wiped: string[] = [];
     const mine = this.sql.exec<Row>(`select conversation_id from conversation_members where account_id = ?`, accountId).map((r) => str(r, "conversation_id"));
     for (const id of mine) {
@@ -800,6 +985,11 @@ export const SOCIAL = {
   /** For data export: your friends and chats (names and settings; messages are exported per chat). */
   socialExport(this: Directory, accountId: string): Record<string, unknown> {
     return {
+      watchingShared: {
+        ...Object.fromEntries((Object.keys(PRIVACY_DEFAULTS) as PrivacyWhat[]).map((what) => [what, this.privacyOf(accountId, what)])),
+        now: this.sql.exec<Row>(`select title from watching where account_id = ?`, accountId).map((r) => r.title)[0] ?? null,
+        titles: this.sql.exec<Row>(`select title, at from watched_lately where account_id = ? order by at desc`, accountId).map((r) => ({ title: r.title, at: r.at })),
+      },
       friends: this.sql.exec<Row>(`select a.handle, f.created_at from friends f join accounts a on a.id = f.friend_id where f.account_id = ?`, accountId).map((r) => ({ username: r.handle, since: r.created_at })),
       conversations: this.sql.exec<Row>(
         `select c.id, c.kind, c.title, c.story, m.role, m.joined_at from conversation_members m join conversations c on c.id = m.conversation_id where m.account_id = ?`, accountId,

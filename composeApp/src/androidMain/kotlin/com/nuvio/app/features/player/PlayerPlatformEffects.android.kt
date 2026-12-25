@@ -42,6 +42,11 @@ actual fun LockPlayerToLandscape() {
             activity.requestedOrientation = previousOrientation
         }
     }
+    // Friends: while the party chat is open the phone may be held upright (show on top, chat below)
+    val mayTurn = com.nuvio.app.friends.FriendsBridge.mayTurn
+    androidx.compose.runtime.LaunchedEffect(activity, mayTurn) {
+        activity.requestedOrientation = if (mayTurn) ActivityInfo.SCREEN_ORIENTATION_SENSOR else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    }
 }
 
 @Composable

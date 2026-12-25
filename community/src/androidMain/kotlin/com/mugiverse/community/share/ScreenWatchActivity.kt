@@ -73,6 +73,13 @@ class ScreenWatchActivity : ComponentActivity() {
         setContent {
             val s = session ?: return@setContent
             val ui by s.ui.collectAsState()
+            // back to the chat by itself, after a moment to read why
+            androidx.compose.runtime.LaunchedEffect(ui.state) {
+                if (ui.state == WatchState.Ended) {
+                    delay(2_500)
+                    leave()
+                }
+            }
             Box(Modifier.fillMaxSize().background(Color.Black)) {
                 key(s) { AndroidView(factory = { s.view(it) }, modifier = Modifier.fillMaxSize()) }
                 if (!small) ShareWatchOverlay(
@@ -236,6 +243,8 @@ internal class WatchSession(
     private var timer: Job? = null
     private var closed = false
     private var reactionId = 0L
+    private var away = false
+    private var blink: Job? = null
 
     init {
         factory = PeerConnectionFactory.builder()
@@ -264,6 +273,7 @@ internal class WatchSession(
         link = controller.shareLink(roomId, shareId, host = false, onMessage = ::onMessage) { gone ->
             // a picture that still arrives directly is only over when the share is
             dropPeer()
+            blank()
             timer?.cancel()
             set(when (gone) { ShareLink.Gone.Ended -> WatchState.Ended; ShareLink.Gone.Refused -> WatchState.Full; ShareLink.Gone.OtherDevice -> WatchState.OtherPhone })
         }.also { it.start() }
@@ -303,6 +313,10 @@ internal class WatchSession(
             "rtc" -> {
                 val data = m.data ?: return
                 when (data.text("kind")) {
+                    // they stopped: this comes before the connection closes, so no frozen last picture
+                    "bye" -> { link?.stop(); dropPeer(); blank(); set(WatchState.Ended) }
+                    // they left MugiVerse: nothing is sent until they're back
+                    "away" -> { away = data.text("on") == "true"; if (away) blank(); settle() }
                     "react" -> data.text("emoji")?.let { showReaction(it) }
                     "offer" -> {
                         dropPeer()
@@ -331,7 +345,18 @@ internal class WatchSession(
                 connected = true
                 again = 0
                 timer?.cancel()
+                blink?.cancel()
                 settle()
+            }
+            // often back within a moment; if not, ask for a new connection instead of standing still
+            PeerConnection.PeerConnectionState.DISCONNECTED -> {
+                blink?.cancel()
+                blink = scope.launch {
+                    delay(6_000)
+                    blank()
+                    connected = false
+                    if (again++ < 2) start() else fail()
+                }
             }
             PeerConnection.PeerConnectionState.FAILED -> {
                 val was = connected
@@ -344,8 +369,10 @@ internal class WatchSession(
     }
 
     private fun settle() {
-        if (connected && seenPicture) set(WatchState.Live)
+        if (connected && away) set(WatchState.Away) else if (connected && seenPicture) set(WatchState.Live)
     }
+
+    private fun blank() { renderer?.let { r -> runCatching { r.clearImage() } } }
 
     private fun set(state: WatchState) {
         if (closed) return
@@ -355,11 +382,14 @@ internal class WatchSession(
 
     private fun dropPeer() {
         connected = false
-        video?.let { v -> renderer?.let { r -> runCatching { v.removeSink(r) } } }
+        val v = video
+        val r = renderer
+        if (v != null && r != null) Rtc.later({ v.removeSink(r) })
         video = null
         audio = null
         peer?.close()
         peer = null
+        blink?.cancel()
     }
 
     fun react(emoji: String) {
@@ -397,11 +427,9 @@ internal class WatchSession(
         closed = true
         timer?.cancel()
         link?.stop()
-        renderer?.release()
+        val r = renderer
         renderer = null
-        factory.dispose()
-        audioModule.release()
-        egl.release()
+        Rtc.later({ r?.release() }, { factory.dispose() }, { audioModule.release() }, { egl.release() })
         scope.cancel()
     }
 }

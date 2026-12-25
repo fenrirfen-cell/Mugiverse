@@ -46,7 +46,8 @@ class FriendsTest {
         // Links and other QR codes aren't friend codes.
         assertNull(friendCodeFrom("https://example.com/add?code=ABCDE"))
         assertNull(friendCodeFrom(null))
-        assertNull(friendCodeFrom("ABCDE-FGHJK"))
+        assertEquals("ABCDE-FGHJK", friendCodeFrom("abcde fghjk")) // the newer, shorter codes
+        assertNull(friendCodeFrom("ABCDE-FGH"))
     }
 
     @Test

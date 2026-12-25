@@ -197,6 +197,6 @@ class SourceEligibilityTest {
         assertEquals(60_000L, session.view.value.offsetMs)
         val state = PartyState(playing = false, positionMs = 10_000, at = 1, seq = 1, host = "h")
         val driver = com.mugiverse.community.party.SyncDriver().apply { offsetMs = 2_000 }
-        assertEquals(PlayerCommand.SeekTo(12_000), driver.step(state, PlayerSnapshot(0, false), 1, null, null).last())
+        assertEquals(PlayerCommand.SeekTo(12_000), driver.step(state, PlayerSnapshot(0, false), 1, null).last())
     }
 }

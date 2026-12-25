@@ -30,39 +30,68 @@ class WatchPartySyncTest {
     @Test
     fun newStateAppliesPlayAndSeeksWhenFarAway() {
         val driver = SyncDriver()
-        val commands = driver.step(playing, PlayerSnapshot(positionMs = 10_000, isPlaying = false), 1_000_000, null, null)
+        val commands = driver.step(playing, PlayerSnapshot(positionMs = 10_000, isPlaying = false), 1_000_000, null)
         assertEquals(listOf(PlayerCommand.Play, PlayerCommand.SeekTo(60_000)), commands)
         // Same state again: nothing to do while in step.
-        assertTrue(driver.step(playing, PlayerSnapshot(60_000, true), 1_000_000, 5_000, 5_000).isEmpty())
+        assertTrue(driver.step(playing, PlayerSnapshot(60_000, true), 1_000_000, 5_000).isEmpty())
+    }
+
+    /** The app looks four times a second; [off] is how far this video is from the party. */
+    private fun SyncDriver.looks(from: Long, off: Long, times: Int = PartySync.MEASURES, leads: Boolean = false, lead: Long = 0L): List<PlayerCommand> =
+        (0 until times).flatMap { step(playing, PlayerSnapshot(60_000 + from + it * 250 + off, true), 1_000_000 + from + it * 250, 5_000, leads = leads, seekLeadMs = lead) }
+
+    @Test
+    fun smallGapsGetASlightlyOtherSpeedForExactlyAsLongAsNeeded() {
+        val driver = SyncDriver()
+        driver.step(playing, PlayerSnapshot(60_000, true), 1_000_000, null)
+        assertTrue(driver.looks(250, 50).isEmpty()) // together: left alone
+        driver.reset()
+        driver.step(playing, PlayerSnapshot(60_000, true), 1_000_000, null)
+        assertEquals(listOf<PlayerCommand>(PlayerCommand.SetSpeed(0.96f)), driver.looks(250, 100))
+        // 100 ms at 4 % takes 2.5 s
+        assertTrue(driver.step(playing, PlayerSnapshot(62_900, true), 1_002_900, 9_000).isEmpty())
+        assertEquals(listOf<PlayerCommand>(PlayerCommand.SetSpeed(1f)), driver.step(playing, PlayerSnapshot(63_000, true), 1_003_000, 9_000))
+        // one odd measurement changes nothing
+        val d = SyncDriver()
+        d.step(playing, PlayerSnapshot(60_000, true), 1_000_000, null)
+        d.looks(250, 0, 4)
+        assertTrue(d.looks(1_250, 400, 1).isEmpty())
     }
 
     @Test
-    fun smallDriftNudgesSpeedLargeDriftSeeks() {
+    fun bigGapsJump() {
         val driver = SyncDriver()
-        driver.step(playing, PlayerSnapshot(60_000, true), 1_000_000, null, null)
-        val nudge = driver.step(playing, PlayerSnapshot(60_600, true), 1_000_000, 5_000, 5_000)
-        assertEquals(listOf(PlayerCommand.SetSpeed(0.95f)), nudge)
-        val seek = driver.step(playing, PlayerSnapshot(63_000, true), 1_000_000, 5_000, 5_000)
-        assertEquals(PlayerCommand.SetSpeed(1f), seek.first()) // stop nudging first
-        assertEquals(PlayerCommand.SeekTo(60_000), seek.last())
+        driver.step(playing, PlayerSnapshot(60_000, true), 1_000_000, null)
+        assertEquals(listOf<PlayerCommand>(PlayerCommand.SeekTo(60_500)), driver.looks(250, 3_000, 2))
         // Right after a seek, nothing happens until the player has settled.
-        assertTrue(driver.step(playing, PlayerSnapshot(63_000, true), 1_000_000, 200, 5_000).isEmpty())
+        assertTrue((1..9).all { driver.step(playing, PlayerSnapshot(63_500 + it * 100L, true), 1_000_500 + it * 100L, it * 100L).isEmpty() })
+    }
+
+    @Test
+    fun onPauseEveryoneStandsOnTheSamePicture() {
+        val paused = playing.copy(playing = false, seq = 6)
+        val driver = SyncDriver()
+        driver.step(playing, PlayerSnapshot(60_000, true), 1_000_000, null)
+        assertEquals(listOf(PlayerCommand.Pause, PlayerCommand.SeekTo(60_000)), driver.step(paused, PlayerSnapshot(60_120, true), 1_000_100, null))
+        // a video that can only stop near it isn't moved again and again
+        assertTrue((1..20).all { driver.step(paused, PlayerSnapshot(60_090, false), 1_000_100 + it * 250L, 2_000L + it * 250).isEmpty() })
+        assertEquals(listOf<PlayerCommand>(PlayerCommand.SeekTo(60_000)), driver.step(paused, PlayerSnapshot(61_000, false), 1_009_000, 9_000))
     }
 
     @Test
     fun viewerWithoutControlCanFallBehindAndRejoin() {
         val driver = SyncDriver()
-        driver.step(playing, PlayerSnapshot(60_000, true), 1_000_000, null, null)
+        driver.step(playing, PlayerSnapshot(60_000, true), 1_000_000, null)
         driver.goBehind()
-        assertTrue(driver.step(playing, PlayerSnapshot(50_000, false), 1_000_000, 5_000, 5_000).none { it is PlayerCommand.Play })
+        assertTrue(driver.step(playing, PlayerSnapshot(50_000, false), 1_000_000, 5_000).none { it is PlayerCommand.Play })
         assertTrue(driver.behind)
         driver.rejoin()
-        assertEquals(listOf(PlayerCommand.Play, PlayerCommand.SeekTo(60_000)), driver.step(playing, PlayerSnapshot(50_000, false), 1_000_000, 5_000, 5_000))
+        assertEquals(listOf(PlayerCommand.Play, PlayerCommand.SeekTo(60_000)), driver.step(playing, PlayerSnapshot(50_000, false), 1_000_000, 5_000))
     }
 
     @Test
     fun endedPartyPauses() {
-        assertEquals(listOf(PlayerCommand.Pause), SyncDriver().step(playing.copy(ended = true), PlayerSnapshot(1, true), 1_000_000, null, null))
+        assertEquals(listOf(PlayerCommand.Pause), SyncDriver().step(playing.copy(ended = true), PlayerSnapshot(1, true), 1_000_000, null))
     }
 
     @Test
@@ -103,19 +132,34 @@ class WatchPartySyncTest {
     }
 
     @Test
+    fun theEndOfTheVideoIsLeftAlone() {
+        val driver = SyncDriver()
+        val end = playing.copy(positionMs = 1_399_000)
+        driver.step(end, PlayerSnapshot(1_399_000, true, durationMs = 1_400_000), 1_000_000, null)
+        assertTrue((0..40).flatMap { driver.step(end, PlayerSnapshot(1_400_000, false, durationMs = 1_400_000), 1_002_000 + it * 250L, 9_000) }.isEmpty())
+    }
+
+    @Test
+    fun pausingYourselfDoesNotMoveYourPicture() {
+        val driver = SyncDriver()
+        driver.step(playing, PlayerSnapshot(60_000, true), 1_000_000, null, leads = true)
+        val paused = playing.copy(playing = false, positionMs = 65_000, seq = 6, by = "h")
+        // the video stops a few frames after the tap
+        assertTrue((0..12).flatMap { driver.step(paused, PlayerSnapshot(65_090, false), 1_005_000 + it * 250L, 9_000, leads = true, mine = true) }.isEmpty())
+    }
+
+    @Test
     fun theHostIsNeverMovedThePartyFollowsThem() {
         val driver = SyncDriver()
-        driver.step(playing, PlayerSnapshot(60_000, true), 1_000_000, null, null, leads = true)
+        driver.step(playing, PlayerSnapshot(60_000, true), 1_000_000, null, leads = true)
         assertNull(driver.alignTo)
         // four seconds lost to loading: before, the host jumped ahead and had to load again
-        assertTrue(driver.step(playing, PlayerSnapshot(66_000, true, isLoading = true), 1_010_000, 9_000, 9_000, leads = true).isEmpty())
-        assertNull(driver.alignTo)
-        assertTrue(driver.step(playing, PlayerSnapshot(66_000, true), 1_010_000, 9_000, 9_000, leads = true).isEmpty())
-        assertEquals(66_000, driver.alignTo)
+        assertTrue(driver.step(playing, PlayerSnapshot(66_000, true, isLoading = true), 1_010_000, 9_000, leads = true).isEmpty())
+        assertTrue(driver.looks(10_000, -4_000, leads = true).isEmpty())
+        assertEquals(67_000, driver.alignTo)
         // their own correction comes back: nothing to do
-        val moved = playing.copy(positionMs = 66_100, at = 1_010_100, seq = 6, by = "h")
-        assertTrue(driver.step(moved, PlayerSnapshot(66_600, true), 1_010_600, 9_000, 9_000, leads = true, mine = true).isEmpty())
-        assertTrue(driver.step(moved, PlayerSnapshot(67_100, true), 1_011_100, 9_000, 9_000, leads = true, mine = true).isEmpty())
+        val moved = playing.copy(positionMs = 67_000, at = 1_011_000, seq = 6, by = "h")
+        assertTrue((0..8).all { driver.step(moved, PlayerSnapshot(67_000 + it * 250L, true), 1_011_000 + it * 250L, 9_000, leads = true, mine = true).isEmpty() })
         assertNull(driver.alignTo)
     }
 
@@ -123,26 +167,26 @@ class WatchPartySyncTest {
     fun aHostWhoJustJoinedGoesToThePartyInsteadOfDraggingItBack() {
         val driver = SyncDriver()
         val later = playing.copy(positionMs = 600_000)
-        assertEquals(PlayerCommand.SeekTo(600_000), driver.step(later, PlayerSnapshot(5_000, true), 1_000_000, null, null, leads = true, mine = true).last())
-        assertEquals(listOf<PlayerCommand>(PlayerCommand.SeekTo(604_000)), driver.step(later, PlayerSnapshot(6_000, true), 1_004_000, 4_000, 4_000, leads = true, mine = true))
+        assertEquals(PlayerCommand.SeekTo(600_000), driver.step(later, PlayerSnapshot(5_000, true), 1_000_000, null, leads = true, mine = true).last())
+        val after = (0..1).flatMap { driver.step(later, PlayerSnapshot(6_000 + it * 250L, true), 1_004_000 + it * 250L, 4_000, leads = true, mine = true) }
+        assertEquals(listOf<PlayerCommand>(PlayerCommand.SeekTo(604_250)), after)
         assertNull(driver.alignTo)
     }
 
     @Test
     fun othersJumpAheadByTheirOwnLoadingTime() {
         val driver = SyncDriver()
-        driver.step(playing, PlayerSnapshot(60_000, true), 1_000_000, null, null)
-        assertEquals(listOf<PlayerCommand>(PlayerCommand.SeekTo(72_500)), driver.step(playing, PlayerSnapshot(60_000, true), 1_010_000, 9_000, 9_000, seekLeadMs = 2_500))
+        driver.step(playing, PlayerSnapshot(60_000, true), 1_000_000, null)
+        assertEquals(listOf<PlayerCommand>(PlayerCommand.SeekTo(72_750)), driver.looks(10_000, -10_000, 2, lead = 2_500))
     }
 
     @Test
     fun jumpsWhenChangingTheSpeedDoesNotHelp() {
         val driver = SyncDriver()
-        driver.step(playing, PlayerSnapshot(60_000, true), 1_000_000, null, null)
-        assertEquals(listOf<PlayerCommand>(PlayerCommand.SetSpeed(1.05f)), driver.step(playing, PlayerSnapshot(59_000, true), 1_000_000, 9_000, 9_000))
-        val later = (1..PartySync.NUDGE_TRIES).map { driver.step(playing, PlayerSnapshot(59_000, true), 1_000_000, 9_000, 9_000) }
-        assertTrue(later.dropLast(1).all { it.isEmpty() })
-        assertEquals(listOf(PlayerCommand.SetSpeed(1f), PlayerCommand.SeekTo(60_000)), later.last())
+        driver.step(playing, PlayerSnapshot(60_000, true), 1_000_000, null)
+        val done = driver.looks(250, -400, 200)
+        assertEquals(PartySync.NUDGE_TRIES, done.takeWhile { it !is PlayerCommand.SeekTo }.count { it == PlayerCommand.SetSpeed(1.1f) })
+        assertTrue(done.any { it is PlayerCommand.SeekTo })
     }
 
     @Test

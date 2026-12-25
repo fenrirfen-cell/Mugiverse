@@ -411,6 +411,10 @@ data class PartyInfo(
 @Serializable
 data class PartyEpisode(val season: Int, val episode: Int)
 
+/** The episode after this one, and who is ready for it. */
+@Serializable
+data class PartyNext(val season: Int, val episode: Int, val ready: List<String> = emptyList())
+
 @Serializable
 data class ReadyCheck(val id: Int, val startedAt: Long, val ready: List<String> = emptyList(), val notReady: List<String> = emptyList())
 
@@ -425,6 +429,7 @@ data class PartyState(
     val by: String? = null,
     val episode: PartyEpisode? = null,
     val readyCheck: ReadyCheck? = null,
+    val next: PartyNext? = null,
     val everyoneControls: Boolean = false,
     val host: String = "",
     val hostAway: Boolean = false,

@@ -94,7 +94,7 @@ internal fun StartShareSheet(to: String, canShareSound: Boolean, onDismiss: () -
                 Text("Live to $to, only while you share", color = Soft, fontSize = 14.sp)
             }
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                QualityOption("Smooth", "Best for video. About 1 GB an hour for each person watching", smooth, Modifier.weight(1f)) { smooth = true }
+                QualityOption("Smooth", "Best for video. About 2 GB an hour with one person watching", smooth, Modifier.weight(1f)) { smooth = true }
                 QualityOption("Data saver", "Less sharp. About 400 MB an hour for each", !smooth, Modifier.weight(1f)) { smooth = false }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
@@ -216,7 +216,7 @@ internal fun ScreenCardView(controller: CommunityController, card: TitleCard, au
 
 // ------------------------------------------------------------------ watching
 
-enum class WatchState { Connecting, Live, Waiting, CantConnect, Full, OtherPhone, Ended }
+enum class WatchState { Connecting, Live, Away, Waiting, CantConnect, Full, OtherPhone, Ended }
 
 /** Over a friend's screen (owner-approved mockup, Dec 21): their name, and one slim bar. Tap the picture to hide it. */
 @Composable
@@ -261,10 +261,11 @@ fun BoxScope.ShareWatchOverlay(
             val (title, text) = when (state) {
                 WatchState.Connecting -> "Connecting…" to null
                 WatchState.Waiting -> "Waiting for $name" to "Their phone lost its connection for a moment."
+                WatchState.Away -> "$name left MugiVerse" to "The picture comes back when they do."
                 WatchState.CantConnect -> "Couldn't connect directly" to "Some networks block it. Try again with both phones on Wi-Fi. It doesn’t have to be the same Wi-Fi."
                 WatchState.Full -> "This share is full" to "Up to 3 people can watch at once."
                 WatchState.OtherPhone -> "You're watching on another phone" to null
-                else -> "$name stopped sharing" to null
+                else -> "$name stopped sharing" to "Taking you back to the chat."
             }
             Text(title, color = CommunityGlass.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             if (text != null) Text(text, color = Soft, fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)

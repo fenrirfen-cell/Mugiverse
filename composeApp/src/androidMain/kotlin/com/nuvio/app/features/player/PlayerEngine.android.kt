@@ -1026,6 +1026,10 @@ private fun ExoPlayerSurface(
                     exoPlayer.setPlaybackSpeed(speed)
                 }
 
+                override fun setMuted(muted: Boolean) {
+                    exoPlayer.volume = if (muted) 0f else 1f
+                }
+
                 override fun updateNowPlayingMetadata(info: PlayerNowPlayingInfo) {
                     nowPlayingController.updateMetadata(info)
                 }
@@ -2627,8 +2631,8 @@ private fun android.widget.FrameLayout.findAssOverlayChild(): AssSubtitleSurface
 private fun PlayerView.applySubtitleStyle(style: SubtitleStyleState, pipVideoHeightPx: Float? = null) {
     subtitleView?.apply {
         val baseBottomPaddingFraction = SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION * 2f / 3f
-        val offsetFraction = (style.bottomOffset / 1000f).coerceIn(0f, 0.2f)
-        val bottomPaddingFraction = (baseBottomPaddingFraction + offsetFraction).coerceIn(0f, 0.4f)
+        val offsetFraction = (style.bottomOffset / 1000f).coerceIn(0f, 0.5f) // settings stop at 0.2; higher only while chatting
+        val bottomPaddingFraction = (baseBottomPaddingFraction + offsetFraction).coerceIn(0f, 0.6f)
 
         setApplyEmbeddedStyles(false)
         setApplyEmbeddedFontSizes(false)

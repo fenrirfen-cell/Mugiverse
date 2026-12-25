@@ -10,6 +10,10 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
@@ -153,6 +157,15 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         modifier = Modifier
             .fillMaxSize()
             .padding(end = partyPanelInset)
+            // the show stays above the keyboard, and above a chat below it
+            .then(
+                if (fold != null) Modifier else when (friendsTalk) { // half open: the chat is on the lower half already
+                    com.nuvio.app.friends.FriendsTalk.Keyboard, com.nuvio.app.friends.FriendsTalk.ChatBeside -> Modifier.imePadding()
+                    com.nuvio.app.friends.FriendsTalk.ChatBelow ->
+                        if (isInPip) Modifier else Modifier.padding(bottom = friendsChatDp.dp).windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(androidx.compose.foundation.layout.WindowInsetsSides.Top)) // below the camera
+                    else -> Modifier
+                },
+            )
             .clipToBounds()
             .onSizeChanged { layoutSize = it }
             .onKeyEvent { event ->
@@ -237,7 +250,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     playWhenReady = shouldPlay,
                     initialPositionMs = activeInitialPositionMs.takeIf { it > 0L },
                     initialPositionRequestKey = initialPositionRequestKey,
-                    resizeMode = if (partyPanelInset > 0.dp) PlayerResizeMode.Fit else resizeMode,
+                    resizeMode = if (partyPanelInset > 0.dp || friendsTalk == com.nuvio.app.friends.FriendsTalk.ChatBelow || friendsTalk == com.nuvio.app.friends.FriendsTalk.Keyboard) PlayerResizeMode.Fit else resizeMode, // chatting: the whole video, never cut
                     playbackEngine = playbackEngineOverride ?: resolvedAutoEngine,
                     onInitialPositionHandled = { key, handled ->
                         if (active.value && playbackKey == activePlaybackKey && key == currentInitialPositionRequestKey()) {
@@ -330,9 +343,11 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             modal = !dockPartyPanel,
             panelVisible = showPartyPanel && !isInPip,
         )
-        if (!isInPip) RenderFriends(controlsVisible && !playerControlsLocked) // MugiVerse Friends: the party bar, with the player's controls
+        if (!isInPip) RenderFriends(runtime, controlsVisible && !playerControlsLocked) // MugiVerse Friends: the party bar, with the player's controls
         // MugiVerse timer: comes and goes with the controls; see-through while one is running
-        if (!isInPip) com.nuvio.app.mugi.timer.MugiTimerFloat(menuVisible = controlsVisible && !playerControlsLocked && !isPanelOpen, reading = false)
+        // its button is in the player's top row, so it never covers the friends bar
+        if (!isInPip) com.nuvio.app.mugi.timer.MugiTimerFloat(menuVisible = (controlsVisible || fold != null) && !playerControlsLocked, reading = false, inMenu = timerPanel)
+        if (!isInPip) RenderFriendsInvite(runtime)
         val timersEnded by com.nuvio.app.mugi.timer.MugiTimer.ended.collectAsStateWithLifecycle()
         val endedBefore = remember { timersEnded }
         LaunchedEffect(timersEnded) {
@@ -392,7 +407,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
         enter = fadeIn(),
         exit = fadeOut(),
     ) {
-        PlayerControlsShell(
+        androidx.compose.runtime.CompositionLocalProvider(LocalPlayerTopExtras provides playerTopExtras()) { PlayerControlsShell(
             title = title,
             streamTitle = activeStreamTitle,
             providerName = activeProviderName,
@@ -530,7 +545,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
                 controlsVisible = true
                 controlsActivityTick += 1
             },
-        )
+        ) }
     }
     AnimatedVisibility(
         visible = folded && playerControlsLocked && !isInPip,

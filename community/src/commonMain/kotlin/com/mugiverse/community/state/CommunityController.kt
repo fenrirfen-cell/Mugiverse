@@ -29,6 +29,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -421,6 +422,30 @@ class CommunityController(
     fun openByItself(partyId: String, episode: com.mugiverse.community.model.PartyEpisode?): Boolean =
         autoOpened.add("$partyId:${episode?.season}:${episode?.episode}")
 
+    /**
+     * "Watch this together" in the player: a party for what's on now, starting where your video is. The invitations go
+     * out right away; the player attaches by itself, and nothing on your screen stops.
+     */
+    suspend fun startPartyHere(mediaKey: String, mediaType: String, title: String, episode: com.mugiverse.community.model.PartyEpisode?, friends: List<String>, onCreated: () -> Unit): String {
+        val created = call { it.createParty(mediaKey, mediaType, title, "general", episode, friends) }
+        onCreated()
+        activeParty.value?.let { closeParty(it.partyId) }
+        val session = watchParty(created.party.id)
+        session.startFromHere()
+        sendInviteCards(created.party.id, episode, friends, null)
+        return created.party.id
+    }
+
+    /** Join from a notification: in the party and connected, ready to look for your own video. Null when that took too long. */
+    suspend fun enterParty(partyId: String): com.mugiverse.community.party.WatchPartySession? {
+        activeParty.value?.takeIf { it.partyId != partyId }?.let { closeParty(it.partyId) }
+        val session = watchParty(partyId)
+        return kotlinx.coroutines.withTimeoutOrNull(10_000) {
+            session.view.first { it.state != null && it.you != null }
+            session
+        }
+    }
+
     fun closeParty(partyId: String) {
         parties.remove(partyId)?.stop()
         if (_activeParty.value?.partyId == partyId) _activeParty.value = null
@@ -449,6 +474,10 @@ class CommunityController(
     }
 
     /** Recommendations accepted or dismissed: stored on this device only. */
+    /** How party messages look over the show; kept on this device. */
+    fun chatLook(): com.mugiverse.community.party.ChatLook = com.mugiverse.community.party.ChatLook.read(host.localStore(profileKey).get("partyChatLook"))
+    fun saveChatLook(look: com.mugiverse.community.party.ChatLook) = host.localStore(profileKey).put("partyChatLook", look.save())
+
     fun recommendationState(postId: String): String? = host.localStore(profileKey).get("rec:$postId")
 
     fun setRecommendationState(postId: String, state: String?) = host.localStore(profileKey).put("rec:$postId", state)

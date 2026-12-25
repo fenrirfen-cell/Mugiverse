@@ -23,6 +23,13 @@ import org.webrtc.VideoTrack
 
 internal object Rtc {
     private var ready = false
+    /**
+     * Closing a connection waits for the video library's own threads, sometimes for seconds. On the main thread that froze
+     * the whole screen (owner's tablet, Dec 25), so everything is closed here, one after the other.
+     */
+    private val closing = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "mugi-share-close").apply { isDaemon = true } }
+
+    fun later(vararg steps: () -> Unit) = closing.execute { steps.forEach { runCatching(it) } }
 
     fun init(context: Context) {
         if (ready) return
@@ -99,6 +106,9 @@ internal class Peer(
 
     val pc: PeerConnection = factory.createPeerConnection(Rtc.config(ice), observer) ?: error("no connection")
 
+    /** Starts near the wanted quality instead of climbing there for half a minute. */
+    fun expect(bits: Int) = runCatching { pc.setBitrate(300_000, bits * 2 / 3, bits + 200_000) }
+
     /** Starts the introduction (the person sharing). */
     fun offer() = pc.createOffer(described { sdp -> setLocal(sdp, "offer") }, MediaConstraints())
 
@@ -134,7 +144,7 @@ internal class Peer(
     fun close() {
         if (closed) return
         closed = true
-        pc.dispose()
+        Rtc.later({ pc.dispose() })
     }
 
     private fun described(then: (SessionDescription) -> Unit) = object : SdpObserver {

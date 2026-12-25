@@ -7,6 +7,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import com.nuvio.app.friends.FriendsBridge
@@ -22,7 +23,7 @@ import com.nuvio.app.friends.FriendsSourceFacts
  */
 
 /** The public catalog id + TMDB adult flag for what's playing (null id = no public title: never synced). */
-private suspend fun PlayerScreenRuntime.friendsCatalog(): Pair<String?, Boolean?> {
+internal suspend fun PlayerScreenRuntime.friendsCatalog(): Pair<String?, Boolean?> {
     val id = parentMetaId.trim()
     val type = parentMetaType
     // anime trackers: a public id the server accepts; their adult flag isn't checked here yet (→ unverified)
@@ -151,16 +152,80 @@ private suspend fun PlayerScreenRuntime.tryAnotherLength(hook: com.nuvio.app.fri
     }
 }
 
+/** The party is at another episode: your own source for it, found like "next episode" does. */
+private suspend fun PlayerScreenRuntime.followPartyEpisode(season: Int, episode: Int) {
+    val next = nextEpisodeInfo
+    com.nuvio.app.core.ui.NuvioToastController.show("The party goes on to episode $episode")
+    if (next != null && next.hasAired && next.season == season && next.episode == episode) {
+        // your own "next episode" may have started looking already
+        if (!nextEpisodeAutoPlaySearching && nextEpisodeAutoPlayCountdown == null) playNextEpisode()
+        return
+    }
+    if (playerMetaVideos.isEmpty()) playerMetaVideos = com.nuvio.app.features.details.MetaDetailsRepository.fetch(parentMetaType, parentMetaId)?.videos ?: emptyList()
+    val video = playerMetaVideos.firstOrNull { it.season == season && it.episode == episode } ?: return
+    PlayerStreamsRepository.loadEpisodeStreams(type = contentType ?: parentMetaType, videoId = video.id, season = season, episode = episode)
+    episodeStreamsPanelState = EpisodeStreamsPanelState(showStreams = true, selectedEpisode = video)
+    showEpisodesPanel = true
+}
+
 /** Attaches the player to the party while the party's title / episode is the one playing. */
 @Composable
 internal fun PlayerScreenRuntime.BindFriendsEffects() {
     val hook = FriendsBridge.hook ?: return
     LaunchedEffect(hook, parentMetaId, parentMetaType) { shareWatching(hook) }
+    val mayInvite by hook.mayInvite.collectAsState()
+    LaunchedEffect(hook, parentMetaId, parentMetaType, mayInvite) {
+        friendsPublic = null
+        if (!mayInvite || com.nuvio.app.mugi.MugiLocalProfiles.isKids) return@LaunchedEffect
+        val (key, adult) = friendsCatalog()
+        // the same rule as for syncing: a title that can't be checked can't be watched together
+        if (key == null || adult != false) return@LaunchedEffect
+        // the catalog's own name: the player's title can be a file or a source name
+        val name = runCatching { com.nuvio.app.features.tmdb.TmdbService.publicCatalogName(key) }.getOrNull() ?: title
+        friendsPublic = Triple(key, if (key.startsWith("tmdb:movie:") || parentMetaType == "movie") "movie" else "tv", name.take(120))
+    }
     val inParty by hook.inParty.collectAsState()
     if (!inParty) return
     val catalog by produceState<Pair<String?, Boolean?>?>(null, parentMetaId, parentMetaType) { value = friendsCatalog() }
     val c = catalog ?: return
-    val matches = hook.matches(c.first, activeSeasonNumber, activeEpisodeNumber)
+    val partyEpisode by hook.episode.collectAsState()
+    val matches = hook.matches(c.first, activeSeasonNumber, activeEpisodeNumber) // looked at again when partyEpisode changes
+    DisposableEffect(matches) {
+        friendsTogether = matches
+        onDispose { friendsTogether = false }
+    }
+    val upNext = nextEpisodeInfo?.takeIf { friendsAtNext }?.let { it.season to it.episode }
+    LaunchedEffect(hook, matches, upNext) {
+        if (!matches) return@LaunchedEffect
+        // loading for a moment, or skipping about in the credits, takes nobody's "ready" away
+        if (upNext == null) kotlinx.coroutines.delay(4_000)
+        hook.upNext(upNext)
+    }
+    // which episode this player and the party were last on together: null = they never were
+    var together by androidx.compose.runtime.remember(parentMetaId) { androidx.compose.runtime.mutableStateOf<Pair<Int, Int>?>(null) }
+    LaunchedEffect(matches, partyEpisode, activeSeasonNumber, activeEpisodeNumber) {
+        val mine = activeSeasonNumber?.let { s -> activeEpisodeNumber?.let { e -> s to e } } ?: return@LaunchedEffect
+        val party = partyEpisode ?: return@LaunchedEffect
+        if (matches) {
+            together = mine
+            return@LaunchedEffect
+        }
+        val last = together ?: return@LaunchedEffect
+        when {
+            // you went on: takes the party along if you're the host
+            mine != last && party == last -> {
+                together = null
+                hook.hostWentTo(mine.first, mine.second)
+                kotlinx.coroutines.delay(3_000)
+                together = last // it didn't come along (you aren't the host): still follow the party later
+            }
+            // the host went on: find that episode here
+            mine == last && party != last -> {
+                together = null
+                followPartyEpisode(party.first, party.second)
+            }
+        }
+    }
     DisposableEffect(matches, c) {
         if (matches) hook.attach(RuntimeFriendsPlayer(this@BindFriendsEffects), friendsSourceFacts(c.first, c.second))
         else hook.attach(null, null)
@@ -173,10 +238,28 @@ internal fun PlayerScreenRuntime.BindFriendsEffects() {
     }
 }
 
+/** Chatting over the video: the player's own buttons go away, and the show is quiet while the mic listens. */
+private fun PlayerScreenRuntime.onFriendsTalk(talk: com.nuvio.app.friends.FriendsTalk, size: Float) {
+    val chat = talk == com.nuvio.app.friends.FriendsTalk.ChatBeside || talk == com.nuvio.app.friends.FriendsTalk.ChatBelow
+    friendsChatDp = if (chat) size else 0f
+    FriendsBridge.mayTurn = chat || talk == com.nuvio.app.friends.FriendsTalk.Keys || talk == com.nuvio.app.friends.FriendsTalk.Keyboard
+    val listening = talk == com.nuvio.app.friends.FriendsTalk.Listening
+    if (listening != FriendsBridge.listening) {
+        FriendsBridge.listening = listening
+        playerController?.setMuted(listening)
+    }
+    if (talk != com.nuvio.app.friends.FriendsTalk.None && !chat) controlsVisible = false
+    friendsTalk = talk
+}
+
+/** Subtitles above the thumb keys while typing (the person's own setting isn't changed). */
+internal fun PlayerScreenRuntime.subtitleStyleNow(): SubtitleStyleState =
+    if (friendsTalk == com.nuvio.app.friends.FriendsTalk.Keys) subtitleStyle.copy(bottomOffset = maxOf(subtitleStyle.bottomOffset, 460)) else subtitleStyle
+
 /** People, reactions, chat and timing over the video, while in a party. */
 @Composable
-internal fun BoxScope.RenderFriends(controlsVisible: Boolean) {
+internal fun BoxScope.RenderFriends(runtime: PlayerScreenRuntime, controlsVisible: Boolean) {
     val hook = FriendsBridge.hook ?: return
     val inParty by hook.inParty.collectAsState()
-    if (inParty) hook.Overlay(Modifier.fillMaxSize(), controlsVisible)
+    if (inParty) hook.Overlay(Modifier.fillMaxSize(), controlsVisible) { talk, size -> runtime.onFriendsTalk(talk, size) }
 }
