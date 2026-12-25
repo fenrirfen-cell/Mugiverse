@@ -101,7 +101,7 @@ internal interface TalkLink {
 }
 
 internal class PartyLink(private val session: WatchPartySession) : TalkLink {
-    override fun typing() = link.typing()
+    override fun typing() = session.typing()
     override fun react(emoji: String) = session.react(emoji)
     override val wish: (String) -> Boolean = { session.wish(it) }
 }
