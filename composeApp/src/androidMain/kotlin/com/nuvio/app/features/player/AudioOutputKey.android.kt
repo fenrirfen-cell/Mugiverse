@@ -26,6 +26,10 @@ private const val AUDIO_OUTPUT_CHANGE_DEBOUNCE_MS = 700L
 
 private const val OUTPUT_RANK_UNSUPPORTED = 100
 
+/** The same key once, outside a screen. */
+internal fun currentSoundOutput(context: Context): String =
+    (context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.mediaOutputKey().orEmpty()
+
 @Composable
 internal actual fun rememberAudioOutputKey(enabled: Boolean): String? {
     val context = LocalContext.current

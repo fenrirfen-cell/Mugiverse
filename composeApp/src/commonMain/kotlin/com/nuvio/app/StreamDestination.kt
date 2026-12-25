@@ -546,6 +546,7 @@ internal fun StreamDestination(
         if (partyJoin != null) {
             partyJoin.picked = stream
             partyJoin.next = com.nuvio.app.friends.PartyJoin.fallbacks(selectedStream, streamsUiState.autoPlayCandidates)
+            partyJoin.playable = com.nuvio.app.friends.PartyJoin.startsNow(streamsUiState.autoPlayCandidates)
             partyFound = stream
             kotlinx.coroutines.delay(1_500)
         }
@@ -638,6 +639,7 @@ internal fun StreamDestination(
         com.nuvio.app.assistant.AssistantPlayback.disarm()
         autoPlayHandled = true
         onBack()
+        com.nuvio.app.friends.FriendsBridge.playerLeft(true)
     }
     val pickForParty: () -> Unit = {
         com.nuvio.app.assistant.AssistantPlayback.disarm()
@@ -960,9 +962,9 @@ internal fun StreamDestination(
             val nothing = found == null && searching.autoPlayDecided && !searching.isDirectAutoPlayFlow && !searching.showDirectAutoPlayOverlay &&
                 searching.autoPlayStream == null && !resolvingDebridStream && !preparingServerStream && pendingP2pStreamOpen == null
             val step = when {
-                found != null -> com.nuvio.app.friends.PartyJoinView.Found(partyFacts(found, partyJoin.hostQuality(), partyJoin.host), partyJoin.positionMs())
+                found != null -> com.nuvio.app.friends.PartyJoinView.Found(partyFacts(found, partyJoin.hostQuality(), partyJoin.host, sameFile = partyJoin.isHostsFile(partyJoin.picked) || partyJoin.isHostsFile(found)), partyJoin.positionMs())
                 nothing -> com.nuvio.app.friends.PartyJoinView.NoMatch(
-                    partyClosest(searching.groups.flatMap { it.streams }, launch.seasonNumber, launch.episodeNumber, partyJoin.hostQuality()).mapIndexed { i, s ->
+                    partyClosest(searching.groups.flatMap { it.streams }, launch.seasonNumber, launch.episodeNumber, partyJoin.hostQuality(), partyJoin.hostCopy).mapIndexed { i, s ->
                         com.nuvio.app.friends.PartyJoinView.Source(
                             name = com.nuvio.app.features.streams.mugiStreamFacts(s).resolution ?: s.streamLabel.lineSequence().first(),
                             detail = if (i == 0) "Closest to ${partyJoin.host}'s video" else partyFacts(s, null, "", withQuality = false).joinToString(", ").ifBlank { s.addonName },
@@ -993,7 +995,7 @@ internal fun StreamDestination(
 }
 
 /** The short facts on the "Found a match" card: only what the source itself says. */
-private fun partyFacts(stream: StreamItem, hostQuality: String?, host: String, withQuality: Boolean = true): List<String> {
+private fun partyFacts(stream: StreamItem, hostQuality: String?, host: String, withQuality: Boolean = true, sameFile: Boolean = false): List<String> {
     val facts = com.nuvio.app.features.streams.mugiStreamFacts(stream)
     val language = facts.audio?.substringBefore(" · ")?.takeIf { it.firstOrNull()?.isUpperCase() == true && it in PARTY_LANGUAGES }
     val size = stream.behaviorHints.videoSize?.takeIf { it > 0 }?.let { b ->
@@ -1001,17 +1003,17 @@ private fun partyFacts(stream: StreamItem, hostQuality: String?, host: String, w
         if (gb >= 1) "${(gb * 10).toLong() / 10.0} GB" else "${b / 1_048_576} MB"
     }
     val same = hostQuality != null && com.nuvio.app.friends.partyQuality(facts.resolution) == hostQuality
-    return listOfNotNull(facts.resolution.takeIf { withQuality }, if (same) "Same as $host" else null, language, size)
+    return listOfNotNull(facts.resolution.takeIf { withQuality }, if (sameFile) "Same file as $host" else if (same) "Same as $host" else null, language, size)
 }
 
 private val PARTY_LANGUAGES = setOf("English", "Multi", "Dual Audio", "Spanish", "French", "German", "Italian", "Japanese", "Korean", "Hindi")
 
 /** Nothing could start by itself: your three closest sources, without the usual must-haves (language, size, cached). */
-private fun partyClosest(streams: List<StreamItem>, season: Int?, episode: Int?, hostQuality: String?): List<StreamItem> {
+private fun partyClosest(streams: List<StreamItem>, season: Int?, episode: Int?, hostQuality: String?, hostCopy: () -> com.nuvio.app.friends.PartyCopyMarks?): List<StreamItem> {
     val usual = com.nuvio.app.assistant.AssistantSettings.prefs.value
     val open = usual.copy(
         language = "any", cachedOnly = false, maxSizeGb = null, skipLowQuality = false, addonHint = null,
         qualityOrder = (listOfNotNull(hostQuality) + usual.qualityOrder).distinct(),
     )
-    return com.nuvio.app.assistant.AssistantStreamRanker.rank(streams, com.nuvio.app.assistant.AssistantStreamRequest(open, relaxLanguage = true, season = season, episode = episode)).take(3)
+    return com.nuvio.app.assistant.AssistantStreamRanker.rank(streams, com.nuvio.app.assistant.AssistantStreamRequest(open, relaxLanguage = true, season = season, episode = episode, hostCopy = hostCopy)).take(3)
 }

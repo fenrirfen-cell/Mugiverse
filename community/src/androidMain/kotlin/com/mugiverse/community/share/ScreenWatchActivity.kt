@@ -82,6 +82,8 @@ class ScreenWatchActivity : ComponentActivity() {
             }
             Box(Modifier.fillMaxSize().background(Color.Black)) {
                 key(s) { AndroidView(factory = { s.view(it) }, modifier = Modifier.fillMaxSize()) }
+                // whatever came last must not stand there while nothing is shown
+                if (ui.state != WatchState.Live) Box(Modifier.fillMaxSize().background(Color(0xFF0B1324)))
                 if (!small) ShareWatchOverlay(
                     name = s.name, state = ui.state, hasSound = ui.hasSound, soundOn = ui.soundOn, reactions = ui.reactions,
                     onReact = s::react, onChat = ::backToChat, onSound = s::toggleSound, onRetry = s::retry, onLeave = ::leave,

@@ -4,7 +4,7 @@
 
 import type { Clock, Sql } from "./lib/core.ts";
 import { Room } from "./room.ts";
-import { apply, type Episode, hostAway, newState, parseMessage, type PlaybackState, positionAt, type Presence, publicState, transferHost, versionMatch } from "./party-session.ts";
+import { apply, type Episode, hostAway, newState, parseMessage, type PlaybackState, positionAt, type Presence, publicState, sameCopy, transferHost, versionMatch } from "./party-session.ts";
 
 export const PARTY_SCHEMA = `create table if not exists party_state(id integer primary key check (id = 1), json text not null)`;
 
@@ -101,12 +101,19 @@ export class PartyHub {
     const byMember = new Map<string, Presence>();
     for (const s of this.sockets.all()) byMember.set(s.publicId, s.presence);
     const host = this.room.state()?.host;
-    const hostRuntime = host ? byMember.get(host)?.runtimeS : null;
-    return [...byMember].map(([id, p]) => ({
+    const hosting = host ? byMember.get(host) : undefined;
+    const hostRuntime = hosting?.runtimeS;
+    return [...byMember].map(([id, p]) => {
+      const same = id === host ? null : sameCopy(hosting?.copy, p.copy);
+      return {
       id, status: p.status, behindS: p.behindS,
       version: p.status === "unsupported" ? "unknown" : id === host ? "same" : versionMatch(hostRuntime, p.runtimeS),
       ...(p.quality ? { quality: p.quality } : {}),
-    }));
+      ...(id === host && p.copy?.length ? { copy: p.copy } : {}),
+      ...(id === host && p.family ? { family: p.family } : {}),
+      ...(same === null ? {} : { sameCopy: same }),
+      };
+    });
   }
 
   private snapshotEvent(t: string): Record<string, unknown> | null {
@@ -215,7 +222,7 @@ export class PartyHub {
     if (outcome.reply) socket.send(JSON.stringify(outcome.reply));
     if (outcome.broadcast) this.broadcast(outcome.broadcast);
     if (outcome.presence) {
-      const changed = outcome.presence.status !== socket.presence.status || outcome.presence.behindS !== socket.presence.behindS || outcome.presence.runtimeS !== socket.presence.runtimeS || (outcome.presence.quality ?? null) !== (socket.presence.quality ?? null);
+      const changed = outcome.presence.status !== socket.presence.status || outcome.presence.behindS !== socket.presence.behindS || outcome.presence.runtimeS !== socket.presence.runtimeS || (outcome.presence.quality ?? null) !== (socket.presence.quality ?? null) || (outcome.presence.copy ?? []).join() !== (socket.presence.copy ?? []).join() || (outcome.presence.family ?? null) !== (socket.presence.family ?? null);
       socket.presence = outcome.presence;
       socket.save();
       if (changed) this.broadcast({ t: "presence", members: this.presence() });

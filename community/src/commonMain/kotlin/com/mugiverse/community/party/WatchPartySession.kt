@@ -20,7 +20,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -79,6 +81,8 @@ class WatchPartySession(
         val typing: List<String> = emptyList(),
         /** Host only, after changing the episode: friends whose video isn't ready yet (null = not waiting). */
         val waitingFor: List<String>? = null,
+        /** The host was watching and closed the show: it stands still here until you choose. */
+        val hostLeft: Boolean = false,
     ) {
         val isHost: Boolean get() = you != null && state?.host == you
         val canControl: Boolean get() = isHost || state?.everyoneControls == true
@@ -118,6 +122,7 @@ class WatchPartySession(
         return c.eligibility == Eligibility.Supported && snapshot?.sourceKey != null && snapshot.sourceKey == c.key
     }
     private var lastStatus: String? = null
+    private var lastCopy: List<String> = emptyList()
     private var lastSeekMark: TimeMark? = null
     /** The server understands when a position was measured (it says so when connecting). */
     private var stamps = false
@@ -175,7 +180,8 @@ class WatchPartySession(
     /** Joining a party that's already playing: where to start, and what to look for. */
     val hasPlayer: Boolean get() = player != null
     fun positionNow(): Long? = _view.value.state?.let { PartySync.expectedPositionMs(it, serverNow()) }
-    fun hostQuality(): String? = _view.value.let { v -> v.presence.firstOrNull { it.id == v.state?.host }?.quality }
+    fun hostPresence(): PartyPresence? = _view.value.let { v -> v.presence.firstOrNull { it.id == v.state?.host } }
+    fun hostQuality(): String? = hostPresence()?.quality
     /** This person's video against the host's length: "same", "different" or "unknown". */
     fun myVersion(): String = _view.value.let { v -> v.presence.firstOrNull { it.id == v.you }?.version } ?: "unknown"
 
@@ -343,6 +349,57 @@ class WatchPartySession(
     /** A party started from the player: it begins where the host's video is, not at the start. */
     private var fromHere: TimeMark? = null
     fun startFromHere() { fromHere = timeSource.markNow() }
+
+    // ---- the host closes the show
+    private var hostWatched = false
+    private var hostGoneAt: TimeMark? = null
+    private var lastAction: String? = null
+
+    /** You host and close the player: the show stops for everyone, right where you are. */
+    fun leaveShow() {
+        val v = _view.value
+        if (!v.isHost || v.state?.playing != true) return
+        val at = player?.snapshot()?.takeIf { verified(it) }?.let { (it.positionMs - driver.offsetMs).coerceAtLeast(0L) } ?: positionNow() ?: return
+        acted()
+        pause(at)
+    }
+
+    /** "Keep watching": this player goes on by itself, out of the party. */
+    fun goOnAlone() {
+        val p = player
+        attachPlayer(null, null)
+        _view.update { it.copy(hostLeft = false) }
+        p?.apply(PlayerCommand.SetSpeed(1f))
+        p?.apply(PlayerCommand.Play)
+    }
+
+    /** Looked at a few times a second; true while the show has to stand still because the host is gone. */
+    private fun hostGone(state: PartyState, p: WatchPartyPlayer): Boolean {
+        val v = _view.value
+        val host = v.presence.firstOrNull { it.id == state.host }
+        val there = host != null && host.status != "away"
+        if (there) hostWatched = true
+        if (v.isHost || there || !hostWatched) {
+            hostGoneAt = null
+            if (v.hostLeft) {
+                _view.update { it.copy(hostLeft = false) }
+                driver.rejoin()
+            }
+            return false
+        }
+        val since = hostGoneAt ?: timeSource.markNow().also { hostGoneAt = it }
+        val patience = when {
+            lastAction == "episode" -> 60_000L // they're looking for their next episode
+            host == null && !state.hostAway -> 15_000L // perhaps only their connection
+            state.playing -> 5_000L
+            else -> 1_500L
+        }
+        if (!v.hostLeft && since.elapsedNow().inWholeMilliseconds >= patience) {
+            p.apply(PlayerCommand.Pause)
+            _view.update { it.copy(hostLeft = true) }
+        }
+        return _view.value.hostLeft
+    }
     private fun acted() {
         if (!_view.value.canControl) return
         actedAt = timeSource.markNow()
@@ -472,6 +529,10 @@ class WatchPartySession(
                             continue
                         }
                     }
+                    if (hostGone(state, p)) {
+                        delay(TICK_MS)
+                        continue
+                    }
                     if (!answered(state)) {
                         delay(TICK_MS / 2)
                         continue
@@ -559,14 +620,18 @@ class WatchPartySession(
             snapshot.isPlaying -> "playing"
             else -> "paused"
         }
-        if (!force && status == lastStatus) return false
+        val copy = snapshot?.copy.orEmpty()
+        if (!force && status == lastStatus && copy == lastCopy) return false
         lastStatus = status
+        lastCopy = copy
         send(buildJsonObject {
             put("t", "status"); put("status", status)
             snapshot?.let {
                 put("positionMs", it.positionMs)
                 if (it.durationMs > 0L) put("durationMs", it.durationMs)
                 it.quality?.let { q -> put("quality", q) }
+                if (copy.isNotEmpty()) put("copy", JsonArray(copy.map(::JsonPrimitive)))
+                it.family?.let { f -> put("family", f) }
             }
         })
         return true
@@ -714,6 +779,8 @@ class WatchPartySession(
                     "episode" -> state.episode?.let { "Next: season ${it.season}, episode ${it.episode}" }
                     else -> null
                 }
+                lastAction = msg["action"]?.jsonPrimitive?.content?.takeIf { it != "next" && it != "next_ready" && it != "settings" } ?: lastAction
+                if (current != null && current.host != state.host) hostWatched = false
                 _view.update { it.copy(state = state, notice = notice ?: it.notice) }
             }
             "presence" -> presenceOf(msg)?.let { p -> _view.update { it.copy(presence = p) } }

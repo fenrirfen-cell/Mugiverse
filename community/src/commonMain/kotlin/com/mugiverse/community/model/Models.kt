@@ -446,6 +446,11 @@ data class PartyPresence(
     val version: String = "unknown",
     /** The quality of the video ("1080p"), when known. */
     val quality: String? = null,
+    /** Only for the host: scrambled marks of the file they play and of its release. */
+    val copy: List<String> = emptyList(),
+    val family: String? = null,
+    /** Whether this person plays the very same file as the host; null when one of the two can't tell. */
+    val sameCopy: Boolean? = null,
 )
 
 @Serializable

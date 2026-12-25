@@ -293,6 +293,8 @@ private class MugiCommunityHost(private val context: Context, private val activi
         }
     }
 
+    override fun soundOutput(): String = runCatching { com.nuvio.app.features.player.currentSoundOutput(context) }.getOrDefault("")
+
     override fun openTitle(mediaKey: String) {
         scope.launch { FriendsNav.openTitle(mediaKey) }
     }
@@ -373,12 +375,13 @@ private class MugiCommunityHost(private val context: Context, private val activi
             com.nuvio.app.assistant.AssistantStreamRequest(
                 // the host's quality first, then your usual order; what can't play right away is left out later anyway
                 prefs = usual.copy(qualityOrder = (listOfNotNull(quality) + usual.qualityOrder).distinct(), cachedOnly = false, addonHint = null),
-                relaxLanguage = false, season = season, episode = number, party = true,
+                relaxLanguage = false, season = season, episode = number, party = true, hostCopy = { hostCopy(session) },
             ),
         )
         FriendsBridge.partyJoin = PartyJoin(
             host = host?.handle ?: "your friend", hostAvatar = host?.avatar, title = name, metaId = id, season = season, episode = number,
             hostQuality = { session.hostQuality() }, positionMs = { session.positionNow() },
+            hostCopy = { hostCopy(session) },
         )
         launcher(launch)
         return true
@@ -410,6 +413,12 @@ private class MugiCommunityHost(private val context: Context, private val activi
         }
     }
 }
+
+private fun copyMark(party: String, fact: String): String =
+    com.nuvio.app.friends.PartyCopy.mark(party, fact, com.nuvio.app.features.profiles.ProfilePinCrypto::sha256Hex)
+
+private fun hostCopy(session: com.mugiverse.community.party.WatchPartySession): PartyCopyMarks? =
+    session.hostPresence()?.takeIf { it.copy.isNotEmpty() || it.family != null }?.let { p -> PartyCopyMarks(p.copy.toSet(), p.family) { copyMark(session.partyId, it) } }
 
 /** Joins the app's player to the active party (see FriendsBridge / PlayerScreenRuntimeFriends). */
 private class MugiWatchHook(private val controller: CommunityController, private val scope: CoroutineScope) : FriendsWatchHook {
@@ -486,6 +495,8 @@ private class MugiWatchHook(private val controller: CommunityController, private
         return controller.call { it.setWatching(mediaKey, mediaType, title) }
     }
 
+    override fun leavingShow() { controller.activeParty.value?.leaveShow() }
+
     override fun versionMatch(): String = controller.activeParty.value?.myVersion() ?: "unknown"
 
     @Composable
@@ -508,10 +519,10 @@ private class MugiWatchHook(private val controller: CommunityController, private
     override fun onLocalSeek(positionMs: Long) { controller.activeParty.value?.onLocalSeek(positionMs) }
 
     @Composable
-    override fun Overlay(modifier: Modifier, controlsVisible: Boolean, onTalk: (FriendsTalk, Float) -> Unit) {
+    override fun Overlay(modifier: Modifier, controlsVisible: Boolean, onTalk: (FriendsTalk, Float) -> Unit, onLeave: () -> Unit) {
         val session = controller.activeParty.value ?: return
         Box(modifier) {
-            WatchPartyOverlay(controller, session, controlsVisible, onTalk = { room, size -> onTalk(FriendsTalk.valueOf(room.name), size) })
+            WatchPartyOverlay(controller, session, controlsVisible, onTalk = { room, size -> onTalk(FriendsTalk.valueOf(room.name), size) }, onLeave = onLeave)
         }
     }
 
@@ -542,10 +553,23 @@ private class MugiWatchHook(private val controller: CommunityController, private
             ),
         )
 
-    private class Adapter(val player: FriendsPlayer) : WatchPartyPlayer {
+    private inner class Adapter(val player: FriendsPlayer) : WatchPartyPlayer {
+        /** Worked out once per file, not at every look. */
+        private var marked: Triple<List<String>, String?, String?>? = null
+        private var marks: Pair<List<String>, String?> = emptyList<String>() to null
+        private fun marks(): Pair<List<String>, String?> {
+            val party = controller.activeParty.value?.partyId ?: return emptyList<String>() to null
+            val now = Triple(player.copyFacts(), player.copyFamily(), party)
+            if (now != marked) {
+                marks = now.first.map { copyMark(party, it) } to now.second?.let { copyMark(party, it) }
+                marked = now
+            }
+            return marks
+        }
         override fun snapshot() = PlayerSnapshot(
             positionMs = player.positionMs(), isPlaying = player.isPlaying(), isLoading = player.isLoading(),
             durationMs = player.durationMs(), speed = player.speed(), sourceKey = player.sourceKey(), quality = player.quality(),
+            copy = marks().first, family = marks().second,
         )
         override fun apply(command: PlayerCommand) = when (command) {
             PlayerCommand.Play -> player.play()
@@ -570,6 +594,9 @@ fun FriendsScreenHost() {
     val pending by FriendsBridge.pendingWatch.collectAsState()
     LaunchedEffect(pending) {
         if (pending != null) {
+            // Back from the player returns to this very chat or page; from a notification there was none, so to the party
+            FriendsBridge.afterPlayer = if (entry != null) FriendsEntry.Resume(System.currentTimeMillis())
+            else MugiFriendsAndroid.controller.activeParty.value?.let { FriendsEntry.Party(it.partyId) }
             entry = null
             FriendsBridge.pendingWatch.value = null
         }
@@ -630,6 +657,7 @@ fun FriendsScreenHost() {
                 is FriendsEntry.WatchTogether -> CommunityEntry.StartWatchParty(e.mediaKey, e.mediaType, e.title, e.season, e.episode)
                 is FriendsEntry.Party -> CommunityEntry.OpenParty(e.partyId, e.chat)
                 is FriendsEntry.Chat -> CommunityEntry.OpenChat(e.chatId, e.at)
+                is FriendsEntry.Resume -> CommunityEntry.Resume(e.at)
                 is FriendsEntry.ShareBook -> CommunityEntry.ShareTitle(
                     com.mugiverse.community.model.StoryIdentity(format = e.format, title = e.title, author = e.author),
                     null,

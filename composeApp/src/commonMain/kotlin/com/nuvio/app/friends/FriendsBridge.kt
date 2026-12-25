@@ -56,6 +56,16 @@ object FriendsBridge {
     /** "Join" on a notification: once the app is ready, straight to your own video for that party. */
     val pendingJoin = MutableStateFlow<FriendsInvite?>(null)
 
+    /** Where leaving the party's player brings you: the chat or page in Friends you came from. */
+    @kotlin.concurrent.Volatile var afterPlayer: FriendsEntry? = null
+
+    /** The player closed. [party]: what played there was the party's. */
+    fun playerLeft(party: Boolean) {
+        val back = afterPlayer ?: return
+        afterPlayer = null
+        if (party) open?.invoke(back)
+    }
+
     /** Accepts an invitation and opens its party (set by the Android app). */
     var join: ((FriendsInvite) -> Unit)? = null
 
@@ -155,6 +165,8 @@ data class FriendsInvite(val partyId: String, val hostName: String, val title: S
 sealed interface FriendsEntry {
     data object Home : FriendsEntry
     data class Party(val partyId: String, val chat: Boolean = false) : FriendsEntry
+    /** Friends as it was before the player opened. */
+    data class Resume(val at: Long) : FriendsEntry
     /** One chat, from its notification; [at] makes every tap count. */
     data class Chat(val chatId: String, val at: Long) : FriendsEntry
     /** A book from the Library's book page: share it, or [readTogether] to start Reading Together. */
@@ -181,6 +193,9 @@ interface FriendsPlayer {
     fun setSpeed(rate: Float)
     /** "1080p" and so on, when the source says so. */
     fun quality(): String?
+    /** What tells this exact file from another copy, and its release (see [PartyCopy]); only scrambled marks are ever sent. */
+    fun copyFacts(): List<String> = emptyList()
+    fun copyFamily(): String? = null
 }
 
 /** Facts about the stream playing now, checked on the device by Friends' source rules (never sent). */
@@ -250,7 +265,10 @@ interface FriendsWatchHook {
 
     /** The party's bar over the video; it comes and goes with the player's own controls. */
     @Composable
-    fun Overlay(modifier: Modifier, controlsVisible: Boolean, onTalk: (FriendsTalk, Float) -> Unit)
+    fun Overlay(modifier: Modifier, controlsVisible: Boolean, onTalk: (FriendsTalk, Float) -> Unit, onLeave: () -> Unit)
+
+    /** You're closing the player you watched the party's show in. */
+    fun leavingShow()
 }
 
 /** What chatting over the video needs: nothing, the side, the mic (the show goes quiet), the bottom corners, the keyboard, or a chat next to it. */

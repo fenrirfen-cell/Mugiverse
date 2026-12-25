@@ -52,10 +52,14 @@ internal class ScreenSource(
     /** MugiVerse isn't on the screen: nothing leaves this phone. */
     @Volatile var hidden = false
         set(on) { field = on; phoneSound?.hidden = on }
+    /** Android's word on whether what is shared can be seen now (null: it didn't say). */
+    @Volatile var shown: Boolean? = null
+        private set
     private val senders = mutableMapOf<Peer, org.webrtc.RtpSender>()
 
     private val projectionEvents = object : MediaProjection.Callback() {
         override fun onStop() { main.post { if (!closed) onStopped() } }
+        override fun onCapturedContentVisibilityChanged(isVisible: Boolean) { shown = isVisible }
         override fun onCapturedContentResize(width: Int, height: Int) { main.post { content = width to height; resize() } }
     }
     private val capturer = ScreenCapturerAndroid(permission, projectionEvents)
@@ -149,6 +153,11 @@ internal class ScreenSource(
      */
     fun refreshIfStill() {
         if (!closed && SystemClock.elapsedRealtime() - lastFrameAt > 1_500) runCatching { capturer.changeCaptureFormat(size.first, size.second, quality.fps) }
+    }
+
+    /** Back in front: a new picture right away, also when nothing moves. */
+    fun again() {
+        if (!closed) runCatching { capturer.changeCaptureFormat(size.first, size.second, quality.fps) }
     }
 
     /** A connection to one friend, sending only (nothing of theirs is ever played here). */

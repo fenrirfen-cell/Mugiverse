@@ -54,12 +54,20 @@ object AssistantStreamRanker {
     private val RES_720 = Regex("\\b720p?\\b")
     private val RES_480 = Regex("\\b(480p|576p|sd)\\b")
 
-    fun rank(streams: List<StreamItem>, request: AssistantStreamRequest): List<StreamItem> =
-        streams.mapIndexedNotNull { index, stream ->
-            score(stream, request)?.let { Triple(stream, it, index) }
+    fun rank(streams: List<StreamItem>, request: AssistantStreamRequest): List<StreamItem> {
+        val copy = request.hostCopy()
+        return streams.mapIndexedNotNull { index, stream ->
+            val same = copy?.match(stream.behaviorHints.filename, stream.behaviorHints.videoSize, stream.p2pInfoHash, stream.p2pFileIdx) ?: 0
+            // the very same file as the host's beats your usual wishes: only then do picture and sound really line up
+            val score = if (same == 2) (score(stream, request.copy(prefs = OPEN, relaxLanguage = true)) ?: return@mapIndexedNotNull null) + 100_000
+            else (score(stream, request) ?: return@mapIndexedNotNull null) + same * 10_000
+            Triple(stream, score, index)
         }
             .sortedWith(compareByDescending<Triple<StreamItem, Int, Int>> { it.second }.thenBy { it.third })
             .map { it.first }
+    }
+
+    private val OPEN = AssistantPreferences(language = "any", cachedOnly = false, maxSizeGb = null, skipLowQuality = false, addonHint = null)
 
     private fun score(stream: StreamItem, request: AssistantStreamRequest): Int? {
         val prefs = request.prefs

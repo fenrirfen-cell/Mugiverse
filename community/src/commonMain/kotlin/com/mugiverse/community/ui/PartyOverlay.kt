@@ -87,7 +87,7 @@ fun clockTime(ms: Long): String {
  * The chat button opens the ready answers (PartyTalk.kt); [onTalk] tells the player how much room chatting needs.
  */
 @Composable
-fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPartySession, controlsVisible: Boolean, onTalk: (PartyTalkRoom, Float) -> Unit) {
+fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPartySession, controlsVisible: Boolean, onTalk: (PartyTalkRoom, Float) -> Unit, onLeave: () -> Unit = {}) {
     val view by session.view.collectAsState()
     var people by remember(session) { mutableStateOf<Map<String, PublicProfile>>(emptyMap()) }
     var panel by remember(session) { mutableStateOf(false) }
@@ -122,6 +122,9 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
     DisposableEffect(session) { onDispose { tell(PartyTalkRoom.None, 0f) } }
     LaunchedEffect(session, view.chatVersion, view.connected, view.you) { if (view.connected && view.you != null) talk.refresh(view.you) }
     LaunchedEffect(view.ended) { if (view.ended) mode = TalkMode.Off }
+    LaunchedEffect(view.hostLeft) { if (view.hostLeft) { mode = TalkMode.Off; panel = false; reacting = false } }
+    // this device's own sound and screen delay stays the same: what you set by ear is kept for the next party
+    LaunchedEffect(view.offsetMs) { controller.savePartyTiming(view.offsetMs) }
     val ids = view.presence.map { it.id }.toSet()
     LaunchedEffect(session, ids) {
         if (ids.any { it !in people }) runCatching { controller.call { it.party(session.partyId) } }.onSuccess { p -> people = p.profiles.associateBy { it.id } }
@@ -178,7 +181,7 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
         else -> null
     }
     // the bar stays while its panel is open, so the player hiding its controls doesn't take it away
-    val show = (controlsVisible || panel || reacting) && !view.ended && mode == TalkMode.Off
+    val show = (controlsVisible || panel || reacting) && !view.ended && !view.hostLeft && mode == TalkMode.Off
 
     // back closes the chat, not the show
     if (mode != TalkMode.Off) OnBack { mode = TalkMode.Off }
@@ -267,6 +270,8 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
             }
         }
 
+        if (view.hostLeft && !view.ended) HostLeftCard(people[state?.host], Modifier.align(Alignment.Center), onKeep = { session.goOnAlone(); controller.quitParty(session.partyId) }, onLeave = onLeave)
+
         // reactions float next to the bar for three seconds, the newest at the bottom, with who it was
         Column(
             Modifier.align(Alignment.CenterEnd).padding(end = if (show) 96.dp else 34.dp),
@@ -286,6 +291,27 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
 private val NameOverVideo = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black, blurRadius = 8f))
 
 private fun com.mugiverse.community.model.PartyNext.title(now: Int?): String = if (now == null || season == now) "Episode $episode" else "Season $season, episode $episode"
+
+/** The host closed the show (owner's request, Dec 25): it stopped here too, and you choose. */
+@Composable
+private fun HostLeftCard(host: PublicProfile?, modifier: Modifier, onKeep: () -> Unit, onLeave: () -> Unit) {
+    val shape = RoundedCornerShape(28.dp)
+    Column(
+        modifier.padding(16.dp).widthIn(max = 400.dp).clip(shape).background(Color(0xF508142A)).border(1.dp, BarRim, shape).padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        PresetAvatar(host?.avatar ?: "avatar_01", 56.dp)
+        Text("${host?.handle ?: "The host"} left the show", color = CommunityGlass.Text, fontSize = 21.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text("Keep watching on your own from here?", color = FriendsLook.Muted, fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MainButton("Keep watching", Modifier.weight(1f)) { onKeep() }
+            Box(
+                Modifier.weight(1f).heightIn(min = 48.dp).clip(CommunityGlass.Pill).background(Color(0x1CFFFFFF)).border(1.dp, Color(0x30FFFFFF), CommunityGlass.Pill).clickable(role = Role.Button, onClick = onLeave),
+                contentAlignment = Alignment.Center,
+            ) { Text("Leave", color = CommunityGlass.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+        }
+    }
+}
 
 /** The episode ends: who is ready for the next one. It starts by itself when everyone watching is. */
 @Composable
@@ -375,7 +401,9 @@ private fun TimingPanel(session: WatchPartySession, view: WatchPartySession.View
             Text(blocked.message + " You're still in the party and its chat.", color = Color(0xFFDCE8F7), fontSize = 13.sp)
             return@Column
         }
-        Text("If your video is ahead or behind", color = Color(0xFFA9BBD2), fontSize = 13.sp)
+        // another file often starts a second or two earlier or later, and no clock can know by how much
+        val otherFile = view.presence.firstOrNull { it.id == view.you }?.sameCopy == false
+        Text(if (otherFile) "Your file isn't the same as ${host ?: "the host"}'s, so it can be a little ahead or behind. Tap until it matches." else "If your video is ahead or behind", color = Color(0xFFA9BBD2), fontSize = 13.sp)
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(CommunityGlass.Pill).background(Color(0x12FFFFFF)),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,

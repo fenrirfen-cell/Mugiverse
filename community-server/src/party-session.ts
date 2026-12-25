@@ -48,6 +48,12 @@ export interface Presence {
   runtimeS?: number | null;
   /** Quality of the video ("1080p"), so someone joining can look for the same among their own sources. Nothing else about a source. */
   quality?: string | null;
+  /**
+   * Up to three scrambled marks (12 hex, mixed with the party's id on the device) of the exact file, and one of its
+   * release, so a friend can pick the very same one among their own sources. Only the host's are passed on.
+   */
+  copy?: string[];
+  family?: string | null;
 }
 
 /** Emoji reactions during playback (the same set as chat reactions). */
@@ -57,6 +63,17 @@ export const PARTY_REACTIONS = ["like", "love", "laugh", "wow", "sad", "fire", "
 export function versionMatch(host: number | null | undefined, mine: number | null | undefined): "same" | "different" | "unknown" {
   if (host == null || mine == null) return "unknown";
   return Math.abs(host - mine) <= 15 ? "same" : "different";
+}
+
+/** The very same file as the host's; null if either side can't tell. */
+export function sameCopy(host: string[] | undefined, mine: string[] | undefined): boolean | null {
+  if (!host?.length || !mine?.length) return null;
+  return mine.some((m) => host.includes(m));
+}
+
+const MARK = /^[0-9a-f]{12}$/;
+function marks(value: unknown): string[] {
+  return Array.isArray(value) ? value.slice(0, 3).filter((v): v is string => typeof v === "string" && MARK.test(v)) : [];
 }
 
 export interface Outcome {
@@ -222,7 +239,8 @@ export function apply(state: PlaybackState, from: string, msg: Record<string, un
       // Rounded to 5-second steps: enough for "behind" notices without sharing exact positions.
       const behindS = gap < 2_000 ? 0 : Math.max(BEHIND_STEP_S, Math.round(gap / 1000 / BEHIND_STEP_S) * BEHIND_STEP_S);
       const quality = typeof msg.quality === "string" && QUALITIES.includes(msg.quality) ? msg.quality : null;
-      return { presence: { status, behindS, runtimeS, quality } };
+      const family = marks([msg.family])[0] ?? null;
+      return { presence: { status, behindS, runtimeS, quality, copy: marks(msg.copy), family } };
     }
 
     case "react": {

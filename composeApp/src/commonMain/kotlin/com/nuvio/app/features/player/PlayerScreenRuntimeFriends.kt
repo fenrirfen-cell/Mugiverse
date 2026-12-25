@@ -77,6 +77,10 @@ private class RuntimeFriendsPlayer(private val runtime: PlayerScreenRuntime) : F
     // opaque: which exact stream is playing (changes with another stream, quality, mirror or episode)
     override fun sourceKey(): String? = runtime.activeSourceIdentityKey?.let { "${it.hashCode()}:${runtime.activeSeasonNumber}:${runtime.activeEpisodeNumber}" }
     override fun quality(): String? = runtime.activeStream?.let { com.nuvio.app.friends.partyQuality(com.nuvio.app.features.streams.mugiStreamFacts(it).resolution) }
+    override fun copyFacts(): List<String> = runtime.activeStream.let { s ->
+        com.nuvio.app.friends.PartyCopy.facts(s?.behaviorHints?.filename ?: runtime.activeSourceFilename, s?.behaviorHints?.videoSize, s?.p2pInfoHash, s?.p2pFileIdx)
+    }
+    override fun copyFamily(): String? = com.nuvio.app.friends.PartyCopy.family(runtime.activeStream?.behaviorHints?.filename ?: runtime.activeSourceFilename)
     // party commands go straight to the engine (not through the person's own controls, so nothing echoes back)
     override fun play() { runtime.shouldPlay = true; runtime.playerController?.play() }
     override fun pause() { runtime.shouldPlay = false; runtime.playerController?.pause() }
@@ -127,12 +131,26 @@ private suspend fun PlayerScreenRuntime.shareWatching(hook: com.nuvio.app.friend
     }
 }
 
-/** Your source was picked by itself and turns out to be another cut than the host's: try the next best ones, then say so. */
+/** Your source was picked by itself and is another file than the host's: take theirs if you have it. Of another length: try the next best ones, then say so. */
 private suspend fun PlayerScreenRuntime.tryAnotherLength(hook: com.nuvio.app.friends.FriendsWatchHook) {
     val join = FriendsBridge.partyJoin?.takeIf { it.matches(parentMetaId, activeSeasonNumber, activeEpisodeNumber) } ?: return
+    var looked = false
     while (true) {
         kotlinx.coroutines.delay(2_000)
         val now = playbackSnapshot
+        // you both opened it at the same moment: the host's phone says only now which file it plays
+        if (!looked && !now.isLoading && now.durationMs > 0L && join.hostCopy()?.exact?.isNotEmpty() == true) {
+            looked = true
+            if (!com.nuvio.app.friends.PartyJoin.same(activeStream, join.picked)) return
+            val theirs = if (join.isHostsFile(activeStream)) null else join.playable.firstOrNull(join::isHostsFile)
+            if (theirs != null) {
+                join.picked = theirs
+                com.nuvio.app.core.ui.NuvioToastController.show("Changing to the same file as ${join.host}")
+                switchToSource(theirs, saveForReuse = false)
+                kotlinx.coroutines.delay(8_000)
+                continue
+            }
+        }
         if (now.isLoading || now.durationMs <= 0L || hook.versionMatch() != "different") continue
         // the server hears about a new source a moment later: look twice
         kotlinx.coroutines.delay(2_500)
@@ -268,5 +286,5 @@ internal fun PlayerScreenRuntime.subtitleStyleNow(): SubtitleStyleState =
 internal fun BoxScope.RenderFriends(runtime: PlayerScreenRuntime, controlsVisible: Boolean) {
     val hook = FriendsBridge.hook ?: return
     val inParty by hook.inParty.collectAsState()
-    if (inParty) hook.Overlay(Modifier.fillMaxSize(), controlsVisible) { talk, size -> runtime.onFriendsTalk(talk, size) }
+    if (inParty) hook.Overlay(Modifier.fillMaxSize(), controlsVisible, { talk, size -> runtime.onFriendsTalk(talk, size) }, { runtime.leavePlayer() })
 }

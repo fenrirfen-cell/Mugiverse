@@ -58,6 +58,9 @@ class AndroidScreenShare(
         /** By connection: who it is, and their phone-to-phone connection. */
         val peers = mutableMapOf<String, Pair<String, Peer>>()
         var refresher: Job? = null
+        var guard: Job? = null
+        /** Friends were told MugiVerse isn't in front. */
+        var told = false
         var service: ScreenShareService? = null
     }
 
@@ -167,7 +170,11 @@ class AndroidScreenShare(
         val peer = runCatching {
             source.connect(r.ice, scope, send = { r.link?.send(conn, it) }) { state ->
                 when (state) {
-                    PeerConnection.PeerConnectionState.CONNECTED -> { if (source.hidden) r.link?.send(conn, awayMessage(true)); source.refreshIfStill() }
+                    PeerConnection.PeerConnectionState.CONNECTED -> {
+                        // what the others were told; before, someone who connected at the wrong moment kept reading "left" over a live picture
+                        r.link?.send(conn, awayMessage(r.told))
+                        source.refreshIfStill()
+                    }
                     // their phone asks again when it can
                     PeerConnection.PeerConnectionState.FAILED -> { drop(r, conn); update(r) }
                     else -> {}
@@ -194,40 +201,65 @@ class AndroidScreenShare(
 
     private fun awayMessage(on: Boolean) = buildJsonObject { put("kind", "away"); put("on", on.toString()) }
 
+    /** Something of MugiVerse itself has the touch focus: not the recent apps, the notification shade or another app. */
+    private fun ours(front: Set<Activity>): Boolean =
+        if (Build.VERSION.SDK_INT >= 29) runCatching { android.view.inspector.WindowInspector.getGlobalWindowViews().any { it.hasWindowFocus() } }.getOrDefault(false)
+        else front.any { it.hasWindowFocus() }
+
     /**
-     * Friends only ever see MugiVerse: the moment it isn't in front (home button, another app, two apps side by side), no
-     * picture and no sound leave the phone. A moment later friends read why.
+     * Friends only ever see MugiVerse, also when the whole screen is shared. The picture stops as soon as MugiVerse loses
+     * the focus: the recent apps, the shade and the home screen take that while MugiVerse still counts as open (owner's
+     * photo, Dec 25: his recent apps stood still on the other tablet). It comes back once MugiVerse is really there again,
+     * after Android's own animation. A moment later friends read why.
      */
     private fun watchScreens(r: Running) {
         val front = mutableSetOf<Activity>()
         activity()?.let { front += it }
-        var told = false
-        var telling: Job? = null
-        fun look() {
-            if (running !== r) return
-            val away = front.isEmpty() || front.any { it.isInMultiWindowMode && !it.isInPictureInPictureMode }
-            r.source?.hidden = away
-            telling?.cancel()
-            telling = scope.launch {
-                delay(if (away) 700 else 0) // going from one MugiVerse screen to the next takes a moment too
-                if (told == away) return@launch
-                told = away
-                r.peers.keys.forEach { r.link?.send(it, awayMessage(away)) }
-                if (!away) r.source?.refreshIfStill()
-            }
-        }
+        fun here() = front.isNotEmpty() && front.none { it.isInMultiWindowMode && !it.isInPictureInPictureMode } && ours(front)
         val events = object : Application.ActivityLifecycleCallbacks {
-            override fun onActivityResumed(activity: Activity) { front += activity; look() }
-            override fun onActivityPaused(activity: Activity) { front -= activity; look() }
+            override fun onActivityResumed(activity: Activity) { front += activity }
+            override fun onActivityPaused(activity: Activity) { front -= activity; if (front.isEmpty()) r.source?.hidden = true }
             override fun onActivityCreated(activity: Activity, savedInstanceState: android.os.Bundle?) = Unit
             override fun onActivityStarted(activity: Activity) = Unit
             override fun onActivityStopped(activity: Activity) = Unit
             override fun onActivitySaveInstanceState(activity: Activity, outState: android.os.Bundle) = Unit
-            override fun onActivityDestroyed(activity: Activity) = Unit
+            override fun onActivityDestroyed(activity: Activity) { front -= activity }
         }
         watcher = events
         (context.applicationContext as Application).registerActivityLifecycleCallbacks(events)
-        look()
+        r.source?.hidden = true
+        r.guard = scope.launch {
+            var hereSince = 0L
+            var awaySince = 0L
+            var elsewhere = 0L
+            while (running === r) {
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (here()) {
+                    awaySince = 0L
+                    if (hereSince == 0L) hereSince = now
+                    if (r.source?.hidden == true && now - hereSince >= SETTLE_MS) {
+                        r.source?.hidden = false
+                        r.source?.again()
+                    }
+                    // "one app" was chosen, and it isn't this one
+                    if (r.source?.shown == false && now - hereSince > 3_000) {
+                        if (elsewhere == 0L) elsewhere = now
+                        if (now - elsewhere > 2_000) { stop("That was another app. Share again and choose MugiVerse."); return@launch }
+                    } else elsewhere = 0L
+                } else {
+                    hereSince = 0L
+                    if (awaySince == 0L) awaySince = now
+                    r.source?.hidden = true
+                }
+                // going from one MugiVerse screen to the next takes a moment too
+                val away = if (awaySince > 0L) r.told || now - awaySince >= 700 else r.source?.hidden == true && r.told
+                if (r.told != away) {
+                    r.told = away
+                    r.peers.keys.forEach { r.link?.send(it, awayMessage(away)) }
+                }
+                delay(60)
+            }
+        }
     }
 
     override fun stop() = stop(null)
@@ -237,6 +269,7 @@ class AndroidScreenShare(
         running = null
         _mine.value = null
         r.refresher?.cancel()
+        r.guard?.cancel()
         watcher?.let { (context.applicationContext as Application).unregisterActivityLifecycleCallbacks(it) }
         watcher = null
         r.source?.hidden = true
@@ -311,6 +344,8 @@ class AndroidScreenShare(
 
     companion object {
         private const val CHANNEL = "mugi_screen_share"
+        /** Android's animation back into the app shows other apps too. */
+        private const val SETTLE_MS = 700L
         internal const val NOTIFICATION = 41_207
 
         /** Set while the app runs; the service and the watching screen find it here. */

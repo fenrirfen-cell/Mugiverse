@@ -408,6 +408,7 @@ class CommunityController(
     fun watchParty(partyId: String): com.mugiverse.community.party.WatchPartySession =
         parties.getOrPut(partyId) { com.mugiverse.community.party.WatchPartySession(partyId, partyOpener, scope) }.also {
             it.start()
+            if (it.view.value.offsetMs == 0L) partyTiming().takeIf { ms -> ms != 0L }?.let { ms -> it.adjustTiming(ms) }
             _activeParty.value = it
         }
 
@@ -445,6 +446,21 @@ class CommunityController(
             session
         }
     }
+
+    /** Timing you set by ear, for this sound output. Big steps are about another cut of one title, so those aren't kept. */
+    private fun partyTiming(): Long = host.localStore(profileKey).get("partyTiming:${host.soundOutput()}")?.toLongOrNull() ?: 0L
+    internal fun savePartyTiming(ms: Long) {
+        if (kotlin.math.abs(ms) <= 1_000 && ms != partyTiming()) host.localStore(profileKey).put("partyTiming:${host.soundOutput()}", if (ms == 0L) null else "$ms")
+    }
+
+    /** Out of the party for good; what you watch goes on. */
+    internal fun quitParty(partyId: String) {
+        closeParty(partyId)
+        scope.launch { runCatching { call { it.leaveParty(partyId) } } }
+    }
+
+    /** Where you were in Friends when the player opened: leaving it brings you back there. */
+    internal var keptScreens: List<Any> = emptyList()
 
     fun closeParty(partyId: String) {
         parties.remove(partyId)?.stop()
