@@ -273,7 +273,7 @@ open class MainActivity : AppCompatActivity() {
         if (intent?.getBooleanExtra(com.nuvio.app.friends.MugiFriendsNews.EXTRA_OPEN, false) == true) {
             intent.removeExtra(com.nuvio.app.friends.MugiFriendsNews.EXTRA_OPEN)
             com.nuvio.app.mugi.MugiModeRequest.request(com.nuvio.app.mugi.MugiMode.WATCH)
-            com.nuvio.app.friends.FriendsBridge.pendingOpen.value = com.nuvio.app.friends.FriendsEntry.Home
+            com.nuvio.app.friends.MugiFriendsNotes.opened(this, intent)
             return
         }
         val appUrl = (intent?.dataString ?: intent?.getStringExtra(LinkActivity.EXTRA_LINK))?.trim().orEmpty()

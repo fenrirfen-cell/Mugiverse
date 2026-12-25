@@ -496,6 +496,7 @@ private fun PlayerHeader(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    PlayerTopExtras(metrics.headerIconSize + 16.dp, glass = Color.Black.copy(alpha = 0.35f))
                     if (onSubmitIntroClick != null) {
                         PlayerHeaderIconButton(
                             icon = Icons.Rounded.Flag,

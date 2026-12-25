@@ -62,6 +62,9 @@ data class FriendLookup(val profile: PublicProfile, val alreadyFriends: Boolean 
 data class FriendStatus(val status: String)
 
 @Serializable
+data class PushKey(val key: String)
+
+@Serializable
 data class SocialUnread(val requests: Int = 0, val chats: Int = 0)
 
 /**

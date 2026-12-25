@@ -357,3 +357,40 @@ test("original web novels with no catalog id: share, recommend, Story Room and R
   const stored = JSON.stringify([...w.rooms.values()].map((r) => r.sql.exec(`select * from posts`))) + JSON.stringify(w.directory.sql.exec(`select * from conversations`));
   assert.ok(!/https?:|content:|file:|plugin/.test(stored));
 });
+
+test("Watch Party invitations in a chat: the host's card, its state for each person, and shows as well as movies", async () => {
+  const w = await makeWorld({ privateOnly: true });
+  const host = await register(w, "Host");
+  const a = await register(w, "Alpha");
+  const b = await register(w, "Bravo");
+  await befriend(w, host, a);
+  await befriend(w, host, b);
+  await befriend(w, a, b);
+  const chat = (await w.call("POST", "/v1/conversations", { kind: "dm", with: a.publicId }, host.token)).data;
+  // the apps say "series" for shows
+  const created = await w.call("POST", "/v1/parties", { mediaKey: "tmdb:tv:1399", mediaType: "series", title: "A Show", season: 2, episode: 6, invite: [a.publicId] }, host.token);
+  assert.equal(created.status, 201);
+  assert.equal(created.data.party.mediaType, "tv");
+  const id = created.data.party.id;
+  const card = { kind: "party", partyId: id, season: 2, episode: 6, titles: [] };
+  const posted = await w.call("POST", `/v1/rooms/${chat.id}/posts`, { body: "", card }, host.token);
+  assert.equal(posted.status, 201);
+  const seen = (await w.call("GET", `/v1/rooms/${chat.id}/posts`, undefined, a.token)).data.posts[0].card;
+  assert.equal(seen.titles[0].title, "A Show");
+  assert.deepEqual([seen.kind, seen.partyId, seen.season, seen.episode, seen.scheduledAt], ["party", id, 2, 6, null]);
+  // Only the host sends it, nothing extra rides along, and only a real party.
+  assert.equal((await w.call("POST", `/v1/rooms/${chat.id}/posts`, { body: "", card }, a.token)).status, 403);
+  assert.equal((await w.call("POST", `/v1/rooms/${chat.id}/posts`, { body: "", card: { ...card, url: "https://x.example" } }, host.token)).status, 400);
+  assert.equal((await w.call("POST", `/v1/rooms/${chat.id}/posts`, { body: "", card: { ...card, partyId: "nope" } }, host.token)).status, 404);
+  const state = async (m: any) => (await w.call("GET", `/v1/parties/status?ids=${id},gone`, undefined, m.token)).data.parties.map((p: any) => p.state);
+  assert.deepEqual(await state(host), ["joined", "ended"]);
+  assert.deepEqual(await state(a), ["invited", "ended"]);
+  assert.deepEqual(await state(b), ["closed", "ended"]);
+  // The card alone lets nobody in.
+  assert.equal((await w.call("POST", `/v1/parties/${id}/accept`, undefined, b.token)).status, 404);
+  assert.equal((await w.call("POST", `/v1/parties/${id}/accept`, undefined, a.token)).status, 200);
+  assert.deepEqual(await state(a), ["joined", "ended"]);
+  await w.call("POST", `/v1/parties/${id}/host`, { action: "end" }, host.token);
+  assert.deepEqual(await state(a), ["ended", "ended"]);
+  assert.equal((await w.call("GET", `/v1/parties/status?ids=${id}`)).status, 401);
+});

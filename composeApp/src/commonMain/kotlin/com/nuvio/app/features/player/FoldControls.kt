@@ -219,6 +219,9 @@ internal fun FoldControls(
                 description = stringResource(Res.string.compose_player_lock_controls),
                 onClick = onLockToggle,
             )
+            LocalPlayerTopExtras.current.forEach { extra -> // the timer's time doesn't fit a tile; its card shows it
+                IconTile(icon = extra.icon, description = extra.label, onClick = interact(extra.onClick), tint = if (extra.on || extra.text != null) Color(0xFF19F4FF) else Color.White)
+            }
             if (onPartyClick != null) {
                 IconTile(
                     icon = Icons.Rounded.Groups,

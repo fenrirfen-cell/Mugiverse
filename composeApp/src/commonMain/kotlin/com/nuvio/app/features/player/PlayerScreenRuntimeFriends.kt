@@ -23,7 +23,7 @@ import com.nuvio.app.friends.FriendsSourceFacts
  */
 
 /** The public catalog id + TMDB adult flag for what's playing (null id = no public title: never synced). */
-private suspend fun PlayerScreenRuntime.friendsCatalog(): Pair<String?, Boolean?> {
+internal suspend fun PlayerScreenRuntime.friendsCatalog(): Pair<String?, Boolean?> {
     val id = parentMetaId.trim()
     val type = parentMetaType
     // anime trackers: a public id the server accepts; their adult flag isn't checked here yet (→ unverified)
@@ -173,6 +173,17 @@ private suspend fun PlayerScreenRuntime.followPartyEpisode(season: Int, episode:
 internal fun PlayerScreenRuntime.BindFriendsEffects() {
     val hook = FriendsBridge.hook ?: return
     LaunchedEffect(hook, parentMetaId, parentMetaType) { shareWatching(hook) }
+    val mayInvite by hook.mayInvite.collectAsState()
+    LaunchedEffect(hook, parentMetaId, parentMetaType, mayInvite) {
+        friendsPublic = null
+        if (!mayInvite || com.nuvio.app.mugi.MugiLocalProfiles.isKids) return@LaunchedEffect
+        val (key, adult) = friendsCatalog()
+        // the same rule as for syncing: a title that can't be checked can't be watched together
+        if (key == null || adult != false) return@LaunchedEffect
+        // the catalog's own name: the player's title can be a file or a source name
+        val name = runCatching { com.nuvio.app.features.tmdb.TmdbService.publicCatalogName(key) }.getOrNull() ?: title
+        friendsPublic = Triple(key, if (key.startsWith("tmdb:movie:") || parentMetaType == "movie") "movie" else "tv", name.take(120))
+    }
     val inParty by hook.inParty.collectAsState()
     if (!inParty) return
     val catalog by produceState<Pair<String?, Boolean?>?>(null, parentMetaId, parentMetaType) { value = friendsCatalog() }

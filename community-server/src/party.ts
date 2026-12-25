@@ -105,6 +105,7 @@ export class PartyHub {
     return [...byMember].map(([id, p]) => ({
       id, status: p.status, behindS: p.behindS,
       version: p.status === "unsupported" ? "unknown" : id === host ? "same" : versionMatch(hostRuntime, p.runtimeS),
+      ...(p.quality ? { quality: p.quality } : {}),
     }));
   }
 
@@ -214,7 +215,7 @@ export class PartyHub {
     if (outcome.reply) socket.send(JSON.stringify(outcome.reply));
     if (outcome.broadcast) this.broadcast(outcome.broadcast);
     if (outcome.presence) {
-      const changed = outcome.presence.status !== socket.presence.status || outcome.presence.behindS !== socket.presence.behindS || outcome.presence.runtimeS !== socket.presence.runtimeS;
+      const changed = outcome.presence.status !== socket.presence.status || outcome.presence.behindS !== socket.presence.behindS || outcome.presence.runtimeS !== socket.presence.runtimeS || (outcome.presence.quality ?? null) !== (socket.presence.quality ?? null);
       socket.presence = outcome.presence;
       socket.save();
       if (changed) this.broadcast({ t: "presence", members: this.presence() });

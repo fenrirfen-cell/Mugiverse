@@ -53,6 +53,9 @@ object FriendsBridge {
     /** A new party invitation shown on the Cinema island for a few seconds (null = the island shows its tabs). */
     val islandInvite = MutableStateFlow<FriendsInvite?>(null)
 
+    /** "Join" on a notification: once the app is ready, straight to your own video for that party. */
+    val pendingJoin = MutableStateFlow<FriendsInvite?>(null)
+
     /** Accepts an invitation and opens its party (set by the Android app). */
     var join: ((FriendsInvite) -> Unit)? = null
 
@@ -152,6 +155,8 @@ data class FriendsInvite(val partyId: String, val hostName: String, val title: S
 sealed interface FriendsEntry {
     data object Home : FriendsEntry
     data class Party(val partyId: String, val chat: Boolean = false) : FriendsEntry
+    /** One chat, from its notification; [at] makes every tap count. */
+    data class Chat(val chatId: String, val at: Long) : FriendsEntry
     /** A book from the Library's book page: share it, or [readTogether] to start Reading Together. */
     data class ShareBook(val format: String, val title: String, val author: String?, val readTogether: Boolean) : FriendsEntry
     data object ShareExtensions : FriendsEntry
@@ -197,6 +202,13 @@ data class FriendsSourceFacts(
 interface FriendsWatchHook {
     /** True while this person is in a Watch Together party. */
     val inParty: StateFlow<Boolean>
+
+    /** You may invite people to watch along: signed in, and not a guest in someone else's party. */
+    val mayInvite: StateFlow<Boolean>
+
+    /** The card behind the friends button. Inviting starts a party for [title] right where your video is. */
+    @Composable
+    fun InviteCard(modifier: Modifier, title: FriendsWatchRequest, positionMs: Long, onClose: () -> Unit)
 
     /** The party's title / episode is the one this player is playing (public id + episode). */
     fun matches(catalogId: String?, season: Int?, episode: Int?): Boolean

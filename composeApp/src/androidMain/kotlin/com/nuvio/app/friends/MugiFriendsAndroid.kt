@@ -49,6 +49,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -85,6 +86,7 @@ object MugiFriendsAndroid {
         FriendsBridge.hook = MugiWatchHook(controller, scope)
         FriendsBridge.join = ::joinInvite
         watchForNews(activity.applicationContext)
+        watchForJoins()
     }
 
     private val lookNow = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
@@ -121,10 +123,17 @@ object MugiFriendsAndroid {
                         FriendsBridge.badge.value = FriendsBadge(requests = u.requests, chats = u.chats, invites = invites.size)
                         val profile = "p${com.nuvio.app.features.profiles.ProfileRepository.activeProfileId}"
                         val chats = if (u.chats > 0) controller.call { it.conversations() }.filter { it.unread && !it.muted && it.id != controller.openChat } else emptyList()
-                        MugiFriendsNews.whileOpen(
-                            context, profile, FriendsBridge.badge.value,
-                            chats.map { FriendsWaiting("chat:${it.id}", it.lastActivity) } + invites.map { FriendsWaiting("party:${it.partyId}", it.invitedAt) },
-                        )
+                        val waiting = chats.map { FriendsWaiting("chat:${it.id}", it.lastActivity) } + invites.map { FriendsWaiting("party:${it.partyId}", it.invitedAt) }
+                        MugiFriendsPush.keepUp(context, profile, controller)
+                        // Google usually brings it first, with the words: give that a moment before saying it from here
+                        if (MugiFriendsPush.works(context) && MugiFriendsNews.hasNews(context, profile, FriendsBridge.badge.value, waiting)) kotlinx.coroutines.delay(4_000)
+                        val news = MugiFriendsNews.whileOpen(context, profile, FriendsBridge.badge.value, waiting)
+                        news.forEach { n ->
+                            chats.firstOrNull { "chat:${it.id}" == n.key }?.let { c -> tellChat(context, c) }
+                            invites.firstOrNull { "party:${it.partyId}" == n.key }?.let { i ->
+                                MugiFriendsNotes.party(context, i.partyId, i.host?.handle ?: "A friend", i.title, i.scheduledAt)
+                            }
+                        }
                         // each invitation shows on the island once per profile; the Friends row keeps counting it
                         val fresh = invites.sortedByDescending { it.invitedAt }.firstOrNull { !seen.getBoolean("$profile:${it.partyId}", false) }
                         if (fresh != null) {
@@ -143,15 +152,63 @@ object MugiFriendsAndroid {
         }
     }
 
-    /** Join from the island: accept, then open Friends on that party (Play there opens your own source picker). */
+    /** A message Google didn't bring (or not yet): its words, read now that the app is open anyway. */
+    private suspend fun tellChat(context: Context, chat: com.mugiverse.community.model.ConversationSummary) {
+        val page = runCatching { controller.call { it.posts(chat.id, limit = 10) } }.getOrNull()
+        val me = (controller.state.value as? com.mugiverse.community.state.CommunityState.Ready)?.me?.id
+        val last = page?.posts?.filter { it.author != me && it.removed == null }?.maxByOrNull { it.seq }
+        if (last?.card?.kind == "party") return // the invitation itself says it
+        val name = page?.authors?.firstOrNull { it.id == last?.author }?.handle ?: chat.with.firstOrNull()?.handle ?: "A friend"
+        MugiFriendsNotes.message(
+            context, chat.id, last?.id, name, chat.title?.takeIf { chat.kind != "dm" } ?: if (chat.kind == "dm") null else "Group chat",
+            MugiFriendsNotes.words(last?.body, last?.card?.kind, last?.card?.titles?.firstOrNull()?.title, last?.sticker != null, last != null && last.spoiler != com.mugiverse.community.model.SpoilerScope.None),
+            last?.createdAt ?: chat.lastActivity,
+        )
+    }
+
+    /** "Join" on a notification may start the app: wait until you're in, past "Who's watching?", with the player ready to start. */
+    private fun watchForJoins() {
+        scope.launch {
+            FriendsBridge.pendingJoin.collect { invite ->
+                if (invite == null) return@collect
+                val ready = kotlinx.coroutines.withTimeoutOrNull(120_000) {
+                    val state = controller.state.first { it is com.mugiverse.community.state.CommunityState.Ready || it is com.mugiverse.community.state.CommunityState.SignedOut }
+                    if (state !is com.mugiverse.community.state.CommunityState.Ready) return@withTimeoutOrNull false
+                    FriendsBridge.appShowing.first { it }
+                    while (com.nuvio.app.assistant.AssistantPlayback.launcher == null) kotlinx.coroutines.delay(200)
+                    true
+                }
+                FriendsBridge.pendingJoin.value = null
+                if (ready == true) joinInvite(invite) else FriendsBridge.pendingOpen.value = FriendsEntry.Home
+            }
+        }
+    }
+
+    /** Join from the island or a notification: accept, then straight to finding your own video for it (owner-approved, Dec 25). */
     private fun joinInvite(invite: FriendsInvite) {
         FriendsBridge.islandInvite.value = null
+        activity()?.applicationContext?.let { MugiFriendsNotes.cancel(it, "party:${invite.partyId}") }
         scope.launch {
             try {
-                val party = controller.call { it.acceptPartyInvite(invite.partyId) }
+                val party = try {
+                    controller.call { it.acceptPartyInvite(invite.partyId) }
+                } catch (e: com.mugiverse.community.api.CommunityException) {
+                    // tapped twice, or joined on the other screen: you're in it already
+                    controller.call { it.party(invite.partyId) }
+                }
                 val b = FriendsBridge.badge.value
                 FriendsBridge.badge.value = b.copy(invites = (b.invites - 1).coerceAtLeast(0))
-                FriendsBridge.open?.invoke(FriendsEntry.Party(party.id))
+                if ((party.scheduledAt ?: 0L) > System.currentTimeMillis() + 60_000) {
+                    FriendsBridge.open?.invoke(FriendsEntry.Party(party.id)) // planned for later: nothing to watch yet
+                    return@launch
+                }
+                val view = controller.enterParty(party.id)?.view?.value
+                if (view == null || view.ended || view.removed) {
+                    FriendsBridge.open?.invoke(FriendsEntry.Party(party.id))
+                    return@launch
+                }
+                controller.openByItself(party.id, view.state?.episode) // the party page doesn't open the player a second time
+                controller.watchTogether(party, view.state?.episode)
             } catch (e: Exception) {
                 // gone or already full: Friends shows the current invitations
                 com.nuvio.app.core.ui.NuvioToastController.show("That invitation isn't open anymore.")
@@ -161,6 +218,12 @@ object MugiFriendsAndroid {
     }
 
     fun activity(): Activity? = activityRef?.get()
+
+    /** That chat is open on the screen right now. */
+    fun reading(chatId: String): Boolean = ::controller.isInitialized && controller.openChat == chatId && !MugiFriendsNews.closed()
+
+    /** Something arrived: the counts and the island look right away. */
+    fun lookSoon() { if (!MugiFriendsNews.closed()) lookNow.trySend(Unit) }
 
     /** After leaving Friends: chats were read there, so recount now instead of waiting for the next check. */
     fun refreshBadgeSoon() {
@@ -358,6 +421,35 @@ private class MugiWatchHook(private val controller: CommunityController, private
         .flatMapLatest { s -> s?.view?.map { v -> v.state?.episode?.let { it.season to it.episode } } ?: flowOf(null) }
         .stateIn(scope, SharingStarted.Eagerly, null)
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    override val mayInvite: StateFlow<Boolean> = kotlinx.coroutines.flow.combine(
+        controller.state, controller.activeParty.flatMapLatest { s -> s?.view?.map { it.ended || it.removed || it.isHost } ?: flowOf(true) },
+    ) { state, free -> free && state is com.mugiverse.community.state.CommunityState.Ready }.stateIn(scope, SharingStarted.Eagerly, false)
+
+    @Composable
+    override fun InviteCard(modifier: Modifier, title: FriendsWatchRequest, positionMs: Long, onClose: () -> Unit) {
+        val episode = title.season?.let { s -> title.episode?.let { e -> PartyEpisode(s, e) } }
+        val session by controller.activeParty.collectAsState()
+        val view = session?.view?.collectAsState()?.value
+        // already hosting this very title: more people for the same party
+        val here = session?.takeIf { view != null && view.isHost && !view.ended && matches(title.mediaKey, title.season, title.episode) }
+        com.mugiverse.community.ui.PartyInviteCard(
+            controller, com.mugiverse.community.ui.clockTime(positionMs), already = if (here == null) emptySet() else view?.presence.orEmpty().map { it.id }.toSet(), inParty = here != null,
+            onInvite = { friends ->
+                if (here != null) {
+                    controller.call { it.inviteToParty(here.partyId, friends) }
+                    controller.sendInviteCards(here.partyId, episode, friends, null)
+                } else {
+                    controller.startPartyHere(title.mediaKey, title.mediaType, title.title, episode, friends) {
+                        // said before the party opens here: the player attaches as soon as it does
+                        MugiFriendsAndroid.partyMedia.value = title.mediaKey to episode
+                    }
+                }
+            },
+            onClose = onClose, modifier = modifier,
+        )
+    }
+
     override fun upNext(next: Pair<Int, Int>?) { controller.activeParty.value?.offerNext(next) }
 
     override fun hostWentTo(season: Int, episode: Int) { controller.activeParty.value?.moveToEpisode(season, episode) }
@@ -530,6 +622,7 @@ fun FriendsScreenHost() {
                 FriendsEntry.Home -> CommunityEntry.Home
                 is FriendsEntry.WatchTogether -> CommunityEntry.StartWatchParty(e.mediaKey, e.mediaType, e.title, e.season, e.episode)
                 is FriendsEntry.Party -> CommunityEntry.OpenParty(e.partyId, e.chat)
+                is FriendsEntry.Chat -> CommunityEntry.OpenChat(e.chatId, e.at)
                 is FriendsEntry.ShareBook -> CommunityEntry.ShareTitle(
                     com.mugiverse.community.model.StoryIdentity(format = e.format, title = e.title, author = e.author),
                     null,

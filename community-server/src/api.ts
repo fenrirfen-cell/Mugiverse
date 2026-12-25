@@ -7,6 +7,9 @@ import { ApiError, type CommunityConfig, DEFAULT_CONFIG, isPrivateChat } from ".
 import { parseSpoilerScope } from "./lib/media.ts";
 import type { EvidenceItem, NewPost, PostView, Room } from "./room.ts";
 import type { PartyHub } from "./party.ts";
+import type { ShareHub } from "./share.ts";
+import { BUSY_LIMITS, type BusyHub, busyDevice, busyId, busyName, connectionOf } from "./busy.ts";
+import { sha256Hex } from "./lib/crypto.ts";
 
 type Methods<T> = { [K in keyof T]: T[K] extends (...args: infer A) => infer R ? (...args: A) => R : never };
 
@@ -16,10 +19,16 @@ export interface Backend {
   room<K extends keyof Room>(roomId: string, method: K, ...args: Parameters<Methods<Room>[K]>): Promise<Awaited<ReturnType<Methods<Room>[K]>>>;
   /** Party hub calls on "party:<id>" objects (playback state and live connections). */
   room<K extends keyof PartyHub & `party${string}`>(roomId: string, method: K, ...args: Parameters<Methods<PartyHub>[K]>): Promise<Awaited<ReturnType<Methods<PartyHub>[K]>>>;
+  /** Screen sharing in private chats. */
+  room<K extends keyof ShareHub & `share${"Now" | "Start" | "Posted" | "Stop"}`>(roomId: string, method: K, ...args: Parameters<Methods<ShareHub>[K]>): Promise<Awaited<ReturnType<Methods<ShareHub>[K]>>>;
+  /** Which of your own devices is using a debrid service ("busy:<fingerprint>" objects). */
+  room<K extends keyof BusyHub & `busy${string}`>(roomId: string, method: K, ...args: Parameters<Methods<BusyHub>[K]>): Promise<Awaited<ReturnType<Methods<BusyHub>[K]>>>;
   closeLive(roomId: string): Promise<void>;
   /** Closes one member's live connections in a room (account deleted or suspended). */
   closeLiveFor?(roomId: string, publicId: string): Promise<void>;
   verifyTurnstile(token: unknown): Promise<boolean>;
+  /** Work the answer doesn't have to wait for. */
+  later(work: Promise<unknown>): void;
   config: CommunityConfig;
 }
 
@@ -115,8 +124,28 @@ async function route(request: Request, backend: Backend): Promise<Response> {
     if (!(await backend.verifyTurnstile(body.turnstile))) throw new ApiError(403, "turnstile", "Please complete the check and try again.");
     return json(await backend.dir("recover", body));
   }
+  // Linked devices, TV side (not signed in yet): show a code, wait for the phone, then sign in.
+  if (method === "POST" && at("link", "start")) return json(await backend.dir("startLink", await readBody(request)), 201);
+  if (method === "GET" && at("link", "status")) return json(await backend.dir("linkStatus", url.searchParams.get("id") ?? ""));
   if (method === "GET" && at("handles", "available")) {
     return json(await backend.dir("handleAvailable", url.searchParams.get("handle") ?? ""));
+  }
+
+  // Your own devices sharing "this debrid service is in use". No account needed: the fingerprint is only known to them.
+  if (method === "POST" && path[0] === "debrid" && path.length === 2) {
+    const body = await readBody(request);
+    const device = busyDevice(body.device);
+    const ip = connectionOf(request.headers.get("cf-connecting-ip"));
+    // the address itself is never kept: only a short mark that differs per service
+    const net = async (id: string) => (await sha256Hex(`${id}|${ip}`)).slice(0, 16);
+    if (path[1] === "check") {
+      const ids = Array.isArray(body.ids) ? [...new Set(body.ids.map(busyId))] : [];
+      if (!ids.length || ids.length > BUSY_LIMITS.ids) throw new ApiError(400, "bad_id", "Bad request.");
+      return json({ services: Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await backend.room(`busy:${id}`, "busyCheck", device, await net(id))]))) });
+    }
+    const id = busyId(body.id);
+    if (path[1] === "playing") return json(await backend.room(`busy:${id}`, "busyPlaying", device, busyName(body.name), await net(id)));
+    if (path[1] === "stopped") return json(await backend.room(`busy:${id}`, "busyStopped", device));
   }
 
   // ---------------------------------------------------------------- room content (one Directory call)
@@ -137,6 +166,17 @@ async function route(request: Request, backend: Backend): Promise<Response> {
     return json({ ok: true });
   }
   if (method === "GET" && at("me")) return json(await backend.dir("me", session.accountId));
+  // Linked devices, phone side: confirm and link a TV's code; list and unlink TVs.
+  if (method === "POST" && at("link", "preview")) return json(await backend.dir("previewLink", session, (await readBody(request)).code));
+  if (method === "POST" && at("link", "approve")) return json(await backend.dir("approveLink", session, (await readBody(request)).code));
+  if (method === "GET" && at("devices")) return json(await backend.dir("devices", session));
+  // "Send my extensions" to your own TV: the phone leaves a pack, the TV picks it up.
+  if (method === "GET" && at("devices", "inbox")) return json(await backend.dir("deviceInbox", session));
+  if (method === "DELETE" && at("devices", "inbox")) return json(await backend.dir("clearDeviceInbox", session));
+  if (method === "POST" && at("devices", "*", "extensions")) {
+    return json(await backend.dir("sendToDevice", session, path[1], (await readBody(request)).pack));
+  }
+  if (method === "DELETE" && at("devices", "*")) return json(await backend.dir("unlinkDevice", session, path[1]));
   if (method === "PATCH" && at("me")) {
     const body = await readBody(request);
     if (body.handle !== undefined) await backend.dir("rename", session, body.handle);
@@ -187,6 +227,7 @@ async function route(request: Request, backend: Backend): Promise<Response> {
   if (method === "POST" && at("parties", "join")) return json({ party: await backend.dir("joinParty", session, (await readBody(request)).code) });
   if (method === "GET" && at("parties")) return json({ parties: await backend.dir("myParties", session) });
   if (method === "GET" && at("parties", "invitations")) return json({ invitations: await backend.dir("partyInvitations", session) });
+  if (method === "GET" && at("parties", "status")) return json({ parties: await backend.dir("partyStatuses", session, (url.searchParams.get("ids") ?? "").split(",").filter(Boolean)) });
   if (method === "POST" && at("parties", "*", "invite")) return json({ party: await backend.dir("inviteToParty", session, path[1], (await readBody(request)).members) });
   if (method === "POST" && at("parties", "*", "accept")) return json({ party: await backend.dir("answerPartyInvite", session, path[1], true) });
   if (method === "POST" && at("parties", "*", "decline")) return json(await backend.dir("answerPartyInvite", session, path[1], false));
@@ -264,7 +305,14 @@ async function route(request: Request, backend: Backend): Promise<Response> {
     await backend.dir("removeFriend", session, path[1]);
     return json({ ok: true });
   }
+  if (method === "GET" && at("me", "privacy")) return json(await backend.dir("privacySettings", session));
+  if (method === "PUT" && at("me", "privacy")) return json(await backend.dir("setPrivacy", session, await readBody(request)));
+  if (method === "PUT" && at("me", "watching")) return json(await backend.dir("setWatching", session, await readBody(request)));
   if (method === "PUT" && at("me", "presence")) return json(await backend.dir("setPresence", session, (await readBody(request)).visible));
+  // Notifications while the app is closed: the server's public key, this phone's address, and forgetting it again.
+  if (method === "GET" && at("push")) return json(await backend.dir("pushKey"));
+  if (method === "PUT" && at("push")) return json(await backend.dir("savePush", session, await readBody(request)));
+  if (method === "DELETE" && at("push")) return json(await backend.dir("dropPush", session, (await readBody(request)).endpoint));
   if (method === "GET" && at("unread")) return json(await backend.dir("socialUnread", session));
 
   // ---------------------------------------------------------------- private conversations
@@ -457,6 +505,30 @@ async function roomRoute(request: Request, backend: Backend, url: URL, path: str
     const posts = await backend.room(room.id, "list", viewer, { before: num("before"), after: num("after"), limit: num("limit") ?? config.limits.pageSize });
     return json(await withAuthors(backend, posts));
   }
+  // Screen sharing (private chats only): the server announces it and introduces the phones; it never carries the picture.
+  if (path.length === 3 && path[2] === "share") {
+    if (!room.id.startsWith("conv:")) throw new ApiError(404, "not_found", "Not found.");
+    if (method === "GET") return json({ share: await backend.room(room.id, "shareNow") });
+    if (method === "POST") {
+      const body = await readBody(request);
+      const sound = body.sound === true;
+      const spoiler = parseSpoilerScope({ kind: "none" }, room.kind === "story");
+      const prepared = await backend.dir("preparePost", session, room, "", true, []);
+      const started = await backend.room(room.id, "shareStart", session.publicId, sound);
+      if (started.replaced) await backend.room(room.id, "finishShare", started.replaced.postId, started.replaced.minutes);
+      const card = { kind: "screen" as const, titles: [], shareId: started.id, sound };
+      const post: NewPost = { author: session.publicId, body: "", replyTo: null, tags: [], spoiler, sticker: null, review: false, card };
+      const created = await backend.room(room.id, "create", viewer, post);
+      await backend.room(room.id, "sharePosted", started.id, created.id);
+      backend.later(backend.dir("pushPost", session, room.id, { id: created.id, text: "", sticker: false, spoiler: false, card: { kind: "screen", title: null } }));
+      return json({ id: started.id, posts: [created], authors: [prepared.me] }, 201);
+    }
+    if (method === "DELETE") {
+      const over = await backend.room(room.id, "shareStop", session.publicId, url.searchParams.get("id") ?? "");
+      if (over) await backend.room(room.id, "finishShare", over.postId, over.minutes);
+      return json({ ok: true });
+    }
+  }
   if (method === "POST" && at("rooms", "*", "posts")) {
     const body = await readBody(request);
     const sticker = body.sticker ?? null;
@@ -464,7 +536,7 @@ async function roomRoute(request: Request, backend: Backend, url: URL, path: str
     const spoiler = parseSpoilerScope(body.spoiler, room.kind === "story");
     // Title cards: private chats only, metadata only.
     const card = body.card !== undefined && body.card !== null
-      ? (isPrivateChat(room.id) ? await backend.dir("titleCard", body.card) : (() => { throw new ApiError(400, "card", "Titles can be shared in private chats."); })())
+      ? (isPrivateChat(room.id) ? await backend.dir("titleCard", session, body.card) : (() => { throw new ApiError(400, "card", "Titles can be shared in private chats."); })())
       : null;
     const prepared = await backend.dir("preparePost", session, room, body.body, sticker !== null || card !== null, body.tags ?? []);
     const post: NewPost = {
@@ -473,6 +545,10 @@ async function roomRoute(request: Request, backend: Backend, url: URL, path: str
     };
     const created = await backend.room(room.id, "create", viewer, post);
     if (prepared.review) await backend.dir("systemReport", room.id, created.id, session.publicId, "filter term", prepared.text);
+    // an invitation to a party already told them by itself
+    if (room.id.startsWith("conv:") && card?.kind !== "party") {
+      backend.later(backend.dir("pushPost", session, room.id, { id: created.id, text: prepared.text, sticker: sticker !== null, spoiler: spoiler.kind !== "none", card: card ? { kind: card.kind, title: card.titles[0]?.title ?? null } : null }));
+    }
     return json({ posts: [created], authors: [prepared.me] }, 201);
   }
   if ((method === "PUT" || method === "DELETE") && at("rooms", "*", "posts", "*", "reactions", "*")) {

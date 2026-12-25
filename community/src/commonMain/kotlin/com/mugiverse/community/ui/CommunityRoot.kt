@@ -50,6 +50,9 @@ sealed interface CommunityEntry {
 
     /** A party you just joined (Join on the island's invite): opens straight on the party. */
     data class OpenParty(val partyId: String, val chat: Boolean = false) : CommunityEntry
+
+    /** One chat, from its notification. Back goes to the list. [at]: tapping another notification opens it again. */
+    data class OpenChat(val chatId: String, val at: Long = 0) : CommunityEntry
 }
 
 internal sealed interface Screen {
@@ -96,8 +99,9 @@ fun CommunityRoot(
                 is CommunityEntry.ShareTitle -> Screen.ShareTitle(entry.story, entry.mediaType, entry.startWith)
                 CommunityEntry.ShareExtensions -> Screen.ShareExtensions
                 is CommunityEntry.OpenParty -> if (entry.chat) Screen.PartyChat(entry.partyId) else Screen.Party(entry.partyId)
+                is CommunityEntry.OpenChat -> Screen.Home
             },
-        )
+        ).also { if (entry is CommunityEntry.OpenChat) it.add(Screen.Conversation(entry.chatId)) }
     }
     LaunchedEffect(Unit) { controller.start() }
     val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) else onExit() }

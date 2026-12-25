@@ -87,17 +87,30 @@ private fun Modifier.surface(reading: Boolean, shape: Shape): Modifier =
     if (reading) clip(shape).background(MugiGlass.Island).border(1.dp, MugiGlass.Edge, shape)
     else clip(shape).background(Color(0xD6000000)).border(1.dp, Color(0x40FFFFFF), shape)
 
+/** The running time for a menu that has its own timer button; null = no timer on. */
+@Composable
+fun mugiTimerText(): String? {
+    if (!MugiTimerBridge.available) return null
+    val state by MugiTimer.state.collectAsState()
+    val now by rememberNow(state.running, 500)
+    return if (state.on) state.shownAt(now) else null
+}
+
 /**
  * The timer's floating button for the reader and the player (owner-approved, Dec 22). It comes and goes with the menu.
  * Only while a timer or stopwatch is on does it stay, see-through, when the menu is hidden. Drag it anywhere; it keeps
  * to the side it's nearest to and remembers one place for reading and one for watching.
+ *
+ * [inMenu]: the menu has its own timer button (the player's top row, owner-approved Dec 25), which opens and closes this
+ * panel. Then nothing floats while the menu shows, so the timer never covers the friends bar.
  */
 @Composable
-fun MugiTimerFloat(menuVisible: Boolean, reading: Boolean, modifier: Modifier = Modifier) {
+fun MugiTimerFloat(menuVisible: Boolean, reading: Boolean, modifier: Modifier = Modifier, inMenu: androidx.compose.runtime.MutableState<Boolean>? = null) {
     if (!MugiTimerBridge.available) return
     val state by MugiTimer.state.collectAsState()
     val choices by MugiTimer.choices.collectAsState()
-    var panel by remember { mutableStateOf(false) }
+    val ownPanel = remember { mutableStateOf(false) }
+    var panel by (inMenu ?: ownPanel)
     var page by remember { mutableStateOf<Boolean?>(null) } // the full page; true = on the stopwatch
     var drag by remember { mutableStateOf<Offset?>(null) }
     var size by remember { mutableStateOf(IntSize.Zero) }
@@ -126,7 +139,8 @@ fun MugiTimerFloat(menuVisible: Boolean, reading: Boolean, modifier: Modifier = 
             val latest by rememberUpdatedState(Triple(rest, roomX, roomY))
             val wide by rememberUpdatedState(w)
 
-            AnimatedVisibility(menuVisible || state.on || panel || drag != null, enter = fadeIn(tween(180)), exit = fadeOut(tween(180)), modifier = Modifier.offset { IntOffset(x.roundToInt(), y.roundToInt()) }) {
+            val floats = if (inMenu != null) state.on && !menuVisible && !panel || drag != null else menuVisible || state.on || panel || drag != null
+            AnimatedVisibility(floats, enter = fadeIn(tween(180)), exit = fadeOut(tween(180)), modifier = Modifier.offset { IntOffset(x.roundToInt(), y.roundToInt()) }) {
                 val text by remember(state) { derivedStateOf { if (state.on) state.shownAt(now.value) else "" } }
                 Row(
                     Modifier.graphicsLayer { this.alpha = if (size == IntSize.Zero) 0f else alpha }.onSizeChanged { size = it }
@@ -158,7 +172,9 @@ fun MugiTimerFloat(menuVisible: Boolean, reading: Boolean, modifier: Modifier = 
                     }
                 }
             }
-            if (panel) {
+            if (panel && inMenu != null) {
+                QuickPanel(state, reading, now.value, Modifier.align(Alignment.TopEnd).padding(top = 62.dp), onPage = { watch -> panel = false; page = watch }) { panel = false }
+            } else if (panel) {
                 val below = rest.y < h * 0.4f
                 Box(Modifier.fillMaxSize()) {
                     val gap = with(d) { (size.height + 10.dp.toPx()).toDp() }

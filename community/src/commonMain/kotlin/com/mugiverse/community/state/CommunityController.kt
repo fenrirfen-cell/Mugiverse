@@ -29,6 +29,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -420,6 +421,30 @@ class CommunityController(
     /** True once per party and episode: the player opens by itself when the host starts, but not again after you leave it. */
     fun openByItself(partyId: String, episode: com.mugiverse.community.model.PartyEpisode?): Boolean =
         autoOpened.add("$partyId:${episode?.season}:${episode?.episode}")
+
+    /**
+     * "Watch this together" in the player: a party for what's on now, starting where your video is. The invitations go
+     * out right away; the player attaches by itself, and nothing on your screen stops.
+     */
+    suspend fun startPartyHere(mediaKey: String, mediaType: String, title: String, episode: com.mugiverse.community.model.PartyEpisode?, friends: List<String>, onCreated: () -> Unit): String {
+        val created = call { it.createParty(mediaKey, mediaType, title, "general", episode, friends) }
+        onCreated()
+        activeParty.value?.let { closeParty(it.partyId) }
+        val session = watchParty(created.party.id)
+        session.startFromHere()
+        sendInviteCards(created.party.id, episode, friends, null)
+        return created.party.id
+    }
+
+    /** Join from a notification: in the party and connected, ready to look for your own video. Null when that took too long. */
+    suspend fun enterParty(partyId: String): com.mugiverse.community.party.WatchPartySession? {
+        activeParty.value?.takeIf { it.partyId != partyId }?.let { closeParty(it.partyId) }
+        val session = watchParty(partyId)
+        return kotlinx.coroutines.withTimeoutOrNull(10_000) {
+            session.view.first { it.state != null && it.you != null }
+            session
+        }
+    }
 
     fun closeParty(partyId: String) {
         parties.remove(partyId)?.stop()

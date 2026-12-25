@@ -345,7 +345,9 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         )
         if (!isInPip) RenderFriends(controlsVisible && !playerControlsLocked) // MugiVerse Friends: the party bar, with the player's controls
         // MugiVerse timer: comes and goes with the controls; see-through while one is running
-        if (!isInPip) com.nuvio.app.mugi.timer.MugiTimerFloat(menuVisible = controlsVisible && !playerControlsLocked && !isPanelOpen && friendsTalk == com.nuvio.app.friends.FriendsTalk.None, reading = false)
+        // its button is in the player's top row, so it never covers the friends bar
+        if (!isInPip) com.nuvio.app.mugi.timer.MugiTimerFloat(menuVisible = (controlsVisible || fold != null) && !playerControlsLocked, reading = false, inMenu = timerPanel)
+        if (!isInPip) RenderFriendsInvite(runtime)
         val timersEnded by com.nuvio.app.mugi.timer.MugiTimer.ended.collectAsStateWithLifecycle()
         val endedBefore = remember { timersEnded }
         LaunchedEffect(timersEnded) {
@@ -405,7 +407,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
         enter = fadeIn(),
         exit = fadeOut(),
     ) {
-        PlayerControlsShell(
+        androidx.compose.runtime.CompositionLocalProvider(LocalPlayerTopExtras provides playerTopExtras()) { PlayerControlsShell(
             title = title,
             streamTitle = activeStreamTitle,
             providerName = activeProviderName,
@@ -543,7 +545,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
                 controlsVisible = true
                 controlsActivityTick += 1
             },
-        )
+        ) }
     }
     AnimatedVisibility(
         visible = folded && playerControlsLocked && !isInPip,

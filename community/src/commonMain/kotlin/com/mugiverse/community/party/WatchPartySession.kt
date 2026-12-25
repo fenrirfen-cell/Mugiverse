@@ -340,6 +340,9 @@ class WatchPartySession(
     private var actedSeq = 0L
     private var retold = false
     private var hangUp: (() -> Unit)? = null
+    /** A party started from the player: it begins where the host's video is, not at the start. */
+    private var fromHere: TimeMark? = null
+    fun startFromHere() { fromHere = timeSource.markNow() }
     private fun acted() {
         if (!_view.value.canControl) return
         actedAt = timeSource.markNow()
@@ -452,6 +455,22 @@ class WatchPartySession(
                         holding = false
                         _view.update { it.copy(unsupported = null) }
                         lastStatus = null
+                    }
+                    val since = fromHere
+                    if (since != null) {
+                        val v = _view.value
+                        if (v.you != null && !v.isHost) fromHere = null
+                        else {
+                            // until the server knows this place, nothing may pull the host's video back to 0:00
+                            if (v.connected && v.you != null && !snapshot.isLoading && (clock.isSynced || since.elapsedNow().inWholeMilliseconds > 3_000L)) {
+                                fromHere = null
+                                acted()
+                                val at = (snapshot.positionMs - driver.offsetMs).coerceAtLeast(0L)
+                                if (snapshot.isPlaying) play(at) else pause(at)
+                            }
+                            delay(TICK_MS / 2)
+                            continue
+                        }
                     }
                     if (!answered(state)) {
                         delay(TICK_MS / 2)

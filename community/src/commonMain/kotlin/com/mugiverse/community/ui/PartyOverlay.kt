@@ -73,7 +73,7 @@ import kotlinx.coroutines.delay
 internal val BarGlass = Color(0xD608142A)
 internal val BarRim = Color(0x42A6EBFF)
 
-internal fun clockTime(ms: Long): String {
+fun clockTime(ms: Long): String {
     val s = ms / 1000
     val tail = "${(s / 60 % 60).toString().padStart(2, '0')}:${(s % 60).toString().padStart(2, '0')}"
     return if (s >= 3600) "${s / 3600}:$tail" else tail

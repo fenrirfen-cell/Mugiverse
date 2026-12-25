@@ -1124,6 +1124,8 @@ internal fun MainAppContent(
         }
 
         com.nuvio.app.assistant.AssistantPlayback.launcher = { request ->
+            // joining a friend from a notification while something else plays: that player makes way
+            if (com.nuvio.app.friends.FriendsBridge.partyJoin != null && navController.currentRoute is PlayerRoute) navController.popBackStack()
             launchPlaybackWithDownloadPreference(
                 type = request.type,
                 videoId = request.videoId,

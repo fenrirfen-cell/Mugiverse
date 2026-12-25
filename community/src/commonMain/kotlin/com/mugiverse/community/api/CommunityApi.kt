@@ -162,6 +162,12 @@ class CommunityApi(baseUrl: String, private val http: HttpClient) {
         call(HttpMethod.Post, "/v1/link/start", obj { put("challengeId", challengeId); put("deviceKey", deviceKey); put("signature", signature); put("label", label) }, LinkStart.serializer())
     suspend fun linkStatus(linkId: String): LinkState = call(HttpMethod.Get, "/v1/link/status?id=${seg(linkId)}", out = LinkState.serializer())
 
+    /** Notifications while the app is closed: the server's public key, this phone's address, and forgetting it. */
+    suspend fun pushKey(): String = call(HttpMethod.Get, "/v1/push", out = com.mugiverse.community.model.PushKey.serializer()).key
+    suspend fun savePush(endpoint: String, p256dh: String, auth: String) {
+        call(HttpMethod.Put, "/v1/push", obj { put("endpoint", endpoint); put("p256dh", p256dh); put("auth", auth) }, Ok.serializer())
+    }
+    suspend fun dropPush(endpoint: String) { call(HttpMethod.Delete, "/v1/push", obj { put("endpoint", endpoint) }, Ok.serializer()) }
     suspend fun unread(): SocialUnread = call(HttpMethod.Get, "/v1/unread", out = SocialUnread.serializer())
 
     // -------------------------------------------------------------- private conversations
