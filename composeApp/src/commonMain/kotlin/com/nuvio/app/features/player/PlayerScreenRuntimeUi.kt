@@ -343,7 +343,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             modal = !dockPartyPanel,
             panelVisible = showPartyPanel && !isInPip,
         )
-        if (!isInPip) RenderFriends(controlsVisible && !playerControlsLocked) // MugiVerse Friends: the party bar, with the player's controls
+        if (!isInPip) RenderFriends(runtime, controlsVisible && !playerControlsLocked) // MugiVerse Friends: the party bar, with the player's controls
         // MugiVerse timer: comes and goes with the controls; see-through while one is running
         // its button is in the player's top row, so it never covers the friends bar
         if (!isInPip) com.nuvio.app.mugi.timer.MugiTimerFloat(menuVisible = (controlsVisible || fold != null) && !playerControlsLocked, reading = false, inMenu = timerPanel)

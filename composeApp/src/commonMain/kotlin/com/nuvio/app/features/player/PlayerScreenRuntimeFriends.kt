@@ -258,8 +258,8 @@ internal fun PlayerScreenRuntime.subtitleStyleNow(): SubtitleStyleState =
 
 /** People, reactions, chat and timing over the video, while in a party. */
 @Composable
-internal fun BoxScope.RenderFriends(controlsVisible: Boolean) {
+internal fun BoxScope.RenderFriends(runtime: PlayerScreenRuntime, controlsVisible: Boolean) {
     val hook = FriendsBridge.hook ?: return
     val inParty by hook.inParty.collectAsState()
-    if (inParty) hook.Overlay(Modifier.fillMaxSize(), controlsVisible) { talk, size -> onFriendsTalk(talk, size) }
+    if (inParty) hook.Overlay(Modifier.fillMaxSize(), controlsVisible) { talk, size -> runtime.onFriendsTalk(talk, size) }
 }
