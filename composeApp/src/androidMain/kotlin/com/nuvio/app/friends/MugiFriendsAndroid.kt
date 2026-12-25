@@ -37,6 +37,7 @@ import com.mugiverse.community.party.PlayerSnapshot
 import com.mugiverse.community.party.SourceEligibility
 import com.mugiverse.community.party.SourceFacts
 import com.mugiverse.community.party.SourceKind
+import com.mugiverse.community.ui.ShareHostOverlay
 import com.mugiverse.community.ui.WatchPartyOverlay
 import com.mugiverse.community.party.WatchPartyPlayer
 import com.mugiverse.community.state.CommunityController
@@ -501,7 +502,7 @@ private class MugiWatchHook(private val controller: CommunityController, private
 
     @Composable
     override fun ShareOverlay(modifier: Modifier, controlsVisible: Boolean, onTalk: (FriendsTalk, Float) -> Unit) {
-        Box(modifier) { com.mugiverse.community.ui.ShareHostOverlay(controller, controlsVisible) { room, size -> onTalk(FriendsTalk.valueOf(room.name), size) } }
+        Box(modifier) { ShareHostOverlay(controller, controlsVisible) { room, size -> onTalk(FriendsTalk.valueOf(room.name), size) } }
     }
 
     @Composable
