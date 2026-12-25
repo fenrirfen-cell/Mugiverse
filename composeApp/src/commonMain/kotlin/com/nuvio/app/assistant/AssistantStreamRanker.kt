@@ -54,17 +54,29 @@ object AssistantStreamRanker {
     private val RES_720 = Regex("\\b720p?\\b")
     private val RES_480 = Regex("\\b(480p|576p|sd)\\b")
 
+    /** "2160p", "1080p"… as far as the source says. */
+    fun quality(stream: StreamItem): String? = stream.resolution(stream.searchText(), stream.clientResolve?.stream?.raw?.parsed?.resolution)
+
     fun rank(streams: List<StreamItem>, request: AssistantStreamRequest): List<StreamItem> {
         val copy = request.hostCopy()
-        return streams.mapIndexedNotNull { index, stream ->
-            val same = copy?.match(stream.behaviorHints.filename, stream.behaviorHints.videoSize, stream.p2pInfoHash, stream.p2pFileIdx) ?: 0
-            // the very same file as the host's beats your usual wishes: only then do picture and sound really line up
-            val score = if (same == 2) (score(stream, request.copy(prefs = OPEN, relaxLanguage = true)) ?: return@mapIndexedNotNull null) + 100_000
-            else (score(stream, request) ?: return@mapIndexedNotNull null) + same * 10_000
+        val matches = streams.associateWith { copy?.match(it.behaviorHints.filename, it.behaviorHints.videoSize, it.p2pInfoHash, it.p2pFileIdx) ?: 0 }
+        val ranked = streams.mapIndexedNotNull { index, stream ->
+            val same = matches[stream] ?: 0
+            val score = when {
+                !request.hostFirst -> score(stream, request) ?: return@mapIndexedNotNull null
+                // asked for: the very same file beats your usual wishes
+                same == 2 -> (score(stream, request.copy(prefs = OPEN, relaxLanguage = true)) ?: return@mapIndexedNotNull null) + 100_000
+                else -> (score(stream, request) ?: return@mapIndexedNotNull null) + same * 10_000
+            }
             Triple(stream, score, index)
         }
             .sortedWith(compareByDescending<Triple<StreamItem, Int, Int>> { it.second }.thenBy { it.third })
             .map { it.first }
+        if (request.hostFirst || copy == null) return ranked
+        // never a lower quality because of a friend: the same copy goes first only when it's as sharp as your own best
+        val best = ranked.firstOrNull()?.let(::quality)
+        val theirs = ranked.filter { (matches[it] ?: 0) > 0 && quality(it) == best }.maxByOrNull { matches[it] ?: 0 } ?: return ranked
+        return listOf(theirs) + (ranked - theirs)
     }
 
     private val OPEN = AssistantPreferences(language = "any", cachedOnly = false, maxSizeGb = null, skipLowQuality = false, addonHint = null)

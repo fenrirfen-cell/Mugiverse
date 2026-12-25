@@ -97,6 +97,7 @@ internal fun StreamDestination(
         }
     }
     var partyFound by remember(route.launchId) { mutableStateOf<StreamItem?>(null) }
+    var partyChoice by remember(route.launchId) { mutableStateOf<com.nuvio.app.friends.PartyJoinView.Choice?>(null) }
     val streamRouteScope = rememberCoroutineScope()
     var autoPlayNavigationStarted by remember(route.launchId) { mutableStateOf(false) }
     var resolvingDebridStream by rememberSaveable(route.launchId) { mutableStateOf(false) }
@@ -484,7 +485,7 @@ internal fun StreamDestination(
         if (autoPlayHandled) return@LaunchedEffect
         if (streamsUiState.requestToken != expectedStreamsRequestToken) return@LaunchedEffect
         val selectedStream = streamsUiState.autoPlayStream ?: return@LaunchedEffect
-        val stream = if (selectedStream.needsServerPreparation) {
+        var stream = if (selectedStream.needsServerPreparation) {
             StreamsRepository.setOverlayVisible(true, getString(Res.string.player_loading_preparing))
             runCatching { ServerPlayback.prepare(selectedStream) }
                 .onFailure { if (it is CancellationException) throw it }
@@ -525,7 +526,7 @@ internal fun StreamDestination(
         } else {
             selectedStream
         }
-        val sourceUrl = stream.playableDirectUrl
+        var sourceUrl = stream.playableDirectUrl
         if (sourceUrl == null && stream.needsLocalDebridResolve && stream.p2pInfoHash != null) {
             autoPlayHandled = true
             requestOrOpenP2pStream(
@@ -545,8 +546,35 @@ internal fun StreamDestination(
         }
         if (partyJoin != null) {
             partyJoin.picked = stream
-            partyJoin.next = com.nuvio.app.friends.PartyJoin.fallbacks(selectedStream, streamsUiState.autoPlayCandidates)
-            partyJoin.playable = com.nuvio.app.friends.PartyJoin.startsNow(streamsUiState.autoPlayCandidates)
+            partyJoin.all = streamsUiState.groups.flatMap { it.streams }
+            partyJoin.mine = if (partyJoin.same) partyJoin.myBest() ?: selectedStream else selectedStream
+            // your own best is picked first; only when the host has another quality, and you have that one too, you choose
+            val theirs = partyJoin.theirs()
+            if (theirs != null && partyJoin.differs(theirs)) {
+                if (partyJoin.ask) {
+                    val answer = kotlinx.coroutines.CompletableDeferred<Boolean>()
+                    val (a, b) = com.nuvio.app.friends.PartyJoin.qualityOf(selectedStream) to com.nuvio.app.friends.PartyJoin.qualityOf(theirs)
+                    partyChoice = com.nuvio.app.friends.PartyJoinView.Choice(
+                        mine = com.nuvio.app.friends.PartyJoin.label(a), theirs = com.nuvio.app.friends.PartyJoin.label(b),
+                        sharper = PARTY_SHARP.indexOf(a) in 0 until (PARTY_SHARP.indexOf(b).takeIf { it >= 0 } ?: 99), sameCopy = partyJoin.isHostsFile(theirs), onStart = { answer.complete(it) },
+                    )
+                    partyJoin.same = answer.await()
+                    partyChoice = null
+                }
+                if (partyJoin.same && !com.nuvio.app.friends.PartyJoin.same(selectedStream, theirs)) {
+                    val ready = openForParty(theirs, launch.seasonNumber, launch.episodeNumber)
+                    val url = ready?.playableDirectUrl
+                    if (ready != null && url != null) {
+                        stream = ready
+                        sourceUrl = url
+                        partyJoin.picked = ready
+                    } else {
+                        partyJoin.same = false
+                        NuvioToastController.show("Couldn't open ${partyJoin.host}'s quality. Playing your best.")
+                    }
+                }
+            }
+            partyJoin.next = com.nuvio.app.friends.PartyJoin.fallbacks(if (partyJoin.same) theirs ?: selectedStream else selectedStream, streamsUiState.autoPlayCandidates)
             partyFound = stream
             kotlinx.coroutines.delay(1_500)
         }
@@ -961,7 +989,9 @@ internal fun StreamDestination(
             val found = partyFound
             val nothing = found == null && searching.autoPlayDecided && !searching.isDirectAutoPlayFlow && !searching.showDirectAutoPlayOverlay &&
                 searching.autoPlayStream == null && !resolvingDebridStream && !preparingServerStream && pendingP2pStreamOpen == null
+            val choice = partyChoice
             val step = when {
+                choice != null -> choice
                 found != null -> com.nuvio.app.friends.PartyJoinView.Found(partyFacts(found, partyJoin.hostQuality(), partyJoin.host, sameFile = partyJoin.isHostsFile(partyJoin.picked) || partyJoin.isHostsFile(found)), partyJoin.positionMs())
                 nothing -> com.nuvio.app.friends.PartyJoinView.NoMatch(
                     partyClosest(searching.groups.flatMap { it.streams }, launch.seasonNumber, launch.episodeNumber, partyJoin.hostQuality(), partyJoin.hostCopy).mapIndexed { i, s ->
@@ -992,6 +1022,16 @@ internal fun StreamDestination(
             )
         }
     }
+}
+
+private val PARTY_SHARP = listOf("2160p", "1440p", "1080p", "720p", "480p")
+
+/** Makes one of your own sources ready to play; null when its service won't. */
+private suspend fun openForParty(stream: StreamItem, season: Int?, episode: Int?): StreamItem? = when {
+    stream.needsServerPreparation -> runCatching { ServerPlayback.prepare(stream) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+    DirectDebridPlaybackResolver.shouldResolveToPlayableStream(stream) ->
+        (DirectDebridPlaybackResolver.resolveToPlayableStream(stream = stream, season = season, episode = episode) as? DirectDebridPlayableResult.Success)?.stream
+    else -> stream
 }
 
 /** The short facts on the "Found a match" card: only what the source itself says. */

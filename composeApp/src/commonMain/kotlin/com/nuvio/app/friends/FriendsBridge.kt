@@ -48,6 +48,10 @@ object FriendsBridge {
     /** You're joining a party: your source is picked by itself for this title / episode. */
     @kotlin.concurrent.Volatile var partyJoin: PartyJoin? = null
 
+    /** My best / Same as my friend, in the party's panel; null when there is nothing to choose. */
+    val picture = MutableStateFlow<PartyPicture?>(null)
+    var choosePicture: ((same: Boolean) -> Unit)? = null
+
     /** New things in Friends (friend requests + unread chats + party invitations): the Profile dot and the Friends row. */
     val badge = MutableStateFlow(FriendsBadge())
 

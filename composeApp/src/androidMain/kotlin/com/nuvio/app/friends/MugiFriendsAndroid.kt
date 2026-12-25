@@ -369,19 +369,21 @@ private class MugiCommunityHost(private val context: Context, private val activi
         )
         com.nuvio.app.assistant.AssistantSettings.ensureLoaded()
         val usual = com.nuvio.app.assistant.AssistantSettings.prefs.value
-        val quality = session.hostQuality()
+        val wanted = controller.partyPicture()
+        val same = wanted == com.mugiverse.community.party.PictureChoice.Same
+        val quality = session.hostQuality().takeIf { same }
         com.nuvio.app.assistant.AssistantPlayback.arm(
             launch,
             com.nuvio.app.assistant.AssistantStreamRequest(
-                // the host's quality first, then your usual order; what can't play right away is left out later anyway
+                // your own best; the host's quality first only when you chose that in Friends › Settings
                 prefs = usual.copy(qualityOrder = (listOfNotNull(quality) + usual.qualityOrder).distinct(), cachedOnly = false, addonHint = null),
-                relaxLanguage = false, season = season, episode = number, party = true, hostCopy = { hostCopy(session) },
+                relaxLanguage = false, season = season, episode = number, party = true, hostCopy = { hostCopy(session) }, hostFirst = same,
             ),
         )
         FriendsBridge.partyJoin = PartyJoin(
             host = host?.handle ?: "your friend", hostAvatar = host?.avatar, title = name, metaId = id, season = season, episode = number,
             hostQuality = { session.hostQuality() }, positionMs = { session.positionNow() },
-            hostCopy = { hostCopy(session) },
+            hostCopy = { hostCopy(session) }, ask = wanted == com.mugiverse.community.party.PictureChoice.Ask, same = same,
         )
         launcher(launch)
         return true
@@ -523,6 +525,7 @@ private class MugiWatchHook(private val controller: CommunityController, private
             step = when (step) {
                 is PartyJoinView.Finding -> com.mugiverse.community.ui.PartyJoinStep.Finding(step.found, step.progress)
                 is PartyJoinView.Found -> com.mugiverse.community.ui.PartyJoinStep.Found(step.facts, step.positionMs)
+                is PartyJoinView.Choice -> com.mugiverse.community.ui.PartyJoinStep.Choice(step.mine, step.theirs, step.sharper, step.sameCopy, step.onStart)
                 is PartyJoinView.NoMatch -> com.mugiverse.community.ui.PartyJoinStep.NoMatch(step.sources.map { com.mugiverse.community.ui.PartyJoinSource(it.name, it.detail, it.onPick) })
             },
             artwork = artwork, onClose = onClose, onPickMyself = onPickMyself,
@@ -539,7 +542,8 @@ private class MugiWatchHook(private val controller: CommunityController, private
     override fun Overlay(modifier: Modifier, controlsVisible: Boolean, onTalk: (FriendsTalk, Float) -> Unit, onLeave: () -> Unit) {
         val session = controller.activeParty.value ?: return
         Box(modifier) {
-            WatchPartyOverlay(controller, session, controlsVisible, onTalk = { room, size -> onTalk(FriendsTalk.valueOf(room.name), size) }, onLeave = onLeave)
+            val picture = FriendsBridge.picture.collectAsState().value
+            WatchPartyOverlay(controller, session, controlsVisible, picture = picture?.let { p -> com.mugiverse.community.ui.PartyPictureChoice(p.mine, p.theirs, p.host, p.same) { FriendsBridge.choosePicture?.invoke(it) } }, onTalk = { room, size -> onTalk(FriendsTalk.valueOf(room.name), size) }, onLeave = onLeave)
         }
     }
 

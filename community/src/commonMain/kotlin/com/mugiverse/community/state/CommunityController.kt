@@ -502,6 +502,11 @@ class CommunityController(
     fun chatLook(): com.mugiverse.community.party.ChatLook = com.mugiverse.community.party.ChatLook.read(host.localStore(profileKey).get("partyChatLook"))
     fun saveChatLook(look: com.mugiverse.community.party.ChatLook) = host.localStore(profileKey).put("partyChatLook", look.save())
 
+    /** My best or the same as my friend, in their party; kept on this device. */
+    fun partyPicture(): com.mugiverse.community.party.PictureChoice =
+        com.mugiverse.community.party.PictureChoice.entries.firstOrNull { it.name == host.localStore(profileKey).get("partyPicture") } ?: com.mugiverse.community.party.PictureChoice.Ask
+    fun savePartyPicture(choice: com.mugiverse.community.party.PictureChoice) = host.localStore(profileKey).put("partyPicture", choice.name)
+
     fun recommendationState(postId: String): String? = host.localStore(profileKey).get("rec:$postId")
 
     fun setRecommendationState(postId: String, state: String?) = host.localStore(profileKey).put("rec:$postId", state)

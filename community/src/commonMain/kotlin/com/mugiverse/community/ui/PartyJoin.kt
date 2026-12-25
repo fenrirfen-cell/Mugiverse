@@ -31,6 +31,8 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,6 +51,7 @@ sealed interface PartyJoinStep {
     /** [progress] 0..1 of your sources answered. */
     data class Finding(val found: Int, val progress: Float) : PartyJoinStep
     data class Found(val facts: List<String>, val positionMs: Long?) : PartyJoinStep
+    class Choice(val mine: String, val theirs: String, val sharper: Boolean, val sameCopy: Boolean, val onStart: (same: Boolean) -> Unit) : PartyJoinStep
     class NoMatch(val sources: List<PartyJoinSource>) : PartyJoinStep
 }
 
@@ -112,6 +115,7 @@ fun PartyJoinScreen(
                         }
                     }
                 }
+                is PartyJoinStep.Choice -> PictureCards(host, step)
                 is PartyJoinStep.NoMatch -> {
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(if (step.sources.isEmpty()) "No sources found" else "No exact match", color = CommunityGlass.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -140,7 +144,7 @@ fun PartyJoinScreen(
                 }
             }
             SoftButton(
-                when (step) { is PartyJoinStep.Finding -> "Pick it myself"; is PartyJoinStep.Found -> "Use a different one"; is PartyJoinStep.NoMatch -> "See all sources" },
+                when (step) { is PartyJoinStep.Finding -> "Pick it myself"; is PartyJoinStep.Found, is PartyJoinStep.Choice -> "Use a different one"; is PartyJoinStep.NoMatch -> "See all sources" },
                 Modifier.fillMaxWidth().heightIn(min = 50.dp), onClick = onPickMyself,
             )
         }
@@ -150,5 +154,42 @@ fun PartyJoinScreen(
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Rounded.Close, contentDescription = "Close", tint = CommunityGlass.Text) }
         }
+    }
+}
+
+/** The host has another quality: yours is picked, and starts by itself after five seconds (owner-approved mockup, Dec 25). */
+@Composable
+private fun PictureCards(host: String, step: PartyJoinStep.Choice) {
+    var same by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var left by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(5) }
+    androidx.compose.runtime.LaunchedEffect(same) {
+        left = 5
+        while (left > 0) {
+            kotlinx.coroutines.delay(1_000)
+            left--
+        }
+        step.onStart(same)
+    }
+    Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        PictureCard("My best", "${step.mine}, ${if (step.sharper) "sharpest for you" else "your usual pick"}", "Picked for you", FriendsLook.OnlineText, !same, Modifier.weight(1f)) { same = false }
+        PictureCard("Same as $host", "${step.theirs}, ${if (step.sameCopy) "the same copy" else "another copy"}", if (step.sameCopy) "Lines up right away" else "Lines up after a moment", FriendsLook.Muted, same, Modifier.weight(1f)) { same = true }
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(if (left == 1) "Starts in 1 second" else "Starts in $left seconds", Modifier.weight(1f), color = Color(0xFFCFE3F7), fontSize = 16.sp)
+        MainButton("Start now") { step.onStart(same) }
+    }
+}
+
+@Composable
+private fun PictureCard(title: String, text: String, line: String, lineColor: Color, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
+    Column(
+        modifier.fillMaxHeight().clip(shape).background(if (on) Color(0xFF123A52) else Color(0xFF14223F)).border(if (on) 2.5.dp else 1.5.dp, if (on) FriendsLook.Accent else Color(0x2EFFFFFF), shape)
+            .clickable(role = Role.RadioButton, onClick = onClick).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(title, color = CommunityGlass.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, color = Color(0xFFC7D6E8), fontSize = 15.sp, lineHeight = 20.sp)
+        Text(line, color = lineColor, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }

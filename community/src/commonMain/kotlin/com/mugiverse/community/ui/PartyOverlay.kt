@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -87,7 +89,7 @@ fun clockTime(ms: Long): String {
  * The chat button opens the ready answers (PartyTalk.kt); [onTalk] tells the player how much room chatting needs.
  */
 @Composable
-fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPartySession, controlsVisible: Boolean, onTalk: (PartyTalkRoom, Float) -> Unit, onLeave: () -> Unit = {}) {
+fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPartySession, controlsVisible: Boolean, picture: PartyPictureChoice? = null, onTalk: (PartyTalkRoom, Float) -> Unit, onLeave: () -> Unit = {}) {
     val view by session.view.collectAsState()
     var people by remember(session) { mutableStateOf<Map<String, PublicProfile>>(emptyMap()) }
     var panel by remember(session) { mutableStateOf(false) }
@@ -236,7 +238,7 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
 
         AnimatedVisibility(show, Modifier.align(Alignment.CenterEnd).padding(end = 18.dp), enter = fadeIn(), exit = fadeOut()) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (panel) TimingPanel(session, view, problem, hostName, others.mapNotNull { people[it.id]?.handle }) { panel = false }
+                if (panel) TimingPanel(session, view, problem, hostName, others.mapNotNull { people[it.id]?.handle }, picture) { panel = false }
                 if (reacting) androidx.compose.foundation.layout.FlowRow(Modifier.clip(RoundedCornerShape(30.dp)).background(BarGlass).border(1.dp, BarRim, RoundedCornerShape(30.dp)).padding(6.dp), maxItemsInEachRow = 4) {
                     WatchPartySession.REACTIONS.forEach { r ->
                         Box(
@@ -377,8 +379,23 @@ internal fun TopNote(who: PublicProfile?, text: String, action: (@Composable () 
     }
 }
 
+/** My best or the same as the host; changing it keeps your place. */
+class PartyPictureChoice(val mine: String, val theirs: String, val host: String, val same: Boolean, val onChoose: (same: Boolean) -> Unit)
+
 @Composable
-private fun TimingPanel(session: WatchPartySession, view: WatchPartySession.View, problem: String?, host: String?, others: List<String>, onClose: () -> Unit) {
+private fun PictureRow(name: String, quality: String, on: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(CommunityGlass.Pill).background(if (on) Color(0xFF123A52) else Color(0x12FFFFFF)).then(if (on) Modifier.border(2.dp, FriendsLook.Accent, CommunityGlass.Pill) else Modifier)
+            .clickable(enabled = !on, role = Role.RadioButton, onClick = onClick).padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(name, Modifier.weight(1f), color = CommunityGlass.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(quality, color = Color(0xFFC7D6E8), fontSize = 16.sp)
+    }
+}
+
+@Composable
+private fun TimingPanel(session: WatchPartySession, view: WatchPartySession.View, problem: String?, host: String?, others: List<String>, picture: PartyPictureChoice?, onClose: () -> Unit) {
     val shape = RoundedCornerShape(24.dp)
     val with = when (others.size) {
         0 -> null
@@ -387,7 +404,7 @@ private fun TimingPanel(session: WatchPartySession, view: WatchPartySession.View
         else -> "${others.size} friends"
     }
     Column(
-        Modifier.widthIn(max = 306.dp).clip(shape).background(Color(0xF008142A)).border(1.dp, BarRim, shape).padding(16.dp),
+        Modifier.widthIn(max = 306.dp).clip(shape).background(Color(0xF008142A)).border(1.dp, BarRim, shape).verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -401,6 +418,11 @@ private fun TimingPanel(session: WatchPartySession, view: WatchPartySession.View
         if (blocked != null) {
             Text(blocked.message + " You're still in the party and its chat.", color = Color(0xFFDCE8F7), fontSize = 13.sp)
             return@Column
+        }
+        if (picture != null) {
+            Text("Your picture", color = Color(0xFFA9BBD2), fontSize = 14.sp)
+            PictureRow("My best", picture.mine, !picture.same) { picture.onChoose(false); onClose() }
+            PictureRow("Same as ${picture.host}", picture.theirs, picture.same) { picture.onChoose(true); onClose() }
         }
         // another file often starts a second or two earlier or later, and no clock can know by how much
         val otherFile = view.presence.firstOrNull { it.id == view.you }?.sameCopy == false

@@ -143,8 +143,9 @@ private suspend fun PlayerScreenRuntime.tryAnotherLength(hook: com.nuvio.app.fri
         if (!looked && !now.isLoading && now.durationMs > 0L && join.hostCopy()?.exact?.isNotEmpty() == true) {
             looked = true
             if (!com.nuvio.app.friends.PartyJoin.same(activeStream, join.picked)) return
-            val theirs = if (join.isHostsFile(activeStream)) null else join.playable.firstOrNull(join::isHostsFile)
-            if (theirs != null) {
+            val theirs = if (join.isHostsFile(activeStream)) null else join.theirs()?.takeIf(join::isHostsFile)
+            // never a lower quality because of a friend, unless you chose theirs
+            if (theirs != null && (join.same || !join.differs(theirs))) {
                 join.picked = theirs
                 com.nuvio.app.core.ui.NuvioToastController.show("Changing to the same file as ${join.host}")
                 switchToSource(theirs, saveForReuse = false)
@@ -168,6 +169,33 @@ private suspend fun PlayerScreenRuntime.tryAnotherLength(hook: com.nuvio.app.fri
         com.nuvio.app.core.ui.NuvioToastController.show("That one has another length. Trying your next source.")
         switchToSource(another, saveForReuse = false)
         kotlinx.coroutines.delay(8_000)
+    }
+}
+
+/** "Your picture" in the party's panel: your best or the same as the host, and changing it keeps your place. */
+private suspend fun PlayerScreenRuntime.offerPicture() {
+    try {
+        while (true) {
+            val join = FriendsBridge.partyJoin?.takeIf { it.matches(parentMetaId, activeSeasonNumber, activeEpisodeNumber) && it.mine != null }
+            val theirs = join?.theirs()
+            FriendsBridge.picture.value = if (join == null || theirs == null || !join.differs(theirs)) null else com.nuvio.app.friends.PartyPicture(
+                com.nuvio.app.friends.PartyJoin.label(join.mine?.let(com.nuvio.app.friends.PartyJoin::qualityOf)), com.nuvio.app.friends.PartyJoin.label(com.nuvio.app.friends.PartyJoin.qualityOf(theirs)), join.host, join.same,
+            )
+            FriendsBridge.choosePicture = { same ->
+                val to = if (same) join?.theirs() else join?.mine
+                if (join != null && to != null && same != join.same) {
+                    join.same = same
+                    join.picked = to
+                    join.next = com.nuvio.app.friends.PartyJoin.fallbacks(to, join.all)
+                    FriendsBridge.picture.value = FriendsBridge.picture.value?.copy(same = same)
+                    switchToSource(to, saveForReuse = false)
+                }
+            }
+            kotlinx.coroutines.delay(2_500)
+        }
+    } finally {
+        FriendsBridge.picture.value = null
+        FriendsBridge.choosePicture = null
     }
 }
 
@@ -258,6 +286,7 @@ internal fun PlayerScreenRuntime.BindFriendsEffects() {
         onDispose { hook.attach(null, null) }
     }
     LaunchedEffect(matches) { if (matches) tryAnotherLength(hook) }
+    LaunchedEffect(matches) { if (matches) offerPicture() }
     // another stream, quality, mirror or episode: checked again before it can sync
     LaunchedEffect(activeSourceIdentityKey, activeSeasonNumber, activeEpisodeNumber, p2pResolvedSourceUrl) {
         if (matches) hook.sourceChanged(friendsSourceFacts(c.first, c.second))
