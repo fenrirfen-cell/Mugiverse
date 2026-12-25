@@ -210,7 +210,8 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
                 }
                 // typing, or the chat below: a line at the top; else the bar at the bottom
                 nextUp != null && !nextBar -> TopNote(null, "Up next: ${nextUp.title(state.episode?.season)}") {
-                    if (view.you in nextUp.ready) (if (view.isHost) MainButton("Start now", compact = true) { session.nextNow() }) else MainButton("I'm ready", compact = true) { session.readyForNext(true) }
+                    if (view.you !in nextUp.ready) MainButton("I'm ready", compact = true) { session.readyForNext(true) }
+                    else if (view.isHost) MainButton("Start now", compact = true) { session.nextNow() }
                 }
                 view.ask != null -> view.ask?.let { a ->
                     TopNote(people[a.from], "${people[a.from]?.handle ?: "Your friend"} wants to ${if (a.what == WatchPartySession.ASK_PAUSE) "pause" else "go back 10 sec"}") {

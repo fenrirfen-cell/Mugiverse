@@ -207,6 +207,8 @@ internal object MugiFriendsNews {
         if (onScreen() || prefs(context).getString("profile", null) != profile) return
         val news = counts.newSince(seen(context))
         setSeen(context, counts)
+        // all read on your other screen: the next message in the same chat counts as new again
+        if (counts.total == 0) prefs(context).let { p -> p.edit().apply { p.all.keys.filter { it.startsWith("pushed:") }.forEach { remove(it) } }.apply() }
         if (counts.total == 0) clear(context) else if (news.total > 0) {
             show(context, counts)
             prefs(context).edit().putLong("toldAt", System.currentTimeMillis()).apply()
