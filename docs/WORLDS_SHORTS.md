@@ -211,3 +211,9 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
 
 - `TubePull` / `TubeRefresh` around the lists of Home (all four tabs), History (signed in only: otherwise the list is your own) and a channel's page. Tapping Home in the bar at the top of the page does the same, now with the circle.
 - What's on the screen stays until something newer is in; when YouTube doesn't answer a short message says so. The player isn't involved.
+
+## Shorts: the episode button (beta 68, owner-approved mockup, Dec 25)
+
+- `epList` in `ShortsSpeed.script` finds the site's own list in the page ("Episode 7", or numbers that link to an episode), only one list, and `epNow` reads where you are from the address or title. Then the row in full screen has "EP 3" at the left; the time moves above the line, and Speed only has speeds. A folded rest ("Show all 71 episodes") is unfolded when the list opens.
+- Picking one presses the site's own entry. The new video is started if the site waits for a tap; touching the screen first cancels that.
+- No list found (or the player is in a frame of another site): the row stays as in beta 65, with Next and Previous under Speed.
