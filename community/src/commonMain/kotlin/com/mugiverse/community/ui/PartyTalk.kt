@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -56,6 +57,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -73,6 +76,8 @@ import com.mugiverse.community.api.CommunityException
 import com.mugiverse.community.model.NewPost
 import com.mugiverse.community.model.PublicProfile
 import com.mugiverse.community.party.ChatLook
+import com.mugiverse.community.party.KeySpot
+import com.mugiverse.community.party.KeyTouch
 import com.mugiverse.community.party.PartyTyping
 import com.mugiverse.community.party.WatchPartySession
 import com.mugiverse.community.party.rememberPhoneEars
@@ -80,6 +85,8 @@ import com.mugiverse.community.party.rememberSpellings
 import com.mugiverse.community.state.CommunityController
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -442,73 +449,109 @@ private fun BoxScope.ThumbKeys(line: String, onLine: (String) -> Unit, onSend: (
             RoundKey(Icons.Rounded.Keyboard, "Your own keyboard", 40, onKeyboard)
             RoundKey(Icons.Rounded.Close, "Close", 40, onClose)
         }
-        if (spellings.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            spellings.forEachIndexed { i, w ->
-                Box(
-                    Modifier.heightIn(min = 42.dp).clip(CommunityGlass.Pill).background(if (i == 0) FriendsLook.Accent else Color(0xD908142A)).border(1.dp, BarRim, CommunityGlass.Pill)
-                        .clickable(role = Role.Button) { put(PartyTyping.swapWord(text, w)) }.padding(horizontal = 17.dp),
-                    contentAlignment = Alignment.Center,
-                ) { Text(w, color = if (i == 0) FriendsLook.Ink else CommunityGlass.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold) }
-            }
-        }
+        Spellings(spellings) { put(PartyTyping.swapWord(text, it)) }
     }
 
-    val press: (String) -> Unit = { k -> put(PartyTyping.type(text, k)) }
-    Column(Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = 10.dp).width(half.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        (if (signs) PartyTyping.SIGNS_LEFT else PartyTyping.LETTERS_LEFT).forEach { r -> KeyRow { r.forEach { c -> Key("$c", Modifier.weight(1f)) { press("$c") } } } }
-        KeyRow {
-            Key(if (signs) "abc" else "123", Modifier.weight(1f), small = true) { signs = !signs }
-            Key("space", Modifier.weight(1f), small = true) { press(" ") }
+    val press: (String) -> Unit = { k ->
+        when (k) {
+            KeyTouch.SIGNS -> signs = true
+            KeyTouch.LETTERS -> signs = false
+            KeyTouch.SEND -> onSend()
+            KeyTouch.SPACE -> put(PartyTyping.type(text, " "))
+            PartyTyping.ERASE -> put(PartyTyping.erase(text))
+            else -> put(PartyTyping.type(text, k))
         }
     }
-    Column(Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 10.dp).width(half.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        (if (signs) PartyTyping.SIGNS_RIGHT else PartyTyping.LETTERS_RIGHT).forEachIndexed { i, r ->
-            KeyRow {
-                r.forEach { c -> Key("$c", Modifier.weight(1f)) { press("$c") } }
-                if (i == 1) Key("Erase", Modifier.weight(1f), icon = true, repeats = true) { put(PartyTyping.erase(text)) }
+    val l = if (signs) PartyTyping.SIGNS_LEFT else PartyTyping.LETTERS_LEFT
+    val r = if (signs) PartyTyping.SIGNS_RIGHT else PartyTyping.LETTERS_RIGHT
+    KeyPad(
+        l.map { KeyTouch.row(it) } + listOf(listOf((if (signs) KeyTouch.LETTERS else KeyTouch.SIGNS) to 1f, KeyTouch.SPACE to 1f)),
+        half, 46f, { text.lastOrNull() }, press, Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = 10.dp),
+    )
+    KeyPad(
+        r.mapIndexed { i, it -> KeyTouch.row(it) + if (i == 1) listOf(PartyTyping.ERASE to 1f) else emptyList() } + listOf(listOf(KeyTouch.SPACE to 1f, KeyTouch.SEND to 1f)),
+        half, 46f, { text.lastOrNull() }, press, Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 10.dp),
+    )
+}
+
+/**
+ * Keys on one surface: every tap counts, also between two keys, and two thumbs can press at the same time. A key types when
+ * the finger lands, Send when it lifts; holding erase goes on erasing.
+ */
+@Composable
+internal fun KeyPad(rows: List<List<Pair<String, Float>>>, widthDp: Float, keyDp: Float, before: () -> Char?, onKey: (String) -> Unit, modifier: Modifier = Modifier, glass: Boolean = true) {
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    val english = androidx.compose.ui.text.intl.Locale.current.language == "en"
+    val spots = remember(rows, widthDp, keyDp) { KeyTouch.spots(rows, widthDp, keyDp, if (widthDp > 280f) 4f else 5f, 6f) }
+    val now by rememberUpdatedState(spots)
+    val press by rememberUpdatedState(onKey)
+    val last by rememberUpdatedState(before)
+    val down = remember { mutableStateListOf<String>() }
+    Box(
+        modifier.size(widthDp.dp, (spots.maxOf { it.y + it.h }).dp).pointerInput(Unit) {
+            coroutineScope {
+                val held = mutableMapOf<PointerId, String>()
+                val repeats = mutableMapOf<PointerId, Job>()
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent().changes.forEach { c ->
+                            if (c.changedToDown()) {
+                                val key = KeyTouch.pick(now, c.position.x / density, c.position.y / density, last()?.takeIf { it.isLetter() }, english)?.id ?: return@forEach
+                                held[c.id] = key
+                                down += key
+                                if (key != KeyTouch.SEND) press(key)
+                                if (key == PartyTyping.ERASE) repeats[c.id] = launch {
+                                    delay(400)
+                                    while (true) { press(key); delay(60) }
+                                }
+                            } else if (!c.pressed) {
+                                val key = held.remove(c.id)
+                                repeats.remove(c.id)?.cancel()
+                                if (key != null) {
+                                    down.remove(key)
+                                    if (key == KeyTouch.SEND) press(key)
+                                }
+                            }
+                            c.consume()
+                        }
+                    }
+                }
             }
-        }
-        KeyRow {
-            Key("space", Modifier.weight(1f), small = true) { press(" ") }
-            Key("Send", Modifier.weight(1f), small = true, main = true, onDown = false) { onSend() }
-        }
-    }
+        },
+    ) { spots.forEach { k -> KeyFace(k, k.id in down, glass) { press(k.id) } } }
 }
 
 @Composable
-private fun KeyRow(content: @Composable RowScope.() -> Unit) = Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp), content = content)
-
-/** Types when the finger lands (not when it lifts), so quick typing with two thumbs keeps every letter. */
-@Composable
-private fun Key(label: String, modifier: Modifier, small: Boolean = false, main: Boolean = false, icon: Boolean = false, repeats: Boolean = false, onDown: Boolean = true, onPress: () -> Unit) {
-    val press by rememberUpdatedState(onPress)
-    var down by remember { mutableStateOf(false) }
+private fun KeyFace(k: KeySpot, down: Boolean, glass: Boolean, onPress: () -> Unit) {
+    val main = k.id == KeyTouch.SEND
     val shape = RoundedCornerShape(10.dp)
     Box(
-        modifier.height(46.dp).clip(shape)
-            .background(if (main) FriendsLook.Accent else if (down) Color(0xE6255C8A) else Color(0x9C08142A)).border(1.dp, Color(0x30FFFFFF), shape)
-            .semantics { role = Role.Button; contentDescription = label; onClick { press(); true } }
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    awaitFirstDown().consume()
-                    down = true
-                    if (onDown) press()
-                    if (repeats) {
-                        var every = 400L
-                        while (withTimeoutOrNull(every) { waitForUpOrCancellation(); true } == null) {
-                            press()
-                            every = 60L
-                        }
-                    } else {
-                        val up = waitForUpOrCancellation()
-                        if (!onDown && up != null) press()
-                    }
-                    down = false
-                }
-            },
+        Modifier.offset(k.x.dp, k.y.dp).size(k.w.dp, k.h.dp).clip(shape)
+            // 45 % dark: readable on a bright scene, and the show still comes through
+            .background(if (main) FriendsLook.Accent else if (down) Color(0xE6255C8A) else if (glass) Color(0x7308142A) else Color(0x1FFFFFFF))
+            .then(if (glass && !main) Modifier.border(1.dp, Color(0x38FFFFFF), shape) else Modifier)
+            .semantics { role = Role.Button; contentDescription = if (k.id == PartyTyping.ERASE) "Erase" else k.id; onClick { onPress(); true } },
         contentAlignment = Alignment.Center,
     ) {
-        if (icon) Icon(Icons.AutoMirrored.Rounded.Backspace, contentDescription = null, tint = CommunityGlass.Text, modifier = Modifier.size(22.dp))
-        else Text(label, color = if (main) FriendsLook.Ink else CommunityGlass.Text, fontSize = if (small) 15.sp else 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        if (k.id == PartyTyping.ERASE) Icon(Icons.AutoMirrored.Rounded.Backspace, contentDescription = null, tint = CommunityGlass.Text, modifier = Modifier.size(21.dp))
+        else Text(
+            k.id, color = if (main) FriendsLook.Ink else CommunityGlass.Text, fontSize = if (k.id.length > 1) 15.sp else 20.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+            style = if (glass && !main) OverVideo else TextStyle.Default,
+        )
+    }
+}
+
+/** Better spellings for the word being typed; the first one is the best guess. */
+@Composable
+internal fun Spellings(words: List<String>, onPick: (String) -> Unit) {
+    if (words.isEmpty()) return
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        words.forEachIndexed { i, w ->
+            Box(
+                Modifier.heightIn(min = 42.dp).clip(CommunityGlass.Pill).background(if (i == 0) FriendsLook.Accent else Color(0xD908142A)).border(1.dp, BarRim, CommunityGlass.Pill)
+                    .clickable(role = Role.Button) { onPick(w) }.padding(horizontal = 15.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(w, color = if (i == 0) FriendsLook.Ink else CommunityGlass.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+        }
     }
 }

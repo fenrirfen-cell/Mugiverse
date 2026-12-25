@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -28,6 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.SentimentSatisfied
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Switch
@@ -42,6 +44,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -57,8 +61,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mugiverse.community.model.PublicProfile
 import com.mugiverse.community.party.ChatLook
+import com.mugiverse.community.party.KeyTouch
 import com.mugiverse.community.party.PartyTyping
 import com.mugiverse.community.party.WatchPartySession
+import com.mugiverse.community.party.rememberSpellings
 
 private val PanelFill = Brush.linearGradient(listOf(Color(0xFF103A55), Color(0xFF17224A), Color(0xFF2A2360)))
 
@@ -66,21 +72,26 @@ private val PanelFill = Brush.linearGradient(listOf(Color(0xFF103A55), Color(0xF
 @Composable
 internal fun PartyChat(
     session: WatchPartySession, talk: PartyTalkState, people: Map<String, PublicProfile>, typing: List<String>,
-    look: ChatLook, onLook: (ChatLook) -> Unit, onClose: () -> Unit, onCopy: (String) -> Unit, modifier: Modifier,
+    look: ChatLook, onLook: (ChatLook) -> Unit, onClose: () -> Unit, onCopy: (String) -> Unit, heightDp: Float, modifier: Modifier,
 ) {
     // where you left off: the messages after this one are new
     val newFrom = remember(talk) { talk.history.getOrNull(talk.history.size - talk.missed)?.key?.takeIf { talk.missed > 0 } }
     var looks by remember { mutableStateOf(false) }
     var emoji by remember { mutableStateOf(false) }
+    /** Our small keys are open; [own] = use those, not the phone's keyboard. */
+    var keys by remember { mutableStateOf(false) }
+    var own by remember { mutableStateOf(true) }
     DisposableEffect(talk) {
         talk.chatOpen = true
         talk.missed = 0
         talk.shown.clear()
         onDispose { talk.chatOpen = false }
     }
+    // a phone on its side is low: while the keys are open the title makes room for the messages
+    val low = heightDp < 440f
     val shape = RoundedCornerShape(22.dp)
     Column(modifier.padding(8.dp).clip(shape).background(PanelFill).border(1.dp, BarRim, shape).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (!(low && keys && own) || looks) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(if (looks) "How messages look" else "Chat", Modifier.weight(1f).padding(start = 6.dp), color = CommunityGlass.Text, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!looks) RoundKey(Icons.Rounded.Tune, "How messages look", 40) { looks = true }
             RoundKey(Icons.Rounded.Close, if (looks) "Back to the chat" else "Close the chat", 40) { if (looks) looks = false else onClose() }
@@ -104,6 +115,8 @@ internal fun PartyChat(
             val seenTo = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: last
             if (seenTo >= last - 2 || talk.history[last].from == null) list.scrollToItem(last)
         }
+        // the keys take room from below: keep the newest message in sight
+        LaunchedEffect(keys, own) { if (!first && talk.history.isNotEmpty()) list.scrollToItem(talk.history.lastIndex) }
         val several = remember(talk.history.size) { talk.history.mapNotNull { it.from }.distinct().size > 1 }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), list, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(talk.history, key = { it.key }) { m ->
@@ -135,20 +148,55 @@ internal fun PartyChat(
             }
         }
         val send = { if (talk.draft.isNotBlank()) { talk.send(talk.draft); talk.draft = "" } }
+        if (keys) Spellings(rememberSpellings(PartyTyping.wordAtEnd(talk.draft))) { talk.draft = PartyTyping.swapWord(talk.draft, it) }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            BasicTextField(
-                value = talk.draft, onValueChange = { talk.draft = it.take(PartyTyping.MAX_LINE); if (it.isNotEmpty()) session.typing() }, maxLines = 3,
-                textStyle = TextStyle(color = CommunityGlass.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold), cursorBrush = SolidColor(FriendsLook.Accent),
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { send() }),
-                modifier = Modifier.weight(1f).semantics { contentDescription = "Message" },
-                decorationBox = { field ->
-                    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(CommunityGlass.Pill).background(Color(0x66000000)).border(1.dp, BarRim, CommunityGlass.Pill).padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.CenterStart) {
-                        if (talk.draft.isEmpty()) Text("Message", color = FriendsLook.Muted, fontSize = 16.sp)
-                        field()
+            val box = Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(CommunityGlass.Pill).background(Color(0x66000000)).border(1.dp, BarRim, CommunityGlass.Pill)
+            if (own) Row(
+                Modifier.weight(1f).then(box).clickable(role = Role.Button, onClickLabel = "Write a message") { keys = true; emoji = false }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(talk.draft.ifEmpty { "Message" }, Modifier.weight(1f, fill = false), color = if (talk.draft.isEmpty()) FriendsLook.Muted else CommunityGlass.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.StartEllipsis)
+                if (keys && talk.draft.isNotEmpty()) Box(Modifier.padding(start = 2.dp).size(2.dp, 20.dp).background(FriendsLook.Accent))
+            } else {
+                val focus = remember { FocusRequester() }
+                LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+                BasicTextField(
+                    value = talk.draft, onValueChange = { talk.draft = it.take(PartyTyping.MAX_LINE); if (it.isNotEmpty()) session.typing() }, maxLines = 3,
+                    textStyle = TextStyle(color = CommunityGlass.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold), cursorBrush = SolidColor(FriendsLook.Accent),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { send() }),
+                    modifier = Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = "Message" },
+                    decorationBox = { field ->
+                        Box(box.padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.CenterStart) {
+                            if (talk.draft.isEmpty()) Text("Message", color = FriendsLook.Muted, fontSize = 16.sp)
+                            field()
+                        }
+                    },
+                )
+            }
+            if (low && keys && own) RoundKey(Icons.Rounded.Close, "Close the keys", 48) { keys = false }
+            if (keys || !own) RoundKey(Icons.Rounded.Keyboard, if (own) "Your own keyboard" else "Small keys", 48) { own = !own; keys = own }
+            if (own && !keys || !own) {
+                if (talk.draft.isBlank()) RoundKey(Icons.Rounded.SentimentSatisfied, "React", 48) { emoji = !emoji } else RoundKey(Icons.AutoMirrored.Rounded.Send, "Send", 48) { send() }
+            }
+        }
+        // our own small keys: your big keyboard would take half the screen and shrink the show
+        if (own && keys) BoxWithConstraints(Modifier.fillMaxWidth()) {
+            var signs by remember { mutableStateOf(false) }
+            val l = if (signs) PartyTyping.SIGNS_LEFT else PartyTyping.LETTERS_LEFT
+            val r = if (signs) PartyTyping.SIGNS_RIGHT else PartyTyping.LETTERS_RIGHT
+            KeyPad(
+                listOf(KeyTouch.row(l[0] + r[0]), KeyTouch.row(l[1] + r[1]), KeyTouch.row(l[2] + r[2]) + (PartyTyping.ERASE to 1f), listOf((if (signs) KeyTouch.LETTERS else KeyTouch.SIGNS) to 1.6f, KeyTouch.SPACE to 4f, KeyTouch.SEND to 1.8f)),
+                maxWidth.value, if (low) 36f else 42f, { talk.draft.lastOrNull() },
+                onKey = { k ->
+                    when (k) {
+                        KeyTouch.SIGNS -> signs = true
+                        KeyTouch.LETTERS -> signs = false
+                        KeyTouch.SEND -> send()
+                        PartyTyping.ERASE -> talk.draft = PartyTyping.erase(talk.draft)
+                        else -> { talk.draft = PartyTyping.type(talk.draft, if (k == KeyTouch.SPACE) " " else k); session.typing() }
                     }
                 },
+                glass = false,
             )
-            if (talk.draft.isBlank()) RoundKey(Icons.Rounded.SentimentSatisfied, "React", 48) { emoji = !emoji } else RoundKey(Icons.AutoMirrored.Rounded.Send, "Send", 48) { send() }
         }
     }
 }

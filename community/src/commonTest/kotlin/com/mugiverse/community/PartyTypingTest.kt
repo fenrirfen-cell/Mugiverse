@@ -164,4 +164,47 @@ class PartyTypingTest {
         assertEquals(all, com.mugiverse.community.party.ChatLook.read(all.save()))
         for (bad in listOf(null, "", "x", "1,What,0,Huge")) assertEquals(com.mugiverse.community.party.ChatLook(), com.mugiverse.community.party.ChatLook.read(bad))
     }
+
+    /** Pretend thumbs that land next to where they aim: how many letters come out right. */
+    private fun thumbs(rows: List<String>, width: Float, height: Float, spread: Double, guess: Boolean): Pair<Double, Double> {
+        val touch = com.mugiverse.community.party.KeyTouch
+        val spots = touch.spots(rows.map { touch.row(it) }, width, height, 4f, 6f)
+        val r = kotlin.random.Random(7)
+        fun off() = (kotlin.math.sqrt(-2 * kotlin.math.ln(1 - r.nextDouble())) * kotlin.math.cos(2 * kotlin.math.PI * r.nextDouble()) * spread).toFloat()
+        var boxes = 0; var picked = 0; var n = 0
+        val said = "did you see his hand omg no way that was so good wait who is that guy this part is so sad pause for a sec what did he say yes he moved it first are you still watching next episode please look at his face im crying"
+        repeat(60) {
+            var before: Char? = null
+            for (c in said) {
+                if (c == ' ') { before = null; continue }
+                val k = spots.first { it.id == "$c" }
+                val x = k.x + k.w / 2 + off(); val y = k.y + k.h / 2 + off()
+                n++
+                if (spots.firstOrNull { x >= it.x && x < it.x + it.w && y >= it.y && y < it.y + it.h }?.id == "$c") boxes++
+                if (touch.pick(spots, x, y, before, guess)?.id == "$c") picked++
+                before = c
+            }
+        }
+        return 100.0 * boxes / n to 100.0 * picked / n
+    }
+
+    @Test
+    fun tapsNextToAKeyStillCount() {
+        val touch = com.mugiverse.community.party.KeyTouch
+        for ((name, width) in listOf("small phone" to 250f, "chat" to 284f, "wide chat" to 360f)) for (spread in listOf(6.0, 8.0, 9.4)) {
+            val (before, plain) = thumbs(listOf("qwertyuiop", "asdfghjkl", "zxcvbnm?"), width, 42f, spread, false)
+            val smart = thumbs(listOf("qwertyuiop", "asdfghjkl", "zxcvbnm?"), width, 42f, spread, true).second
+            println("TOUCH $name $spread: before ${before.toInt()} closest ${plain.toInt()} with guess ${smart.toInt()}")
+            assertTrue(plain > before && smart >= plain - 0.5, "$name $spread")
+        }
+        // the middle of a key is always that key, however odd the word
+        val spots = touch.spots(listOf(touch.row("qwertyuiop"), touch.row("asdfghjkl"), touch.row("zxcvbnm?") + (PartyTyping.ERASE to 1f), listOf(touch.SIGNS to 1.6f, touch.SPACE to 4f, touch.SEND to 1.8f)), 284f, 42f, 4f, 6f)
+        for (k in spots) for (b in listOf<Char?>(null) + ('a'..'z')) assertEquals(k.id, touch.pick(spots, k.x + k.w / 2, k.y + k.h / 2, b, true)?.id)
+        // Send never goes off from a tap on the row above it, and space works along its whole width
+        val space = spots.first { it.id == touch.SPACE }
+        for (i in 1..9) assertEquals(touch.SPACE, touch.pick(spots, space.x + space.w * i / 10, space.y + space.h / 2, 't', true)?.id)
+        val send = spots.first { it.id == touch.SEND }
+        assertTrue(touch.pick(spots, send.x + send.w / 2, send.y - 14f, 'e', true)?.id != touch.SEND)
+        assertTrue(spots.all { it.x >= 0 && it.x + it.w <= 284.01f })
+    }
 }

@@ -180,7 +180,7 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
     if (mode != TalkMode.Off) OnBack { mode = TalkMode.Off }
     Box(Modifier.matchParentSize().onSizeChanged { wide = it.width / density; high = it.height / density })
     if (mode == TalkMode.Chat) PartyChat(
-        session, talk, people, view.typing, look, onLook = { look = it; controller.saveChatLook(it) }, onClose = { session.markChatSeen(); mode = TalkMode.Off }, onCopy = { controller.copyText(it); said = "Copied" },
+        session, talk, people, view.typing, look, onLook = { look = it; controller.saveChatLook(it) }, onClose = { session.markChatSeen(); mode = TalkMode.Off }, onCopy = { controller.copyText(it); said = "Copied" }, heightDp = if (room == PartyTalkRoom.ChatBelow) chatSize else high,
         modifier = if (room == PartyTalkRoom.ChatBelow) Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(chatSize.dp).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
         else Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(chatSize.dp).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Vertical)),
     )
