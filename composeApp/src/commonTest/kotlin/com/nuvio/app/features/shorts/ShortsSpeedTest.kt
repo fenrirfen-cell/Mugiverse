@@ -20,7 +20,10 @@ class ShortsSpeedTest {
         assertEquals(ShortsSpeed.Said.Here(true), ShortsSpeed.read("here:1"))
         assertEquals(ShortsSpeed.Said.Full(true), ShortsSpeed.read("full:1"))
         assertEquals(ShortsSpeed.Said.Moved(-24), ShortsSpeed.read("moved:-24"))
-        listOf(null, "", "moved:", "moved:x", "moved:99999999", "tap:", "tap:1", "tap:12", "caps:0x", "open:11", "full:2", "https://a.com").forEach { assertNull(ShortsSpeed.read(it), it) }
+        assertEquals(ShortsSpeed.Said.Bar(2), ShortsSpeed.read("bar:2"))
+        assertEquals(ShortsSpeed.Said.Picked(1.5f), ShortsSpeed.read("pick:1.5"))
+        assertEquals(ShortsSpeed.Said.Picked(2f), ShortsSpeed.read("pick:2"))
+        listOf(null, "", "bar:3", "bar:", "pick:", "pick:9", "pick:x", "moved:", "moved:x", "moved:99999999", "tap:", "tap:1", "tap:12", "caps:0x", "open:11", "full:2", "https://a.com").forEach { assertNull(ShortsSpeed.read(it), it) }
     }
 
     @Test fun theSliderKnowsTheTime() {
@@ -33,6 +36,7 @@ class ShortsSpeedTest {
     @Test fun scriptUsesTheDoor() {
         val s = ShortsSpeed.script("mugi12-3'")
         assertTrue("window['mugi123']" in s)
+        assertTrue("PACES=[1,1.25,1.5,2,3]" in s)
         assertFalse("@" in s)
     }
 }

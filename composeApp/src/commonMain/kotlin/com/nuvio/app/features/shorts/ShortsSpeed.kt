@@ -3,8 +3,9 @@ package com.nuvio.app.features.shorts
 /**
  * Speed and skipping for the videos in Shorts (owner, Dec 23). The players belong to the sites, so [script] runs in every
  * part of the page, finds the video, and talks with the app in short words. It says when you tapped the video, when you
- * hold its left or right side (2x), and what the player allows; the app answers with "rate:1.5" or "skip:10", "full:1" (fill the screen as soon as it plays, owner Dec 24), "full:2" (fill it now, you tapped the button), "toggle:0" (play or pause) "scan:1" (race forward until "scan:0") or "seek:63.5" (go to that second). Nothing else about
- * the page is passed on.
+ * hold its left or right side (2x), and what the player allows; the app answers with "rate:1.5" or "skip:10", "full:1" (fill the screen as soon as it plays, owner Dec 24), "full:2" (fill it now, you tapped the button), "toggle:0" (play or pause) "scan:1" (race forward until "scan:0") or "seek:63.5" (go to that second). In full screen
+ * it also puts Back 10, Play, Forward 10 and Speed into the site's own row of buttons (owner-approved mockup, Dec 24), and
+ * says whether it could ("bar:2"). Nothing else about the page is passed on.
  */
 object ShortsSpeed {
     val speeds = listOf(1f, 1.25f, 1.5f, 2f, 3f)
@@ -28,6 +29,10 @@ object ShortsSpeed {
         data class Full(val on: Boolean) : Said
         /** Where the video is, and how long it is, in seconds. */
         data class Time(val at: Int, val of: Int) : Said
+        /** Who shows the buttons: 0 = we do, and the site has no line to slide on; 1 = we do, it has one; 2 = ours are in the site's own row. */
+        data class Bar(val kind: Int) : Said
+        /** You picked a speed in the page. */
+        data class Picked(val speed: Float) : Said
         /** How far the race forward or back has come, in seconds. */
         data class Moved(val seconds: Int) : Said
     }
@@ -43,7 +48,10 @@ object ShortsSpeed {
         "full:0" -> Said.Full(false)
         "here:1" -> Said.Here(true)
         "here:0" -> Said.Here(false)
-        else -> if (text?.startsWith("time:") == true) time(text) else if (text?.startsWith("moved:") == true) text.drop(6).takeIf { it.length <= 6 }?.toIntOrNull()?.let(Said::Moved) else text?.takeIf { it.length == 6 || it.length == 7 }?.let { t ->
+        "bar:0" -> Said.Bar(0)
+        "bar:1" -> Said.Bar(1)
+        "bar:2" -> Said.Bar(2)
+        else -> if (text?.startsWith("time:") == true) time(text) else if (text?.startsWith("pick:") == true) text.drop(5).toFloatOrNull()?.takeIf { it in speeds }?.let(Said::Picked) else if (text?.startsWith("moved:") == true) text.drop(6).takeIf { it.length <= 6 }?.toIntOrNull()?.let(Said::Moved) else text?.takeIf { it.length == 6 || it.length == 7 }?.let { t ->
             val word = t.substringBefore(':')
             val may = t.substringAfter(':', "")
             if (may.length != 2 || may.any { it != '0' && it != '1' }) return@let null
@@ -71,12 +79,12 @@ object ShortsSpeed {
     }
 
     /** [door] = the name under which the app listens in the page. */
-    fun script(door: String): String = SCRIPT.replace("@DOOR@", door.filter { it.isLetterOrDigit() })
+    fun script(door: String): String = SCRIPT.replace("@DOOR@", door.filter { it.isLetterOrDigit() }).replace("@SPEEDS@", speeds.joinToString(",") { if (it % 1f == 0f) it.toInt().toString() else it.toString() })
 
     private const val SCRIPT = """(function(){
 var KEY=Symbol.for('mugi.speed');if(window[KEY])return;window[KEY]=1;
 var door=window['@DOOR@'];if(!door)return;
-var want=1,held=false,back=1,rateOk=true,seekOk=true,cur=null,tries=0,greeted=false;
+var want=1,held=false,back=1,rateOk=true,seekOk=true,cur=null,tries=0,greeted=false,asks=0;
 function say(m){try{door.postMessage(m)}catch(x){}}
 function box(v){return v.getBoundingClientRect()}
 // the real player: not a live stream, not a small preview
@@ -117,8 +125,8 @@ function lay(v){undo();node=v;var r=box(v);
  put(c,{'z-index':Z,'background-color':'rgb(0, 0, 0)'});if(v.tagName==='VIDEO')put(v,{'object-fit':'contain'})}
 function intact(){return node&&node.isConnected&&kept.every(function(k){return k[0].isConnected&&k[0].style.getPropertyValue(k[1])===k[4]})}
 function tellUp(on){if(window.parent!==window)try{window.parent.postMessage('@DOOR@:'+on,'*')}catch(x){}}
-function grow(v){if(!full||!v)return;if(!big||node!==v||!intact())lay(v);if(!big){big=true;say('full:1')}tellUp(1)}
-function shrink(){over=0;asked=false;undo();if(big){big=false;say('full:0');tellUp(0)}}
+function grow(v){if(!full||!v)return;if(!big||node!==v||!intact())lay(v);if(!big){big=true;say('full:1');mine()}tellUp(1)}
+function shrink(){over=0;asked=false;if(!document.fullscreenElement)drop();undo();if(big){big=false;say('full:0');tellUp(0)}}
 // the video is in a frame of the page: then the frame has to grow too
 addEventListener('message',function(e){if(e.data!=='@DOOR@:1'&&e.data!=='@DOOR@:0')return;e.stopImmediatePropagation();
  var f=[].slice.call(document.querySelectorAll('iframe')).filter(function(x){return x.contentWindow===e.source})[0];if(!f)return;
@@ -146,15 +154,70 @@ door.onmessage=function(e){var m=String(e.data).split(':'),n=parseFloat(m[1]);if
  if(m[0]==='full'){full=n>0;if(!full){shrink();return}var y=real(cur)?cur:find();if(!y)return;
   // the button works on a paused video too
   if(n>1){fresh(y);asked=true;undo();grow(y)}else if(!y.paused){fresh(y);grow(y)}return}
- if(m[0]==='time'){clock='';time(real(cur)?cur:find());return}
- if(m[0]==='seek'){var k=real(cur)?cur:find();if(!k||!k.seekable||!k.seekable.length)return;fresh(k);var b0=k.currentTime,t0=Math.max(k.seekable.start(0),Math.min(k.seekable.end(k.seekable.length-1)-.3,n));
+ if(m[0]==='time'){clock='';told2=-1;mine();time(real(cur)?cur:find());return}
+ if(m[0]==='seek'){var k=real(cur)?cur:find();if(!k||!k.seekable||!k.seekable.length)return;fresh(k);var g0=++asks;var b0=k.currentTime,t0=Math.max(k.seekable.start(0),Math.min(k.seekable.end(k.seekable.length-1)-.3,n));
   try{k.currentTime=t0}catch(x){}
-  if(Math.abs(t0-b0)>4)setTimeout(function(){if(k===cur&&!k.seeking&&Math.abs(k.currentTime-b0)<2){seekOk=false;say('caps:'+can(k))}},900);return}
+  if(Math.abs(t0-b0)>4)setTimeout(function(){if(g0===asks&&k===cur&&!k.seeking&&Math.abs(k.currentTime-b0)<2){seekOk=false;say('caps:'+can(k))}},900);return}
  if(m[0]==='toggle'){var g=real(cur)?cur:find();if(!g)return;fresh(g);if(g.paused||g.ended){var q=g.play();if(q&&q.catch)q.catch(function(){told=null;state(g)})}else g.pause();return}
  if(m[0]==='skip'){var w=real(cur)?cur:find();if(!w||!w.seekable||!w.seekable.length)return;fresh(w);
   var from=w.currentTime,to=Math.max(w.seekable.start(0),Math.min(w.seekable.end(w.seekable.length-1)-.3,from+n));if(Math.abs(to-from)<.2)return;
-  try{w.currentTime=to}catch(x){}
-  if(Math.abs(to-from)>4)setTimeout(function(){if(w===cur&&!w.seeking&&Math.abs(w.currentTime-from)<2){seekOk=false;say('caps:'+can(w))}},900)}};
+  var g1=++asks;try{w.currentTime=to}catch(x){}
+  if(Math.abs(to-from)>4)setTimeout(function(){if(g1===asks&&w===cur&&!w.seeking&&Math.abs(w.currentTime-from)<2){seekOk=false;say('caps:'+can(w))}},900)}};
+// full screen, and the site has a row of buttons under its line: then ours go in that row instead of a second bar (owner,
+// Dec 24). The site's own buttons stay in the page, only out of sight; nothing of the site is moved or removed.
+var row=null,line=null,whole=null,panel=null,parts=null,open=false,gone=false,told2=-1,styled=false,PACES=[@SPEEDS@],watch=null;
+var BACK='M11 18V6l-8.5 6 8.5 6zm.5-6l8.5 6V6l-8.5 6z',FORTH='M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z',PLAY='M8 5v14l11-7z',PAUSE='M6 19h4V5H6v14zm8-14v14h4V5h-4z';
+function name(b){return(b.getAttribute('aria-label')||b.getAttribute('title')||'').trim()}
+function buttons(r){return[].slice.call(r.querySelectorAll('button,[role=button]')).filter(function(b){return!panel||!panel.contains(b)})}
+function lineOf(v){var r=box(v);return[].slice.call(document.querySelectorAll('[role=slider],input[type=range],[role=progressbar],progress')).filter(function(e){var q=box(e);return q.width>=r.width*.4&&q.top>r.top+r.height*.5&&q.bottom<r.bottom+90})[0]||null}
+function rowOf(v,l){var r=box(v),p=buttons(document).filter(function(b){var q=box(b);return/^(play|pause)\b/i.test(name(b))&&q.width>0&&q.width<r.width*.25&&q.top>r.top+r.height*.6&&q.bottom<r.bottom+90})[0];
+ for(var w=p&&p.parentElement,n=0;w&&n<5&&!w.contains(v)&&!w.contains(l)&&box(w).height<110;w=w.parentElement,n++)if(box(w).width>=r.width*.5&&buttons(w).some(function(b){return/full ?screen|setting|mute|volume/i.test(name(b))}))return w;return null}
+function style(){if(styled)return;var s=new CSSStyleSheet();s.replaceSync('[data-mugirow]{min-height:54px!important;overflow:visible!important}[data-mugirow]>*:not([data-mugibox]),[data-mugirow]>*:not([data-mugibox]) *{visibility:hidden!important;pointer-events:none!important}[data-mugiaway]{opacity:0!important;pointer-events:none!important;transition:opacity .25s!important}[data-mugiaway] *{pointer-events:none!important}'+
+ '[data-mugibox]{all:initial;position:absolute!important;left:0;right:0;top:0;bottom:0;color:#fff;font:700 17px Roboto,sans-serif;pointer-events:none;user-select:none;-webkit-user-select:none;direction:ltr}[data-mugibox] button{all:unset;box-sizing:border-box;position:absolute;top:50%;margin-top:-26px;width:52px;height:52px;display:flex;align-items:center;justify-content:center;pointer-events:auto;cursor:pointer;color:#fff;-webkit-tap-highlight-color:transparent;touch-action:manipulation}[data-mugibox] button:active{opacity:.6}[data-mugibox] svg{width:31px;height:31px;fill:#fff;pointer-events:none}[data-mugibox] span{position:absolute;left:4px;top:50%;transform:translateY(-50%);font:400 14px Roboto,sans-serif;opacity:.9}[data-mugibox] [hidden]{display:none}'+
+ '[data-mugibox] section{position:absolute;right:0;bottom:calc(100% + 22px);width:min(326px,100%);box-sizing:border-box;padding:8px;border-radius:16px;background:rgba(0,0,0,.92);pointer-events:auto}[data-mugibox] section div{display:flex;gap:6px}[data-mugibox] section div+div{margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,.14)}[data-mugibox] section button{position:static;margin:0;flex:1 1 0;width:auto;height:48px;border-radius:10px;background:rgba(255,255,255,.09);font:600 15px Roboto,sans-serif}[data-mugibox] section button.on{background:#fff;color:#000}');
+ document.adoptedStyleSheets=[].slice.call(document.adoptedStyleSheets||[]).concat([s]);styled=true}
+function icon(d){var N='http://www.w3.org/2000/svg',g=document.createElementNS(N,'svg'),p=document.createElementNS(N,'path');g.setAttribute('viewBox','0 0 24 24');p.setAttribute('d',d);g.appendChild(p);return g}
+// a touch on ours is never one on the site's player
+function shut(e){['pointerdown','pointerup','mousedown','mouseup','touchstart','touchend','click','dblclick'].forEach(function(n){e.addEventListener(n,function(x){x.stopPropagation()})})}
+function press(into,say2,x,f){var b=document.createElement('button');b.type='button';b.setAttribute('aria-label',say2);if(typeof x==='string')b.textContent=x;else b.appendChild(x);b.addEventListener('click',function(e){if(e.isTrusted!==false)f(e)});shut(b);into.appendChild(b);return b}
+function pace2(n){return n+'\u00d7'}
+function jump(d){door.onmessage({data:'skip:'+d})}
+// tap: 10 seconds; hold: it races until you let go
+function racer(b,d){var t=0,did=false;function end(){clearTimeout(t);t=0;if(scan&&did)race(0)}
+ b.addEventListener('pointerdown',function(){did=false;clearTimeout(t);t=setTimeout(function(){did=true;race(d)},450)});['pointerup','pointercancel','pointerleave'].forEach(function(n){b.addEventListener(n,end)});
+ b.addEventListener('contextmenu',function(e){e.preventDefault()});b.addEventListener('click',function(){if(!did)jump(d*10);did=false})}
+function build(){panel=document.createElement('div');panel.setAttribute('data-mugibox','');parts={};
+ var t=document.createElement('span');parts.time=t;panel.appendChild(t);
+ parts.back=press(panel,'Back 10 seconds',icon(BACK),function(){});parts.back.style.left='calc(50% - 114px)';racer(parts.back,-1);
+ parts.play=press(panel,'Play',icon(PLAY),function(){door.onmessage({data:'toggle:0'})});parts.play.style.left='calc(50% - 26px)';parts.play.firstChild.style.cssText='width:38px;height:38px';
+ parts.forth=press(panel,'Forward 10 seconds',icon(FORTH),function(){});parts.forth.style.left='calc(50% + 62px)';racer(parts.forth,1);
+ parts.speed=press(panel,'Speed','',function(){open=!open;menu()});parts.speed.style.right='0px'}
+// the color of the site's own line, so the picked speed belongs with it
+function tint(){var c=null;if(line)[line].concat([].slice.call(line.querySelectorAll('*'))).some(function(e){var m=(getComputedStyle(e).backgroundColor.match(/[\d.]+/g)||[]).map(Number);if(m.length<3||m[3]===0)return false;if(Math.max(m[0],m[1],m[2])-Math.min(m[0],m[1],m[2])<70)return false;c='rgb('+m[0]+','+m[1]+','+m[2]+')';return true});return c}
+function menu(){if(!panel)return;var m=panel.querySelector('section');if(m)m.remove();if(!open)return;
+ m=document.createElement('section');m.setAttribute('role','menu');shut(m);var a=document.createElement('div'),b=document.createElement('div'),c=tint();
+ PACES.forEach(function(s){var x=press(a,'Speed '+s,pace2(s),function(){open=false;menu();say('pick:'+s)});if(s===want){x.className='on';if(c)x.style.cssText='background:'+c+';color:#fff'}});m.appendChild(a);
+ [['Previous episode',/\bprev/i],['Next episode',/\bnext/i]].forEach(function(n){var s=buttons(row).filter(function(q){return n[1].test(name(q))&&!q.disabled&&q.getAttribute('aria-disabled')!=='true'})[0];if(s)press(b,n[0],n[0],function(){open=false;menu();s.click()})});
+ if(b.firstChild)m.appendChild(b);panel.appendChild(m)}
+function fill(){if(!panel||!cur)return;function put2(e,k,x){if(e[k]!==x)e[k]=x}var s=Math.floor(cur.currentTime||0),m=Math.floor(s/60),h=Math.floor(m/60),z=function(n){return(n<10?'0':'')+n},off=cur.paused||cur.ended;
+ put2(parts.time,'textContent',(h?h+':'+z(m%60):m)+':'+z(s%60));put2(parts.speed,'textContent',pace2(want));put2(parts.speed,'hidden',!rateOk);put2(parts.back,'hidden',!seekOk);put2(parts.forth,'hidden',!seekOk);
+ var p=parts.play.firstChild.firstChild,d=off?PLAY:PAUSE;if(p.getAttribute('d')!==d){p.setAttribute('d',d);parts.play.setAttribute('aria-label',off?'Play':'Pause')}}
+// away right after you press play, until you touch the screen or it stops; also when the site draws its row anew
+function leave(on){gone=on;if(whole&&panel){if(on){open=false;menu();whole.setAttribute('data-mugiaway','')}else whole.removeAttribute('data-mugiaway')}}
+function drop(){if(watch){watch.disconnect();watch=null}if(whole)whole.removeAttribute('data-mugiaway');if(row){row.removeAttribute('data-mugirow');if(row.getAttribute('data-mugipos')){row.style.removeProperty('position');row.removeAttribute('data-mugipos')}}if(panel)panel.remove();row=line=whole=panel=null;open=false}
+function mine(){var v=cur&&cur.isConnected&&real(cur)?cur:null,fe=document.fullscreenElement,on=v&&(big||(fe&&fe!==v)),n=0;
+ if(row&&(!on||!row.isConnected||!line.isConnected||(fe&&!fe.contains(row))))drop();
+ if(v){var l=line||lineOf(v);n=l||v.controls?1:0;
+  if(on&&!row&&l){var w=rowOf(v,l);if(w&&(!fe||fe.contains(w))&&document.adoptedStyleSheets){try{style();row=w;line=l;whole=l;while(whole.parentElement&&!whole.contains(row))whole=whole.parentElement;if(whole.contains(v))whole=row;
+    if(getComputedStyle(row).position==='static'){row.style.setProperty('position','relative','important');row.setAttribute('data-mugipos','1')}
+    build();watch=new MutationObserver(function(){if(row&&panel&&panel.parentElement!==row)mine()});watch.observe(row,{childList:true})}catch(x){drop()}}}
+  if(row){if(panel.parentElement!==row)row.appendChild(panel);if(!row.hasAttribute('data-mugirow'))row.setAttribute('data-mugirow','');if(gone&&!whole.hasAttribute('data-mugiaway'))leave(true);n=2;fill()}
+  if(n!==told2){told2=n;say('bar:'+n)}}}
+setInterval(function(){if(!document.hidden&&(cur||row))mine()},250);
+['timeupdate','seeked','ratechange','pause'].forEach(function(n){document.addEventListener(n,function(e){if(e.target===cur&&panel){if(n==='pause')leave(false);fill()}},true)});
+document.addEventListener('play',function(e){if(e.target===cur){leave(true);mine();fill();setTimeout(mine,0);setTimeout(mine,80)}},true);
+document.addEventListener('fullscreenchange',function(){mine()});
+addEventListener('touchstart',function(){asks++;leave(false)},{capture:true,passive:true});
 var tap=null,timer=0;
 function release(){clearTimeout(timer);if(!held)return false;held=false;pace(cur,want!==1?want:back);say('hold:0');return true}
 // a small button or link of the site itself: that's not a tap on the video

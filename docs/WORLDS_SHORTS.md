@@ -66,8 +66,7 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
   `<video>` (not live, not a small preview; open shadow roots too). It talks through a WebMessageListener under a random name.
 - `ShortsPlayStrip.kt` (android): `ShortsSpeedControl` (state) and `ShortsSpeedLayer`, over the page and over full screen. Bottom bar: the slider
   (`time:at/of` from the page, `seek:s` when you let go; nothing moves before that), under it Speed, Back 10, Play, Forward 10, Full.
-- It leaves 4 s after the last touch while playing, stays while paused; a tap on the video shows or hides it. Over a full screen video it sits 80 dp up,
-  because the site's own buttons (next episode, sound) are at the bottom there.
+- It leaves right after you press play, 2.5 s after another touch while playing, stays while paused (see "one bar" at the end, beta 65).
 - Forward/back: tap 10 s, hold = `scan` (about 12 s per second, muted, one seek at a time). Hold either side of the video: 2x.
 - A player that puts the speed back 4 times, or doesn't move on a skip, is "locked": those buttons go away there and the slider only shows the time.
 - Over a full screen video the bars at the top (site, tabs) leave 4 s after a tap, also while paused; touching them keeps them.
@@ -196,3 +195,13 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
 - Backup when signed out, or when the list hasn't come for 2 hours: the channels followed in MugiTube, one by one.
 - "Right away" = `TubeHearing`, a notification listener that is disabled in the manifest until the switch is on. It only reads notifications of `com.google.android.youtube`, then asks for the same list (at once, after 20 s and 60 s more) to find the video. "Hide" only removes YouTube's when MugiTube has shown the same video.
 - Not verified on a signed-in phone yet. The Notifications page says when it last looked and what went wrong. Asking for this list may reset the red number on YouTube's bell. The player isn't involved.
+
+## Shorts: one bar in full screen (beta 65, owner-approved mockup, Dec 24)
+
+- `ShortsSpeed.script`: when the video fills the screen (ours or the site's own full screen), it looks for the site's line (`role=slider`, range) and the row of buttons under it (a small Play/Pause and a Full screen, Settings or Mute button, by their labels). The row gets a box of ours: time, Back 10, Play, Forward 10, Speed. The site's own buttons only go out of sight; leaving full screen puts everything back. Speed opens a small menu with Previous/Next episode, which press the site's own buttons.
+- Pressing play hides the site's bar and ours at once (`data-mugiaway`) until you touch the screen or it stops.
+- "bar:2" tells the app that it worked. Otherwise `ShortsSpeedLayer` shows the same buttons in plain white under the site's bar and moves the picture up meanwhile; "bar:0" also asks for the slider, because the site has none.
+- Outside full screen the site's bar isn't touched; ours sits at the bottom of the page, with Full.
+- The phone's back button leaves full screen (`leaveBig`): small until the next video.
+- A player only counts as locked when nothing else was touched for 0.9 s after a skip (Forward then Back quickly looked like a refusal).
+- Tried on a copy of dramaexpress.net's player (labels read from the real page), not on the site in the app yet.

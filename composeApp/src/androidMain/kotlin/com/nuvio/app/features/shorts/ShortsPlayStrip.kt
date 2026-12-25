@@ -2,14 +2,12 @@ package com.nuvio.app.features.shorts
 
 import android.webkit.WebView
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -20,22 +18,22 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Fullscreen
-import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
@@ -53,13 +51,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -73,6 +71,7 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.webkit.JavaScriptReplyProxy
@@ -100,6 +99,14 @@ internal class ShortsSpeedControl {
     /** The video fills the page now. */
     var big by mutableStateOf(false)
         private set
+    /** Who shows the buttons, see [ShortsSpeed.Said.Bar]: 2 = they're in the site's own row, so ours stays away. */
+    var bar by mutableIntStateOf(1)
+        private set
+    /** It just started to play: everything leaves right away. */
+    var started by mutableStateOf(false)
+        private set
+    /** You left the full screen with your phone's back button: small until the next video. */
+    private var small = false
     var maySpeed by mutableStateOf(true)
         private set
     var maySkip by mutableStateOf(true)
@@ -148,7 +155,7 @@ internal class ShortsSpeedControl {
                 if (said.on) { if (current == null || !here) follow(line) } else if (line == current) { here = false; big = false; stopRace() }
             is ShortsSpeed.Said.Playing -> {
                 if (said.on && line != current && !playing) follow(line)
-                if (line == current && playing != said.on) { playing = said.on; show(); changed?.invoke() }
+                if (line == current && playing != said.on) { playing = said.on; if (said.on) started = true else show(); changed?.invoke() }
             }
             is ShortsSpeed.Said.Tapped -> {
                 if (line != current) follow(line)
@@ -162,7 +169,13 @@ internal class ShortsSpeedControl {
             }
             is ShortsSpeed.Said.Full -> if (line == current || !said.on) big = said.on && ShortsStore.state.value.big
             is ShortsSpeed.Said.Holding -> { holding = said.on; if (said.on) hide() }
-            is ShortsSpeed.Said.Time -> if (line == current) time = said
+            is ShortsSpeed.Said.Time -> if (line == current) {
+                val was = time
+                time = said
+                if (small && was != null && kotlin.math.abs(was.of - said.of) > 1) { small = false; tell(line, wantsBig()) }
+            }
+            is ShortsSpeed.Said.Bar -> if (line == current) bar = said.kind
+            is ShortsSpeed.Said.Picked -> if (line == current) { val on = shown; pick(said.speed); if (on) show() }
             is ShortsSpeed.Said.Moved -> if (racing && line == current) moved = said.seconds
         }
     }
@@ -172,18 +185,26 @@ internal class ShortsSpeedControl {
         current = line
         here = true
         maySpeed = true; maySkip = true
-        time = null; sliding = null
+        time = null; sliding = null; bar = 1
         tell(line, wantsBig())
         tell(line, "time:0")
         show()
     }
 
-    private fun wantsBig() = if (ShortsStore.state.value.big) "full:1" else "full:0"
+    private fun wantsBig() = if (ShortsStore.state.value.big && !small) "full:1" else "full:0"
+
+    /** Your phone's back button: the page again, for this video. */
+    fun leaveBig() {
+        small = true
+        big = false
+        lines.toList().forEach { tell(it, "full:0") }
+    }
 
     /** Full screen or not; it stays that way for the next video. */
     fun toggleBig() {
         // what you see decides, not what was picked before: a video that isn't big yet gets big
         val on = !big
+        small = false
         ShortsStore.big(on)
         touched++
         if (!on) big = false
@@ -191,7 +212,7 @@ internal class ShortsSpeedControl {
     }
 
     private fun tell(line: JavaScriptReplyProxy, text: String) { runCatching { line.postMessage(text) } }
-    private fun tell(text: String) { touched++; current?.let { tell(it, text) } }
+    private fun tell(text: String) { started = false; touched++; current?.let { tell(it, text) } }
 
     fun toggle() = tell("toggle:0")
     fun skip(seconds: Int) = tell("skip:$seconds")
@@ -205,7 +226,7 @@ internal class ShortsSpeedControl {
     }
     fun race(way: Int) { racing = true; moved = 0; tell("scan:$way") }
     fun stopRace() { if (racing) { racing = false; moved = null; tell("scan:0") } }
-    fun choose() { touched++; choosing = !choosing }
+    fun choose() { started = false; touched++; choosing = !choosing }
     fun pick(to: Float) {
         touched++
         speed = to
@@ -215,9 +236,9 @@ internal class ShortsSpeedControl {
     }
     /** Another tab may have picked a new speed meanwhile. */
     fun catchUp() { if (speed != picked) pick(picked); lines.toList().forEach { tell(it, wantsBig()) } }
-    fun show() { shown = true; touched++ }
+    fun show() { started = false; shown = true; touched++ }
     fun hide() { shown = false; choosing = false }
-    fun newPage() { stopRace(); hide(); holding = false; here = false; playing = false; big = false; time = null; sliding = null; lines.clear(); current = null; changed?.invoke() }
+    fun newPage() { stopRace(); hide(); small = false; bar = 1; holding = false; here = false; playing = false; big = false; time = null; sliding = null; lines.clear(); current = null; changed?.invoke() }
 
     private companion object {
         /** Stays the same for the next episode or site, until the app is closed. */
@@ -226,32 +247,33 @@ internal class ShortsSpeedControl {
 }
 
 private val Pill = RoundedCornerShape(50)
-private val Glass = Brush.linearGradient(listOf(Color(0xFA6A2558), Color(0xFA451B3D), Color(0xFA7A2650)))
-private val Rim = Color(0x73FFC4D6)
-private val Quiet = Color(0xFFE9DCE6)
+private val Dark = Color(0xEB000000)
+private val Quiet = Color(0xFFE6E6E6)
 
-private fun Modifier.roseBar(shape: Shape): Modifier = clip(shape).background(Glass).border(1.dp, Rim, shape)
+private fun Modifier.darkBar(shape: Shape): Modifier = clip(shape).background(Dark)
 
 /**
- * The fast-forward bar (owner-approved mockup, Dec 24): the Library's slider, for the video. Tap the video and it comes up
- * from the bottom; slide to go somewhere else, the buttons are under it. While the video plays it leaves by itself.
+ * Back 10, Play, Forward 10 and Speed (owner-approved mockup, Dec 24). In full screen they go into the site's own row of
+ * buttons, see [ShortsSpeed.script], and only the bubble for 2x is drawn here. Where a site has no row that can be found,
+ * or the video isn't full screen, they're here: plain, at the bottom. Over a full screen video the picture moves up by
+ * [onTall] meanwhile, so nothing of the site is covered.
  *
- * [wide]: over the site's own full screen, which has its own way out. When the video fills the screen the site's own
- * buttons (next episode, sound) are at its bottom, so the bar stays just above those.
+ * [wide]: over the site's own full screen, which has its own way out.
  */
 @Composable
-internal fun ShortsSpeedLayer(control: ShortsSpeedControl, wide: Boolean) {
-    LaunchedEffect(control.shown, control.touched, control.choosing, control.playing, control.moved != null, control.sliding != null) {
-        if (control.shown && control.playing && control.moved == null && control.sliding == null) { delay(if (control.choosing) 7_000 else 4_000); control.hide() }
+internal fun ShortsSpeedLayer(control: ShortsSpeedControl, wide: Boolean, onTall: (Int) -> Unit = {}) {
+    LaunchedEffect(control.shown, control.touched, control.choosing, control.playing, control.moved != null, control.sliding != null, control.started) {
+        if (control.shown && control.playing && control.moved == null && control.sliding == null) { delay(if (control.started) 400 else if (control.choosing) 7_000 else 2_500); control.hide() }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().then(if (wide || control.big) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier)) {
+    val over = wide || control.big
+    val here = control.here && control.shown && control.bar != 2
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         // a phone on its side: no names under the buttons, so the picture keeps its room
         val low = maxHeight < 480.dp
-        val lift by animateDpAsState(if (wide || control.big) 80.dp else 12.dp, label = "lift")
 
-        AnimatedVisibility(control.holding, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter).padding(top = 14.dp)) {
+        AnimatedVisibility(control.holding, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter).then(if (over) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier).padding(top = 14.dp)) {
             Row(
-                Modifier.roseBar(Pill).padding(horizontal = 18.dp, vertical = 7.dp).semantics(mergeDescendants = true) { contentDescription = "Playing at double speed" },
+                Modifier.darkBar(Pill).padding(horizontal = 18.dp, vertical = 7.dp).semantics(mergeDescendants = true) { contentDescription = "Playing at double speed" },
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Text(ShortsSpeed.label(ShortsSpeed.HOLD), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -260,10 +282,10 @@ internal fun ShortsSpeedLayer(control: ShortsSpeedControl, wide: Boolean) {
         }
 
         AnimatedVisibility(
-            control.here && control.shown, enter = fadeIn(tween(160)) + slideInVertically { it / 2 }, exit = fadeOut(tween(220)) + slideOutVertically { it / 2 },
-            modifier = Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = lift),
+            here, enter = fadeIn(tween(160)) + slideInVertically { it / 2 }, exit = fadeOut(tween(220)) + slideOutVertically { it / 2 },
+            modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-            Column(Modifier.widthIn(max = 560.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.widthIn(max = if (over) Dp.Unspecified else 560.dp).fillMaxWidth().then(if (over) Modifier else Modifier.padding(12.dp)), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (control.choosing && control.maySpeed) Speeds(control)
                 val moved = control.moved
                 if (moved != null) Bubble((if (moved > 0) "+" else if (moved < 0) "\u2212" else "") + "${kotlin.math.abs(moved)}s", null)
@@ -271,31 +293,30 @@ internal fun ShortsSpeedLayer(control: ShortsSpeedControl, wide: Boolean) {
                 val slot = control.sliding
                 if (slot != null && time != null) Bubble(ShortsSpeed.clock(slot), slot.toFloat() / time.of)
                 Column(
-                    Modifier.fillMaxWidth().roseBar(RoundedCornerShape(32.dp))
+                    Modifier.fillMaxWidth().then(if (over) Modifier.background(Color.Black).onSizeChanged { onTall(it.height) }.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)) else Modifier.darkBar(RoundedCornerShape(26.dp)))
                         // a touch between the buttons isn't one on the video
-                        .pointerInput(control) { detectTapGestures { control.show() } }.padding(horizontal = 6.dp, vertical = 6.dp),
+                        .pointerInput(control) { detectTapGestures { control.show() } }.padding(horizontal = 6.dp, vertical = 2.dp),
                 ) {
-                    if (time != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    // the site's own line does this where it has one
+                    if (time != null && control.bar == 0) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Clock(ShortsSpeed.clock(slot ?: time.at))
                         Slider(control, time, Modifier.weight(1f))
                         Clock(ShortsSpeed.clock(time.of))
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        val each = Modifier.weight(1f).height(if (low) 48.dp else 56.dp)
-                        if (control.maySpeed) BarButton(each, if (low) null else "Speed", "Speed ${ShortsSpeed.label(control.speed)}. Change", control::choose) {
-                            Text(ShortsSpeed.label(control.speed), color = if (control.speed != 1f) ShortsColors.Rose else Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                        }
-                        if (control.maySkip) RaceButton(each, control, -1, Icons.Rounded.FastRewind, "Back 10", low)
+                        val each = Modifier.weight(1f).height(if (low || over) 52.dp else 56.dp)
+                        val names = !low && !over
+                        // both ends are always there, so that play stays in the middle
+                        if (over) Box(each, contentAlignment = Alignment.Center) { if (time != null && control.bar != 0) Clock(ShortsSpeed.clock(time.at)) }
+                        else BarButton(each, if (names) "Full" else null, "Full screen", control::toggleBig) { Icon(Icons.Rounded.Fullscreen, null, tint = Color.White, modifier = Modifier.size(28.dp)) }
+                        if (control.maySkip) RaceButton(each, control, -1, Icons.Rounded.FastRewind, "Back 10", !names) else Box(each)
                         BarButton(each, null, if (control.playing) "Pause" else "Play", control::toggle) {
-                            Box(
-                                Modifier.size(46.dp).background(Brush.radialGradient(0f to Color(0xFFFFE3EB), 0.55f to ShortsColors.Rose, 1f to Color(0xFFE2618C)), CircleShape).border(1.dp, Color(0x8CFFFFFF), CircleShape),
-                                contentAlignment = Alignment.Center,
-                            ) { Icon(if (control.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = ShortsColors.Ink, modifier = Modifier.size(28.dp)) }
+                            Icon(if (control.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(40.dp))
                         }
-                        if (control.maySkip) RaceButton(each, control, 1, Icons.Rounded.FastForward, "Forward 10", low)
-                        if (!wide) BarButton(each, if (low) null else if (control.big) "Smaller" else "Full", if (control.big) "Smaller, show the page" else "Full screen", control::toggleBig) {
-                            Icon(if (control.big) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, null, tint = Color.White, modifier = Modifier.size(26.dp))
-                        }
+                        if (control.maySkip) RaceButton(each, control, 1, Icons.Rounded.FastForward, "Forward 10", !names) else Box(each)
+                        if (control.maySpeed) BarButton(each, if (names) "Speed" else null, "Speed ${ShortsSpeed.label(control.speed)}. Change", control::choose) {
+                            Text(ShortsSpeed.label(control.speed), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        } else Box(each)
                     }
                 }
             }
@@ -311,7 +332,7 @@ private fun Clock(text: String) {
 /** Room at both ends of the slider, so its first and last second are easy to reach. */
 private val Ends = 10.dp
 
-/** The Library's thumbwheel, as a time line: rose up to where you are. Nothing moves in the video until you let go. */
+/** The Library's thumbwheel, as a time line: white up to where you are. Nothing moves in the video until you let go. */
 @Composable
 private fun Slider(control: ShortsSpeedControl, time: ShortsSpeed.Said.Time, modifier: Modifier) {
     val of by rememberUpdatedState(time.of)
@@ -358,13 +379,13 @@ private fun Slider(control: ShortsSpeedControl, time: ShortsSpeed.Said.Time, mod
                 fun line(x: Float, half: Float, wide: Float, color: Color) = drawLine(color, Offset(x, mid - half), Offset(x, mid + half), wide, StrokeCap.Round)
                 for (n in 0..marks) {
                     val f = n.toFloat() / marks
-                    line(end + room * f, (if (n % 5 == 0) 11.dp else 7.dp).toPx(), 2.dp.toPx(), if (f <= at) ShortsColors.Rose else Color(0x6BFFFFFF))
+                    line(end + room * f, (if (n % 5 == 0) 11.dp else 7.dp).toPx(), 2.dp.toPx(), if (f <= at) Color.White else Color(0x6BFFFFFF))
                 }
                 val x = end + room * at.coerceIn(0f, 1f)
                 val tall = 17.dp.toPx()
-                line(x, tall, 15.dp.toPx(), ShortsColors.Rose.copy(alpha = 0.22f))
-                line(x, tall, 8.dp.toPx(), ShortsColors.Rose.copy(alpha = 0.45f))
-                line(x, tall, 3.5.dp.toPx(), Color(0xFFFFF1F5))
+                line(x, tall, 15.dp.toPx(), Color.White.copy(alpha = 0.22f))
+                line(x, tall, 8.dp.toPx(), Color.White.copy(alpha = 0.45f))
+                line(x, tall, 3.5.dp.toPx(), Color.White)
             },
     )
 }
@@ -374,20 +395,20 @@ private fun Slider(control: ShortsSpeedControl, time: ShortsSpeed.Said.Time, mod
 private fun Bubble(text: String, at: Float?) {
     // over the slider itself: the two clocks beside it are about as wide as this
     Box(Modifier.fillMaxWidth().padding(horizontal = if (at == null) 0.dp else 34.dp).padding(bottom = 8.dp), contentAlignment = BiasAlignment(if (at == null) 0f else at.coerceIn(0f, 1f) * 2 - 1, 0f)) {
-        Text(text, color = ShortsColors.Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.background(ShortsColors.Rose, Pill).padding(horizontal = 14.dp, vertical = 6.dp))
+        Text(text, color = Color.Black, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.background(Color.White, Pill).padding(horizontal = 14.dp, vertical = 6.dp))
     }
 }
 
 @Composable
 private fun Speeds(control: ShortsSpeedControl) {
-    Row(Modifier.padding(bottom = 8.dp).fillMaxWidth().roseBar(Pill).padding(4.dp)) {
+    Row(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp).widthIn(max = 420.dp).fillMaxWidth().darkBar(Pill).padding(4.dp)) {
         ShortsSpeed.speeds.forEach { s ->
             val lit = s == control.speed
             Box(
-                Modifier.weight(1f).height(48.dp).clip(Pill).background(if (lit) ShortsColors.Rose else Color.Transparent)
+                Modifier.weight(1f).height(48.dp).clip(Pill).background(if (lit) Color.White else Color.Transparent)
                     .clickable(role = Role.Button, onClickLabel = "Speed ${ShortsSpeed.label(s)}") { control.pick(s) }.semantics { selected = lit },
                 contentAlignment = Alignment.Center,
-            ) { Text(ShortsSpeed.label(s), color = if (lit) ShortsColors.Ink else Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
+            ) { Text(ShortsSpeed.label(s), color = if (lit) Color.Black else Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
         }
     }
 }

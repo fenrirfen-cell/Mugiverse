@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -123,6 +124,7 @@ class ShortsWatchActivity : ComponentActivity() {
                     addressing -> addressing = false
                     adding -> adding = false
                     choosing -> choosing = false
+                    page?.speed?.big == true -> page?.speed?.leaveBig()
                     w != null && w.canGoBack() -> w.goBack()
                     else -> finish()
                 }
@@ -278,6 +280,10 @@ class ShortsWatchActivity : ComponentActivity() {
         val big = page.speed.big && !page.failed && fullscreen == null
         val density = LocalDensity.current
         var barsTall by remember { mutableStateOf(112.dp) }
+        // the picture makes room for our buttons where they couldn't go into the site's own row
+        var strip by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+        val speed = page.speed
+        val up by androidx.compose.animation.core.animateIntAsState(if (speed.here && speed.shown && speed.bar != 2 && (big || fullscreen != null)) strip else 0, label = "up")
         // over a full screen video the bars at the top leave by themselves, also while it's paused (owner, Dec 24); a tap
         // on the video brings them back, touching them keeps them
         var top by remember { mutableStateOf(false) }
@@ -295,7 +301,7 @@ class ShortsWatchActivity : ComponentActivity() {
         Box(Modifier.fillMaxSize().background(if (big) Color.Black else Color(0xFF12040C))) {
             Box(if (big) Modifier.fillMaxSize() else Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(top = barsTall)) {
                 Box(Modifier.fillMaxSize()) {
-                    key(page) { AndroidView(factory = { view.also { (it.parent as? ViewGroup)?.removeView(it) } }, modifier = Modifier.fillMaxSize()) }
+                    key(page) { AndroidView(factory = { view.also { (it.parent as? ViewGroup)?.removeView(it) } }, modifier = Modifier.fillMaxSize().offset { androidx.compose.ui.unit.IntOffset(0, -up) }) }
                     if (page.failed) Column(
                         Modifier.fillMaxSize().background(Color(0xFF12040C)).padding(28.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
@@ -306,7 +312,7 @@ class ShortsWatchActivity : ComponentActivity() {
                         Spacer(Modifier.height(18.dp))
                         RosePill("Try again", null, { page.failed = false; view.reload() })
                     }
-                    if (fullscreen == null && !page.failed) key(page) { ShortsSpeedLayer(page.speed, wide = false) }
+                    if (fullscreen == null && !page.failed) key(page) { ShortsSpeedLayer(page.speed, wide = false) { strip = it } }
                     if (fullscreen == null) PullToRefresh(view, Modifier.align(Alignment.TopCenter))
                     StoppedNote(page, Modifier.align(Alignment.BottomCenter))
                     // only while a timer is on: this page has no menu that comes and goes
@@ -329,9 +335,9 @@ class ShortsWatchActivity : ComponentActivity() {
             fullscreen?.let { v ->
                 AndroidView(
                     factory = { v.also { (it.parent as? ViewGroup)?.removeView(it) } },
-                    modifier = Modifier.fillMaxSize().background(Color.Black),
+                    modifier = Modifier.fillMaxSize().background(Color.Black).offset { androidx.compose.ui.unit.IntOffset(0, -up) },
                 )
-                ShortsSpeedLayer(page.speed, wide = true)
+                ShortsSpeedLayer(page.speed, wide = true) { strip = it }
             }
             ShortsOpenAnother(data, choosing, onOpen = { url, site -> show(ShortsStore.openTab(url, site)) }, onAdd = { choosing = false; adding = true }) { choosing = false }
             ShortsSheet(adding, { adding = false }) { AddSiteForm(onAdded = { url, name -> open(url, name) }) { adding = false } }

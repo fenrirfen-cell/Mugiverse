@@ -2,6 +2,7 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build. Keep it to at most 4 short points (only the first 4 are shown).
 
-- MugiTube notifications: new videos and live, from the channels where your YouTube bell is on. Tap one and it plays in MugiTube
-- MugiTube settings has a Notifications page to switch them on and off
-- "Right away" there (off at first) shows it the moment the YouTube app gets it. It can hide YouTube's own one too
+- Shorts, full screen: one bar instead of two. Slide the red line, or tap Back 10, Play, Forward 10 and Speed. Next episode is under Speed
+- Shorts: everything leaves right away when you unpause
+- Shorts: your phone's back button leaves the full screen
+- MugiTube: notifications for new videos and live, from your YouTube bells. See Notifications in MugiTube settings
