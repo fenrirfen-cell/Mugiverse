@@ -11,10 +11,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.ScreenShare
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,9 +70,40 @@ fun rememberFriendsWatchTogetherAction(metaId: String, metaType: String, title: 
     if (!FriendsBridge.available) return null
     val scope = rememberCoroutineScope()
     return com.nuvio.app.features.details.components.DetailSecondaryAction(
-        label = "Together",
+        label = "Together", hint = "You each play it",
         icon = Icons.Rounded.Groups,
         onClick = { scope.launch { startWatchTogether(metaId, metaType, title) } },
+    )
+}
+
+/**
+ * "Share screen" beside Together (owner-approved mockup, Dec 25): only you play it, a friend watches along. Pick who, and
+ * [onPlay] starts what the Play button starts.
+ */
+@Composable
+fun rememberFriendsShareAction(metaId: String, metaType: String, title: String, playEnabled: Boolean, onPlay: () -> Unit): com.nuvio.app.features.details.components.DetailSecondaryAction? {
+    if (!FriendsBridge.available) return null
+    val hook = FriendsBridge.hook ?: return null
+    val signedIn by hook.mayInvite.collectAsState()
+    val sharing by hook.sharing.collectAsState()
+    val scope = rememberCoroutineScope()
+    var picking by remember(metaId) { mutableStateOf<FriendsWatchRequest?>(null) }
+    picking?.let { show -> hook.ShareSheet(show, onDismiss = { picking = null }, onPlay = onPlay) }
+    return com.nuvio.app.features.details.components.DetailSecondaryAction(
+        label = "Share screen", hint = "Only you play it", icon = Icons.Rounded.ScreenShare,
+        onClick = {
+            when {
+                sharing -> onPlay() // already sharing: it starts for both of you
+                !signedIn -> FriendsBridge.open?.invoke(FriendsEntry.Home)
+                !playEnabled -> com.nuvio.app.core.ui.NuvioToastController.show("This can't be played yet, so it can't be shared.")
+                else -> scope.launch {
+                    val checked = runCatching { com.nuvio.app.features.tmdb.TmdbService.publicCatalogCheck(metaId, metaType) }.getOrNull()
+                    // what Play starts now; a friend reads the title only when it's a public, never an adult one
+                    val target = com.nuvio.app.features.details.FenrirFoundIn.targets[metaId]
+                    picking = FriendsWatchRequest(checked?.first.takeIf { checked?.second == false }.orEmpty(), if (metaType == "movie") "movie" else "tv", title, target?.season, target?.episode)
+                }
+            }
+        },
     )
 }
 

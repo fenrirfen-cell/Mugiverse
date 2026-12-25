@@ -495,6 +495,23 @@ private class MugiWatchHook(private val controller: CommunityController, private
         return controller.call { it.setWatching(mediaKey, mediaType, title) }
     }
 
+    override val sharing: StateFlow<Boolean> = controller.screenShare?.mine?.map { it != null }?.stateIn(scope, SharingStarted.Eagerly, false) ?: MutableStateFlow(false)
+
+    @Composable
+    override fun ShareOverlay(modifier: Modifier, controlsVisible: Boolean, onTalk: (FriendsTalk, Float) -> Unit) {
+        Box(modifier) { com.mugiverse.community.ui.ShareHostOverlay(controller, controlsVisible) { room, size -> onTalk(FriendsTalk.valueOf(room.name), size) } }
+    }
+
+    @Composable
+    override fun ShareBar(modifier: Modifier) = com.mugiverse.community.ui.ShareHomeBar(controller, modifier)
+
+    @Composable
+    override fun ShareSheet(title: FriendsWatchRequest, onDismiss: () -> Unit, onPlay: () -> Unit) {
+        com.mugiverse.community.ui.ShareShowSheet(
+            controller, com.mugiverse.community.share.ShareShow(title.mediaKey.ifBlank { null }, title.mediaType, title.title, title.season, title.episode), onDismiss, onPlay,
+        )
+    }
+
     override fun leavingShow() { controller.activeParty.value?.leaveShow() }
 
     override fun versionMatch(): String = controller.activeParty.value?.myVersion() ?: "unknown"
@@ -577,6 +594,7 @@ private class MugiWatchHook(private val controller: CommunityController, private
             is PlayerCommand.SeekTo -> player.seekTo(command.positionMs)
             is PlayerCommand.SetSpeed -> player.setSpeed(command.rate)
         }
+        override fun listen(ear: com.mugiverse.community.party.SoundEar?) = player.listen(ear)
     }
 }
 
@@ -588,7 +606,13 @@ fun FriendsScreenHost() {
     var entry by remember { mutableStateOf<FriendsEntry?>(null) }
     DisposableEffect(Unit) {
         FriendsBridge.open = { entry = it }
-        onDispose { FriendsBridge.open = null }
+        // "Pick a show" in a chat: one tap, and you're on Watch
+        MugiFriendsAndroid.controller.pickShow = {
+            entry = null
+            FriendsBridge.openedFromLibrary = false
+            FriendsBridge.goWatch?.invoke()
+        }
+        onDispose { FriendsBridge.open = null; MugiFriendsAndroid.controller.pickShow = null }
     }
     // a Watch Together request opens the person's own title page: close Friends so they can pick a source there
     val pending by FriendsBridge.pendingWatch.collectAsState()

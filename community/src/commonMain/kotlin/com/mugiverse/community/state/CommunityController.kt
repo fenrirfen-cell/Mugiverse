@@ -381,6 +381,14 @@ class CommunityController(
     /** Screen sharing on this phone; the Android app sets it. */
     var screenShare: com.mugiverse.community.share.ScreenShareDevice? = null
 
+    /** "Pick a show": the app closes Friends and shows Watch. */
+    var pickShow: (() -> Unit)? = null
+
+    /** The chat over a shared show: kept while the share runs, so what you send goes out also when you close the show. */
+    private var shareTalk: Pair<String, com.mugiverse.community.ui.PartyTalkState>? = null
+    internal fun shareTalk(roomId: String, shareId: String): com.mugiverse.community.ui.PartyTalkState =
+        shareTalk?.takeIf { it.first == shareId }?.second ?: com.mugiverse.community.ui.PartyTalkState(this, roomId, scope).also { shareTalk = shareId to it }
+
     /** A share's connection: signs in like every other call. */
     fun shareLink(
         roomId: String, shareId: String, host: Boolean,

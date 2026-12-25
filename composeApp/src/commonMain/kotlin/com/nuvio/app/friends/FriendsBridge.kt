@@ -1,6 +1,7 @@
 package com.nuvio.app.friends
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -65,6 +66,9 @@ object FriendsBridge {
         afterPlayer = null
         if (party) open?.invoke(back)
     }
+
+    /** "Pick a show" while sharing: straight to Watch's own home (set by the app's main screen). */
+    var goWatch: (() -> Unit)? = null
 
     /** Accepts an invitation and opens its party (set by the Android app). */
     var join: ((FriendsInvite) -> Unit)? = null
@@ -191,11 +195,20 @@ interface FriendsPlayer {
     fun pause()
     fun seekTo(positionMs: Long)
     fun setSpeed(rate: Float)
+    /** Listens along with the sound: position (ms), one channel, how many, the rate. null = stop. */
+    fun listen(ear: ((Double, FloatArray, Int, Int) -> Unit)?) {}
     /** "1080p" and so on, when the source says so. */
     fun quality(): String?
     /** What tells this exact file from another copy, and its release (see [PartyCopy]); only scrambled marks are ever sent. */
     fun copyFacts(): List<String> = emptyList()
     fun copyFamily(): String? = null
+}
+
+/** Your share as the rest of the app sees it; false where there's no Friends. */
+@Composable
+fun friendsSharing(): Boolean {
+    val hook = FriendsBridge.hook ?: return false
+    return hook.sharing.collectAsState().value
 }
 
 /** Facts about the stream playing now, checked on the device by Friends' source rules (never sent). */
@@ -269,6 +282,21 @@ interface FriendsWatchHook {
 
     /** You're closing the player you watched the party's show in. */
     fun leavingShow()
+
+    /** You're sharing the shows you play with a friend. */
+    val sharing: StateFlow<Boolean>
+
+    /** Over your player while you share: who watches, the chat, Stop. */
+    @Composable
+    fun ShareOverlay(modifier: Modifier, controlsVisible: Boolean, onTalk: (FriendsTalk, Float) -> Unit)
+
+    /** At the top of Watch while you share and nothing plays. */
+    @Composable
+    fun ShareBar(modifier: Modifier)
+
+    /** "Share screen" on a title page: pick who, then [onPlay]. */
+    @Composable
+    fun ShareSheet(title: FriendsWatchRequest, onDismiss: () -> Unit, onPlay: () -> Unit)
 }
 
 /** What chatting over the video needs: nothing, the side, the mic (the show goes quiet), the bottom corners, the keyboard, or a chat next to it. */

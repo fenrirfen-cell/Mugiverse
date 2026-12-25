@@ -119,7 +119,7 @@ export class PartyHub {
   private snapshotEvent(t: string): Record<string, unknown> | null {
     const state = this.room.state();
     if (!state) return null;
-    return { t, state: publicState(state), presence: this.presence(), serverMs: this.clock.now(), stamps: true };
+    return { t, state: publicState(state), presence: this.presence(), serverMs: this.clock.now(), stamps: true, sound: true };
   }
 
   // -------------------------------------------------------------- calls from the Worker

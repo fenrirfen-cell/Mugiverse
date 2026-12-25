@@ -106,3 +106,22 @@ test("screen sharing: a phone that vanished ends the share by itself, and floods
   for (let i = 0; i < 201; i++) if (h2.code === null) s.hub.message(h2, JSON.stringify({ t: "rtc", to: "x", data: {} }));
   assert.equal(h2.code, 4005);
 });
+
+test("screen sharing: the card and the notification say which show", async () => {
+  const w = await makeWorld({ privateOnly: true });
+  const [host, a] = [await register(w, "Host"), await register(w, "Alpha")];
+  await befriend(w, host, a);
+  const chat = (await w.call("POST", "/v1/conversations", { kind: "dm", with: a.publicId }, host.token)).data.id;
+  const show = { format: "tv", title: "Star Harbor", mediaKey: "tmdb:tv:1399", season: 1, episode: 4 };
+  const start = (s: unknown) => w.call("POST", `/v1/rooms/${chat}/share`, { sound: true, show: s }, host.token);
+  // public facts only: nothing about where it comes from
+  assert.equal((await start({ ...show, url: "https://example.com/a.mkv" })).status, 400);
+  const started = await start(show);
+  assert.equal(started.status, 201);
+  const card = started.data.posts[0].card;
+  assert.deepEqual([card.kind, card.titles[0].title, card.titles[0].mediaKey, card.season, card.episode], ["screen", "Star Harbor", "tmdb:tv:1399", 1, 4]);
+  // an odd episode is left out, the title stays
+  w.clock.advance(60_000);
+  const again = await start({ ...show, season: -1 });
+  assert.deepEqual([again.data.posts[0].card.titles.length, again.data.posts[0].card.season], [1, undefined]);
+});

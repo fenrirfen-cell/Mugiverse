@@ -177,6 +177,8 @@ internal class PlayerScreenRuntime(
     /** What's on here is what the party watches, alone or not. */
     var friendsMatches by mutableStateOf(false)
     /** The party chat next to (or below) the video, in dp. */
+    /** A Watch Party listening to this player's sound (given again to every new player). */
+    var friendsEar: ((Double, FloatArray, Int, Int) -> Unit)? = null
     var friendsChatDp by mutableStateOf(0f)
     /** The cards behind the friends and timer buttons in the top row. */
     var friendsInviteOpen by mutableStateOf(false)

@@ -892,6 +892,15 @@ export const SOCIAL = {
     return { kind: c.kind, titles: c.titles.map((t) => this.storyIdentity(t)) };
   },
 
+  /** The show someone starts sharing: one title and the episode, nothing else. */
+  shareCard(this: Directory, session: Session, input: unknown): { titles: TitleCardInput["titles"]; place: { season?: number; episode?: number } } {
+    if (!input || typeof input !== "object") throw new ApiError(400, "card", "Only a title can be shared.");
+    const { season, episode, ...title } = input as Record<string, unknown>;
+    const card = this.titleCard(session, { kind: "share", titles: [title] })!;
+    const whole = (v: unknown, max: number) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= max;
+    return { titles: card.titles, place: whole(season, 200) && whole(episode, 5000) ? { season: season as number, episode: episode as number } : {} };
+  },
+
   // ---------------------------------------------------------------- reading goals and Reading Together
 
   /**

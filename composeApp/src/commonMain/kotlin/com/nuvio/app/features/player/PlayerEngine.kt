@@ -3,7 +3,12 @@ package com.nuvio.app.features.player
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 
+/** True inside the main player's screen: a trailer's player can never be shared. */
+val LocalMainPlayer = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 interface PlayerEngineController {
+    /** Listens along with the sound: the position in the video (ms), one channel, how many, the rate. null = stop. */
+    fun listen(ear: ((Double, FloatArray, Int, Int) -> Unit)?) {}
     val playbackEngine: AndroidPlaybackEngine? get() = null
     fun play()
     fun pause()

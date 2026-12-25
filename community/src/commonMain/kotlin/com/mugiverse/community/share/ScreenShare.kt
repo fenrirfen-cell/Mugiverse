@@ -23,7 +23,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 // Screen sharing in a private chat (owner-approved, Dec 21). The picture and sound go from phone to phone, encrypted;
-// the server only introduces the phones to each other. Sound is what the phone plays, never the microphone.
+// the server only introduces the phones to each other. Only the show in the app's own player is shared (Dec 25): never the
+// screen, and never the microphone.
 
 /** What the person picked before sharing. */
 data class ShareChoice(val smooth: Boolean = true, val sound: Boolean = true)
@@ -48,26 +49,39 @@ data class ShareQuality(val longSide: Int, val fps: Int, val maxBitsPerSecond: I
     }
 }
 
+/** The show you share: what the card in the chat and the notification say. */
+data class ShareShow(val mediaKey: String?, val mediaType: String?, val title: String, val season: Int? = null, val episode: Int? = null)
+
+/** One reaction over the show; [from] = who (public id), null = you. */
+data class ShareReaction(val id: Long, val from: String?, val emoji: String)
+
 /** Your own share, while it runs. */
 data class MyShare(
     val roomId: String,
+    /** The friend's (or the group's) name. */
+    val with: String,
     val shareId: String,
     val startedAtMs: Long,
     val sound: Boolean,
     /** Members watching right now (public ids). */
     val watching: List<String> = emptyList(),
-    /** The newest reaction: who and which. */
-    val reaction: Pair<String, String>? = null,
+    /** Everyone's reactions of the last few seconds, newest last. */
+    val reactions: List<ShareReaction> = emptyList(),
+    /** A show is open and they see it; false while you're picking one. */
+    val showing: Boolean = false,
 )
 
 /** The phone's side of screen sharing; the Android app plugs it in (null = not on this device). */
 interface ScreenShareDevice {
     val mine: StateFlow<MyShare?>
-    /** Android 10 and newer can share what the phone plays. */
-    val canShareSound: Boolean
-    /** Asks Android for permission, then shares in [roomId]. [title] is the chat's name, shown in the notification. */
-    fun start(roomId: String, title: String, choice: ShareChoice)
+    /**
+     * Shares the shows you play in MugiVerse in [roomId], and nothing else on the phone. [title] is the chat's name.
+     * [started] runs once it's on: play [show], or go and pick one.
+     */
+    fun start(roomId: String, title: String, choice: ShareChoice, show: ShareShow? = null, started: () -> Unit = {})
     fun stop()
+    /** Your own reaction, for everyone watching. */
+    fun react(emoji: String)
     /** Opens the watching screen for a friend's share (or brings its small window back). */
     fun watch(roomId: String, shareId: String, name: String)
 }
@@ -179,40 +193,12 @@ class ShareLink(
     }
 }
 
-/**
- * What the phone plays, on its way to the friends watching (unit-tested): sound arrives in uneven pieces and leaves in
- * even ones. Runs silent until a little is saved up, so it doesn't crackle, and never falls far behind.
- */
-class SoundBuffer(private val piece: Int, private val startAt: Int = 3, private val most: Int = 12) {
-    private var data = ByteArray(piece * (most + 1))
-    private var size = 0
-    private var flowing = false
-
-    fun add(from: ByteArray, count: Int) {
-        if (count <= 0) return
-        if (size + count > data.size) data = data.copyOf(size + count)
-        from.copyInto(data, size, 0, count)
-        size += count
-        val over = size - piece * most
-        // drop whole pieces, so left and right never swap
-        if (over > 0) drop((over + piece - 1) / piece * piece)
-    }
-
-    /** Fills [into] with the next piece; false (and silence) when there isn't enough. */
-    fun next(into: ByteArray): Boolean {
-        if (!flowing && size >= piece * startAt) flowing = true
-        if (size < piece) flowing = false
-        if (!flowing) {
-            into.fill(0)
-            return false
-        }
-        data.copyInto(into, 0, 0, piece)
-        drop(piece)
-        return true
-    }
-
-    private fun drop(count: Int) {
-        data.copyInto(data, 0, count, size)
-        size -= count
-    }
+/** A film has a left and a right: without these words in the connection text the sound arrives as one (unit-tested). */
+fun stereo(sdp: String): String {
+    val opus = Regex("a=rtpmap:(\\d+) opus/48000/2", RegexOption.IGNORE_CASE).find(sdp)?.groupValues?.get(1) ?: return sdp
+    val line = Regex("a=fmtp:$opus ([^\\r\\n]*)")
+    val wanted = "stereo=1;sprop-stereo=1;maxaveragebitrate=128000"
+    val old = line.find(sdp) ?: return sdp.replace(Regex("a=rtpmap:$opus [^\\r\\n]*")) { "${it.value}\r\na=fmtp:$opus $wanted" }
+    if ("stereo=1" in old.value) return sdp
+    return sdp.replace(old.value, "${old.value};$wanted")
 }

@@ -252,6 +252,15 @@ export function apply(state: PlaybackState, from: string, msg: Record<string, un
     case "typing":
       return { broadcast: { t: "typing", from, serverMs: now } };
 
+    // A second of the show's own sound, made into 16 yes-or-no marks every 20 ms on the host's phone (it can't be turned
+    // back into sound): friends whose copy starts a little earlier or later find the same moment in their own. Never stored.
+    case "sound": {
+      if (!isHost) return {};
+      const at = validPosition(msg.at);
+      if (at === null || typeof msg.code !== "string" || msg.code.length > 400 || !/^[A-Za-z0-9+/]+={0,2}$/.test(msg.code)) return error("bad_sound", "Unknown message.");
+      return { broadcast: { t: "sound", at, code: msg.code } };
+    }
+
     // Someone who can't control playback would like the host to pause or go back. It changes nothing by itself.
     case "ask": {
       if (msg.what !== "pause" && msg.what !== "back") return error("bad_ask", "Unknown request.");

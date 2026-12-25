@@ -250,7 +250,9 @@ private fun ExoPlayerSurface(
         normalizeStreamType(streamType)
     }
     val useLibass = playerSettings.useLibass
-    val libassRenderMode = playerSettings.libassRenderMode
+    // a friend sees the picture itself: styled subtitles are drawn into it while you share
+    val libassRenderMode = if (com.mugiverse.community.share.ShowStage.wanted.collectAsState().value) "VIDEO_EFFECT" else playerSettings.libassRenderMode
+    val latestLibassRenderMode = rememberUpdatedState(libassRenderMode)
     val playerSourceKey = listOf(
         sourceUrl,
         sourceAudioUrl.orEmpty(),
@@ -281,10 +283,15 @@ private fun ExoPlayerSurface(
     val ffmpegAudioRenderer = remember { AtomicReference<FfmpegAudioRenderer?>(null) }
     val latestExternalSubtitleMimeType = rememberUpdatedState(selectedExternalSubtitleMimeType)
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
+    // MugiVerse Friends: listens along for a Watch Party, and hands picture and sound to a share
+    val playerSound = remember { PlayerSound() }
+    val shownWords = remember { kotlinx.coroutines.flow.MutableStateFlow("") }
+    val isMainPlayer = LocalMainPlayer.current
+    val sharing by com.mugiverse.community.share.ShowStage.wanted.collectAsState()
     var videoAspectRatio by remember(playerSourceKey) { mutableStateOf(0f) }
     val latestVideoAspectRatio = rememberUpdatedState(videoAspectRatio)
     var currentSubtitleStyle by remember { mutableStateOf(SubtitleStyleState.DEFAULT) }
-    val subtitlePresenter = remember(playerSourceKey) { SubtitleCuePresenter { currentSubtitleStyle } }
+    val subtitlePresenter = remember(playerSourceKey) { SubtitleCuePresenter({ shownWords.value = it }) { currentSubtitleStyle } }
     var sidecarControllerRef by remember { mutableStateOf<SidecarSubtitleController?>(null) }
     val subtitleStyleGuard = remember { SubtitleStyleGuard() }
     var decoderPriorityOverride by remember(playerSourceKey) { mutableStateOf<Int?>(null) }
@@ -445,6 +452,7 @@ private fun ExoPlayerSurface(
             subtitleDelayUsProvider = { latestSubtitleDelayMs.value.toLong() * 1_000L },
             audioDelayUsProvider = audioDelayUs::get,
             audioAmplificationDbProvider = audioAmplificationDb::get,
+            sound = playerSound,
             audioDownmix = audioDownmix,
             preferAppAudioDecoder = bluetoothOutput,
             centerMixLevelDbProvider = centerMixLevelDb::get,
@@ -539,7 +547,7 @@ private fun ExoPlayerSurface(
                 // detects a selected ASS track, it flips to true which triggers a
                 // player rebuild via the remember key.
                 if (videoEffectsNeeded) {
-                    val effectiveMode = if (playerSettings.tunnelingEnabled) "OVERLAY" else playerSettings.libassRenderMode
+                    val effectiveMode = if (playerSettings.tunnelingEnabled && !sharing) "OVERLAY" else libassRenderMode
                     if (effectiveMode != "OVERLAY") {
                         builtPlayer.getAssHandlerCompat()?.let { handler ->
                             builtPlayer.setVideoEffects(
@@ -570,6 +578,8 @@ private fun ExoPlayerSurface(
         )
         player
     }
+
+    val stage = remember(exoPlayer) { arrayOfNulls<PlayerShareStage>(1) }
 
     val nowPlayingController = remember(context, exoPlayer) {
         AndroidPlayerNowPlayingController(
@@ -869,7 +879,7 @@ private fun ExoPlayerSurface(
                 }
                 // Trigger player rebuild with video effects when ASS track becomes selected
                 // and render mode is VIDEO_EFFECT.
-                if (!videoEffectsNeeded && useLibass && libassRenderMode != "OVERLAY") {
+                if (!videoEffectsNeeded && useLibass && latestLibassRenderMode.value != "OVERLAY") {
                     val hasSelectedAss = tracks.groups.any { group ->
                         group.isSelected && group.type == C.TRACK_TYPE_TEXT &&
                             (0 until group.length).any { i ->
@@ -941,6 +951,11 @@ private fun ExoPlayerSurface(
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             playerViewRef?.releaseLibassOverlay()
+            stage[0]?.let { gone ->
+                stage[0] = null
+                gone.leave()
+                com.mugiverse.community.share.ShowStage.player.compareAndSet(gone, null)
+            }
             exoPlayer.releaseWithAssSupportCompat()
             if (VodCache.playheadBytesProvider != null) {
                 VodCache.playheadBytesProvider = null
@@ -1239,6 +1254,8 @@ private fun ExoPlayerSurface(
                     }
                 }
 
+                override fun listen(ear: ((Double, FloatArray, Int, Int) -> Unit)?) { playerSound.party = ear }
+
                 override val supportsAudioDelay = true
 
                 override fun setAudioDelayMs(delayMs: Int) {
@@ -1265,9 +1282,29 @@ private fun ExoPlayerSurface(
         )
     }
 
+    // on the stage as soon as the picture has its place; only the main player, never a trailer
+    LaunchedEffect(exoPlayer, playerViewRef, isMainPlayer) {
+        val view = playerViewRef ?: return@LaunchedEffect
+        if (!isMainPlayer || stage[0] != null) return@LaunchedEffect
+        val next = PlayerShareStage(exoPlayer, view, playerSound, shownWords, playerSettings.tunnelingEnabled)
+        stage[0] = next
+        com.mugiverse.community.share.ShowStage.player.value = next
+    }
+    // sharing starts while styled subtitles already play: the same check as when they were picked
+    LaunchedEffect(sharing, exoPlayer) {
+        if (!sharing || !useLibass || videoEffectsNeeded) return@LaunchedEffect
+        val styled = exoPlayer.currentTracks.groups.any { g -> g.isSelected && g.type == C.TRACK_TYPE_TEXT && (0 until g.length).any { g.isTrackSelected(it) && g.getTrackFormat(it).isAssSubtitleFormat() } }
+        val dolby = exoPlayer.currentTracks.groups.any { g -> g.isSelected && g.type == C.TRACK_TYPE_VIDEO && (0 until g.length).any { g.getTrackFormat(it).sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION } }
+        if (styled && !dolby) {
+            fallbackStartPositionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+            videoEffectsNeeded = true
+        }
+    }
+
     LaunchedEffect(exoPlayer) {
         while (isActive) {
             dispatchExoPlayerSnapshot()
+            playerSound.check(exoPlayer.currentPosition)
             delay(250L)
         }
     }
@@ -1298,7 +1335,7 @@ private fun ExoPlayerSurface(
                         player = exoPlayer,
                         enabled = useLibass,
                         renderMode = libassRenderMode,
-                        tunnelingEnabled = playerSettings.tunnelingEnabled,
+                        tunnelingEnabled = playerSettings.tunnelingEnabled && !sharing,
                     )
                     if (subtitleStyleGuard.shouldApply(this, currentSubtitleStyle, pipVideoHeightPx)) {
                         applySubtitleStyle(currentSubtitleStyle, pipVideoHeightPx)
@@ -1316,7 +1353,7 @@ private fun ExoPlayerSurface(
                     player = exoPlayer,
                     enabled = useLibass,
                     renderMode = libassRenderMode,
-                    tunnelingEnabled = playerSettings.tunnelingEnabled,
+                    tunnelingEnabled = playerSettings.tunnelingEnabled && !sharing,
                 )
                 if (subtitleStyleGuard.shouldApply(playerView, currentSubtitleStyle, pipVideoHeightPx)) {
                     playerView.applySubtitleStyle(currentSubtitleStyle, pipVideoHeightPx)
@@ -2928,6 +2965,7 @@ private class SubtitleOffsetRenderersFactory(
     private val subtitleDelayUsProvider: () -> Long,
     private val audioDelayUsProvider: () -> Long,
     private val audioAmplificationDbProvider: () -> Int,
+    private val sound: PlayerSound,
     private val audioDownmix: FfmpegAudioDownmix?,
     private val preferAppAudioDecoder: Boolean,
     private val centerMixLevelDbProvider: () -> Int,
@@ -2947,6 +2985,7 @@ private class SubtitleOffsetRenderersFactory(
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
             .setAudioProcessors(arrayOf(GainAudioProcessor(audioAmplificationDbProvider)))
             .build()
+            .let(sound::wrap)
     }
 
     override fun buildAudioRenderers(

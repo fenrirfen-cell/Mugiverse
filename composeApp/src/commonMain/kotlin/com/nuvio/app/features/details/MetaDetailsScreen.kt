@@ -1227,7 +1227,7 @@ fun MetaDetailsScreen(
                                                                 onWatchedClick = toggleWatched,
                                                                 onSaveClick = toggleSaved,
                                                                 onSaveLongClick = openLibraryListPicker,
-                                                                extraActions = listOfNotNull(com.nuvio.app.friends.rememberFriendsWatchTogetherAction(meta.id, meta.type, meta.name)),
+                                                                extraActions = listOfNotNull(com.nuvio.app.friends.rememberFriendsWatchTogetherAction(meta.id, meta.type, meta.name), com.nuvio.app.friends.rememberFriendsShareAction(meta.id, meta.type, meta.name, isPrimaryPlayEnabled, onPrimaryPlayClick)),
                                                             )
                                                             FenrirFoundInRow(metaId = meta.id, onPlay = onPrimaryPlayClick)
                                                             // Characters (Story Memory's gallery, Spoiler Shield on); no availability card or Story tools here
@@ -2415,7 +2415,7 @@ private fun ConfiguredMetaSections(
                         onWatchedClick = onWatchedClick,
                         onSaveClick = onSaveClick,
                         onSaveLongClick = onSaveLongClick,
-                        extraActions = listOfNotNull(com.nuvio.app.friends.rememberFriendsWatchTogetherAction(meta.id, meta.type, meta.name)),
+                        extraActions = listOfNotNull(com.nuvio.app.friends.rememberFriendsWatchTogetherAction(meta.id, meta.type, meta.name), com.nuvio.app.friends.rememberFriendsShareAction(meta.id, meta.type, meta.name, isPrimaryPlayEnabled, onPrimaryPlayClick)),
                         onTrailerClick = meta.trailers.firstOrNull()?.let { t -> { onTrailerClick(t) } },
                     )
                     FenrirFoundInRow(metaId = meta.id, onPlay = onPrimaryPlayClick)

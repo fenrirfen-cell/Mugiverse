@@ -24,6 +24,10 @@ import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -441,6 +445,14 @@ internal fun MainAppContent(
             com.nuvio.app.features.anidrama.AniDramaBridge.consumeOpenRequest()
             activateTab(AppScreenTab.AniDrama)
         }
+    }
+
+    DisposableEffect(Unit) {
+        com.nuvio.app.friends.FriendsBridge.goWatch = {
+            while (navBackStack.size > 1 && navController.popBackStack()) Unit
+            activateTab(AppScreenTab.Home)
+        }
+        onDispose { com.nuvio.app.friends.FriendsBridge.goWatch = null }
     }
 
     fun handleRootTabClick(tab: AppScreenTab) {
@@ -1472,6 +1484,11 @@ internal fun MainAppContent(
             ) {
             val verticalBarPadding = LocalVerticalBarPadding.current
             val drawsUnderVerticalBar = currentRoute.drawsUnderVerticalBar(selectedTab)
+            val showShareBar = com.nuvio.app.friends.friendsSharing() && currentRoute !is PlayerRoute && currentRoute !is StreamRoute && currentRoute !is PartyRoute
+            var shareBarPx by remember { mutableStateOf(0) }
+            if (showShareBar) com.nuvio.app.friends.FriendsBridge.hook?.ShareBar(
+                Modifier.align(Alignment.TopCenter).zIndex(1f).onSizeChanged { shareBarPx = it.height }.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars).padding(horizontal = 12.dp, vertical = 8.dp),
+            ) else androidx.compose.runtime.SideEffect { shareBarPx = 0 }
             SharedTransitionLayout {
                 CompositionLocalProvider(
                     LocalPosterClickAnchor provides if (posterNavigationEnabled) posterNavigation::prepare else null,
@@ -1483,6 +1500,8 @@ internal fun MainAppContent(
                     backStack = navBackStack,
                     modifier = Modifier
                         .fillMaxSize()
+                        // "Sharing with …" sits above the page, never on top of its buttons
+                        .then(if (shareBarPx > 0) Modifier.padding(top = with(androidx.compose.ui.platform.LocalDensity.current) { shareBarPx.toDp() }).consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.statusBars) else Modifier)
                         .padding(if (drawsUnderVerticalBar) PaddingValues() else verticalBarPadding),
                     onBack = { navController.popBackStack() },
                     entryDecorators = listOf(

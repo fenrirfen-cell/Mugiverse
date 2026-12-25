@@ -23,6 +23,8 @@ import org.webrtc.VideoTrack
 
 internal object Rtc {
     private var ready = false
+    /** Never let more than a moment pile up on the way out, and show each picture when it comes. */
+    private const val QUICK = "WebRTC-Video-Pacing/max_delay:250ms/WebRTC-ForcePlayoutDelay/min_ms:0,max_ms:200/"
     /**
      * Closing a connection waits for the video library's own threads, sometimes for seconds. On the main thread that froze
      * the whole screen (owner's tablet, Dec 25), so everything is closed here, one after the other.
@@ -33,7 +35,7 @@ internal object Rtc {
 
     fun init(context: Context) {
         if (ready) return
-        PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(context.applicationContext).createInitializationOptions())
+        PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(context.applicationContext).setFieldTrials(QUICK).createInitializationOptions())
         ready = true
     }
 
@@ -48,6 +50,9 @@ internal object Rtc {
         ).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
             continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
+            // sound that waits in line makes the picture wait too: catch up quickly after a hiccup
+            audioJitterBufferMaxPackets = 25
+            audioJitterBufferFastAccelerate = true
         }
 }
 
@@ -65,6 +70,8 @@ internal class Peer(
     private val onState: (PeerConnection.PeerConnectionState) -> Unit,
     private val onVideo: (VideoTrack) -> Unit = {},
     private val onAudio: (AudioTrack) -> Unit = {},
+    /** Short notes straight from the other phone (subtitles, clocks). */
+    private val onNote: (JsonObject) -> Unit = {},
 ) {
     private var closed = false
     private var described = false
@@ -82,7 +89,7 @@ internal class Peer(
         override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>?) = Unit
         override fun onAddStream(stream: MediaStream?) = Unit
         override fun onRemoveStream(stream: MediaStream?) = Unit
-        override fun onDataChannel(channel: DataChannel?) = Unit
+        override fun onDataChannel(channel: DataChannel?) { if (channel != null) main { hear(channel) } }
         override fun onRenegotiationNeeded() = Unit
         override fun onConnectionChange(newState: PeerConnection.PeerConnectionState?) {
             if (newState != null) main { onState(newState) }
@@ -106,8 +113,35 @@ internal class Peer(
 
     val pc: PeerConnection = factory.createPeerConnection(Rtc.config(ice), observer) ?: error("no connection")
 
-    /** Starts near the wanted quality instead of climbing there for half a minute. */
-    fun expect(bits: Int) = runCatching { pc.setBitrate(300_000, bits * 2 / 3, bits + 200_000) }
+    private var notes: DataChannel? = null
+
+    /** The side that shares opens it, before [offer]. */
+    fun openNotes() { runCatching { pc.createDataChannel("notes", DataChannel.Init()) }.getOrNull()?.let { hear(it) } }
+
+    private fun hear(channel: DataChannel) {
+        notes = channel
+        channel.registerObserver(object : DataChannel.Observer {
+            override fun onBufferedAmountChange(previous: Long) = Unit
+            override fun onStateChange() { main { if (runCatching { channel.state() }.getOrNull() == DataChannel.State.OPEN) onNote(buildJsonObject { put("k", "open") }) } }
+            override fun onMessage(buffer: DataChannel.Buffer?) {
+                val b = buffer?.data ?: return
+                if (b.remaining() > 4_000) return
+                val text = ByteArray(b.remaining()).also { b.get(it) }.decodeToString()
+                val note = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return
+                main { onNote(note) }
+            }
+        })
+        if (runCatching { channel.state() }.getOrNull() == DataChannel.State.OPEN) onNote(buildJsonObject { put("k", "open") })
+    }
+
+    fun note(data: JsonObject) {
+        val c = notes ?: return
+        if (closed) return
+        runCatching { if (c.state() == DataChannel.State.OPEN) c.send(DataChannel.Buffer(java.nio.ByteBuffer.wrap(data.toString().encodeToByteArray()), false)) }
+    }
+
+    /** Starts in the middle and climbs: too much at once makes a line on slow Wi-Fi, and a line is a delay. */
+    fun expect(bits: Int) = runCatching { pc.setBitrate(100_000, minOf(1_000_000, bits), bits + 200_000) }
 
     /** Starts the introduction (the person sharing). */
     fun offer() = pc.createOffer(described { sdp -> setLocal(sdp, "offer") }, MediaConstraints())
@@ -138,13 +172,17 @@ internal class Peer(
         )
     }
 
-    private fun setLocal(sdp: SessionDescription, kind: String) =
+    private fun setLocal(made: SessionDescription, kind: String) {
+        val sdp = SessionDescription(made.type, stereo(made.description))
         pc.setLocalDescription(done { send(buildJsonObject { put("kind", kind); put("sdp", sdp.description) }) }, sdp)
+    }
 
     fun close() {
         if (closed) return
         closed = true
-        Rtc.later({ pc.dispose() })
+        val n = notes
+        notes = null
+        Rtc.later({ n?.unregisterObserver() }, { n?.dispose() }, { pc.dispose() })
     }
 
     private fun described(then: (SessionDescription) -> Unit) = object : SdpObserver {

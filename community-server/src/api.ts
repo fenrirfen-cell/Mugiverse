@@ -513,14 +513,16 @@ async function roomRoute(request: Request, backend: Backend, url: URL, path: str
       const body = await readBody(request);
       const sound = body.sound === true;
       const spoiler = parseSpoilerScope({ kind: "none" }, room.kind === "story");
+      const show = body.show === undefined || body.show === null ? null : await backend.dir("shareCard", session, body.show);
       const prepared = await backend.dir("preparePost", session, room, "", true, []);
       const started = await backend.room(room.id, "shareStart", session.publicId, sound);
       if (started.replaced) await backend.room(room.id, "finishShare", started.replaced.postId, started.replaced.minutes);
-      const card = { kind: "screen" as const, titles: [], shareId: started.id, sound };
+      // which show it is, when one was picked first (checked like every shared title: public facts only)
+      const card = { kind: "screen" as const, titles: show?.titles ?? [], ...(show?.place ?? {}), shareId: started.id, sound };
       const post: NewPost = { author: session.publicId, body: "", replyTo: null, tags: [], spoiler, sticker: null, review: false, card };
       const created = await backend.room(room.id, "create", viewer, post);
       await backend.room(room.id, "sharePosted", started.id, created.id);
-      backend.later(backend.dir("pushPost", session, room.id, { id: created.id, text: "", sticker: false, spoiler: false, card: { kind: "screen", title: null } }));
+      backend.later(backend.dir("pushPost", session, room.id, { id: created.id, text: "", sticker: false, spoiler: false, card: { kind: "screen", title: card.titles[0]?.title ?? null } }));
       return json({ id: started.id, posts: [created], authors: [prepared.me] }, 201);
     }
     if (method === "DELETE") {

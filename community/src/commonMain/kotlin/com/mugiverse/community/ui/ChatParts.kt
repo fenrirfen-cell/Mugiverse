@@ -490,7 +490,7 @@ internal fun ChatComposer(
                         border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x4DA6EBFF)),
                     ) {
                         if (onParty != null) PlusItem("Watch Party", partyHint, Icons.Rounded.OndemandVideo, main = true) { adding = false; onParty() }
-                        if (onShareScreen != null) PlusItem("Share my screen", "Show what's on your phone", Icons.Rounded.ScreenShare) { adding = false; onShareScreen() }
+                        if (onShareScreen != null) PlusItem("Share your screen", "They see the show you play", Icons.Rounded.ScreenShare) { adding = false; onShareScreen() }
                         if (onSendTitle != null) PlusItem("Share a title", "Recommend something", Icons.Rounded.FavoriteBorder) { adding = false; onSendTitle() }
                         if (onSendExtensions != null) PlusItem("My extensions", "Send your list", Icons.Rounded.Download) { adding = false; onSendExtensions() }
                     }

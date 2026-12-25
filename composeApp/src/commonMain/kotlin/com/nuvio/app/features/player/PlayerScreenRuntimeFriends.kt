@@ -86,6 +86,7 @@ private class RuntimeFriendsPlayer(private val runtime: PlayerScreenRuntime) : F
     override fun pause() { runtime.shouldPlay = false; runtime.playerController?.pause() }
     override fun seekTo(positionMs: Long) { runtime.playerController?.seekTo(positionMs.coerceAtLeast(0L)) }
     override fun setSpeed(rate: Float) { runtime.playerController?.setPlaybackSpeed(rate) }
+    override fun listen(ear: ((Double, FloatArray, Int, Int) -> Unit)?) { runtime.friendsEar = ear; runtime.playerController?.listen(ear) }
 }
 
 /** Called wherever the person's own controls change playback (the same points the old party used). */
@@ -286,5 +287,7 @@ internal fun PlayerScreenRuntime.subtitleStyleNow(): SubtitleStyleState =
 internal fun BoxScope.RenderFriends(runtime: PlayerScreenRuntime, controlsVisible: Boolean) {
     val hook = FriendsBridge.hook ?: return
     val inParty by hook.inParty.collectAsState()
+    val sharing by hook.sharing.collectAsState()
+    if (sharing && !inParty) hook.ShareOverlay(Modifier.fillMaxSize(), controlsVisible) { talk, size -> runtime.onFriendsTalk(talk, size) }
     if (inParty) hook.Overlay(Modifier.fillMaxSize(), controlsVisible, { talk, size -> runtime.onFriendsTalk(talk, size) }, { runtime.leavePlayer() })
 }

@@ -529,6 +529,7 @@ internal fun PlayerScreenRuntime.maybeFailoverPlaybackEngine(
 ): Boolean {
     if (!playerSettingsUiState.autoSwitchPlaybackEngineOnError) return false
     if (engineFailoverDisarmed) return false
+    if (com.nuvio.app.friends.FriendsBridge.hook?.sharing?.value == true) return false // the other engine can't be shared
     val sourceIdentity = activePlaybackIdentity
     if (engineFailoverSourceIdentity == sourceIdentity) return false
 

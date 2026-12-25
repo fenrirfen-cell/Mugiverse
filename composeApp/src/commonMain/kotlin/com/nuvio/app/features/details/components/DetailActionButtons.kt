@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -72,6 +73,8 @@ import org.jetbrains.compose.resources.stringResource
 data class DetailSecondaryAction(
     val label: String,
     val icon: ImageVector,
+    /** A few words under the label: these get a wider tile of their own, in a second row. */
+    val hint: String? = null,
     val isActive: Boolean = false,
     val onClick: () -> Unit = {},
     val onLongClick: (() -> Unit)? = null,
@@ -464,7 +467,7 @@ private fun FenrirDetailActions(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            actions.forEach { action ->
+            actions.filter { it.hint == null }.forEach { action ->
                 val tint = if (action.isActive) coral else Color.White
                 androidx.compose.foundation.layout.Column(
                     modifier = Modifier
@@ -486,6 +489,32 @@ private fun FenrirDetailActions(
                         maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
+                }
+            }
+        }
+        val wide = actions.filter { it.hint != null }
+        if (wide.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                wide.forEach { action ->
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 62.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color.White.copy(alpha = 0.06f))
+                            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(16.dp))
+                            .combinedClickable(onClick = action.onClick, onLongClick = action.onLongClick)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(action.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+                        androidx.compose.foundation.layout.Column {
+                            Text(action.label, color = Color.White, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(action.hint.orEmpty(), color = Color(0xFFB9BCC8), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                 }
             }
         }

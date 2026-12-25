@@ -94,7 +94,8 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
     var reacting by remember(session) { mutableStateOf(false) }
     var note by remember(session) { mutableStateOf<Pair<PublicProfile?, String>?>(null) }
     // with the party, not with this screen: what you send goes out even when you leave the player right after
-    val talk = remember(session) { session.talk as? PartyTalkState ?: PartyTalkState(controller, session, session.scope).also { session.talk = it } }
+    val talk = remember(session) { session.talk as? PartyTalkState ?: PartyTalkState(controller, "party:${session.partyId}", session.scope).also { session.talk = it } }
+    val link = remember(session) { PartyLink(session) }
     var mode by remember(session) { mutableStateOf(TalkMode.Off) }
     var look by remember(session) { mutableStateOf(controller.chatLook()) }
     var wide by remember { mutableStateOf(800f) }
@@ -187,7 +188,7 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
     if (mode != TalkMode.Off) OnBack { mode = TalkMode.Off }
     Box(Modifier.matchParentSize().onSizeChanged { wide = it.width / density; high = it.height / density })
     if (mode == TalkMode.Chat) PartyChat(
-        session, talk, people, view.typing, look, onLook = { look = it; controller.saveChatLook(it) }, onClose = { session.markChatSeen(); mode = TalkMode.Off }, onCopy = { controller.copyText(it); said = "Copied" }, heightDp = if (room == PartyTalkRoom.ChatBelow) chatSize else high,
+        link, talk, people, view.typing, look, onLook = { look = it; controller.saveChatLook(it) }, onClose = { session.markChatSeen(); mode = TalkMode.Off }, onCopy = { controller.copyText(it); said = "Copied" }, heightDp = if (room == PartyTalkRoom.ChatBelow) chatSize else high,
         modifier = if (room == PartyTalkRoom.ChatBelow) Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(chatSize.dp).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
         else Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(chatSize.dp).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Vertical)),
     )
@@ -201,7 +202,7 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
             talk, people, look, if (look.over) view.typing else emptyList(), hold = state?.playing == false || besideRoom, right = look.right && !besideRoom && !show,
             top = if (controlsVisible && !besideRoom) 108 else if (mode == TalkMode.Thumbs) (if (upright) (wide * 9f / 16f + 8f).toInt() else 70) else 16,
         ) { session.markChatSeen(); mode = TalkMode.Answers }
-        PartyTalk(session, talk, mode, onMode = { mode = it }, canControl = view.canControl, playing = state?.playing == true, onNote = { said = it }, onListening = { listening = it }, widthDp = wide, upright = upright, keysDark = look.keys)
+        PartyTalk(link, talk, mode, onMode = { mode = it }, canControl = view.canControl, playing = state?.playing == true, onNote = { said = it }, onListening = { listening = it }, widthDp = wide, upright = upright, keysDark = look.keys)
         // top: something to decide, else what just happened
         val check = state?.readyCheck
         Column(Modifier.align(Alignment.TopCenter).padding(top = if (mode == TalkMode.Thumbs && !upright) 124.dp else 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -288,7 +289,7 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
     }
 }
 
-private val NameOverVideo = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black, blurRadius = 8f))
+internal val NameOverVideo = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black, blurRadius = 8f))
 
 private fun com.mugiverse.community.model.PartyNext.title(now: Int?): String = if (now == null || season == now) "Episode $episode" else "Season $season, episode $episode"
 
@@ -364,7 +365,7 @@ internal fun RailButton(icon: ImageVector, label: String, on: Boolean = false, o
 }
 
 @Composable
-private fun TopNote(who: PublicProfile?, text: String, action: (@Composable () -> Unit)? = null) {
+internal fun TopNote(who: PublicProfile?, text: String, action: (@Composable () -> Unit)? = null) {
     Row(
         Modifier.heightIn(min = 44.dp).clip(CommunityGlass.Pill).background(BarGlass).border(1.dp, BarRim, CommunityGlass.Pill)
             .padding(start = if (who != null) 6.dp else 18.dp, end = if (action != null) 6.dp else 18.dp, top = 5.dp, bottom = 5.dp),
