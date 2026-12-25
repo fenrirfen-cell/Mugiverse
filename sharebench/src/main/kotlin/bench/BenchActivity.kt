@@ -36,10 +36,10 @@ class BenchActivity : ComponentActivity() {
             override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink = sound.wrap(DefaultAudioSink.Builder(context).build())
         }
         return ExoPlayer.Builder(this).setRenderersFactory(f).build().apply {
-            setMediaItem(MediaItem.fromUri("android.resource://$packageName/${resources.getIdentifier("bench", "raw", "bench")}"))
+            setMediaItem(MediaItem.fromUri("asset:///bench.mp4"))
             repeatMode = Player.REPEAT_MODE_OFF
             addListener(object : Player.Listener {
-                override fun onPlayerError(error: PlaybackException) { Log.e("BENCH", "player error $error") }
+                override fun onPlayerError(error: PlaybackException) { Log.e("BENCH", "player error $error ${error.cause}") }
                 override fun onRenderedFirstFrame() { drawn++; Log.i("BENCH", "player drew a first frame ($drawn)") }
             })
             prepare(); play()
