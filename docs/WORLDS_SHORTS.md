@@ -205,3 +205,4 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
 - The phone's back button leaves full screen (`leaveBig`): small until the next video.
 - A player only counts as locked when nothing else was touched for 0.9 s after a skip (Forward then Back quickly looked like a refusal).
 - Tried on a copy of dramaexpress.net's player (labels read from the real page), not on the site in the app yet.
+- Between two episodes the video is gone for a moment ("here:0"). Beta 65 took that for leaving full screen while the page stayed full: bars stuck at the top and no Full button (owner's report). Since beta 66 only "full:0" ends it, the page repeats "full:1" when asked again, and our bar always shows outside full screen.

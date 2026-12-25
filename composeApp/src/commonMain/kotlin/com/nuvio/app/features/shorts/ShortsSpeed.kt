@@ -151,7 +151,9 @@ function race(d){var v=real(cur)?cur:find();
 door.onmessage=function(e){var m=String(e.data).split(':'),n=parseFloat(m[1]);if(!isFinite(n))return;
  if(m[0]==='rate'){var was=want;want=Math.min(4,Math.max(.25,n));var v=real(cur)?cur:find();if(v){fresh(v);if(!held&&(want!==1||was!==1))pace(v,want)}}
  if(m[0]==='scan'){race(n);return}
- if(m[0]==='full'){full=n>0;if(!full){shrink();return}var y=real(cur)?cur:find();if(!y)return;
+ if(m[0]==='full'){full=n>0;
+  // the app lost sight of the video between two episodes: tell it again
+  if(full&&big)say('full:1');if(!full){shrink();return}var y=real(cur)?cur:find();if(!y)return;
   // the button works on a paused video too
   if(n>1){fresh(y);asked=true;undo();grow(y)}else if(!y.paused){fresh(y);grow(y)}return}
  if(m[0]==='time'){clock='';told2=-1;mine();time(real(cur)?cur:find());return}

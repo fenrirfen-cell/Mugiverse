@@ -124,3 +124,4 @@ Watch Party in the player: one slim bar that hides with the controls, timing pan
 63: Library shelf names fit, Updates number counts every shelf, MugiTube update button (2026-12-24)
 64: MugiTube notifications from your YouTube bells, "Right away" with the YouTube app (2026-12-24)
 65: Shorts full screen has one bar, bars leave right away on unpause (2026-12-24)
+66: Shorts stays in full screen for the next episode, Full works again (2026-12-24)

@@ -107,6 +107,8 @@ internal class ShortsSpeedControl {
         private set
     /** You left the full screen with your phone's back button: small until the next video. */
     private var small = false
+    /** How long the video was that [small] is about. */
+    private var smallOf = 0
     var maySpeed by mutableStateOf(true)
         private set
     var maySkip by mutableStateOf(true)
@@ -152,7 +154,8 @@ internal class ShortsSpeedControl {
                 tell(line, wantsBig())
             }
             is ShortsSpeed.Said.Here ->
-                if (said.on) { if (current == null || !here) follow(line) } else if (line == current) { here = false; big = false; stopRace() }
+                if (said.on) { if (current == null || !here) follow(line) } // between two episodes the video is gone for a moment; the page says so itself when it's really over
+                else if (line == current) { here = false; stopRace() }
             is ShortsSpeed.Said.Playing -> {
                 if (said.on && line != current && !playing) follow(line)
                 if (line == current && playing != said.on) { playing = said.on; if (said.on) started = true else show(); changed?.invoke() }
@@ -170,9 +173,8 @@ internal class ShortsSpeedControl {
             is ShortsSpeed.Said.Full -> if (line == current || !said.on) big = said.on && ShortsStore.state.value.big
             is ShortsSpeed.Said.Holding -> { holding = said.on; if (said.on) hide() }
             is ShortsSpeed.Said.Time -> if (line == current) {
-                val was = time
                 time = said
-                if (small && was != null && kotlin.math.abs(was.of - said.of) > 1) { small = false; tell(line, wantsBig()) }
+                if (small && kotlin.math.abs(smallOf - said.of) > 1) { small = false; tell(line, wantsBig()) }
             }
             is ShortsSpeed.Said.Bar -> if (line == current) bar = said.kind
             is ShortsSpeed.Said.Picked -> if (line == current) { val on = shown; pick(said.speed); if (on) show() }
@@ -182,6 +184,8 @@ internal class ShortsSpeedControl {
 
     private fun follow(line: JavaScriptReplyProxy) {
         stopRace()
+        // another part of the page: it says itself whether its video fills the screen
+        if (line != current) big = false
         current = line
         here = true
         maySpeed = true; maySkip = true
@@ -196,6 +200,7 @@ internal class ShortsSpeedControl {
     /** Your phone's back button: the page again, for this video. */
     fun leaveBig() {
         small = true
+        smallOf = time?.of ?: 0
         big = false
         lines.toList().forEach { tell(it, "full:0") }
     }
@@ -266,7 +271,8 @@ internal fun ShortsSpeedLayer(control: ShortsSpeedControl, wide: Boolean, onTall
         if (control.shown && control.playing && control.moved == null && control.sliding == null) { delay(if (control.started) 400 else if (control.choosing) 7_000 else 2_500); control.hide() }
     }
     val over = wide || control.big
-    val here = control.here && control.shown && control.bar != 2
+    // outside full screen always: Full is in it
+    val here = control.here && control.shown && (control.bar != 2 || !over)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // a phone on its side: no names under the buttons, so the picture keeps its room
         val low = maxHeight < 480.dp
