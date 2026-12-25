@@ -183,6 +183,9 @@ private class AndroidEars(private val context: Context, private val words: (Stri
 }
 
 @Composable
+actual fun OnBack(onBack: () -> Unit) = androidx.activity.compose.BackHandler(onBack = onBack)
+
+@Composable
 actual fun rememberSpellings(word: String?): List<String> {
     val context = LocalContext.current
     var found by remember { mutableStateOf<Pair<String, List<String>>?>(null) }

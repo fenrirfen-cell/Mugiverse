@@ -178,7 +178,7 @@ internal fun PlayerScreenRuntime.BindFriendsEffects() {
     val catalog by produceState<Pair<String?, Boolean?>?>(null, parentMetaId, parentMetaType) { value = friendsCatalog() }
     val c = catalog ?: return
     val partyEpisode by hook.episode.collectAsState()
-    val matches = androidx.compose.runtime.remember(partyEpisode, c, activeSeasonNumber, activeEpisodeNumber) { hook.matches(c.first, activeSeasonNumber, activeEpisodeNumber) }
+    val matches = hook.matches(c.first, activeSeasonNumber, activeEpisodeNumber) // looked at again when partyEpisode changes
     // which episode this player and the party were last on together: null = they never were
     var together by androidx.compose.runtime.remember(parentMetaId) { androidx.compose.runtime.mutableStateOf<Pair<Int, Int>?>(null) }
     LaunchedEffect(matches, partyEpisode, activeSeasonNumber, activeEpisodeNumber) {

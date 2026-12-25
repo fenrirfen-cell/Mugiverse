@@ -50,7 +50,7 @@ fun interface PartySocketOpener {
 class WatchPartySession(
     val partyId: String,
     private val opener: PartySocketOpener,
-    private val scope: CoroutineScope,
+    internal val scope: CoroutineScope,
     private val timeSource: TimeSource = TimeSource.Monotonic,
 ) {
     data class View(
@@ -83,6 +83,9 @@ class WatchPartySession(
         val isHost: Boolean get() = you != null && state?.host == you
         val canControl: Boolean get() = isHost || state?.everyoneControls == true
     }
+
+    /** The chat over the show (ui/PartyTalk.kt): lives as long as the party, so the small window or another episode loses nothing. */
+    internal var talk: Any? = null
 
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
     private val _view = MutableStateFlow(View())
@@ -213,7 +216,7 @@ class WatchPartySession(
         }
         // right after the change everyone still says "paused" about the old episode
         val waited = since.elapsedNow().inWholeMilliseconds
-        if (waited < 4_000L || snapshot.isLoading) return
+        if (snapshot.isLoading || waited < 4_000L && v.waitingFor.orEmpty().isNotEmpty()) return
         val late = v.waitingFor.orEmpty().filter { id -> v.presence.firstOrNull { it.id == id }?.let { it.status != "paused" && it.status != "ready" && it.status != "unsupported" } == true }
         if (late.isEmpty() || waited > GATHER_MS) startNow() else if (late != v.waitingFor) _view.update { it.copy(waitingFor = late) }
     }
@@ -235,8 +238,8 @@ class WatchPartySession(
         if (v.ended || !v.connected) return false
         if (!v.canControl) {
             if (lastAsk?.elapsedNow()?.inWholeMilliseconds?.let { it < ASK_EVERY_MS } == true) return false
-            lastAsk = timeSource.markNow()
             if (!stamps) return false // an older server doesn't know this yet
+            lastAsk = timeSource.markNow()
             send(buildJsonObject { put("t", "ask"); put("what", what) })
             return true
         }
@@ -500,10 +503,12 @@ class WatchPartySession(
 
     private suspend fun connectLoop() {
         var attempt = 0
+        var steady = { false }
         while (scope.isActive) {
             try {
                 opener.open("/v1/parties/$partyId/live") {
-                    attempt = 0
+                    val opened = timeSource.markNow()
+                    steady = { opened.elapsedNow().inWholeMilliseconds > 10_000L }
                     clock.reset()
                     pendingSync.clear()
                     _view.update { it.copy(connected = true, notice = null) }
@@ -549,6 +554,9 @@ class WatchPartySession(
             }
             _view.update { it.copy(connected = false) }
             if (_view.value.ended || _view.value.removed) return
+            // a server that lets us in and drops us right away gets longer and longer pauses too
+            if (steady()) attempt = 0
+            steady = { false }
             attempt++
             delay(minOf(10_000L, 300L shl minOf(attempt - 1, 6)) + Random.nextLong(0, 300))
         }

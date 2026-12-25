@@ -43,7 +43,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -60,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mugiverse.community.model.PublicProfile
+import com.mugiverse.community.party.OnBack
 import com.mugiverse.community.party.PartyTyping
 import com.mugiverse.community.party.SyncStatus
 import com.mugiverse.community.party.WatchPartySession
@@ -89,8 +89,8 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
     var panel by remember(session) { mutableStateOf(false) }
     var reacting by remember(session) { mutableStateOf(false) }
     var note by remember(session) { mutableStateOf<Pair<PublicProfile?, String>?>(null) }
-    val scope = rememberCoroutineScope()
-    val talk = remember(session) { PartyTalkState(controller, session, scope) }
+    // with the party, not with this screen: what you send goes out even when you leave the player right after
+    val talk = remember(session) { session.talk as? PartyTalkState ?: PartyTalkState(controller, session, session.scope).also { session.talk = it } }
     var mode by remember(session) { mutableStateOf(TalkMode.Off) }
     var look by remember(session) { mutableStateOf(controller.chatLook()) }
     var wide by remember { mutableStateOf(800f) }
@@ -176,6 +176,8 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
     // the bar stays while its panel is open, so the player hiding its controls doesn't take it away
     val show = (controlsVisible || panel || reacting) && !view.ended && mode == TalkMode.Off
 
+    // back closes the chat, not the show
+    if (mode != TalkMode.Off) OnBack { mode = TalkMode.Off }
     Box(Modifier.matchParentSize().onSizeChanged { wide = it.width / density; high = it.height / density })
     if (mode == TalkMode.Chat) PartyChat(
         session, talk, people, view.typing, look, onLook = { look = it; controller.saveChatLook(it) }, onClose = { session.markChatSeen(); mode = TalkMode.Off }, onCopy = { controller.copyText(it); said = "Copied" },
@@ -185,11 +187,12 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
     Box(Modifier.matchParentSize().padding(end = if (room == PartyTalkRoom.ChatBeside) chatSize.dp else 0.dp).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))) {
         // while the player's own title and buttons show, the messages sit below them
         val besideRoom = mode != TalkMode.Off // the answers, the mic and the keys sit at the right
-        if (look.over && mode != TalkMode.Chat) PartyMessages(
-            talk, people, look, view.typing, hold = state?.playing == false || besideRoom, right = look.right && !besideRoom && !show,
+        LaunchedEffect(look.over) { talk.quiet = !look.over }
+        if (mode != TalkMode.Chat) PartyMessages(
+            talk, people, look, if (look.over) view.typing else emptyList(), hold = state?.playing == false || besideRoom, right = look.right && !besideRoom && !show,
             top = if (controlsVisible && !besideRoom) 108 else if (mode == TalkMode.Thumbs) (if (upright) (wide * 9f / 16f + 8f).toInt() else 70) else 16,
         ) { session.markChatSeen(); mode = TalkMode.Answers }
-        PartyTalk(session, talk, mode, onMode = { mode = it }, canControl = view.canControl, onNote = { said = it }, onListening = { listening = it }, widthDp = wide, upright = upright)
+        PartyTalk(session, talk, mode, onMode = { mode = it }, canControl = view.canControl, playing = state?.playing == true, onNote = { said = it }, onListening = { listening = it }, widthDp = wide, upright = upright)
         // top: something to decide, else what just happened
         val check = state?.readyCheck
         Column(Modifier.align(Alignment.TopCenter).padding(top = if (mode == TalkMode.Thumbs && !upright) 124.dp else 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {

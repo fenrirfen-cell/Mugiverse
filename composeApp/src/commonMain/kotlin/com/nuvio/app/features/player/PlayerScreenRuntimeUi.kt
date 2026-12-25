@@ -159,7 +159,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             .padding(end = partyPanelInset)
             // the show stays above the keyboard, and above a chat below it
             .then(
-                when (friendsTalk) {
+                if (fold != null) Modifier else when (friendsTalk) { // half open: the chat is on the lower half already
                     com.nuvio.app.friends.FriendsTalk.Keyboard, com.nuvio.app.friends.FriendsTalk.ChatBeside -> Modifier.imePadding()
                     com.nuvio.app.friends.FriendsTalk.ChatBelow ->
                         if (isInPip) Modifier else Modifier.padding(bottom = friendsChatDp.dp).windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(androidx.compose.foundation.layout.WindowInsetsSides.Top)) // below the camera
@@ -250,7 +250,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     playWhenReady = shouldPlay,
                     initialPositionMs = activeInitialPositionMs.takeIf { it > 0L },
                     initialPositionRequestKey = initialPositionRequestKey,
-                    resizeMode = if (partyPanelInset > 0.dp || friendsTalk == com.nuvio.app.friends.FriendsTalk.ChatBelow || friendsTalk == com.nuvio.app.friends.FriendsTalk.Keyboard) PlayerResizeMode.Fit // the whole video, never cut else resizeMode,
+                    resizeMode = if (partyPanelInset > 0.dp || friendsTalk == com.nuvio.app.friends.FriendsTalk.ChatBelow || friendsTalk == com.nuvio.app.friends.FriendsTalk.Keyboard) PlayerResizeMode.Fit else resizeMode, // chatting: the whole video, never cut
                     playbackEngine = playbackEngineOverride ?: resolvedAutoEngine,
                     onInitialPositionHandled = { key, handled ->
                         if (active.value && playbackKey == activePlaybackKey && key == currentInitialPositionRequestKey()) {
@@ -345,7 +345,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         )
         if (!isInPip) RenderFriends(controlsVisible && !playerControlsLocked) // MugiVerse Friends: the party bar, with the player's controls
         // MugiVerse timer: comes and goes with the controls; see-through while one is running
-        if (!isInPip) com.nuvio.app.mugi.timer.MugiTimerFloat(menuVisible = controlsVisible && !playerControlsLocked && !isPanelOpen, reading = false)
+        if (!isInPip) com.nuvio.app.mugi.timer.MugiTimerFloat(menuVisible = controlsVisible && !playerControlsLocked && !isPanelOpen && friendsTalk == com.nuvio.app.friends.FriendsTalk.None, reading = false)
         val timersEnded by com.nuvio.app.mugi.timer.MugiTimer.ended.collectAsStateWithLifecycle()
         val endedBefore = remember { timersEnded }
         LaunchedEffect(timersEnded) {

@@ -147,6 +147,8 @@ internal class PartyTalkState(private val controller: CommunityController, priva
                 show(m)
             }
         }
+        // a long time away: there can be more
+        if (page.posts.size >= 20 && newest != null && newest > from) refresh(you)
     }
 
     private fun keep(m: ShownMessage) {
@@ -154,8 +156,12 @@ internal class PartyTalkState(private val controller: CommunityController, priva
         while (history.size > 100) history.removeAt(0)
     }
 
+    /** Messages over the show are switched off: only something that wasn't sent still shows. */
+    var quiet = false
+        set(on) { field = on; if (on) shown.removeAll { !it.failed } }
+
     private fun show(m: ShownMessage) {
-        if (m in shown) return
+        if (m in shown || quiet && !m.failed) return
         shown.add(m)
         while (shown.size > 3) shown.removeAt(0)
     }
@@ -258,7 +264,7 @@ internal fun typingLine(names: List<String>): String? = when (names.size) {
 /** Chatting without the keyboard over the show (owner-approved mockup, Dec 25). */
 @Composable
 internal fun BoxScope.PartyTalk(
-    session: WatchPartySession, talk: PartyTalkState, mode: TalkMode, onMode: (TalkMode) -> Unit, canControl: Boolean,
+    session: WatchPartySession, talk: PartyTalkState, mode: TalkMode, onMode: (TalkMode) -> Unit, canControl: Boolean, playing: Boolean,
     onNote: (String) -> Unit, onListening: (Boolean) -> Unit, widthDp: Float, upright: Boolean,
 ) {
     var heard by remember(session) { mutableStateOf("") }
@@ -285,6 +291,14 @@ internal fun BoxScope.PartyTalk(
         },
     )
     DisposableEffect(ears) { onDispose { onListening(false) } }
+    // closed with the back button while the mic was on: stop listening, send nothing, and give the show its sound back
+    LaunchedEffect(mode) {
+        if (mode == TalkMode.Mic) return@LaunchedEffect
+        ears?.cancel()
+        onListening(false)
+        ready = null
+        heard = ""
+    }
     LaunchedEffect(ready) {
         val text = ready ?: return@LaunchedEffect
         delay(CANCEL_MS)
@@ -328,7 +342,7 @@ internal fun BoxScope.PartyTalk(
                         if (!canControl) onNote(if (ok) asked else "You just asked. Give them a moment")
                         close()
                     }
-                    Answer("Pause", Icons.Rounded.Pause) { wish(WatchPartySession.ASK_PAUSE, "Asked the host to pause") }
+                    if (playing) Answer("Pause", Icons.Rounded.Pause) { wish(WatchPartySession.ASK_PAUSE, "Asked the host to pause") }
                     Answer("Back 10 sec", Icons.Rounded.Replay) { wish(WatchPartySession.ASK_BACK, "Asked the host to go back") }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

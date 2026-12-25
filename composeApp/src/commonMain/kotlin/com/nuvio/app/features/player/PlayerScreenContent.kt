@@ -121,7 +121,7 @@ internal fun PlayerScreenContent(args: PlayerScreenArgs) {
         )
         // MugiVerse Friends: the party chat beside the show takes its place the same way
         val friendsInset by animateDpAsState(
-            targetValue = if (runtime.friendsTalk == com.nuvio.app.friends.FriendsTalk.ChatBeside && !isInPip) runtime.friendsChatDp.dp else 0.dp,
+            targetValue = if (runtime.friendsTalk == com.nuvio.app.friends.FriendsTalk.ChatBeside && !isInPip && LocalFold.current == null) runtime.friendsChatDp.dp else 0.dp,
             animationSpec = tween(220), label = "friendsInset",
         )
         val partyPanelInset = maxOf(if (dockPartyPanel) animatedPartyPanelInset else 0.dp, friendsInset)
