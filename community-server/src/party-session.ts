@@ -185,6 +185,12 @@ export function apply(state: PlaybackState, from: string, msg: Record<string, un
       return { broadcast: { t: "reaction", from, emoji: msg.emoji, serverMs: now } };
     }
 
+    // Someone who can't control playback would like the host to pause or go back. It changes nothing by itself.
+    case "ask": {
+      if (msg.what !== "pause" && msg.what !== "back") return error("bad_ask", "Unknown request.");
+      return { broadcast: { t: "ask", from, what: msg.what, serverMs: now } };
+    }
+
     default:
       return error("bad_message", "Unknown message.");
   }

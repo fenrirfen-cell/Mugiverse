@@ -173,10 +173,25 @@ internal fun PlayerScreenRuntime.BindFriendsEffects() {
     }
 }
 
+/** Chatting over the video: the player's own buttons go away, and the show is quiet while the mic listens. */
+private fun PlayerScreenRuntime.onFriendsTalk(talk: com.nuvio.app.friends.FriendsTalk) {
+    val listening = talk == com.nuvio.app.friends.FriendsTalk.Listening
+    if (listening != FriendsBridge.listening) {
+        FriendsBridge.listening = listening
+        playerController?.setMuted(listening)
+    }
+    if (talk != com.nuvio.app.friends.FriendsTalk.None) controlsVisible = false
+    friendsTalk = talk
+}
+
+/** Subtitles above the thumb keys while typing (the person's own setting isn't changed). */
+internal fun PlayerScreenRuntime.subtitleStyleNow(): SubtitleStyleState =
+    if (friendsTalk == com.nuvio.app.friends.FriendsTalk.Keys) subtitleStyle.copy(bottomOffset = maxOf(subtitleStyle.bottomOffset, 460)) else subtitleStyle
+
 /** People, reactions, chat and timing over the video, while in a party. */
 @Composable
 internal fun BoxScope.RenderFriends(controlsVisible: Boolean) {
     val hook = FriendsBridge.hook ?: return
     val inParty by hook.inParty.collectAsState()
-    if (inParty) hook.Overlay(Modifier.fillMaxSize(), controlsVisible)
+    if (inParty) hook.Overlay(Modifier.fillMaxSize(), controlsVisible) { talk -> onFriendsTalk(talk) }
 }

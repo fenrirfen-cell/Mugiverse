@@ -267,8 +267,9 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         subtitleAutoSyncState = SubtitleAutoSyncUiState()
     }
 
-    LaunchedEffect(playerController, subtitleStyle) {
-        playerController?.applySubtitleStyle(subtitleStyle)
+    val shownSubtitleStyle = subtitleStyleNow()
+    LaunchedEffect(playerController, shownSubtitleStyle) {
+        playerController?.applySubtitleStyle(shownSubtitleStyle)
     }
 
     val subtitlePreferenceKey = listOf(

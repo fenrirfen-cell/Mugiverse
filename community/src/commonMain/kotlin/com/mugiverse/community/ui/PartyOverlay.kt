@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -34,11 +36,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,15 +76,33 @@ internal fun clockTime(ms: Long): String {
  * Watch Party over the video (owner-approved mockup, Dec 21): one slim bar at the right with the people and their sync
  * dot, reactions and chat. It comes and goes with the player's own controls; while you just watch there are only short
  * notes ("testluffy paused") and floating reactions. Tapping the people opens timing.
+ *
+ * The chat button opens the ready answers (PartyTalk.kt); [onTalk] tells the player how much room chatting needs.
  */
 @Composable
-fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPartySession, controlsVisible: Boolean, onOpenChat: () -> Unit) {
+fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPartySession, controlsVisible: Boolean, onOpenChat: () -> Unit, onTalk: (PartyTalkRoom) -> Unit) {
     val view by session.view.collectAsState()
     val chatSeen by session.chatSeen.collectAsState()
     var people by remember(session) { mutableStateOf<Map<String, PublicProfile>>(emptyMap()) }
     var panel by remember(session) { mutableStateOf(false) }
     var reacting by remember(session) { mutableStateOf(false) }
     var note by remember(session) { mutableStateOf<Pair<PublicProfile?, String>?>(null) }
+    val scope = rememberCoroutineScope()
+    val talk = remember(session) { PartyTalkState(controller, session, scope) }
+    var mode by remember(session) { mutableStateOf(TalkMode.Off) }
+    var listening by remember(session) { mutableStateOf(false) }
+    val room = when {
+        listening -> PartyTalkRoom.Listening
+        mode == TalkMode.Off -> PartyTalkRoom.None
+        mode == TalkMode.Thumbs -> PartyTalkRoom.Keys
+        mode == TalkMode.Keyboard -> PartyTalkRoom.Keyboard
+        else -> PartyTalkRoom.Side
+    }
+    val tell by rememberUpdatedState(onTalk)
+    LaunchedEffect(room) { tell(room) }
+    DisposableEffect(session) { onDispose { tell(PartyTalkRoom.None) } }
+    LaunchedEffect(session, view.chatVersion, view.connected, view.you) { if (view.connected && view.you != null) talk.refresh(view.you) }
+    LaunchedEffect(view.ended) { if (view.ended) mode = TalkMode.Off }
     val ids = view.presence.map { it.id }.toSet()
     LaunchedEffect(session, ids) {
         if (ids.any { it !in people }) runCatching { controller.call { it.party(session.partyId) } }.onSuccess { p -> people = p.profiles.associateBy { it.id } }
@@ -109,6 +132,19 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
         note = null
     }
 
+    // a short word from the chat ("Asked the host to pause")
+    var said by remember(session) { mutableStateOf<String?>(null) }
+    LaunchedEffect(said) {
+        if (said == null) return@LaunchedEffect
+        delay(3_000)
+        said = null
+    }
+    LaunchedEffect(view.ask?.id) {
+        val ask = view.ask ?: return@LaunchedEffect
+        delay(10_000)
+        session.dropAsk(ask.id)
+    }
+
     val others = view.presence.filter { it.id != view.you }
     val hostName = state?.host?.let { people[it]?.handle }
     val synced = view.connected && view.behindMs == null && view.syncStatus == SyncStatus.InSync
@@ -123,15 +159,24 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
         else -> null
     }
     // the bar stays while its panel is open, so the player hiding its controls doesn't take it away
-    val show = (controlsVisible || panel || reacting) && !view.ended
+    val show = (controlsVisible || panel || reacting) && !view.ended && mode == TalkMode.Off
 
-    Box(Modifier.matchParentSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+    Box(Modifier.matchParentSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))) {
+        // while the player's own title and buttons show, the messages sit below them
+        PartyMessages(talk, people, hold = state?.playing == false || mode != TalkMode.Off, top = if (controlsVisible && mode == TalkMode.Off) 108 else if (mode == TalkMode.Thumbs) 70 else 16) { session.markChatSeen(); mode = TalkMode.Answers }
+        PartyTalk(session, talk, mode, onMode = { mode = it }, canControl = view.canControl, onNote = { said = it }, onListening = { listening = it }, onOpenChat = onOpenChat)
         // top: something to decide, else what just happened
         val check = state?.readyCheck
-        Column(Modifier.align(Alignment.TopCenter).padding(top = 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.align(Alignment.TopCenter).padding(top = if (mode == TalkMode.Thumbs) 124.dp else 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when {
                 check != null && view.you !in check.ready && !view.ended -> TopNote(null, "Ready to watch?") { MainButton("I'm ready", compact = true) { session.answerReady(true) } }
                 view.behindMs != null && view.unsupported == null -> TopNote(null, problem ?: "") { MainButton("Catch up", compact = true) { session.rejoin() } }
+                view.ask != null -> view.ask?.let { a ->
+                    TopNote(people[a.from], "${people[a.from]?.handle ?: "Your friend"} wants to ${if (a.what == WatchPartySession.ASK_PAUSE) "pause" else "go back 10 sec"}") {
+                        MainButton(if (a.what == WatchPartySession.ASK_PAUSE) "Pause" else "Go back", compact = true) { session.grantAsk() }
+                    }
+                }
+                said != null -> TopNote(null, said ?: "")
                 note != null -> note?.let { (who, text) -> TopNote(who, text) }
                 !view.connected || view.ended || view.waitingForHost -> TopNote(null, problem ?: "")
             }
@@ -165,7 +210,7 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
                     Box(Modifier.width(26.dp).height(1.dp).background(Color(0x29FFFFFF)))
                     RailButton(Icons.Rounded.SentimentSatisfied, "React", on = reacting) { reacting = !reacting; panel = false }
                     Box {
-                        RailButton(Icons.Rounded.ChatBubbleOutline, if (view.chatVersion > chatSeen) "Party chat, new messages" else "Party chat") { session.markChatSeen(); onOpenChat() }
+                        RailButton(Icons.Rounded.ChatBubbleOutline, if (view.chatVersion > chatSeen) "Party chat, new messages" else "Party chat") { session.markChatSeen(); panel = false; reacting = false; mode = TalkMode.Answers }
                         if (view.chatVersion > chatSeen) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(10.dp).clip(CircleShape).background(FriendsLook.Accent))
                     }
                 }
@@ -181,6 +226,9 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
         }
     }
 }
+
+/** How much of the player chatting needs right now. */
+enum class PartyTalkRoom { None, Side, Listening, Keys, Keyboard }
 
 @Composable
 internal fun RailButton(icon: ImageVector, label: String, on: Boolean = false, onClick: () -> Unit) {

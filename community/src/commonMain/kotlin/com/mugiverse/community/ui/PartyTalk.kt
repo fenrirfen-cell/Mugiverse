@@ -1,0 +1,441 @@
+package com.mugiverse.community.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mugiverse.community.api.CommunityException
+import com.mugiverse.community.model.NewPost
+import com.mugiverse.community.model.PublicProfile
+import com.mugiverse.community.party.PartyTyping
+import com.mugiverse.community.party.WatchPartySession
+import com.mugiverse.community.party.rememberPhoneEars
+import com.mugiverse.community.party.rememberSpellings
+import com.mugiverse.community.state.CommunityController
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** What the chat over the show is doing. */
+internal enum class TalkMode { Off, Answers, Mic, Thumbs, Keyboard }
+
+/** One message over the show. */
+internal class ShownMessage(val key: String, val from: String?, val text: String, failed: Boolean = false) {
+    var failed by mutableStateOf(failed)
+}
+
+/**
+ * The party's messages while the show plays: new ones only (nothing old is played again when you join or come back), at
+ * most three, gone by themselves. Sending shows at once and says so when it didn't arrive.
+ */
+internal class PartyTalkState(private val controller: CommunityController, private val session: WatchPartySession, private val scope: CoroutineScope) {
+    val shown = mutableStateListOf<ShownMessage>()
+    var lastFromFriend by mutableStateOf<String?>(null)
+        private set
+    private val roomId = "party:${session.partyId}"
+    private var seen: Long? = null
+    private var count = 0
+
+    /** Reads what's new. The first time it only remembers where the chat is. */
+    suspend fun refresh(you: String?) {
+        val from = seen
+        val page = try {
+            controller.call { if (from == null) it.posts(roomId, limit = 1) else it.posts(roomId, after = from, limit = 20) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return // the next message tries again
+        }
+        val newest = page.posts.maxOfOrNull { it.seq }
+        if (from == null) {
+            seen = newest ?: 0L
+            return
+        }
+        seen = maxOf(from, newest ?: from)
+        page.posts.sortedBy { it.seq }.forEach { p ->
+            val text = p.body?.takeIf { it.isNotBlank() && p.removed == null } ?: return@forEach
+            if (p.author == you) return@forEach // shown when you sent it
+            lastFromFriend = text
+            show(ShownMessage("p${p.id}", p.author, text))
+        }
+    }
+
+    private fun show(m: ShownMessage) {
+        shown.add(m)
+        while (shown.size > 3) shown.removeAt(0)
+    }
+
+    fun hide(m: ShownMessage) { shown.remove(m) }
+
+    fun send(text: String) {
+        val body = PartyTyping.toSend(text)
+        if (body.isEmpty()) return
+        val m = ShownMessage("m${++count}", null, body)
+        show(m)
+        deliver(m)
+    }
+
+    fun retry(m: ShownMessage) {
+        m.failed = false
+        deliver(m)
+    }
+
+    private fun deliver(m: ShownMessage) {
+        scope.launch {
+            try {
+                try {
+                    controller.call { it.post(roomId, NewPost(body = m.text)) }
+                } catch (e: CommunityException) {
+                    val wait = e.retryAfterMs
+                    if (e.code != "slow_down" || wait == null || wait > 10_000) throw e
+                    delay(wait + 100)
+                    controller.call { it.post(roomId, NewPost(body = m.text)) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                m.failed = true
+                if (m !in shown) show(m)
+            }
+        }
+    }
+}
+
+/** Messages at the top left. Tapping one opens the ready answers. */
+@Composable
+internal fun BoxScope.PartyMessages(talk: PartyTalkState, people: Map<String, PublicProfile>, hold: Boolean, top: Int, onTap: () -> Unit) {
+    Column(Modifier.align(Alignment.TopStart).padding(start = 18.dp, top = top.dp).widthIn(max = 330.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        talk.shown.forEach { m ->
+            androidx.compose.runtime.key(m.key) {
+                val waiting = hold || m.failed
+                LaunchedEffect(waiting) {
+                    if (waiting) return@LaunchedEffect
+                    delay(PartyTyping.showsForMs(m.text))
+                    talk.hide(m)
+                }
+                Row(
+                    Modifier.clickable(role = Role.Button) { if (m.failed) talk.retry(m) else onTap() },
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    m.from?.let { PresetAvatar(people[it]?.avatar ?: "avatar_01", 32.dp) }
+                    Column(Modifier.clip(RoundedCornerShape(18.dp)).background(if (m.from == null) Color(0xD9144A5B) else BarGlass).padding(horizontal = 13.dp, vertical = 7.dp)) {
+                        Text(m.text, color = CommunityGlass.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (m.failed) Text("Not sent. Tap to try again", color = CommunityGlass.Warning, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Chatting without the keyboard over the show (owner-approved mockup, Dec 25). */
+@Composable
+internal fun BoxScope.PartyTalk(
+    session: WatchPartySession, talk: PartyTalkState, mode: TalkMode, onMode: (TalkMode) -> Unit, canControl: Boolean,
+    onNote: (String) -> Unit, onListening: (Boolean) -> Unit, onOpenChat: () -> Unit,
+) {
+    var line by remember(session) { mutableStateOf("") }
+    var heard by remember(session) { mutableStateOf("") }
+    var ready by remember(session) { mutableStateOf<String?>(null) } // heard, sent in a moment
+    var touched by remember { mutableStateOf(0) }
+    val now by rememberUpdatedState(mode)
+
+    fun close() { ready = null; heard = ""; onMode(TalkMode.Off) }
+    fun send(text: String) { talk.send(text); close() }
+
+    val ears = rememberPhoneEars(
+        onWords = { text, done ->
+            if (now == TalkMode.Mic) {
+                heard = PartyTyping.heard(text)
+                if (done) { onListening(false); ready = heard }
+            }
+        },
+        onProblem = { said ->
+            onListening(false)
+            heard = ""
+            // can come in the same moment the mic was pressed, before the screen changed
+            if (now == TalkMode.Mic || now == TalkMode.Answers) onMode(TalkMode.Answers)
+            if (said.isNotEmpty()) onNote(said)
+        },
+    )
+    DisposableEffect(ears) { onDispose { onListening(false) } }
+    LaunchedEffect(ready) {
+        val text = ready ?: return@LaunchedEffect
+        delay(CANCEL_MS)
+        ready = null
+        send(text)
+    }
+    // the answers close by themselves; what you typed never does
+    LaunchedEffect(mode, touched, line.isEmpty()) {
+        if (mode == TalkMode.Answers || (mode == TalkMode.Thumbs || mode == TalkMode.Keyboard) && line.isEmpty()) {
+            delay(if (mode == TalkMode.Answers) 7_000 else 12_000)
+            close()
+        }
+    }
+
+    // a tap next to the buttons: closes the answers, and does nothing between the keys (the player never gets it)
+    if (mode != TalkMode.Off) Box(Modifier.matchParentSize().pointerInput(mode) {
+        awaitEachGesture {
+            awaitFirstDown().consume()
+            if (waitForUpOrCancellation() != null && mode == TalkMode.Answers) close()
+        }
+    })
+    when (mode) {
+        TalkMode.Off -> Unit
+        TalkMode.Answers, TalkMode.Mic -> {
+            if (mode == TalkMode.Mic) Row(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 92.dp).widthIn(max = 460.dp).clip(CommunityGlass.Pill).background(Color(0xF208142A)).border(1.dp, BarRim, CommunityGlass.Pill)
+                    .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text(heard.ifEmpty { "Listening…" }, Modifier.weight(1f, fill = false), color = CommunityGlass.Text, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Box(
+                    Modifier.heightIn(min = 44.dp).clip(CommunityGlass.Pill).background(Color(0x24FFFFFF)).clickable(role = Role.Button) { ears?.cancel(); onListening(false); close() }.padding(horizontal = 18.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text("Cancel", color = CommunityGlass.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+            }
+            Column(Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, top = 14.dp, bottom = 14.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (mode == TalkMode.Answers) Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PartyTyping.answers(talk.lastFromFriend).forEach { a -> Answer(a, null) { send(a) } }
+                    fun wish(what: String, asked: String) {
+                        val ok = session.wish(what)
+                        if (!canControl) onNote(if (ok) asked else "You just asked. Give them a moment")
+                        close()
+                    }
+                    Answer("Pause", Icons.Rounded.Pause) { wish(WatchPartySession.ASK_PAUSE, "Asked the host to pause") }
+                    Answer("Back 10 sec", Icons.Rounded.Replay) { wish(WatchPartySession.ASK_BACK, "Asked the host to go back") }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val still = if (mode == TalkMode.Answers) Modifier else Modifier.alpha(0f) // the mic mustn't move under the finger
+                    Box(still) { RoundKey(Icons.Rounded.ChatBubbleOutline, "All messages") { if (mode == TalkMode.Answers) { close(); onOpenChat() } } }
+                    if (ears != null) Box(
+                        Modifier.size(52.dp).clip(CircleShape).background(FriendsLook.MainButton)
+                            .semantics { role = Role.Button; contentDescription = "Hold and talk" }
+                            .pointerInput(ears) {
+                                awaitEachGesture {
+                                    awaitFirstDown().consume()
+                                    ready = null
+                                    heard = ""
+                                    onMode(TalkMode.Mic)
+                                    onListening(true)
+                                    ears.start()
+                                    // until the finger lifts, also when it slides off the button
+                                    while (awaitPointerEvent().changes.any { it.pressed }) Unit
+                                    ears.stop()
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Rounded.Mic, contentDescription = null, tint = FriendsLook.Ink, modifier = Modifier.size(26.dp)) }
+                    Box(still) { RoundKey(Icons.Rounded.Keyboard, "Type") { if (mode == TalkMode.Answers) onMode(TalkMode.Thumbs) } }
+                }
+            }
+        }
+        TalkMode.Thumbs -> ThumbKeys(
+            line, onLine = { line = it; touched++ }, onSend = { if (line.isNotBlank()) { talk.send(line); line = "" }; close() },
+            onKeyboard = { onMode(TalkMode.Keyboard) }, onClose = { close() },
+        )
+        TalkMode.Keyboard -> {
+            val focus = remember { FocusRequester() }
+            LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+            val done = { if (line.isNotBlank()) { talk.send(line); line = "" }; close() }
+            Box(Modifier.align(Alignment.BottomCenter).imePadding().padding(horizontal = 18.dp, vertical = 8.dp).widthIn(max = 620.dp)) {
+                TypedLine {
+                    BasicTextField(
+                        value = line, onValueChange = { line = it.take(PartyTyping.MAX_LINE); touched++ }, singleLine = true,
+                        textStyle = TextStyle(color = CommunityGlass.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold), cursorBrush = SolidColor(FriendsLook.Accent),
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { done() }),
+                        modifier = Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = "Message" },
+                    )
+                    RoundKey(Icons.Rounded.Close, "Close", 40) { close() }
+                    RoundKey(Icons.AutoMirrored.Rounded.Send, "Send", 40) { done() }
+                }
+            }
+        }
+    }
+}
+
+private const val CANCEL_MS = 2_500L
+
+@Composable
+private fun TypedLine(content: @Composable RowScope.() -> Unit) {
+    Row(
+        Modifier.heightIn(min = 52.dp).clip(CommunityGlass.Pill).background(Color(0xEE08142A)).border(1.dp, Color(0x55A6EBFF), CommunityGlass.Pill).padding(start = 20.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), content = content,
+    )
+}
+
+@Composable
+private fun Answer(text: String, icon: ImageVector?, onClick: () -> Unit) {
+    Row(
+        Modifier.heightIn(min = 46.dp).clip(CommunityGlass.Pill).background(Color(0xE608142A)).border(1.dp, if (icon != null) FriendsLook.Accent else BarRim, CommunityGlass.Pill)
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (icon != null) Icon(icon, contentDescription = null, tint = FriendsLook.Accent, modifier = Modifier.size(21.dp))
+        Text(text, color = if (icon != null) FriendsLook.AccentSoft else CommunityGlass.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun RoundKey(icon: ImageVector, label: String, size: Int = 52, onClick: () -> Unit) {
+    Box(
+        Modifier.size(size.dp).clip(CircleShape).background(Color(0xE608142A)).border(1.dp, BarRim, CircleShape).clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, contentDescription = label, tint = CommunityGlass.Text, modifier = Modifier.size((size / 2).dp)) }
+}
+
+/** Half the keys for each thumb, see-through; the middle of the show stays open. */
+@Composable
+private fun BoxScope.ThumbKeys(line: String, onLine: (String) -> Unit, onSend: () -> Unit, onKeyboard: () -> Unit, onClose: () -> Unit) {
+    // always the newest text: two thumbs can press before the screen is drawn again
+    var text by remember { mutableStateOf(line) }
+    var signs by remember { mutableStateOf(false) }
+    fun put(new: String) { text = new; onLine(new) }
+    val spellings = rememberSpellings(PartyTyping.wordAtEnd(text))
+
+    Column(Modifier.align(Alignment.TopCenter).padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        TypedLine {
+            Text(text.ifEmpty { "Type with your thumbs" }, Modifier.widthIn(max = 330.dp), color = if (text.isEmpty()) FriendsLook.Muted else CommunityGlass.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.StartEllipsis)
+            if (text.isNotEmpty()) Box(Modifier.width(2.dp).height(22.dp).background(FriendsLook.Accent))
+            RoundKey(Icons.Rounded.Keyboard, "Your own keyboard", 40, onKeyboard)
+            RoundKey(Icons.Rounded.Close, "Close", 40, onClose)
+        }
+        if (spellings.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            spellings.forEachIndexed { i, w ->
+                Box(
+                    Modifier.heightIn(min = 42.dp).clip(CommunityGlass.Pill).background(if (i == 0) FriendsLook.Accent else Color(0xD908142A)).border(1.dp, BarRim, CommunityGlass.Pill)
+                        .clickable(role = Role.Button) { put(PartyTyping.swapWord(text, w)) }.padding(horizontal = 17.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text(w, color = if (i == 0) FriendsLook.Ink else CommunityGlass.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+            }
+        }
+    }
+
+    val press: (String) -> Unit = { k -> put(PartyTyping.type(text, k)) }
+    Column(Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = 10.dp).width(HALF.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        (if (signs) PartyTyping.SIGNS_LEFT else PartyTyping.LETTERS_LEFT).forEach { r -> KeyRow { r.forEach { c -> Key("$c", Modifier.weight(1f)) { press("$c") } } } }
+        KeyRow {
+            Key(if (signs) "abc" else "123", Modifier.weight(1f), small = true) { signs = !signs }
+            Key("space", Modifier.weight(1f), small = true) { press(" ") }
+        }
+    }
+    Column(Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 10.dp).width(HALF.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        (if (signs) PartyTyping.SIGNS_RIGHT else PartyTyping.LETTERS_RIGHT).forEachIndexed { i, r ->
+            KeyRow {
+                r.forEach { c -> Key("$c", Modifier.weight(1f)) { press("$c") } }
+                if (i == 1) Key("Erase", Modifier.weight(1f), icon = true, repeats = true) { put(PartyTyping.erase(text)) }
+            }
+        }
+        KeyRow {
+            Key("space", Modifier.weight(1f), small = true) { press(" ") }
+            Key("Send", Modifier.weight(1f), small = true, main = true, onDown = false) { onSend() }
+        }
+    }
+}
+
+private const val HALF = 246
+
+@Composable
+private fun KeyRow(content: @Composable RowScope.() -> Unit) = Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp), content = content)
+
+/** Types when the finger lands (not when it lifts), so quick typing with two thumbs keeps every letter. */
+@Composable
+private fun Key(label: String, modifier: Modifier, small: Boolean = false, main: Boolean = false, icon: Boolean = false, repeats: Boolean = false, onDown: Boolean = true, onPress: () -> Unit) {
+    val press by rememberUpdatedState(onPress)
+    var down by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(10.dp)
+    Box(
+        modifier.height(46.dp).clip(shape)
+            .background(if (main) FriendsLook.Accent else if (down) Color(0xE6255C8A) else Color(0x9C08142A)).border(1.dp, Color(0x30FFFFFF), shape)
+            .semantics { role = Role.Button; contentDescription = label; onClick { press(); true } }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown().consume()
+                    down = true
+                    if (onDown) press()
+                    if (repeats) {
+                        var every = 400L
+                        while (withTimeoutOrNull(every) { waitForUpOrCancellation(); true } == null) {
+                            press()
+                            every = 60L
+                        }
+                    } else {
+                        val up = waitForUpOrCancellation()
+                        if (!onDown && up != null) press()
+                    }
+                    down = false
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (icon) Icon(Icons.AutoMirrored.Rounded.Backspace, contentDescription = null, tint = CommunityGlass.Text, modifier = Modifier.size(22.dp))
+        else Text(label, color = if (main) FriendsLook.Ink else CommunityGlass.Text, fontSize = if (small) 15.sp else 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}

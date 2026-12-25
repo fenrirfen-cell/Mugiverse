@@ -70,6 +70,8 @@ class WatchPartySession(
         val waitingForHost: Boolean = false,
         /** Recent emoji reactions (newest last), shown briefly over the video. */
         val reactions: List<PartyReaction> = emptyList(),
+        /** A friend wants the host to pause or go back (only shown to someone who can). */
+        val ask: PartyAsk? = null,
     ) {
         val isHost: Boolean get() = you != null && state?.host == you
         val canControl: Boolean get() = isHost || state?.everyoneControls == true
@@ -108,6 +110,8 @@ class WatchPartySession(
     private var lastStatus: String? = null
     private var lastSeekMark: TimeMark? = null
     private var reactionSeq = 0L
+    private var askSeq = 0L
+    private var lastAsk: TimeMark? = null
 
     fun start() {
         if (connection?.isActive == true) return
@@ -131,6 +135,8 @@ class WatchPartySession(
     internal fun drainOutgoing(): List<String> = buildList {
         while (true) add(sendQueue.tryReceive().getOrNull() ?: break)
     }
+
+    internal fun connectedForTest() = _view.update { it.copy(connected = true) }
 
     private fun control(action: String, positionMs: Long? = null) = send(buildJsonObject {
         put("t", "control"); put("action", action); positionMs?.let { put("positionMs", it) }
@@ -156,6 +162,43 @@ class WatchPartySession(
     fun react(emoji: String) {
         if (emoji in REACTIONS) send(buildJsonObject { put("t", "react"); put("emoji", emoji) })
     }
+
+    /**
+     * "Pause" and "Back 10 sec" from the ready answers. With control it happens for everyone, this player included (a
+     * change made here is otherwise taken as already done by the player's own buttons). Without control the host is asked.
+     * Returns false when nothing was sent (asked a moment ago).
+     */
+    fun wish(what: String): Boolean {
+        if (what != ASK_PAUSE && what != ASK_BACK) return false
+        val v = _view.value
+        if (v.ended || !v.connected) return false
+        if (!v.canControl) {
+            if (lastAsk?.elapsedNow()?.inWholeMilliseconds?.let { it < ASK_EVERY_MS } == true) return false
+            lastAsk = timeSource.markNow()
+            send(buildJsonObject { put("t", "ask"); put("what", what) })
+            return true
+        }
+        val synced = verified(player?.snapshot())
+        val at = (if (synced) player?.snapshot()?.positionMs?.minus(driver.offsetMs) else null) ?: positionNow() ?: return false
+        if (what == ASK_PAUSE) {
+            if (synced) player?.apply(PlayerCommand.Pause)
+            pause(at.coerceAtLeast(0L))
+        } else {
+            val back = (at - 10_000L).coerceAtLeast(0L)
+            if (synced) player?.apply(PlayerCommand.SeekTo((back + driver.offsetMs).coerceAtLeast(0L)))
+            seek(back)
+        }
+        return true
+    }
+
+    /** The host says yes to what a friend asked. */
+    fun grantAsk() {
+        val ask = _view.value.ask ?: return
+        dropAsk(ask.id)
+        wish(ask.what)
+    }
+
+    fun dropAsk(id: Long) = _view.update { if (it.ask?.id == id) it.copy(ask = null) else it }
 
     /** Manual timing adjustment, ±60 s in small steps; 0 = automatic. */
     fun adjustTiming(offsetMs: Long) {
@@ -473,6 +516,15 @@ class WatchPartySession(
                 val r = PartyReaction(++reactionSeq, from, emoji)
                 _view.update { it.copy(reactions = (it.reactions + r).takeLast(12)) }
             }
+            "ask" -> {
+                val from = msg["from"]?.jsonPrimitive?.content ?: return
+                val what = msg["what"]?.jsonPrimitive?.content?.takeIf { it == ASK_PAUSE || it == ASK_BACK } ?: return
+                val ask = PartyAsk(++askSeq, from, what)
+                _view.update { v ->
+                    // your own wish, or one you can't grant, or the show is paused already
+                    if (from == v.you || !v.canControl || (what == ASK_PAUSE && v.state?.playing != true)) v else v.copy(ask = ask)
+                }
+            }
             "error" -> _view.update { it.copy(notice = msg["message"]?.jsonPrimitive?.content) }
             "ended" -> _view.update { it.copy(ended = true, state = it.state?.copy(ended = true, playing = false)) }
             "kicked" -> _view.update { it.copy(removed = true) }
@@ -486,6 +538,9 @@ class WatchPartySession(
 
     companion object {
         val REACTIONS = listOf("like", "love", "laugh", "wow", "sad", "fire", "clap", "think")
+        const val ASK_PAUSE = "pause"
+        const val ASK_BACK = "back"
+        const val ASK_EVERY_MS = 5_000L
         const val MAX_OFFSET_MS = 60_000L
         const val TICK_MS = 500L
         const val HEARTBEAT_MS = 120_000L

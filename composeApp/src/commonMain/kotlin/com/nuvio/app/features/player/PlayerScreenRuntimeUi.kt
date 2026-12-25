@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
@@ -153,6 +154,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         modifier = Modifier
             .fillMaxSize()
             .padding(end = partyPanelInset)
+            .then(if (friendsTalk == com.nuvio.app.friends.FriendsTalk.Keyboard) Modifier.imePadding() else Modifier) // the show stays above the keyboard
             .clipToBounds()
             .onSizeChanged { layoutSize = it }
             .onKeyEvent { event ->

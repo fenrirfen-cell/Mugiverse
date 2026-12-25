@@ -47,6 +47,8 @@ internal class PlayerAudioFocus(
                 }
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
                     hasFocus = false
+                    // your own message to a friend: the show goes on (muted), so the party stays together
+                    if (com.nuvio.app.friends.FriendsBridge.listening) return@setOnAudioFocusChangeListener
                     resumeOnGain = resumeOnGain || playWhenReady()
                     pause()
                 }

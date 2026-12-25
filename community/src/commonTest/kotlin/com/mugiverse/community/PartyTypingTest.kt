@@ -1,0 +1,97 @@
+package com.mugiverse.community
+
+import com.mugiverse.community.party.PartySocketOpener
+import com.mugiverse.community.party.PartyTyping
+import com.mugiverse.community.party.WatchPartySession
+import kotlinx.coroutines.test.TestScope
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class PartyTypingTest {
+    @Test
+    fun answersFitWhatTheFriendSaid() {
+        assertEquals(listOf("Yes", "No"), PartyTyping.answers("Did you see his hand?").take(2))
+        assertEquals(listOf("Yes", "No"), PartyTyping.answers("did u see that").take(2))
+        assertEquals(listOf("Yes", "No"), PartyTyping.answers("Wait, you ready?").take(2))
+        // "Yes" makes no sense for these
+        for (q in listOf("Who is that?", "Wait, who is that?", "what happened", "Where’s he going?", "omg. how?")) assertEquals("No idea", PartyTyping.answers(q).first(), q)
+        for (q in listOf(null, "", "That fight was so good", "what", "Haha")) assertEquals("No way!", PartyTyping.answers(q).first(), "$q")
+        for (q in listOf(null, "ok?", "who?")) assertEquals(3, PartyTyping.answers(q).size)
+    }
+
+    private fun typed(keys: String) = keys.fold("") { t, c -> PartyTyping.type(t, "$c") }
+
+    @Test
+    fun typingFixesTheSmallThings() {
+        assertEquals("Yes he did. Wow", typed("yes he did. wow"))
+        assertEquals("I think I know ", typed("i think i know "))
+        assertEquals("A b", typed("a   b"))
+        assertEquals("", typed("  "))
+        assertEquals("3.5", typed("3.5"))
+        assertEquals(PartyTyping.MAX_LINE, typed("a".repeat(500)).length)
+        assertEquals("Yes and I", PartyTyping.toSend(" Yes and i "))
+        assertEquals("", PartyTyping.erase(""))
+        assertEquals("Hi", PartyTyping.erase("Hi😮"))
+    }
+
+    @Test
+    fun swappingAWord() {
+        assertEquals("Yes, he moved it first ", PartyTyping.swapWord("Yes, he moved it frist", "first"))
+        assertEquals("Don't ", PartyTyping.swapWord("Dont", "don't"))
+        assertEquals("Ok ", PartyTyping.swapWord("Ok ", "first")) // no word being typed
+        assertNull(PartyTyping.wordAtEnd("ok "))
+        assertNull(PartyTyping.wordAtEnd("a"))
+        assertEquals("don't", PartyTyping.wordAtEnd("I don't"))
+        val long = "a".repeat(PartyTyping.MAX_LINE)
+        assertEquals(long, PartyTyping.swapWord(long, "b".repeat(PartyTyping.MAX_LINE)))
+    }
+
+    @Test
+    fun everyLetterHasAKey() {
+        val keys = (PartyTyping.LETTERS_LEFT + PartyTyping.LETTERS_RIGHT).joinToString("")
+        assertTrue(('a'..'z').all { c -> keys.count { it == c } == 1 })
+        assertTrue(('0'..'9').all { it in (PartyTyping.SIGNS_LEFT + PartyTyping.SIGNS_RIGHT).joinToString("") })
+    }
+
+    private fun session(everyone: Boolean, you: String): WatchPartySession {
+        val s = WatchPartySession("p", PartySocketOpener { _, _ -> }, TestScope())
+        s.handle("""{"t":"hello","you":"$you","serverMs":100000,"state":{"playing":true,"positionMs":60000,"at":100000,"rate":1,"seq":3,"host":"h","everyoneControls":$everyone},"presence":[]}""")
+        s.connectedForTest()
+        return s
+    }
+
+    @Test
+    fun pauseReallyPausesOrAsksTheHost() {
+        val host = session(false, "h")
+        assertTrue(host.wish("pause"))
+        assertTrue(host.wish("back"))
+        assertFalse(host.wish("stop"))
+        val sent = host.drainOutgoing()
+        assertEquals(2, sent.size)
+        assertTrue("\"action\":\"pause\"" in sent[0] && "\"action\":\"seek\"" in sent[1] && "\"positionMs\":50" in sent[1], sent.toString())
+
+        val guest = session(false, "g")
+        assertTrue(guest.wish("pause"))
+        assertFalse(guest.wish("pause")) // not again right away
+        assertEquals(listOf("""{"t":"ask","what":"pause"}"""), guest.drainOutgoing())
+        assertTrue("\"control\"" in session(true, "g").also { it.wish("pause") }.drainOutgoing().single())
+    }
+
+    @Test
+    fun onlySomeoneWhoCanSeesTheQuestion() {
+        val ask = """{"t":"ask","from":"g","what":"back","serverMs":100000}"""
+        val guest = session(false, "x").also { it.handle(ask) }
+        assertNull(guest.view.value.ask)
+        val host = session(false, "h")
+        host.handle("""{"t":"ask","from":"g","what":"<b>","serverMs":100000}""")
+        assertNull(host.view.value.ask)
+        host.handle(ask)
+        assertEquals("back", host.view.value.ask?.what)
+        host.grantAsk()
+        assertNull(host.view.value.ask)
+        assertTrue("\"seek\"" in host.drainOutgoing().single())
+    }
+}

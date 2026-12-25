@@ -29,6 +29,10 @@ object FriendsBridge {
      */
     val available: Boolean get() = FriendsConfig.SERVER_URL.isNotBlank() && hook != null && FriendsSwitch.enabled.value
 
+    /** You're talking into the mic: it takes the sound for a moment, and the show must not stop for that. */
+    @kotlin.concurrent.Volatile
+    var listening = false
+
     /** Opens Friends at a starting point (set by the Android app; the shared UI only calls it). */
     var open: ((FriendsEntry) -> Unit)? = null
 
@@ -216,8 +220,11 @@ interface FriendsWatchHook {
 
     /** The party's bar over the video; it comes and goes with the player's own controls. */
     @Composable
-    fun Overlay(modifier: Modifier, controlsVisible: Boolean)
+    fun Overlay(modifier: Modifier, controlsVisible: Boolean, onTalk: (FriendsTalk) -> Unit)
 }
+
+/** What chatting over the video needs: nothing, the side, the mic (the show goes quiet), the bottom corners, or the keyboard. */
+enum class FriendsTalk { None, Side, Listening, Keys, Keyboard }
 
 /** Settings › Advanced › Experimental › Friends. Off by default; while off, Friends makes no network calls at all. */
 /** Personal Audio, timing test: opens its plain test page (set by the Android app; null = not on this device). */

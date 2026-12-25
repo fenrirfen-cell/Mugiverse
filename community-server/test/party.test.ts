@@ -2,6 +2,7 @@
 // reconnection behaviour, chat under Community rules, and privacy of what is shared.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { apply, newState } from "../src/party-session.ts";
 import { connect, DAY, makeOwner, makeWorld, register, relogin, send, stepUp } from "./harness.ts";
 
 const MOVIE = { mediaKey: "tmdb:movie:603", mediaType: "movie", title: "A Film" };
@@ -248,3 +249,20 @@ test("capacity: new parties stop before free limits run out; running parties and
   const g = connect(w, running.party.roomId, guest.publicId);
   assert.equal(g.last("hello").t, "hello");
 });
+
+test("someone without control can ask the host to pause or go back; it changes nothing by itself", () => {
+  const state = newState("host", 1_000, null);
+  apply(state, "host", { t: "control", action: "play", positionMs: 60_000 }, 1_000);
+  const seq = state.seq;
+  for (const what of ["pause", "back"]) {
+    const out = apply(state, "guest", { t: "ask", what }, 2_000);
+    assert.deepEqual(out.broadcast, { t: "ask", from: "guest", what, serverMs: 2_000 });
+  }
+  assert.equal(state.playing, true);
+  assert.equal(state.seq, seq);
+  for (const what of ["stop", "<b>", 5, undefined]) assert.equal(apply(state, "guest", { t: "ask", what }, 2_000).reply?.code, "bad_ask");
+  hostGone(state);
+  assert.equal(apply(state, "guest", { t: "ask", what: "pause" }, 3_000).reply?.code, "ended");
+});
+
+function hostGone(state: ReturnType<typeof newState>) { state.ended = true; }
