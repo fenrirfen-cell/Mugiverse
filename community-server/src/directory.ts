@@ -26,6 +26,7 @@ import { MEDIA_TYPES, validMediaKey } from "./lib/media.ts";
 import { newRecoveryPhrase, phraseToEntropy, recoveryHash } from "./lib/recovery.ts";
 import { checkText, cleanText, type FilterTerms, TextRuleError } from "./lib/text.ts";
 import { DIRECTORY_SCHEMA } from "./schema.ts";
+import { newPushKeys, type PushJob, type PushKeys, validTarget } from "./push.ts";
 import { SOCIAL, SOCIAL_SCHEMA, type SocialMethods } from "./social.ts";
 import { AuditLog, type AuditKeys, type CheckpointStore } from "./audit.ts";
 
@@ -70,6 +71,8 @@ export interface DirectoryHooks {
   inboxChanged?(accountIds: string[]): void;
   /** Size of this object's database in bytes. */
   databaseSize?(): number;
+  /** Notifications to send to phones (nothing waits for them). */
+  push?(jobs: PushJob[]): void;
 }
 
 export type LoadLevel = "normal" | "conserve" | "rest";
@@ -102,6 +105,9 @@ const SYSTEM_ROOMS: Array<{ id: string; kind: string; area: Area; title: string 
   { id: "feedback", kind: "feedback", area: "general", title: "Feedback & Suggestions" },
   { id: "mature-lounge", kind: "lounge", area: "mature", title: "Mature Lounge" },
 ];
+
+/** Phones and tablets of one person that are notified. */
+const PUSH_DEVICES = 5;
 
 function countRange(n: number): string {
   if (n < 10) return "<10";
@@ -240,6 +246,69 @@ export class Directory {
     if (num(row, "count") >= max) return false;
     this.sql.exec(`update rate set count = count + 1 where key = ?`, key);
     return true;
+  }
+
+  // ------------------------------------------------------------------ notifications for closed apps
+
+  /** This server's own sending keys, made once. */
+  async pushKeys(): Promise<PushKeys> {
+    const saved = this.setting("push_keys");
+    if (saved) return JSON.parse(saved) as PushKeys;
+    const made = await newPushKeys();
+    const raced = this.setting("push_keys"); // someone else asked while these were being made
+    if (raced) return JSON.parse(raced) as PushKeys;
+    this.putSetting("push_keys", JSON.stringify(made));
+    return made;
+  }
+
+  async pushKey(): Promise<{ key: string }> {
+    return { key: (await this.pushKeys()).publicKey };
+  }
+
+  /** This phone wants to hear about new things. One phone belongs to whoever signed in there last. */
+  savePush(session: Session, input: Record<string, unknown>): { ok: true } {
+    const target = validTarget(input);
+    if (!target) throw new ApiError(400, "push", "This phone can't be notified.");
+    if (!this.rate(`push:save:${session.accountId}`, DAY, 60)) throw new ApiError(429, "slow_down", "Please wait a moment.");
+    this.sql.exec(
+      `insert into push_targets(endpoint, account_id, p256dh, auth, device, updated_at) values (?, ?, ?, ?, ?, ?)
+       on conflict(endpoint) do update set account_id = excluded.account_id, p256dh = excluded.p256dh, auth = excluded.auth, device = excluded.device, updated_at = excluded.updated_at`,
+      target.endpoint, session.accountId, target.p256dh, target.auth, session.device ?? null, this.clock.now(),
+    );
+    // the newest few phones and tablets of one person
+    // a silent hello: the phone then knows this way works, and can stop looking by itself so often
+    this.hooks.push?.([{ ...target, ttl: 3600, quiet: true, payload: JSON.stringify({ k: "hello", to: session.publicId, at: this.clock.now() }) }]);
+    this.sql.exec(`delete from push_targets where account_id = ? and endpoint not in (select endpoint from push_targets where account_id = ? order by updated_at desc limit ${PUSH_DEVICES})`, session.accountId, session.accountId);
+    return { ok: true };
+  }
+
+  dropPush(session: Session, endpoint: unknown): { ok: true } {
+    if (typeof endpoint === "string") this.sql.exec(`delete from push_targets where endpoint = ? and account_id = ?`, endpoint, session.accountId);
+    return { ok: true };
+  }
+
+  /** Google says these phones no longer have the app. */
+  forgetPush(endpoints: string[]): void {
+    for (const e of endpoints) this.sql.exec(`delete from push_targets where endpoint = ?`, e);
+  }
+
+  /** Tells these people's phones. [what] is small: who, where to open it, and the text. */
+  push(accountIds: string[], what: Record<string, unknown>, ttl = DAY / 1000): void {
+    if (!this.hooks.push || !accountIds.length || !this.features().all) return;
+    const jobs: PushJob[] = [];
+    for (const id of accountIds) {
+      const rows = this.sql.exec<Row>(
+        `select t.endpoint, t.p256dh, t.auth, a.public_id from push_targets t join accounts a on a.id = t.account_id
+         where t.account_id = ? and a.status not in ('deleted', 'suspended', 'protective', 'banned')`, id,
+      );
+      for (const r of rows) {
+        jobs.push({
+          endpoint: str(r, "endpoint"), p256dh: str(r, "p256dh"), auth: str(r, "auth"), ttl,
+          payload: JSON.stringify({ ...what, to: str(r, "public_id"), at: this.clock.now() }),
+        });
+      }
+    }
+    if (jobs.length) this.hooks.push(jobs);
   }
 
   // ------------------------------------------------------------------ challenges
@@ -483,6 +552,7 @@ export class Directory {
 
   /** "Sign out everywhere" also unlinks every TV. */
   revokeAll(accountId: string): void {
+    this.sql.exec(`delete from push_targets where account_id = ?`, accountId);
     this.sql.exec(`delete from sessions where account_id = ?`, accountId);
     this.unlinkAll(accountId);
   }
@@ -500,6 +570,7 @@ export class Directory {
     for (const t of tokens) this.sql.exec(`delete from sessions where token_hash = ?`, t);
     this.sql.exec(`delete from device_sessions where key_hash = ?`, keyHash);
     this.sql.exec(`delete from linked_devices where key_hash = ?`, keyHash);
+    this.sql.exec(`delete from push_targets where device = ?`, deviceId(keyHash));
     this.sql.exec(`delete from device_inbox where key_hash = ?`, keyHash);
   }
 
@@ -753,7 +824,7 @@ export class Directory {
       }
     }
     this.unlinkAll(id);
-    for (const table of ["sessions", "follows", "account_rooms", "blocks", "passkeys", "enrollments", "handle_reservations", "notifications", "owner_recovery"]) {
+    for (const table of ["sessions", "follows", "account_rooms", "blocks", "passkeys", "enrollments", "handle_reservations", "notifications", "owner_recovery", "push_targets"]) {
       this.sql.exec(`delete from ${table} where account_id = ?`, id);
     }
     this.sql.exec(`delete from settings where key = ?`, `notify:${id}`);
@@ -2058,6 +2129,7 @@ export class Directory {
     for (const friend of invitees) {
       this.sql.exec(`insert or ignore into party_invites(party_id, account_id, invited_by, created_at) values (?, ?, ?, ?)`, id, friend, session.accountId, now);
     }
+    this.pushPartyInvite(session, id, invitees);
     this.count("party_starts");
     const season = Number.isInteger(input.season) ? (input.season as number) : null;
     const ep = Number.isInteger(input.episode) ? (input.episode as number) : null;

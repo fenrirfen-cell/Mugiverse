@@ -27,6 +27,8 @@ export interface Backend {
   /** Closes one member's live connections in a room (account deleted or suspended). */
   closeLiveFor?(roomId: string, publicId: string): Promise<void>;
   verifyTurnstile(token: unknown): Promise<boolean>;
+  /** Work the answer doesn't have to wait for. */
+  later(work: Promise<unknown>): void;
   config: CommunityConfig;
 }
 
@@ -307,6 +309,10 @@ async function route(request: Request, backend: Backend): Promise<Response> {
   if (method === "PUT" && at("me", "privacy")) return json(await backend.dir("setPrivacy", session, await readBody(request)));
   if (method === "PUT" && at("me", "watching")) return json(await backend.dir("setWatching", session, await readBody(request)));
   if (method === "PUT" && at("me", "presence")) return json(await backend.dir("setPresence", session, (await readBody(request)).visible));
+  // Notifications while the app is closed: the server's public key, this phone's address, and forgetting it again.
+  if (method === "GET" && at("push")) return json(await backend.dir("pushKey"));
+  if (method === "PUT" && at("push")) return json(await backend.dir("savePush", session, await readBody(request)));
+  if (method === "DELETE" && at("push")) return json(await backend.dir("dropPush", session, (await readBody(request)).endpoint));
   if (method === "GET" && at("unread")) return json(await backend.dir("socialUnread", session));
 
   // ---------------------------------------------------------------- private conversations
@@ -514,6 +520,7 @@ async function roomRoute(request: Request, backend: Backend, url: URL, path: str
       const post: NewPost = { author: session.publicId, body: "", replyTo: null, tags: [], spoiler, sticker: null, review: false, card };
       const created = await backend.room(room.id, "create", viewer, post);
       await backend.room(room.id, "sharePosted", started.id, created.id);
+      backend.later(backend.dir("pushPost", session, room.id, { id: created.id, text: "", sticker: false, spoiler: false, card: { kind: "screen", title: null } }));
       return json({ id: started.id, posts: [created], authors: [prepared.me] }, 201);
     }
     if (method === "DELETE") {
@@ -538,6 +545,10 @@ async function roomRoute(request: Request, backend: Backend, url: URL, path: str
     };
     const created = await backend.room(room.id, "create", viewer, post);
     if (prepared.review) await backend.dir("systemReport", room.id, created.id, session.publicId, "filter term", prepared.text);
+    // an invitation to a party already told them by itself
+    if (room.id.startsWith("conv:") && card?.kind !== "party") {
+      backend.later(backend.dir("pushPost", session, room.id, { id: created.id, text: prepared.text, sticker: sticker !== null, spoiler: spoiler.kind !== "none", card: card ? { kind: card.kind, title: card.titles[0]?.title ?? null } : null }));
+    }
     return json({ posts: [created], authors: [prepared.me] }, 201);
   }
   if ((method === "PUT" || method === "DELETE") && at("rooms", "*", "posts", "*", "reactions", "*")) {

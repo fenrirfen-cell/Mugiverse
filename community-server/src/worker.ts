@@ -12,6 +12,7 @@ import { BUSY_LIMITS, BUSY_METHODS, BusyHub } from "./busy.ts";
 import { keepsMessages, SOCIAL_LIMITS } from "./social.ts";
 import { PartyHub, PartyRoom, type PartySocket, type SocketStore } from "./party.ts";
 import type { Presence } from "./party-session.ts";
+import { sendAll } from "./push.ts";
 
 export interface Env {
   DIRECTORY: DurableObjectNamespace<CommunityDirectory>;
@@ -118,6 +119,13 @@ export class CommunityDirectory extends DurableObject<Env> {
         }
       },
       databaseSize: () => ctx.storage.sql.databaseSize,
+      push: (jobs) => {
+        ctx.waitUntil((async () => {
+          if (!directory) return;
+          const gone = await sendAll(jobs, await directory.pushKeys(), env.RULES_URL?.startsWith("https://") ? env.RULES_URL : "https://mugiverse-friends.pages.dev", Date.now());
+          if (gone.length) directory.forgetPush(gone);
+        })().catch(() => undefined));
+      },
     });
     this.directory = directory;
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
@@ -508,7 +516,7 @@ export class CommunityParty extends DurableObject<Env> {
 let workerRequests = 0;
 let workerErrors = 0;
 
-function backendFor(env: Env): Backend {
+function backendFor(env: Env, ctx: ExecutionContext): Backend {
   const directory = () => env.DIRECTORY.get(env.DIRECTORY.idFromName("directory"));
   // Party chats ("party:<id>") live in their own objects with the playback hub.
   const room = (id: string) =>
@@ -523,6 +531,7 @@ function backendFor(env: Env): Backend {
     closeLiveFor: async (roomId, publicId) => {
       await room(roomId).closeLiveFor(publicId);
     },
+    later: (work) => ctx.waitUntil(work.catch(() => undefined)),
     verifyTurnstile: async (token) => {
       if (env.DEV_SKIP_TURNSTILE === "1") return true;
       if (!env.TURNSTILE_SECRET || typeof token !== "string" || !token || token.length > 2048) return false;
@@ -588,7 +597,7 @@ async function upgrade(request: Request, env: Env, backend: Backend, url: URL): 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
-    const backend = backendFor(env);
+    const backend = backendFor(env, ctx);
     let response: Response;
     try {
       response = (await upgrade(request, env, backend, url)) ?? (await handleApi(request, backend));

@@ -22,6 +22,8 @@ export interface PlaybackState {
   /** Public id of whoever made the last change (null = the server, e.g. auto-pause). */
   by: string | null;
   episode: Episode | null;
+  /** The host's episode is ending: this one is next, and it starts when the people watching said they're ready. */
+  next?: { season: number; episode: number; ready: string[] } | null;
   readyCheck: { id: number; startedAt: number; ready: string[]; notReady: string[] } | null;
   /** When false (default) only the host controls playback. */
   everyoneControls: boolean;
@@ -86,6 +88,15 @@ function validPosition(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= MAX_POSITION_MS ? Math.round(value) : null;
 }
 
+function validEpisode(season: unknown, episode: unknown): boolean {
+  return Number.isInteger(season) && Number.isInteger(episode) && (season as number) >= 0 && (season as number) <= 200 && (episode as number) >= 0 && (episode as number) <= 5000;
+}
+
+/** When the sender's position was true (their estimate of this clock). Only a moment ago counts; anything else means now. */
+function measuredAt(value: unknown, now: number): number {
+  return typeof value === "number" && Number.isFinite(value) && value <= now + 100 && value >= now - 2_000 ? Math.min(now, Math.round(value)) : now;
+}
+
 function error(code: string, message: string): Outcome {
   return { reply: { t: "error", code, message } };
 }
@@ -103,11 +114,13 @@ export function apply(state: PlaybackState, from: string, msg: Record<string, un
   if (state.ended) return error("ended", "This party has ended.");
   const isHost = from === state.host;
   const canControl = isHost || state.everyoneControls;
-  const change = (action: string, mutate: () => void): Outcome => {
+  const change = (action: string, mutate: () => void, at = now): Outcome => {
+    // the position belongs to a moment: moving the moment without the position would throw everyone back
+    state.positionMs = positionAt(state, now);
     mutate();
     state.seq += 1;
     state.by = from;
-    state.at = now;
+    state.at = at;
     return { broadcast: { t: "state", action, state: publicState(state), serverMs: now } };
   };
 
@@ -121,9 +134,10 @@ export function apply(state: PlaybackState, from: string, msg: Record<string, un
       const action = msg.action;
       const position = msg.positionMs === undefined ? positionAt(state, now) : validPosition(msg.positionMs);
       if (position === null) return error("bad_position", "That position isn't valid.");
-      if (action === "play") return change("play", () => { state.positionMs = position; state.playing = true; state.readyCheck = null; });
+      const at = msg.positionMs === undefined ? now : measuredAt(msg.at, now);
+      if (action === "play") return change("play", () => { state.positionMs = position; state.playing = true; state.readyCheck = null; }, at);
       if (action === "pause") return change("pause", () => { state.positionMs = position; state.playing = false; });
-      if (action === "seek") return change("seek", () => { state.positionMs = position; });
+      if (action === "seek") return change("seek", () => { state.positionMs = position; }, at);
       return error("bad_action", "Unknown action.");
     }
 
@@ -131,7 +145,7 @@ export function apply(state: PlaybackState, from: string, msg: Record<string, un
       if (!isHost) return error("not_host", "Only the host can change the episode.");
       const season = msg.season;
       const episode = msg.episode;
-      if (!Number.isInteger(season) || !Number.isInteger(episode) || (season as number) < 0 || (season as number) > 200 || (episode as number) < 0 || (episode as number) > 5000) {
+      if (!validEpisode(season, episode)) {
         return error("bad_episode", "That episode isn't valid.");
       }
       return change("episode", () => {
@@ -139,6 +153,7 @@ export function apply(state: PlaybackState, from: string, msg: Record<string, un
         state.positionMs = 0;
         state.playing = false;
         state.readyCheck = null;
+        state.next = null;
       });
     }
 
@@ -146,7 +161,6 @@ export function apply(state: PlaybackState, from: string, msg: Record<string, un
       if (!isHost) return error("not_host", "Only the host can start a ready check.");
       return change("ready_check", () => {
         state.playing = false;
-        state.positionMs = positionAt(state, now);
         state.readyCheck = { id: (state.readyCheck?.id ?? 0) + 1, startedAt: now, ready: [], notReady: [] };
       });
     }
@@ -162,12 +176,38 @@ export function apply(state: PlaybackState, from: string, msg: Record<string, un
       return { broadcast: { t: "state", action: "ready", state: publicState(state), serverMs: now } };
     }
 
+    case "next": {
+      if (!isHost) return error("not_host", "Only the host can go on to the next episode.");
+      if (msg.season === undefined && msg.episode === undefined) {
+        if (!state.next) return {};
+        state.next = null;
+      } else {
+        if (!validEpisode(msg.season, msg.episode)) return error("bad_episode", "That episode isn't valid.");
+        const season = msg.season as number;
+        const episode = msg.episode as number;
+        if (state.next?.season === season && state.next.episode === episode) return {};
+        state.next = { season, episode, ready: [] };
+      }
+      state.seq += 1;
+      return { broadcast: { t: "state", action: "next", state: publicState(state), serverMs: now } };
+    }
+
+    case "next_ready": {
+      const next = state.next;
+      if (!next) return error("no_next", "There's no next episode right now.");
+      const was = next.ready.includes(from);
+      if (was === (msg.ready === true)) return {};
+      next.ready = next.ready.filter((p) => p !== from);
+      if (!was) next.ready.push(from);
+      state.seq += 1;
+      return { broadcast: { t: "state", action: "next_ready", state: publicState(state), serverMs: now } };
+    }
+
     case "settings": {
       if (!isHost) return error("not_host", "Only the host can change party settings.");
       if (typeof msg.everyoneControls !== "boolean") return error("bad_settings", "Unknown setting.");
       const value = msg.everyoneControls;
-      // keep the place: the clock restarts with every change, so the position has to come along
-      return change("settings", () => { state.positionMs = positionAt(state, now); state.everyoneControls = value; });
+      return change("settings", () => { state.everyoneControls = value; }); // change() keeps the place
     }
 
     case "status": {
@@ -188,6 +228,16 @@ export function apply(state: PlaybackState, from: string, msg: Record<string, un
     case "react": {
       if (typeof msg.emoji !== "string" || !PARTY_REACTIONS.includes(msg.emoji)) return error("bad_reaction", "Unknown reaction.");
       return { broadcast: { t: "reaction", from, emoji: msg.emoji, serverMs: now } };
+    }
+
+    // "typing…" for the others; never what is typed.
+    case "typing":
+      return { broadcast: { t: "typing", from, serverMs: now } };
+
+    // Someone who can't control playback would like the host to pause or go back. It changes nothing by itself.
+    case "ask": {
+      if (msg.what !== "pause" && msg.what !== "back") return error("bad_ask", "Unknown request.");
+      return { broadcast: { t: "ask", from, what: msg.what, serverMs: now } };
     }
 
     default:

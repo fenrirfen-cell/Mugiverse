@@ -193,12 +193,15 @@ export const SOCIAL = {
     const theirs = this.sql.exec<Row>(`select id from friend_requests where from_id = ? and to_id = ?`, id, session.accountId)[0];
     if (theirs) {
       this.makeFriends(session.accountId, id);
+      this.push([id], { k: "friends", n: this.nameOf(session) });
       return { status: "friends" };
     }
     const outgoing = num(this.sql.exec<Row>(`select count(*) as n from friend_requests where from_id = ?`, session.accountId)[0], "n");
     if (outgoing >= SOCIAL_LIMITS.pendingOutgoing) throw new ApiError(429, "too_many", "You have a lot of requests waiting already.");
     this.requireFriendRoom(session.accountId);
+    const waiting = this.sql.exec<Row>(`select 1 from friend_requests where from_id = ? and to_id = ?`, session.accountId, id)[0];
     this.sql.exec(`insert or ignore into friend_requests(id, from_id, to_id, created_at) values (?, ?, ?, ?)`, randomId(), session.accountId, id, this.clock.now());
+    if (!waiting && this.rate(`push:request:${session.accountId}:${id}`, DAY, 2)) this.push([id], { k: "request", n: this.nameOf(session) });
     return { status: "sent" };
   },
 
@@ -211,6 +214,7 @@ export const SOCIAL = {
     this.requireWritable(session);
     if (this.eitherBlocked(session.accountId, str(row, "from_id"))) throw new ApiError(404, "request", "That request is no longer there.");
     this.makeFriends(session.accountId, str(row, "from_id"));
+    this.push([str(row, "from_id")], { k: "friends", n: this.nameOf(session) });
     return { status: "friends" };
   },
 
@@ -752,10 +756,38 @@ export const SOCIAL = {
     if (num(party, "locked") === 1) throw new ApiError(403, "locked", "Unlock the party to invite people.");
     const pending = num(this.sql.exec<Row>(`select count(*) as n from party_invites where party_id = ?`, partyId)[0], "n");
     const now = this.clock.now();
-    for (const id of this.partyInvitees(session, members, this.partyMembers(partyId).length + pending)) {
+    const invited = this.partyInvitees(session, members, this.partyMembers(partyId).length + pending);
+    for (const id of invited) {
       this.sql.exec(`insert or ignore into party_invites(party_id, account_id, invited_by, created_at) values (?, ?, ?, ?)`, partyId, id, session.accountId, now);
     }
+    this.pushPartyInvite(session, partyId, invited);
     return this.partyInfo(session, partyId);
+  },
+
+  nameOf(this: Directory, session: Session): string {
+    return this.publicProfiles([session.publicId])[0]?.handle ?? "A friend";
+  },
+
+  /** "Come watch": to everyone just invited (asking the same person again works after half a minute). */
+  pushPartyInvite(this: Directory, session: Session, partyId: string, accountIds: string[]): void {
+    const party = this.partyRow(partyId);
+    const inside = new Set(this.partyMembers(partyId).map((m) => str(m, "account_id")));
+    const to = accountIds.filter((id) => !inside.has(id) && this.rate(`push:party:${partyId}:${id}`, 30_000, 1));
+    // an invitation to something happening now is old news after a few hours
+    this.push(to, { k: "party", p: partyId, n: this.nameOf(session), t: str(party, "title"), when: party.scheduled_at ?? null }, party.scheduled_at == null ? 3 * 3600 : 86_400);
+  },
+
+  /** A new message in a private chat, to everyone in it who didn't mute it or block the sender. */
+  pushPost(this: Directory, session: Session, conversationId: string, post: { id: string; text: string; sticker: boolean; spoiler: boolean; card: { kind: string; title: string | null } | null }): void {
+    if (!this.hooks.push) return;
+    const row = this.conversationRow(conversationId);
+    const to = this.sql.exec<Row>(`select account_id from conversation_members where conversation_id = ? and account_id != ? and muted = 0`, conversationId, session.accountId)
+      .map((r) => str(r, "account_id")).filter((id) => !this.eitherBlocked(session.accountId, id));
+    const text = [...post.text].slice(0, 300).join("");
+    this.push(to, {
+      k: "chat", c: conversationId, i: post.id, n: this.nameOf(session), g: str(row, "kind") === "dm" ? null : row.title ?? "Group chat",
+      ...(post.spoiler ? { s: "spoiler" } : post.card ? { s: post.card.kind, m: post.card.title, b: text } : post.sticker ? { s: "sticker" } : { b: text }),
+    });
   },
 
   /** Invitations waiting for you: title, host and time only. */

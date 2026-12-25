@@ -217,6 +217,10 @@ export const DIRECTORY_SCHEMA: string[] = [
   `create index if not exists party_members_account on party_members(account_id)`,
   `create table if not exists room_stats(room_id text primary key, bytes integer not null, live integer not null, updated_at integer not null)`,
   `create table if not exists rate(key text primary key, window_start integer not null, count integer not null)`,
+  // Where to notify a phone whose app is closed: the address Google gave it and the keys only that phone can read with.
+  // Removed on sign-out, unlinking, account deletion, or when Google says the app is gone.
+  `create table if not exists push_targets(endpoint text primary key, account_id text not null, p256dh text not null, auth text not null, device text, updated_at integer not null)`,
+  `create index if not exists push_targets_account on push_targets(account_id)`,
   // "Send my extensions" phone → own TV: one waiting pack per linked TV (opaque to the server: repository addresses
   // and plugin names, packed by the phone). Removed when the TV takes it, after 7 days, or when the TV is unlinked.
   `create table if not exists device_inbox(key_hash text primary key, pack text not null, sent_at integer not null)`,

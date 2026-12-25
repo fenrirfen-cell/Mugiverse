@@ -10,6 +10,7 @@ import type { Presence } from "../src/party-session.ts";
 import { ApiError, type Clock, type CommunityConfig, DEFAULT_CONFIG, type Sql } from "../src/lib/core.ts";
 import { b64urlEncode, challengeMessage, sha256, sha256Hex, utf8 } from "../src/lib/crypto.ts";
 import { Room } from "../src/room.ts";
+import type { PushJob } from "../src/push.ts";
 import { ShareHub, type ShareSocket } from "../src/share.ts";
 import { BUSY_METHODS, BusyHub } from "../src/busy.ts";
 
@@ -47,6 +48,8 @@ export interface World {
   turnstileOk: boolean;
   closedLive: string[];
   inbox: string[];
+  /** Notifications that would go out to phones. */
+  pushed: PushJob[];
 }
 
 export const OWNER_CODE = "claim-code-for-tests-only";
@@ -64,11 +67,13 @@ export async function makeWorld(options: { inviteOnly?: boolean; privateOnly?: b
   const clock = new TestClock();
   const checkpoints = new MemoryCheckpointStore();
   const inbox: string[] = [];
+  const pushed: PushJob[] = [];
+  const waiting: Promise<unknown>[] = [];
   const directory = new Directory(memorySql(), clock, {
     recoveryPepper: "test-pepper",
     auditKeys: { keys: { k1: TEST_AUDIT_KEY }, currentId: "k1" },
     ownerClaimHash: await sha256Hex(OWNER_CODE),
-  }, checkpoints, config, { inboxChanged: (ids) => inbox.push(...ids), databaseSize: () => 4096 });
+  }, checkpoints, config, { inboxChanged: (ids) => inbox.push(...ids), databaseSize: () => 4096, push: (jobs) => pushed.push(...jobs) });
   // Most tests don't need invites; invite tests turn invite-only back on.
   if (!options.inviteOnly) directory.sql.exec(`insert or replace into settings(key, value) values ('invite_only', '0')`);
   const rooms = new Map<string, Room>();
@@ -114,6 +119,7 @@ export async function makeWorld(options: { inviteOnly?: boolean; privateOnly?: b
     turnstileOk: true,
     closedLive: [],
     inbox,
+    pushed,
     async call(method, path, body, token, ip) {
       const headers: Record<string, string> = { "content-type": "application/json" };
       if (token) headers.authorization = `Bearer ${token}`;
@@ -123,11 +129,13 @@ export async function makeWorld(options: { inviteOnly?: boolean; privateOnly?: b
         backend,
       );
       const text = await response.text();
+      await Promise.all(waiting.splice(0));
       return { status: response.status, data: text ? JSON.parse(text) : null };
     },
   };
   const backend: Backend = {
     config,
+    later: (work) => waiting.push(work),
     dir: (async (method: string, ...args: unknown[]) => {
       try {
         return wire(await (directory as any)[method](...wire(args)));
