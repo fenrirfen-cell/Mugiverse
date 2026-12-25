@@ -96,19 +96,21 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
     var wide by remember { mutableStateOf(800f) }
     var high by remember { mutableStateOf(360f) }
     val density = androidx.compose.ui.platform.LocalDensity.current.density
+    val upright = !PartyTyping.beside(wide, high)
+    val camera = WindowInsets.safeDrawing.getTop(androidx.compose.ui.platform.LocalDensity.current) / density
     var listening by remember(session) { mutableStateOf(false) }
     val room = when {
         listening -> PartyTalkRoom.Listening
         mode == TalkMode.Off -> PartyTalkRoom.None
-        mode == TalkMode.Thumbs -> PartyTalkRoom.Keys
+        mode == TalkMode.Thumbs -> if (upright) PartyTalkRoom.ChatBelow else PartyTalkRoom.Keys
         mode == TalkMode.Keyboard -> PartyTalkRoom.Keyboard
-        mode == TalkMode.Chat -> if (PartyTyping.beside(wide, high)) PartyTalkRoom.ChatBeside else PartyTalkRoom.ChatBelow
+        mode == TalkMode.Chat -> if (upright) PartyTalkRoom.ChatBelow else PartyTalkRoom.ChatBeside
         else -> PartyTalkRoom.Side
     }
     // how much of the screen the chat takes; the show fits in the rest
     val chatSize = when (room) {
         PartyTalkRoom.ChatBeside -> (wide * 0.4f).coerceIn(270f, 400f)
-        PartyTalkRoom.ChatBelow -> (high - wide * 9f / 16f - 36f).coerceIn(high * 0.45f, high * 0.75f)
+        PartyTalkRoom.ChatBelow -> PartyTyping.below(wide, high, camera)
         else -> 0f
     }
     val tell by rememberUpdatedState(onTalk)
@@ -185,12 +187,12 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
         val besideRoom = mode != TalkMode.Off // the answers, the mic and the keys sit at the right
         if (look.over && mode != TalkMode.Chat) PartyMessages(
             talk, people, look, view.typing, hold = state?.playing == false || besideRoom, right = look.right && !besideRoom && !show,
-            top = if (controlsVisible && !besideRoom) 108 else if (mode == TalkMode.Thumbs) 70 else 16,
+            top = if (controlsVisible && !besideRoom) 108 else if (mode == TalkMode.Thumbs) (if (upright) (wide * 9f / 16f + 8f).toInt() else 70) else 16,
         ) { session.markChatSeen(); talk.missed = 0; mode = TalkMode.Answers }
-        PartyTalk(session, talk, mode, onMode = { mode = it }, canControl = view.canControl, onNote = { said = it }, onListening = { listening = it }, widthDp = wide)
+        PartyTalk(session, talk, mode, onMode = { mode = it }, canControl = view.canControl, onNote = { said = it }, onListening = { listening = it }, widthDp = wide, upright = upright)
         // top: something to decide, else what just happened
         val check = state?.readyCheck
-        Column(Modifier.align(Alignment.TopCenter).padding(top = if (mode == TalkMode.Thumbs) 124.dp else 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.align(Alignment.TopCenter).padding(top = if (mode == TalkMode.Thumbs && !upright) 124.dp else 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when {
                 check != null && view.you !in check.ready && !view.ended -> TopNote(null, "Ready to watch?") { MainButton("I'm ready", compact = true) { session.answerReady(true) } }
                 view.behindMs != null && view.unsupported == null -> TopNote(null, problem ?: "") { MainButton("Catch up", compact = true) { session.rejoin() } }

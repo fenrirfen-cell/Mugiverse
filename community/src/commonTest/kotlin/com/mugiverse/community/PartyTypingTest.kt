@@ -150,6 +150,12 @@ class PartyTypingTest {
         assertTrue(PartyTyping.beside(800f, 360f))
         assertFalse(PartyTyping.beside(412f, 915f))
         assertFalse(PartyTyping.beside(800f, 1280f))
+        // upright: the whole video fits above, also under a camera hole, and the keys always have room
+        for ((w, h) in listOf(360f to 780f, 412f to 915f, 673f to 841f, 800f to 1280f)) for (top in listOf(0f, 48f)) {
+            val below = PartyTyping.below(w, h, top)
+            assertTrue(h - top - below >= w * 9 / 16, "$w x $h: video cut")
+            assertTrue(below >= 280f, "$w x $h: no room")
+        }
     }
 
     @Test

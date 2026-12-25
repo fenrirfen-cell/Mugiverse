@@ -28,6 +28,9 @@ object PartyTyping {
     /** Room for the chat beside the show (wide), or below it (upright). */
     fun beside(widthDp: Float, heightDp: Float): Boolean = widthDp >= 560f && widthDp > heightDp
 
+    /** Upright: what's left for the chat (or the keys) under the whole video, which starts below the camera ([topDp]). */
+    fun below(widthDp: Float, heightDp: Float, topDp: Float): Float = (heightDp - topDp - widthDp * 9f / 16f - 10f).coerceIn(minOf(280f, heightDp * 0.6f), maxOf(280f, heightDp * 0.75f))
+
     /** Three short answers that fit what the friend just said. */
     fun answers(last: String?): List<String> {
         val text = last?.trim().orEmpty()

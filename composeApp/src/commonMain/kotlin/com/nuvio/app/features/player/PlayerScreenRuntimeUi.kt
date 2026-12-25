@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
@@ -158,7 +161,8 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             .then(
                 when (friendsTalk) {
                     com.nuvio.app.friends.FriendsTalk.Keyboard, com.nuvio.app.friends.FriendsTalk.ChatBeside -> Modifier.imePadding()
-                    com.nuvio.app.friends.FriendsTalk.ChatBelow -> Modifier.padding(bottom = if (isInPip) 0.dp else friendsChatDp.dp)
+                    com.nuvio.app.friends.FriendsTalk.ChatBelow ->
+                        if (isInPip) Modifier else Modifier.padding(bottom = friendsChatDp.dp).windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(androidx.compose.foundation.layout.WindowInsetsSides.Top)) // below the camera
                     else -> Modifier
                 },
             )
@@ -246,7 +250,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     playWhenReady = shouldPlay,
                     initialPositionMs = activeInitialPositionMs.takeIf { it > 0L },
                     initialPositionRequestKey = initialPositionRequestKey,
-                    resizeMode = if (partyPanelInset > 0.dp || friendsTalk == com.nuvio.app.friends.FriendsTalk.ChatBelow) PlayerResizeMode.Fit else resizeMode,
+                    resizeMode = if (partyPanelInset > 0.dp || friendsTalk == com.nuvio.app.friends.FriendsTalk.ChatBelow || friendsTalk == com.nuvio.app.friends.FriendsTalk.Keyboard) PlayerResizeMode.Fit // the whole video, never cut else resizeMode,
                     playbackEngine = playbackEngineOverride ?: resolvedAutoEngine,
                     onInitialPositionHandled = { key, handled ->
                         if (active.value && playbackKey == activePlaybackKey && key == currentInitialPositionRequestKey()) {

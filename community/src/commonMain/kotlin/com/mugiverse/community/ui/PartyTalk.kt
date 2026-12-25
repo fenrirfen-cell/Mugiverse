@@ -244,7 +244,7 @@ internal fun typingLine(names: List<String>): String? = when (names.size) {
 @Composable
 internal fun BoxScope.PartyTalk(
     session: WatchPartySession, talk: PartyTalkState, mode: TalkMode, onMode: (TalkMode) -> Unit, canControl: Boolean,
-    onNote: (String) -> Unit, onListening: (Boolean) -> Unit, widthDp: Float,
+    onNote: (String) -> Unit, onListening: (Boolean) -> Unit, widthDp: Float, upright: Boolean,
 ) {
     var line by remember(session) { mutableStateOf("") }
     var heard by remember(session) { mutableStateOf("") }
@@ -344,7 +344,7 @@ internal fun BoxScope.PartyTalk(
         }
         TalkMode.Thumbs -> ThumbKeys(
             line, onLine = { line = it; touched++; if (it.isNotEmpty()) session.typing() }, onSend = { if (line.isNotBlank()) { talk.send(line); line = "" }; close() },
-            onKeyboard = { onMode(TalkMode.Keyboard) }, onClose = { close() }, half = PartyTyping.halfOf(widthDp),
+            onKeyboard = { onMode(TalkMode.Keyboard) }, onClose = { close() }, half = PartyTyping.halfOf(widthDp), upright = upright,
         )
         TalkMode.Keyboard -> {
             val focus = remember { FocusRequester() }
@@ -399,16 +399,17 @@ internal fun RoundKey(icon: ImageVector, label: String, size: Int = 52, onClick:
 
 /** Half the keys for each thumb, see-through; the middle of the show stays open. */
 @Composable
-private fun BoxScope.ThumbKeys(line: String, onLine: (String) -> Unit, onSend: () -> Unit, onKeyboard: () -> Unit, onClose: () -> Unit, half: Float) {
+private fun BoxScope.ThumbKeys(line: String, onLine: (String) -> Unit, onSend: () -> Unit, onKeyboard: () -> Unit, onClose: () -> Unit, half: Float, upright: Boolean) {
     // always the newest text: two thumbs can press before the screen is drawn again
     var text by remember { mutableStateOf(line) }
     var signs by remember { mutableStateOf(false) }
     fun put(new: String) { text = new; onLine(new) }
     val spellings = rememberSpellings(PartyTyping.wordAtEnd(text))
 
-    Column(Modifier.align(Alignment.TopCenter).padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // upright: right above the keys, so it never covers the video
+    Column(if (upright) Modifier.align(Alignment.BottomCenter).padding(bottom = 224.dp) else Modifier.align(Alignment.TopCenter).padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         TypedLine {
-            Text(text.ifEmpty { "Type with your thumbs" }, Modifier.widthIn(max = 330.dp), color = if (text.isEmpty()) FriendsLook.Muted else CommunityGlass.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.StartEllipsis)
+            Text(text.ifEmpty { "Type with your thumbs" }, Modifier.widthIn(max = if (upright) 210.dp else 330.dp), color = if (text.isEmpty()) FriendsLook.Muted else CommunityGlass.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.StartEllipsis)
             if (text.isNotEmpty()) Box(Modifier.width(2.dp).height(22.dp).background(FriendsLook.Accent))
             RoundKey(Icons.Rounded.Keyboard, "Your own keyboard", 40, onKeyboard)
             RoundKey(Icons.Rounded.Close, "Close", 40, onClose)
