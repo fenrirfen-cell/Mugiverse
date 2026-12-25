@@ -169,7 +169,7 @@ door.onmessage=function(e){var m=String(e.data).split(':'),n=parseFloat(m[1]);if
 // full screen, and the site has a row of buttons under its line: then ours go in that row instead of a second bar (owner,
 // Dec 24). The site's own buttons stay in the page, only out of sight; nothing of the site is moved or removed.
 var row=null,line=null,whole=null,panel=null,parts=null,open=false,gone=false,told2=-1,styled=false,PACES=[@SPEEDS@],watch=null;
-var BACK='M11 18V6l-8.5 6 8.5 6zm.5-6l8.5 6V6l-8.5 6z',FORTH='M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z',PLAY='M8 5v14l11-7z',PAUSE='M6 19h4V5H6v14zm8-14v14h4V5h-4z';
+var NEXT='M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z',BACK='M11 18V6l-8.5 6 8.5 6zm.5-6l8.5 6V6l-8.5 6z',FORTH='M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z',PLAY='M8 5v14l11-7z',PAUSE='M6 19h4V5H6v14zm8-14v14h4V5h-4z';
 function name(b){return(b.getAttribute('aria-label')||b.getAttribute('title')||'').trim()}
 function buttons(r){return[].slice.call(r.querySelectorAll('button,[role=button]')).filter(function(b){return!panel||!panel.contains(b)})}
 function lineOf(v){var r=box(v);return[].slice.call(document.querySelectorAll('[role=slider],input[type=range],[role=progressbar],progress')).filter(function(e){var q=box(e);return q.width>=r.width*.4&&q.top>r.top+r.height*.5&&q.bottom<r.bottom+90})[0]||null}
@@ -198,6 +198,10 @@ function begin(){if(!wish)return;if(Date.now()>wish){wish=0;return}var v=find();
 function pickEp(n){var l=episodes(true),e=l&&l.of[n];open=false;menu();if(!e||n===epNow())return;going();
  // where the words are: whatever listens around them hears it
  var t=e.querySelector('a[href],button');if(!t){t=e;while(t.children.length){var c=[].slice.call(t.children).filter(function(k){return k.textContent.trim()})[0];if(!c)break;t=c}}t.click()}
+// the next one: from the list, else the site's own button for it
+function nextBtn(){return row&&buttons(row).filter(function(q){return/\bnext/i.test(name(q))&&!q.disabled&&q.getAttribute('aria-disabled')!=='true'})[0]||null}
+function hasNext(){var l=episodes(),n=l?epNow():0;return !!(n&&l.of[n+1])||!!nextBtn()}
+function goNext(){var l=episodes(true),n=l?epNow():0;if(n&&l.of[n+1]){pickEp(n+1);return}var s=nextBtn();if(s){open=false;menu();going();s.click()}}
 function icon(d){var N='http://www.w3.org/2000/svg',g=document.createElementNS(N,'svg'),p=document.createElementNS(N,'path');g.setAttribute('viewBox','0 0 24 24');p.setAttribute('d',d);g.appendChild(p);return g}
 // a touch on ours is never one on the site's player
 function shut(e){['pointerdown','pointerup','mousedown','mouseup','touchstart','touchmove','touchend','click','dblclick'].forEach(function(n){e.addEventListener(n,function(x){x.stopPropagation()})})}
@@ -214,6 +218,7 @@ function build(){panel=document.createElement('div');panel.setAttribute('data-mu
  parts.back=press(panel,'Back 10 seconds',icon(BACK),function(){});parts.back.style.left='calc(50% - 114px)';racer(parts.back,-1);
  parts.play=press(panel,'Play',icon(PLAY),function(){door.onmessage({data:'toggle:0'})});parts.play.style.left='calc(50% - 26px)';parts.play.firstChild.style.cssText='width:38px;height:38px';
  parts.forth=press(panel,'Forward 10 seconds',icon(FORTH),function(){});parts.forth.style.left='calc(50% + 62px)';racer(parts.forth,1);
+ parts.next=press(panel,'Next episode',icon(NEXT),goNext);parts.next.hidden=true;
  parts.speed=press(panel,'Speed','',function(){open=open==='speed'?false:'speed';menu()});parts.speed.style.right='0px'}
 // the color of the site's own line, so the picked speed belongs with it
 function tint(){var c=null;if(line)[line].concat([].slice.call(line.querySelectorAll('*'))).some(function(e){var m=(getComputedStyle(e).backgroundColor.match(/[\d.]+/g)||[]).map(Number);if(m.length<3||m[3]===0)return false;if(Math.max(m[0],m[1],m[2])-Math.min(m[0],m[1],m[2])<70)return false;c='rgb('+m[0]+','+m[1]+','+m[2]+')';return true});return c}
@@ -221,8 +226,7 @@ function menu(){if(!panel)return;var m=panel.querySelector('section');if(m)m.rem
  if(open==='eps'){epMenu();return}
  m=document.createElement('section');m.setAttribute('role','menu');shut(m);var a=document.createElement('div'),b=document.createElement('div'),c=tint();
  PACES.forEach(function(s){var x=press(a,'Speed '+s,pace2(s),function(){open=false;menu();say('pick:'+s)});if(s===want){x.className='on';if(c)x.style.cssText='background:'+c+';color:#fff'}});m.appendChild(a);
- // the list has these
- if(!episodes())[['Previous episode',/\bprev/i],['Next episode',/\bnext/i]].forEach(function(n){var s=buttons(row).filter(function(q){return n[1].test(name(q))&&!q.disabled&&q.getAttribute('aria-disabled')!=='true'})[0];if(s)press(b,n[0],n[0],function(){open=false;menu();going();s.click()})});
+ [['Previous episode',/\bprev/i],['Next episode',/\bnext/i]].forEach(function(n){var s=buttons(row).filter(function(q){return n[1].test(name(q))&&!q.disabled&&q.getAttribute('aria-disabled')!=='true'})[0];if(s)press(b,n[0],n[0],function(){open=false;menu();going();s.click()})});
  if(b.firstChild)m.appendChild(b);panel.appendChild(m)}
 function epMenu(){var l=episodes(true);if(!l){open=false;menu();return}
  // a site that keeps the later ones folded: unfold them, once
@@ -232,9 +236,12 @@ function epMenu(){var l=episodes(true);if(!l){open=false;menu();return}
  h.textContent='Episodes';i.textContent=String(l.list.length);h.appendChild(i);m.appendChild(h);m.appendChild(g);
  l.list.forEach(function(n){var x=press(g,'Episode '+n,String(n),function(){pickEp(n)});if(n===at){on=x;x.className='on';if(c)x.style.cssText='background:'+c+';color:#fff'}});
  m.style.maxHeight=Math.max(150,Math.min(340,box(row).top-34))+'px';panel.appendChild(m);if(on)m.scrollTop=Math.max(0,on.offsetTop-m.clientHeight/2)}
+// five in a row also on a small phone: closer together, never on top of each other
+function place(){var w=box(row).width,b=w<440?44:52,n=Math.min(144,w/2-52-b/2),f=Math.min(88,n-b),on=!parts.next.hidden;if(!on)f=Math.min(88,w/2-60-b/2);
+ [[parts.back,-f],[parts.play,0],[parts.forth,f],[parts.next,n]].forEach(function(p){var l='calc(50% + '+Math.round(p[1]-b/2)+'px)';if(p[0].style.left!==l){p[0].style.left=l;p[0].style.width=b+'px'}})}
 function fill(){if(!panel||!cur)return;function put2(e,k,x){if(e[k]!==x)e[k]=x}var s=Math.floor(cur.currentTime||0),m=Math.floor(s/60),h=Math.floor(m/60),z=function(n){return(n<10?'0':'')+n},off=cur.paused||cur.ended;
  var l=episodes(),e2=l?epNow():0,w2=e2?'EP '+e2:'EP';put2(parts.ep,'hidden',!l);put2(parts.ep,'textContent',w2);parts.ep.style.fontSize=w2.length>5?'15px':'';
- put2(parts.time,'textContent',(h?h+':'+z(m%60):m)+':'+z(s%60));put2(parts.speed,'textContent',pace2(want));put2(parts.speed,'hidden',!rateOk);put2(parts.back,'hidden',!seekOk);put2(parts.forth,'hidden',!seekOk);
+ put2(parts.time,'textContent',(h?h+':'+z(m%60):m)+':'+z(s%60));put2(parts.speed,'textContent',pace2(want));put2(parts.speed,'hidden',!rateOk);put2(parts.back,'hidden',!seekOk);put2(parts.forth,'hidden',!seekOk);put2(parts.next,'hidden',!hasNext());place();
  var p=parts.play.firstChild.firstChild,d=off?PLAY:PAUSE;if(p.getAttribute('d')!==d){p.setAttribute('d',d);parts.play.setAttribute('aria-label',off?'Play':'Pause')}}
 // away right after you press play, until you touch the screen or it stops; also when the site draws its row anew
 function leave(on){gone=on;if(whole&&panel){if(on){open=false;menu();whole.setAttribute('data-mugiaway','')}else whole.removeAttribute('data-mugiaway')}}
