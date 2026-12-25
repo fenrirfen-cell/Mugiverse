@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.mugiverse.community.ui
 
 import androidx.compose.animation.AnimatedVisibility

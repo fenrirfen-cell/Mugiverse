@@ -199,7 +199,10 @@ class SyncDriver {
                 quietUntil = 0L
             }
             // your own play, pause or jump: the video is already there
-            if (mine && !first) return clearNudge(state, out)
+            if (mine && !first) {
+                pausedAt = state.seq // you paused it here: your own picture stays where it is
+                return clearNudge(state, out)
+            }
             if (!state.playing) clearNudge(state, out)
             out += if (state.playing) PlayerCommand.Play else PlayerCommand.Pause
             val far = abs(player.positionMs - expected)

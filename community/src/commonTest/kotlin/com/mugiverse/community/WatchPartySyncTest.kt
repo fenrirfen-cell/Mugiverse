@@ -132,6 +132,15 @@ class WatchPartySyncTest {
     }
 
     @Test
+    fun pausingYourselfDoesNotMoveYourPicture() {
+        val driver = SyncDriver()
+        driver.step(playing, PlayerSnapshot(60_000, true), 1_000_000, null, leads = true)
+        val paused = playing.copy(playing = false, positionMs = 65_000, seq = 6, by = "h")
+        // the video stops a few frames after the tap
+        assertTrue((0..12).flatMap { driver.step(paused, PlayerSnapshot(65_090, false), 1_005_000 + it * 250L, 9_000, leads = true, mine = true) }.isEmpty())
+    }
+
+    @Test
     fun theHostIsNeverMovedThePartyFollowsThem() {
         val driver = SyncDriver()
         driver.step(playing, PlayerSnapshot(60_000, true), 1_000_000, null, leads = true)
