@@ -272,7 +272,7 @@ internal fun typingLine(names: List<String>): String? = when (names.size) {
 @Composable
 internal fun BoxScope.PartyTalk(
     session: WatchPartySession, talk: PartyTalkState, mode: TalkMode, onMode: (TalkMode) -> Unit, canControl: Boolean, playing: Boolean,
-    onNote: (String) -> Unit, onListening: (Boolean) -> Unit, widthDp: Float, upright: Boolean,
+    onNote: (String) -> Unit, onListening: (Boolean) -> Unit, widthDp: Float, upright: Boolean, keysDark: Int,
 ) {
     var heard by remember(session) { mutableStateOf("") }
     var ready by remember(session) { mutableStateOf<String?>(null) } // heard, sent in a moment
@@ -379,7 +379,7 @@ internal fun BoxScope.PartyTalk(
         }
         TalkMode.Thumbs -> ThumbKeys(
             talk.draft, onLine = { talk.draft = it; touched++; if (it.isNotEmpty()) session.typing() }, onSend = { if (talk.draft.isNotBlank()) { talk.send(talk.draft); talk.draft = "" }; close() },
-            onKeyboard = { onMode(TalkMode.Keyboard) }, onClose = { close() }, half = PartyTyping.halfOf(widthDp), upright = upright,
+            onKeyboard = { onMode(TalkMode.Keyboard) }, onClose = { close() }, half = PartyTyping.halfOf(widthDp), upright = upright, dark = keysDark / 100f,
         )
         TalkMode.Keyboard -> {
             val focus = remember { FocusRequester() }
@@ -434,7 +434,7 @@ internal fun RoundKey(icon: ImageVector, label: String, size: Int = 52, onClick:
 
 /** Half the keys for each thumb, see-through; the middle of the show stays open. */
 @Composable
-private fun BoxScope.ThumbKeys(line: String, onLine: (String) -> Unit, onSend: () -> Unit, onKeyboard: () -> Unit, onClose: () -> Unit, half: Float, upright: Boolean) {
+private fun BoxScope.ThumbKeys(line: String, onLine: (String) -> Unit, onSend: () -> Unit, onKeyboard: () -> Unit, onClose: () -> Unit, half: Float, upright: Boolean, dark: Float) {
     // always the newest text: two thumbs can press before the screen is drawn again
     var text by remember { mutableStateOf(line) }
     var signs by remember { mutableStateOf(false) }
@@ -466,11 +466,11 @@ private fun BoxScope.ThumbKeys(line: String, onLine: (String) -> Unit, onSend: (
     val r = if (signs) PartyTyping.SIGNS_RIGHT else PartyTyping.LETTERS_RIGHT
     KeyPad(
         l.map { KeyTouch.row(it) } + listOf(listOf((if (signs) KeyTouch.LETTERS else KeyTouch.SIGNS) to 1f, KeyTouch.SPACE to 1f)),
-        half, 46f, { text.lastOrNull() }, press, Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = 10.dp),
+        half, 46f, { text.lastOrNull() }, press, Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = 10.dp), glass = dark,
     )
     KeyPad(
         r.mapIndexed { i, it -> KeyTouch.row(it) + if (i == 1) listOf(PartyTyping.ERASE to 1f) else emptyList() } + listOf(listOf(KeyTouch.SPACE to 1f, KeyTouch.SEND to 1f)),
-        half, 46f, { text.lastOrNull() }, press, Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 10.dp),
+        half, 46f, { text.lastOrNull() }, press, Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 10.dp), glass = dark,
     )
 }
 
@@ -479,7 +479,7 @@ private fun BoxScope.ThumbKeys(line: String, onLine: (String) -> Unit, onSend: (
  * the finger lands, Send when it lifts; holding erase goes on erasing.
  */
 @Composable
-internal fun KeyPad(rows: List<List<Pair<String, Float>>>, widthDp: Float, keyDp: Float, before: () -> Char?, onKey: (String) -> Unit, modifier: Modifier = Modifier, glass: Boolean = true) {
+internal fun KeyPad(rows: List<List<Pair<String, Float>>>, widthDp: Float, keyDp: Float, before: () -> Char?, onKey: (String) -> Unit, modifier: Modifier = Modifier, glass: Float? = null) {
     val density = androidx.compose.ui.platform.LocalDensity.current.density
     val english = androidx.compose.ui.text.intl.Locale.current.language == "en"
     val spots = remember(rows, widthDp, keyDp) { KeyTouch.spots(rows, widthDp, keyDp, if (widthDp > 280f) 4f else 5f, 6f) }
@@ -522,21 +522,21 @@ internal fun KeyPad(rows: List<List<Pair<String, Float>>>, widthDp: Float, keyDp
 }
 
 @Composable
-private fun KeyFace(k: KeySpot, down: Boolean, glass: Boolean, onPress: () -> Unit) {
+private fun KeyFace(k: KeySpot, down: Boolean, glass: Float?, onPress: () -> Unit) {
     val main = k.id == KeyTouch.SEND
     val shape = RoundedCornerShape(10.dp)
     Box(
         Modifier.offset(k.x.dp, k.y.dp).size(k.w.dp, k.h.dp).clip(shape)
-            // 45 % dark: readable on a bright scene, and the show still comes through
-            .background(if (main) FriendsLook.Accent else if (down) Color(0xE6255C8A) else if (glass) Color(0x7308142A) else Color(0x1FFFFFFF))
-            .then(if (glass && !main) Modifier.border(1.dp, Color(0x38FFFFFF), shape) else Modifier)
+            // over the show: as dark as the person likes (null = on a panel, not over the show)
+            .background(if (main) FriendsLook.Accent else if (down) Color(0xE6255C8A) else if (glass != null) Color(0xFF08142A).copy(alpha = glass) else Color(0x1FFFFFFF))
+            .then(if (glass != null && !main) Modifier.border(1.dp, Color.White.copy(alpha = minOf(0.22f, glass * 0.5f)), shape) else Modifier)
             .semantics { role = Role.Button; contentDescription = if (k.id == PartyTyping.ERASE) "Erase" else k.id; onClick { onPress(); true } },
         contentAlignment = Alignment.Center,
     ) {
         if (k.id == PartyTyping.ERASE) Icon(Icons.AutoMirrored.Rounded.Backspace, contentDescription = null, tint = CommunityGlass.Text, modifier = Modifier.size(21.dp))
         else Text(
             k.id, color = if (main) FriendsLook.Ink else CommunityGlass.Text, fontSize = if (k.id.length > 1) 15.sp else 20.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-            style = if (glass && !main) OverVideo else TextStyle.Default,
+            style = if (glass != null && !main) OverVideo else TextStyle.Default,
         )
     }
 }

@@ -83,17 +83,21 @@ object PartyTyping {
 }
 
 /** How messages look over the show (the person's own choice, kept on this device). */
-data class ChatLook(val over: Boolean = true, val back: Back = Back.Shade, val right: Boolean = false, val size: Size = Size.Normal) {
+data class ChatLook(val over: Boolean = true, val back: Back = Back.Shade, val right: Boolean = false, val size: Size = Size.Normal, val keys: Int = GLASS) {
     enum class Back { Clear, Shade, Solid }
     enum class Size { Small, Normal, Big }
 
-    fun save(): String = listOf(if (over) "1" else "0", back.name, if (right) "1" else "0", size.name).joinToString(",")
+    fun save(): String = listOf(if (over) "1" else "0", back.name, if (right) "1" else "0", size.name, keys.toString()).joinToString(",")
 
     companion object {
         fun read(saved: String?): ChatLook {
             val p = saved?.split(",") ?: return ChatLook()
-            if (p.size != 4) return ChatLook()
-            return ChatLook(p[0] != "0", Back.entries.firstOrNull { it.name == p[1] } ?: Back.Shade, p[2] == "1", Size.entries.firstOrNull { it.name == p[3] } ?: Size.Normal)
+            if (p.size < 4) return ChatLook()
+            return ChatLook(p[0] != "0", Back.entries.firstOrNull { it.name == p[1] } ?: Back.Shade, p[2] == "1", Size.entries.firstOrNull { it.name == p[3] } ?: Size.Normal, p.getOrNull(4)?.toIntOrNull()?.takeIf { it in 0..DARKEST } ?: GLASS)
         }
+
+        /** How dark the thumb keys over the show are, in percent (0 = letters only). */
+        const val GLASS = 45
+        const val DARKEST = 80
     }
 }

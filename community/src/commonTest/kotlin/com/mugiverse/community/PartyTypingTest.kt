@@ -160,8 +160,10 @@ class PartyTypingTest {
 
     @Test
     fun theLookIsKept() {
-        val all = com.mugiverse.community.party.ChatLook(false, com.mugiverse.community.party.ChatLook.Back.Solid, true, com.mugiverse.community.party.ChatLook.Size.Big)
+        val all = com.mugiverse.community.party.ChatLook(false, com.mugiverse.community.party.ChatLook.Back.Solid, true, com.mugiverse.community.party.ChatLook.Size.Big, 10)
         assertEquals(all, com.mugiverse.community.party.ChatLook.read(all.save()))
+        // saved before there was a slider, or nonsense: Glass
+        for (old in listOf("1,Shade,0,Normal", "1,Shade,0,Normal,900", "1,Shade,0,Normal,x")) assertEquals(45, com.mugiverse.community.party.ChatLook.read(old).keys)
         for (bad in listOf(null, "", "x", "1,What,0,Huge")) assertEquals(com.mugiverse.community.party.ChatLook(), com.mugiverse.community.party.ChatLook.read(bad))
     }
 

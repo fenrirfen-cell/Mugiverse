@@ -192,7 +192,7 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
             talk, people, look, if (look.over) view.typing else emptyList(), hold = state?.playing == false || besideRoom, right = look.right && !besideRoom && !show,
             top = if (controlsVisible && !besideRoom) 108 else if (mode == TalkMode.Thumbs) (if (upright) (wide * 9f / 16f + 8f).toInt() else 70) else 16,
         ) { session.markChatSeen(); mode = TalkMode.Answers }
-        PartyTalk(session, talk, mode, onMode = { mode = it }, canControl = view.canControl, playing = state?.playing == true, onNote = { said = it }, onListening = { listening = it }, widthDp = wide, upright = upright)
+        PartyTalk(session, talk, mode, onMode = { mode = it }, canControl = view.canControl, playing = state?.playing == true, onNote = { said = it }, onListening = { listening = it }, widthDp = wide, upright = upright, keysDark = look.keys)
         // top: something to decide, else what just happened
         val check = state?.readyCheck
         Column(Modifier.align(Alignment.TopCenter).padding(top = if (mode == TalkMode.Thumbs && !upright) 124.dp else 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {

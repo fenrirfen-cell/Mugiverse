@@ -32,6 +32,8 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.SentimentSatisfied
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -195,7 +197,6 @@ internal fun PartyChat(
                         else -> { talk.draft = PartyTyping.type(talk.draft, if (k == KeyTouch.SPACE) " " else k); session.typing() }
                     }
                 },
-                glass = false,
             )
         }
     }
@@ -213,6 +214,30 @@ private fun ChatLooks(look: ChatLook, onLook: (ChatLook) -> Unit, modifier: Modi
             Choice("Side", listOf("Left", "Right"), if (look.right) 1 else 0) { onLook(look.copy(right = it == 1)) }
             Choice("Size", ChatLook.Size.entries.map { it.name }, look.size.ordinal) { onLook(look.copy(size = ChatLook.Size.entries[it])) }
         } else Text("You still see a number on the chat button.", color = FriendsLook.Muted, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 6.dp))
+        KeysLook(look.keys) { onLook(look.copy(keys = it)) }
+    }
+}
+
+/** A piece of the keys over a dark and a bright scene, so you see what you pick. */
+@Composable
+private fun KeysLook(dark: Int, onDark: (Int) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("See-through keys", color = CommunityGlass.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 6.dp))
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))) {
+            listOf("qwe" to Color(0xFF3A2F6B), "iop" to Color(0xFFBFE6FF)).forEach { (keys, scene) ->
+                BoxWithConstraints(Modifier.weight(1f).background(scene).padding(8.dp)) { KeyPad(listOf(KeyTouch.row(keys)), maxWidth.value, 42f, { null }, onKey = {}, glass = dark / 100f) }
+            }
+        }
+        // left = darker, right = clearer
+        Slider(
+            value = (ChatLook.DARKEST - dark).toFloat(), onValueChange = { onDark(ChatLook.DARKEST - it.toInt()) }, valueRange = 0f..ChatLook.DARKEST.toFloat(),
+            colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = FriendsLook.Accent, inactiveTrackColor = Color(0x33FFFFFF)),
+            modifier = Modifier.padding(horizontal = 6.dp).semantics { contentDescription = "See-through keys" },
+        )
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Darker", color = FriendsLook.Muted, fontSize = 14.sp)
+            Text("Clearer", color = FriendsLook.Muted, fontSize = 14.sp)
+        }
     }
 }
 
