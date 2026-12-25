@@ -86,3 +86,9 @@ Resync → one person switches to a different source (re-check) → episode chan
   chat card (server accepts card kind `extensions`). Cinema: CloudStream/Aniyomi repos + in-app plugins; Library:
   repositories only. Never accounts, logins, Debrid keys or Stremio add-on links. The receiving app asks first.
 - Not tested on a phone yet: everything above (only compiled and built).
+
+## Notifications (beta 69, owner's report, Dec 25)
+- App open: counts every 15 s, right away when the app opens or Friends signs in. New things become a normal notification (`MugiFriendsNews.whileOpen`), in every world and inside Friends too, except for the chat that's on the screen (`CommunityController.openChat`). Each unread message is news once (`FriendsWaiting`, by the chat's last activity).
+- Counting no longer marks anything as known: before, a message counted while the app was open was never announced.
+- App closed: a check one minute after leaving, then about every 5 minutes, plus the 15 minute safety net. It still asks for counts only (the chat list would show you as active), so a second message in a chat that's already announced stays quiet until you open the app.
+- Really instant while closed needs push (FCM and a server change). Not built.

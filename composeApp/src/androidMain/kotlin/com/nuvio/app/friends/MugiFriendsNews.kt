@@ -27,9 +27,10 @@ import kotlinx.coroutines.CancellationException
 import java.util.concurrent.TimeUnit
 
 /**
- * Friends notifications while the app is closed (owner's request, Dec 21). No push service: Android runs a small check
- * about every 15 minutes (its shortest interval; later while the phone sleeps). It asks for counts only, so it never
- * shows you as active, and the notification never carries a name, a title or a message.
+ * Friends notifications (owner's request, Dec 21; also while the app is open, Dec 25). Open: [whileOpen], a few seconds
+ * after the app counted. Closed: no push service, so Android runs a small check, a minute after you leave and then about
+ * every 5 minutes (later while the phone sleeps), with a 15 minute one as a safety net. That check asks for counts only,
+ * so it never shows you as active. The notification never carries a name, a title or a message.
  * Runs only after you signed in to Friends on this phone, and stops when you sign out or switch Friends off.
  */
 internal object MugiFriendsNews {
@@ -51,11 +52,53 @@ internal object MugiFriendsNews {
     private fun setSeen(context: Context, b: FriendsBadge) =
         prefs(context).edit().putInt("requests", b.requests).putInt("chats", b.chats).putInt("invites", b.invites).apply()
 
-    /** The app itself just counted while signed in on [profile]: remember that, and keep the background check on. */
-    fun onCounted(context: Context, profile: String, counts: FriendsBadge) {
-        if (prefs(context).getString("profile", null) != profile) prefs(context).edit().putString("profile", profile).apply()
+    private const val SOON = "mugi_friends_soon"
+
+    /**
+     * The app is open and just asked the server what's waiting. Anything you haven't been told about becomes a normal
+     * notification, wherever you are in the app. The chat on the screen is not in [waiting].
+     */
+    @Synchronized
+    fun whileOpen(context: Context, profile: String, counts: FriendsBadge, waiting: List<FriendsWaiting>) {
+        val p = prefs(context)
+        if (p.getString("profile", null) != profile) p.edit().putString("profile", profile).remove("told").remove("toldAt").putInt("requests", 0).putInt("chats", 0).putInt("invites", 0).apply()
+        val news = FriendsWaiting.news(waiting, p.getStringSet("told", null).orEmpty(), p.getLong("toldAt", 0)).isNotEmpty() || counts.requests > seen(context).requests
+        p.edit().putStringSet("told", waiting.map { it.mark }.toSet()).apply()
+        if (news) {
+            // switched off for MugiVerse in Android: say it on the screen at least
+            if (NotificationManagerCompat.from(context).areNotificationsEnabled()) show(context, counts)
+            else com.nuvio.app.core.ui.NuvioToastController.show(counts.notificationText + ". It's in Friends.")
+        }
         setSeen(context, counts)
         if (counts.total == 0) clear(context)
+        keepChecking(context)
+    }
+
+    /** You left the app: look again soon, not only in 15 minutes. Two names in turn, because a check can't replace itself. */
+    fun soon(context: Context, minutes: Long = 1, after: String? = null) {
+        if (!FriendsSwitch.enabled.value || prefs(context).getString("profile", null) == null) return
+        val name = if (after == "a") "b" else "a"
+        val request = androidx.work.OneTimeWorkRequestBuilder<MugiFriendsNewsWorker>()
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setInitialDelay(minutes, TimeUnit.MINUTES).setInputData(androidx.work.workDataOf("soon" to name)).build()
+        runCatching {
+            val work = WorkManager.getInstance(context)
+            if (after == null) work.cancelUniqueWork(SOON + "b")
+            work.enqueueUniqueWork(SOON + name, androidx.work.ExistingWorkPolicy.REPLACE, request)
+        }
+    }
+
+    fun closed(): Boolean = !onScreen()
+
+    /** You read something in Friends on [profile]. Counting alone never makes a message known (owner's report, Dec 25). */
+    @Synchronized
+    fun onCounted(context: Context, profile: String, counts: FriendsBadge) {
+        if (prefs(context).getString("profile", null) != profile) return
+        setSeen(context, seen(context).atMost(counts))
+        if (counts.total == 0) clear(context)
+    }
+
+    private fun keepChecking(context: Context) {
         val request = PeriodicWorkRequestBuilder<MugiFriendsNewsWorker>(15, TimeUnit.MINUTES)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setInitialDelay(15, TimeUnit.MINUTES)
@@ -68,10 +111,10 @@ internal object MugiFriendsNews {
         val p = prefs(context)
         val current = p.getString("profile", null) ?: return
         if (profile != null && profile != current) return
-        p.edit().remove("profile").remove("requests").remove("chats").remove("invites").apply()
+        p.edit().remove("profile").remove("requests").remove("chats").remove("invites").remove("told").remove("toldAt").apply()
         session = null
         clear(context)
-        runCatching { WorkManager.getInstance(context).cancelUniqueWork(WORK) }
+        runCatching { WorkManager.getInstance(context).run { cancelUniqueWork(WORK); cancelUniqueWork(SOON + "a"); cancelUniqueWork(SOON + "b") } }
     }
 
     fun clear(context: Context) = NotificationManagerCompat.from(context).cancel(NOTIF_ID)
@@ -118,7 +161,10 @@ internal object MugiFriendsNews {
         if (onScreen() || prefs(context).getString("profile", null) != profile) return
         val news = counts.newSince(seen(context))
         setSeen(context, counts)
-        if (counts.total == 0) clear(context) else if (news.total > 0) show(context, counts)
+        if (counts.total == 0) clear(context) else if (news.total > 0) {
+            show(context, counts)
+            prefs(context).edit().putLong("toldAt", System.currentTimeMillis()).apply()
+        }
     }
 
     private fun onScreen() = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
@@ -176,6 +222,8 @@ internal class MugiFriendsNewsWorker(context: Context, params: WorkerParameters)
         } catch (e: Exception) {
             android.util.Log.w("MugiFriendsNews", "Check failed; trying again next time", e)
         }
+        // while the app stays closed
+        inputData.getString("soon")?.let { if (MugiFriendsNews.closed()) MugiFriendsNews.soon(applicationContext, 5, it) }
         return Result.success()
     }
 }

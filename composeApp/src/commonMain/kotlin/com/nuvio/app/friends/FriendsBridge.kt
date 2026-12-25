@@ -100,6 +100,9 @@ object FriendsBridge {
 data class FriendsBadge(val requests: Int = 0, val chats: Int = 0, val invites: Int = 0) {
     val total: Int get() = requests + chats + invites
 
+    /** You read something: what's left counts as known, but nothing you haven't been told about does. */
+    fun atMost(o: FriendsBadge) = FriendsBadge(minOf(requests, o.requests), minOf(chats, o.chats), minOf(invites, o.invites))
+
     /** Only what grew since [seen]: reading one chat while another one waits isn't news. */
     fun newSince(seen: FriendsBadge) = FriendsBadge(
         requests = (requests - seen.requests).coerceAtLeast(0),
@@ -122,6 +125,16 @@ data class FriendsBadge(val requests: Int = 0, val chats: Int = 0, val invites: 
             requests.takeIf { it > 0 }?.let { if (it == 1) "1 friend request" else "$it friend requests" },
             chats.takeIf { it > 0 }?.let { if (it == 1) "1 new message" else "$it new messages" },
         ).joinToString(" · ")
+}
+
+/** One thing waiting for you, while the app is open: a chat with something unread (again new with every message) or an invitation. */
+data class FriendsWaiting(val key: String, val at: Long) {
+    val mark: String get() = "$key@$at"
+
+    companion object {
+        /** What you haven't been told about: not in [told], and newer than the last notification while the app was closed. */
+        fun news(items: List<FriendsWaiting>, told: Set<String>, toldAt: Long): List<FriendsWaiting> = items.filter { it.mark !in told && it.at > toldAt }
+    }
 }
 
 /** Public facts only: who invited you and to which title. */

@@ -144,6 +144,9 @@ class CommunityController(
      * Runs a Community call, signing in again once if the 12-hour session expired. Paused and
      * resting states are reflected in [state]; other refusals are rethrown for the screen to show.
      */
+    /** The chat on the screen right now: its new messages need no notification. */
+    var openChat: String? = null
+
     suspend fun <T> call(block: suspend (CommunityApi) -> T): T {
         val api = api ?: throw CommunityException(0, "offline", "Community isn't set up.")
         return try {

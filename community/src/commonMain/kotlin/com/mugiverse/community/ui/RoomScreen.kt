@@ -207,6 +207,10 @@ internal fun RoomScreen(
 
     LaunchedEffect(room.id, mediaKey) { if (mediaKey != null) progress = controller.progressFor(mediaKey) }
     LaunchedEffect(room.id) { loadNewest() }
+    androidx.compose.runtime.DisposableEffect(room.id) {
+        controller.openChat = room.id
+        onDispose { if (controller.openChat == room.id) controller.openChat = null }
+    }
 
     // Live updates: each ping (and each reconnect) re-reads the newest messages through the API.
     LaunchedEffect(room.id) {

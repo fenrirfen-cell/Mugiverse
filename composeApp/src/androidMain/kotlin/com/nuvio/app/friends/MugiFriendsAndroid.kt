@@ -77,18 +77,23 @@ object MugiFriendsAndroid {
         controller.screenShare = com.mugiverse.community.share.AndroidScreenShare(activity.applicationContext, controller, { activityRef?.get() }, com.nuvio.app.R.drawable.ic_notification_small)
         controller.start()
         androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
-            override fun onStart(owner: androidx.lifecycle.LifecycleOwner) = controller.appOnScreen()
+            override fun onStart(owner: androidx.lifecycle.LifecycleOwner) { controller.appOnScreen(); lookNow.trySend(Unit) }
+            override fun onStop(owner: androidx.lifecycle.LifecycleOwner) = MugiFriendsNews.soon(activity.applicationContext)
         })
         FriendsBridge.hook = MugiWatchHook(controller, scope)
         FriendsBridge.join = ::joinInvite
         watchForNews(activity.applicationContext)
     }
 
+    private val lookNow = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+
     /**
      * The Profile dot, the Friends row's counts and the island invite. Asks the server for counts and invitations
-     * every 45 s while the app is on screen and you're signed in to Friends; nothing runs in the background.
+     * every 15 s while the app is on screen and you're signed in to Friends, and right away when you open the app.
+     * What's new also becomes a normal notification ([MugiFriendsNews.whileOpen]).
      */
     private fun watchForNews(context: Context) {
+        scope.launch { controller.state.collect { if (it is com.mugiverse.community.state.CommunityState.Ready) lookNow.trySend(Unit) } }
         val seen = context.getSharedPreferences("mugi_friends_seen", Context.MODE_PRIVATE)
         // reading a chat recounts right away: the next message in it is news again, also for the background check
         scope.launch {
@@ -112,9 +117,13 @@ object MugiFriendsAndroid {
                         val invites = controller.call { it.partyInvitations() }
                         val u = controller.unread.value
                         FriendsBridge.badge.value = FriendsBadge(requests = u.requests, chats = u.chats, invites = invites.size)
-                        MugiFriendsNews.onCounted(context, "p${com.nuvio.app.features.profiles.ProfileRepository.activeProfileId}", FriendsBridge.badge.value)
-                        // each invitation shows on the island once per profile; the Friends row keeps counting it
                         val profile = "p${com.nuvio.app.features.profiles.ProfileRepository.activeProfileId}"
+                        val chats = if (u.chats > 0) controller.call { it.conversations() }.filter { it.unread && !it.muted && it.id != controller.openChat } else emptyList()
+                        MugiFriendsNews.whileOpen(
+                            context, profile, FriendsBridge.badge.value,
+                            chats.map { FriendsWaiting("chat:${it.id}", it.lastActivity) } + invites.map { FriendsWaiting("party:${it.partyId}", it.invitedAt) },
+                        )
+                        // each invitation shows on the island once per profile; the Friends row keeps counting it
                         val fresh = invites.sortedByDescending { it.invitedAt }.firstOrNull { !seen.getBoolean("$profile:${it.partyId}", false) }
                         if (fresh != null) {
                             seen.edit().putBoolean("$profile:${fresh.partyId}", true).apply()
@@ -127,7 +136,7 @@ object MugiFriendsAndroid {
                         MugiFriendsNews.stop(context, "p${com.nuvio.app.features.profiles.ProfileRepository.activeProfileId}")
                     }
                 }
-                kotlinx.coroutines.delay(45_000)
+                kotlinx.coroutines.withTimeoutOrNull(15_000) { lookNow.receive() }
             }
         }
     }
