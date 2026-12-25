@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -50,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -58,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mugiverse.community.model.PublicProfile
+import com.mugiverse.community.party.PartyTyping
 import com.mugiverse.community.party.SyncStatus
 import com.mugiverse.community.party.WatchPartySession
 import com.mugiverse.community.state.CommunityController
@@ -80,9 +83,8 @@ internal fun clockTime(ms: Long): String {
  * The chat button opens the ready answers (PartyTalk.kt); [onTalk] tells the player how much room chatting needs.
  */
 @Composable
-fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPartySession, controlsVisible: Boolean, onOpenChat: () -> Unit, onTalk: (PartyTalkRoom) -> Unit) {
+fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPartySession, controlsVisible: Boolean, onTalk: (PartyTalkRoom, Float) -> Unit) {
     val view by session.view.collectAsState()
-    val chatSeen by session.chatSeen.collectAsState()
     var people by remember(session) { mutableStateOf<Map<String, PublicProfile>>(emptyMap()) }
     var panel by remember(session) { mutableStateOf(false) }
     var reacting by remember(session) { mutableStateOf(false) }
@@ -90,17 +92,28 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
     val scope = rememberCoroutineScope()
     val talk = remember(session) { PartyTalkState(controller, session, scope) }
     var mode by remember(session) { mutableStateOf(TalkMode.Off) }
+    var look by remember(session) { mutableStateOf(controller.chatLook()) }
+    var wide by remember { mutableStateOf(800f) }
+    var high by remember { mutableStateOf(360f) }
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
     var listening by remember(session) { mutableStateOf(false) }
     val room = when {
         listening -> PartyTalkRoom.Listening
         mode == TalkMode.Off -> PartyTalkRoom.None
         mode == TalkMode.Thumbs -> PartyTalkRoom.Keys
         mode == TalkMode.Keyboard -> PartyTalkRoom.Keyboard
+        mode == TalkMode.Chat -> if (PartyTyping.beside(wide, high)) PartyTalkRoom.ChatBeside else PartyTalkRoom.ChatBelow
         else -> PartyTalkRoom.Side
     }
+    // how much of the screen the chat takes; the show fits in the rest
+    val chatSize = when (room) {
+        PartyTalkRoom.ChatBeside -> (wide * 0.4f).coerceIn(270f, 400f)
+        PartyTalkRoom.ChatBelow -> (high - wide * 9f / 16f - 36f).coerceIn(high * 0.45f, high * 0.75f)
+        else -> 0f
+    }
     val tell by rememberUpdatedState(onTalk)
-    LaunchedEffect(room) { tell(room) }
-    DisposableEffect(session) { onDispose { tell(PartyTalkRoom.None) } }
+    LaunchedEffect(room, chatSize) { tell(room, chatSize) }
+    DisposableEffect(session) { onDispose { tell(PartyTalkRoom.None, 0f) } }
     LaunchedEffect(session, view.chatVersion, view.connected, view.you) { if (view.connected && view.you != null) talk.refresh(view.you) }
     LaunchedEffect(view.ended) { if (view.ended) mode = TalkMode.Off }
     val ids = view.presence.map { it.id }.toSet()
@@ -161,10 +174,20 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
     // the bar stays while its panel is open, so the player hiding its controls doesn't take it away
     val show = (controlsVisible || panel || reacting) && !view.ended && mode == TalkMode.Off
 
-    Box(Modifier.matchParentSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))) {
+    Box(Modifier.matchParentSize().onSizeChanged { wide = it.width / density; high = it.height / density })
+    if (mode == TalkMode.Chat) PartyChat(
+        session, talk, people, view.typing, look, onLook = { look = it; controller.saveChatLook(it) }, onClose = { session.markChatSeen(); mode = TalkMode.Off },
+        modifier = if (room == PartyTalkRoom.ChatBelow) Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(chatSize.dp).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+        else Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(chatSize.dp).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Vertical)),
+    )
+    Box(Modifier.matchParentSize().padding(end = if (room == PartyTalkRoom.ChatBeside) chatSize.dp else 0.dp).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))) {
         // while the player's own title and buttons show, the messages sit below them
-        PartyMessages(talk, people, hold = state?.playing == false || mode != TalkMode.Off, top = if (controlsVisible && mode == TalkMode.Off) 108 else if (mode == TalkMode.Thumbs) 70 else 16) { session.markChatSeen(); mode = TalkMode.Answers }
-        PartyTalk(session, talk, mode, onMode = { mode = it }, canControl = view.canControl, onNote = { said = it }, onListening = { listening = it }, onOpenChat = onOpenChat)
+        val besideRoom = mode != TalkMode.Off // the answers, the mic and the keys sit at the right
+        if (look.over && mode != TalkMode.Chat) PartyMessages(
+            talk, people, look, view.typing, hold = state?.playing == false || besideRoom, right = look.right && !besideRoom && !show,
+            top = if (controlsVisible && !besideRoom) 108 else if (mode == TalkMode.Thumbs) 70 else 16,
+        ) { session.markChatSeen(); talk.missed = 0; mode = TalkMode.Answers }
+        PartyTalk(session, talk, mode, onMode = { mode = it }, canControl = view.canControl, onNote = { said = it }, onListening = { listening = it }, widthDp = wide)
         // top: something to decide, else what just happened
         val check = state?.readyCheck
         Column(Modifier.align(Alignment.TopCenter).padding(top = if (mode == TalkMode.Thumbs) 124.dp else 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -213,8 +236,10 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
                     Box(Modifier.width(26.dp).height(1.dp).background(Color(0x29FFFFFF)))
                     RailButton(Icons.Rounded.SentimentSatisfied, "React", on = reacting) { reacting = !reacting; panel = false }
                     Box {
-                        RailButton(Icons.Rounded.ChatBubbleOutline, if (view.chatVersion > chatSeen) "Party chat, new messages" else "Party chat") { session.markChatSeen(); panel = false; reacting = false; mode = TalkMode.Answers }
-                        if (view.chatVersion > chatSeen) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(10.dp).clip(CircleShape).background(FriendsLook.Accent))
+                        RailButton(Icons.Rounded.ChatBubbleOutline, if (talk.missed > 0) "Party chat, ${talk.missed} new" else "Party chat") { talk.missed = 0; session.markChatSeen(); panel = false; reacting = false; mode = TalkMode.Answers }
+                        if (talk.missed > 0) Box(
+                            Modifier.align(Alignment.TopEnd).heightIn(min = 20.dp).widthIn(min = 20.dp).clip(CommunityGlass.Pill).background(FriendsLook.Accent).padding(horizontal = 5.dp), contentAlignment = Alignment.Center,
+                        ) { Text(if (talk.missed > 9) "9+" else "${talk.missed}", color = FriendsLook.Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
                     }
                 }
             }
@@ -225,7 +250,7 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
             Modifier.align(Alignment.CenterEnd).padding(end = if (show) 96.dp else 34.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (!reacting && mode == TalkMode.Off) view.reactions.takeLast(3).forEach { r ->
+            if (!reacting && (mode == TalkMode.Off || mode == TalkMode.Chat)) view.reactions.takeLast(3).forEach { r ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(PARTY_EMOJI[r.emoji] ?: "", fontSize = 34.sp)
                     val who = if (r.from == view.you) "You" else people[r.from]?.handle
@@ -239,7 +264,7 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
 private val NameOverVideo = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black, blurRadius = 8f))
 
 /** How much of the player chatting needs right now. */
-enum class PartyTalkRoom { None, Side, Listening, Keys, Keyboard }
+enum class PartyTalkRoom { None, Side, Listening, Keys, Keyboard, ChatBeside, ChatBelow }
 
 @Composable
 internal fun RailButton(icon: ImageVector, label: String, on: Boolean = false, onClick: () -> Unit) {

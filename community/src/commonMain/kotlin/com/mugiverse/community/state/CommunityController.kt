@@ -449,6 +449,10 @@ class CommunityController(
     }
 
     /** Recommendations accepted or dismissed: stored on this device only. */
+    /** How party messages look over the show; kept on this device. */
+    fun chatLook(): com.mugiverse.community.party.ChatLook = com.mugiverse.community.party.ChatLook.read(host.localStore(profileKey).get("partyChatLook"))
+    fun saveChatLook(look: com.mugiverse.community.party.ChatLook) = host.localStore(profileKey).put("partyChatLook", look.save())
+
     fun recommendationState(postId: String): String? = host.localStore(profileKey).get("rec:$postId")
 
     fun setRecommendationState(postId: String, state: String?) = host.localStore(profileKey).put("rec:$postId", state)

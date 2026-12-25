@@ -171,6 +171,8 @@ internal class PlayerScreenRuntime(
     /** MugiVerse Friends: the last play state the person chose (turns a report into play / pause / seek). */
     var friendsLastPlaying: Boolean? = null
     var friendsTalk by mutableStateOf(com.nuvio.app.friends.FriendsTalk.None)
+    /** The party chat next to (or below) the video, in dp. */
+    var friendsChatDp by mutableStateOf(0f)
     var playerControllerSourceUrl by mutableStateOf<String?>(null)
     var errorMessage by mutableStateOf<String?>(null)
     var isScrubbingTimeline by mutableStateOf(false)

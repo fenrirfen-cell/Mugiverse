@@ -407,10 +407,10 @@ private class MugiWatchHook(private val controller: CommunityController, private
     override fun onLocalSeek(positionMs: Long) { controller.activeParty.value?.onLocalSeek(positionMs) }
 
     @Composable
-    override fun Overlay(modifier: Modifier, controlsVisible: Boolean, onTalk: (FriendsTalk) -> Unit) {
+    override fun Overlay(modifier: Modifier, controlsVisible: Boolean, onTalk: (FriendsTalk, Float) -> Unit) {
         val session = controller.activeParty.value ?: return
         Box(modifier) {
-            WatchPartyOverlay(controller, session, controlsVisible, onOpenChat = { FriendsBridge.open?.invoke(FriendsEntry.Party(session.partyId, chat = true)) }, onTalk = { onTalk(FriendsTalk.valueOf(it.name)) })
+            WatchPartyOverlay(controller, session, controlsVisible, onTalk = { room, size -> onTalk(FriendsTalk.valueOf(room.name), size) })
         }
     }
 

@@ -226,11 +226,11 @@ interface FriendsWatchHook {
 
     /** The party's bar over the video; it comes and goes with the player's own controls. */
     @Composable
-    fun Overlay(modifier: Modifier, controlsVisible: Boolean, onTalk: (FriendsTalk) -> Unit)
+    fun Overlay(modifier: Modifier, controlsVisible: Boolean, onTalk: (FriendsTalk, Float) -> Unit)
 }
 
-/** What chatting over the video needs: nothing, the side, the mic (the show goes quiet), the bottom corners, or the keyboard. */
-enum class FriendsTalk { None, Side, Listening, Keys, Keyboard }
+/** What chatting over the video needs: nothing, the side, the mic (the show goes quiet), the bottom corners, the keyboard, or a chat next to it. */
+enum class FriendsTalk { None, Side, Listening, Keys, Keyboard, ChatBeside, ChatBelow }
 
 /** Settings › Advanced › Experimental › Friends. Off by default; while off, Friends makes no network calls at all. */
 /** Personal Audio, timing test: opens its plain test page (set by the Android app; null = not on this device). */

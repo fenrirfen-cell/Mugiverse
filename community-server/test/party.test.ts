@@ -279,3 +279,10 @@ test("a play or jump counts from when the sender measured it, within limits", ()
   apply(state, "host", { t: "control", action: "pause", positionMs: 6_000, at: 29_000 }, 30_000);
   assert.equal(state.at, 30_000);
 });
+
+test("typing is passed on without any text, and changes nothing", () => {
+  const state = newState("host", 0, null);
+  const out = apply(state, "guest", { t: "typing", text: "secret" }, 500);
+  assert.deepEqual(out, { broadcast: { t: "typing", from: "guest", serverMs: 500 } });
+  assert.equal(state.seq, 1);
+});

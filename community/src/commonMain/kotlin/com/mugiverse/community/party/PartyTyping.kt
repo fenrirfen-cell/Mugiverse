@@ -22,6 +22,12 @@ object PartyTyping {
 
     private fun words(text: String) = text.lowercase().replace("’", "").replace("'", "").split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
 
+    /** Each half of the keys: big under the thumbs on a wide screen, next to each other on a phone held upright. */
+    fun halfOf(widthDp: Float): Float = ((widthDp - 26f) / 2f).coerceIn(120f, 246f)
+
+    /** Room for the chat beside the show (wide), or below it (upright). */
+    fun beside(widthDp: Float, heightDp: Float): Boolean = widthDp >= 560f && widthDp > heightDp
+
     /** Three short answers that fit what the friend just said. */
     fun answers(last: String?): List<String> {
         val text = last?.trim().orEmpty()
@@ -71,4 +77,20 @@ object PartyTyping {
 
     /** How long a message stays over the show: longer ones a bit longer. */
     fun showsForMs(text: String): Long = (3_500L + text.length * 55L).coerceAtMost(8_000L)
+}
+
+/** How messages look over the show (the person's own choice, kept on this device). */
+data class ChatLook(val over: Boolean = true, val back: Back = Back.Shade, val right: Boolean = false, val size: Size = Size.Normal) {
+    enum class Back { Clear, Shade, Solid }
+    enum class Size { Small, Normal, Big }
+
+    fun save(): String = listOf(if (over) "1" else "0", back.name, if (right) "1" else "0", size.name).joinToString(",")
+
+    companion object {
+        fun read(saved: String?): ChatLook {
+            val p = saved?.split(",") ?: return ChatLook()
+            if (p.size != 4) return ChatLook()
+            return ChatLook(p[0] != "0", Back.entries.firstOrNull { it.name == p[1] } ?: Back.Shade, p[2] == "1", Size.entries.firstOrNull { it.name == p[3] } ?: Size.Normal)
+        }
+    }
 }

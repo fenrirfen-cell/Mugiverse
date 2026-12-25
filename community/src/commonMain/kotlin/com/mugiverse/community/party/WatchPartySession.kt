@@ -75,6 +75,8 @@ class WatchPartySession(
         val reactions: List<PartyReaction> = emptyList(),
         /** A friend wants the host to pause or go back (only shown to someone who can). */
         val ask: PartyAsk? = null,
+        /** Who is typing right now. */
+        val typing: List<String> = emptyList(),
         /** Host only, after changing the episode: friends whose video isn't ready yet (null = not waiting). */
         val waitingFor: List<String>? = null,
     ) {
@@ -234,6 +236,7 @@ class WatchPartySession(
         if (!v.canControl) {
             if (lastAsk?.elapsedNow()?.inWholeMilliseconds?.let { it < ASK_EVERY_MS } == true) return false
             lastAsk = timeSource.markNow()
+            if (!stamps) return false // an older server doesn't know this yet
             send(buildJsonObject { put("t", "ask"); put("what", what) })
             return true
         }
@@ -248,6 +251,21 @@ class WatchPartySession(
             seek(back)
         }
         return true
+    }
+
+    private var typingSaid: TimeMark? = null
+    private val typingSeen = mutableMapOf<String, TimeMark>()
+
+    /** While you type, now and then (never what you type). */
+    fun typing() {
+        if (!stamps || typingSaid?.elapsedNow()?.inWholeMilliseconds?.let { it < 3_000L } == true) return
+        typingSaid = timeSource.markNow()
+        send(buildJsonObject { put("t", "typing") })
+    }
+
+    private fun stoppedTyping(who: String) {
+        typingSeen.remove(who)
+        _view.update { it.copy(typing = it.typing - who) }
     }
 
     /** The host says yes to what a friend asked. */
@@ -549,7 +567,8 @@ class WatchPartySession(
             lastServerMark = timeSource.markNow()
         }
         if (msg["type"]?.jsonPrimitive?.content == "changed") {
-            _view.update { it.copy(chatVersion = it.chatVersion + 1) }
+            typingSeen.clear()
+            _view.update { it.copy(chatVersion = it.chatVersion + 1, typing = emptyList()) }
             return
         }
         when (msg["t"]?.jsonPrimitive?.content) {
@@ -597,6 +616,18 @@ class WatchPartySession(
                 _view.update { v ->
                     // your own wish, or one you can't grant, or the show is paused already
                     if (from == v.you || !v.canControl || (what == ASK_PAUSE && v.state?.playing != true)) v else v.copy(ask = ask)
+                }
+            }
+            "typing" -> {
+                val from = msg["from"]?.jsonPrimitive?.content ?: return
+                if (from == _view.value.you) return
+                val mark = timeSource.markNow()
+                typingSeen[from] = mark
+                _view.update { v -> if (from in v.typing) v else v.copy(typing = v.typing + from) }
+                // clears itself: the "stopped" could get lost
+                scope.launch {
+                    delay(5_000)
+                    if (typingSeen[from] == mark) stoppedTyping(from)
                 }
             }
             "error" -> _view.update { it.copy(notice = msg["message"]?.jsonPrimitive?.content) }

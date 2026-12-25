@@ -154,7 +154,14 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         modifier = Modifier
             .fillMaxSize()
             .padding(end = partyPanelInset)
-            .then(if (friendsTalk == com.nuvio.app.friends.FriendsTalk.Keyboard) Modifier.imePadding() else Modifier) // the show stays above the keyboard
+            // the show stays above the keyboard, and above a chat below it
+            .then(
+                when (friendsTalk) {
+                    com.nuvio.app.friends.FriendsTalk.Keyboard, com.nuvio.app.friends.FriendsTalk.ChatBeside -> Modifier.imePadding()
+                    com.nuvio.app.friends.FriendsTalk.ChatBelow -> Modifier.padding(bottom = if (isInPip) 0.dp else friendsChatDp.dp)
+                    else -> Modifier
+                },
+            )
             .clipToBounds()
             .onSizeChanged { layoutSize = it }
             .onKeyEvent { event ->
@@ -239,7 +246,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     playWhenReady = shouldPlay,
                     initialPositionMs = activeInitialPositionMs.takeIf { it > 0L },
                     initialPositionRequestKey = initialPositionRequestKey,
-                    resizeMode = if (partyPanelInset > 0.dp) PlayerResizeMode.Fit else resizeMode,
+                    resizeMode = if (partyPanelInset > 0.dp || friendsTalk == com.nuvio.app.friends.FriendsTalk.ChatBelow) PlayerResizeMode.Fit else resizeMode,
                     playbackEngine = playbackEngineOverride ?: resolvedAutoEngine,
                     onInitialPositionHandled = { key, handled ->
                         if (active.value && playbackKey == activePlaybackKey && key == currentInitialPositionRequestKey()) {

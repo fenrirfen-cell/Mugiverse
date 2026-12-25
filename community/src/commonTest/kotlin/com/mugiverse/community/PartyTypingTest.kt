@@ -58,7 +58,7 @@ class PartyTypingTest {
 
     private fun session(everyone: Boolean, you: String): WatchPartySession {
         val s = WatchPartySession("p", PartySocketOpener { _, _ -> }, TestScope())
-        s.handle("""{"t":"hello","you":"$you","serverMs":100000,"state":{"playing":true,"positionMs":60000,"at":100000,"rate":1,"seq":3,"host":"h","everyoneControls":$everyone},"presence":[]}""")
+        s.handle("""{"t":"hello","you":"$you","serverMs":100000,"state":{"playing":true,"positionMs":60000,"at":100000,"rate":1,"seq":3,"host":"h","everyoneControls":$everyone},"presence":[],"stamps":true}""")
         s.connectedForTest()
         return s
     }
@@ -122,5 +122,40 @@ class PartyTypingTest {
         val guest = hello("g")
         guest.moveToEpisode(1, 2)
         assertTrue(guest.drainOutgoing().isEmpty())
+    }
+
+    @Test
+    fun typingShowsAndGoesAway() {
+        val s = session(false, "me")
+        s.typing()
+        s.typing() // now and then, not for every letter
+        assertEquals(listOf("""{"t":"typing"}"""), s.drainOutgoing())
+        s.handle("""{"t":"typing","from":"me","serverMs":1}""")
+        assertTrue(s.view.value.typing.isEmpty())
+        s.handle("""{"t":"typing","from":"g","serverMs":1}""")
+        s.handle("""{"t":"typing","from":"g","serverMs":1}""")
+        assertEquals(listOf("g"), s.view.value.typing)
+        s.handle("""{"type":"changed"}""") // the message is there
+        assertTrue(s.view.value.typing.isEmpty())
+    }
+
+    @Test
+    fun theKeysFitEveryScreen() {
+        // upright phones, a wide phone, a fold, tablets both ways
+        for (w in listOf(320f, 360f, 412f, 480f, 600f, 673f, 800f, 915f, 1280f)) {
+            val half = PartyTyping.halfOf(w)
+            assertTrue(half * 2 + 20 <= w, "$w")
+            assertTrue(half / 5 >= 28f, "$w: keys too small")
+        }
+        assertTrue(PartyTyping.beside(800f, 360f))
+        assertFalse(PartyTyping.beside(412f, 915f))
+        assertFalse(PartyTyping.beside(800f, 1280f))
+    }
+
+    @Test
+    fun theLookIsKept() {
+        val all = com.mugiverse.community.party.ChatLook(false, com.mugiverse.community.party.ChatLook.Back.Solid, true, com.mugiverse.community.party.ChatLook.Size.Big)
+        assertEquals(all, com.mugiverse.community.party.ChatLook.read(all.save()))
+        for (bad in listOf(null, "", "x", "1,What,0,Huge")) assertEquals(com.mugiverse.community.party.ChatLook(), com.mugiverse.community.party.ChatLook.read(bad))
     }
 }

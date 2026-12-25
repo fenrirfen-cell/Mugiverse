@@ -191,6 +191,10 @@ export function apply(state: PlaybackState, from: string, msg: Record<string, un
       return { broadcast: { t: "reaction", from, emoji: msg.emoji, serverMs: now } };
     }
 
+    // "typing…" for the others; never what is typed.
+    case "typing":
+      return { broadcast: { t: "typing", from, serverMs: now } };
+
     // Someone who can't control playback would like the host to pause or go back. It changes nothing by itself.
     case "ask": {
       if (msg.what !== "pause" && msg.what !== "back") return error("bad_ask", "Unknown request.");
