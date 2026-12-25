@@ -46,6 +46,8 @@ sealed interface PlayerCommand {
  */
 interface WatchPartyPlayer {
     fun snapshot(): PlayerSnapshot
+    /** The sound the video plays, from the video itself (never a microphone), with the video's own time; null = stop. */
+    fun listen(ear: SoundEar?) = Unit
     fun apply(command: PlayerCommand)
 }
 
