@@ -3,6 +3,7 @@ package com.mugiverse.community.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,9 +66,10 @@ private val PanelFill = Brush.linearGradient(listOf(Color(0xFF103A55), Color(0xF
 @Composable
 internal fun PartyChat(
     session: WatchPartySession, talk: PartyTalkState, people: Map<String, PublicProfile>, typing: List<String>,
-    look: ChatLook, onLook: (ChatLook) -> Unit, onClose: () -> Unit, modifier: Modifier,
+    look: ChatLook, onLook: (ChatLook) -> Unit, onClose: () -> Unit, onCopy: (String) -> Unit, modifier: Modifier,
 ) {
-    var text by remember(session) { mutableStateOf("") }
+    // where you left off: the messages after this one are new
+    val newFrom = remember(talk) { talk.history.getOrNull(talk.history.size - talk.missed)?.key?.takeIf { talk.missed > 0 } }
     var looks by remember { mutableStateOf(false) }
     var emoji by remember { mutableStateOf(false) }
     DisposableEffect(talk) {
@@ -88,10 +90,17 @@ internal fun PartyChat(
             return@Column
         }
         val list = rememberLazyListState()
+        var first by remember { mutableStateOf(true) }
         // follows new messages, but not while you read back
         LaunchedEffect(talk.history.size) {
             val last = talk.history.lastIndex
             if (last < 0) return@LaunchedEffect
+            if (first) {
+                first = false
+                val at = talk.history.indexOfFirst { it.key == newFrom }
+                list.scrollToItem(if (at >= 0) at else last)
+                return@LaunchedEffect
+            }
             val seenTo = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: last
             if (seenTo >= last - 2 || talk.history[last].from == null) list.scrollToItem(last)
         }
@@ -99,14 +108,19 @@ internal fun PartyChat(
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), list, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(talk.history, key = { it.key }) { m ->
                 val mine = m.from == null
+                if (m.key == newFrom) Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.weight(1f).height(1.dp).background(FriendsLook.Accent))
+                    Text("New", color = FriendsLook.Accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Box(Modifier.weight(1f).height(1.dp).background(FriendsLook.Accent))
+                }
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
                     if (several && !mine) Text(people[m.from]?.handle ?: "Friend", color = FriendsLook.Muted, fontSize = 13.sp, modifier = Modifier.padding(start = 10.dp))
                     Text(
                         m.text, color = if (mine) FriendsLook.Ink else CommunityGlass.Text, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(18.dp)).background(if (mine) Color(0xFF7FE3F2) else Color(0xCC0D1C3D))
-                            .then(if (m.failed) Modifier.clickable(role = Role.Button) { talk.retry(m) } else Modifier).padding(horizontal = 13.dp, vertical = 8.dp),
+                            .combinedClickable(onLongClickLabel = "Copy", onLongClick = { onCopy(m.text) }) { if (m.failed) talk.retry(m) }.padding(horizontal = 13.dp, vertical = 8.dp),
                     )
-                    if (m.failed) Text("Not sent. Tap to try again", color = CommunityGlass.Warning, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    if (m.failed) Text(m.problem(), color = CommunityGlass.Warning, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -120,21 +134,21 @@ internal fun PartyChat(
                 ) { Text(PARTY_EMOJI[r] ?: r, fontSize = 26.sp) }
             }
         }
-        val send = { if (text.isNotBlank()) { talk.send(text); text = "" } }
+        val send = { if (talk.draft.isNotBlank()) { talk.send(talk.draft); talk.draft = "" } }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             BasicTextField(
-                value = text, onValueChange = { text = it.take(PartyTyping.MAX_LINE); if (it.isNotEmpty()) session.typing() }, maxLines = 3,
+                value = talk.draft, onValueChange = { talk.draft = it.take(PartyTyping.MAX_LINE); if (it.isNotEmpty()) session.typing() }, maxLines = 3,
                 textStyle = TextStyle(color = CommunityGlass.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold), cursorBrush = SolidColor(FriendsLook.Accent),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { send() }),
                 modifier = Modifier.weight(1f).semantics { contentDescription = "Message" },
                 decorationBox = { field ->
                     Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(CommunityGlass.Pill).background(Color(0x66000000)).border(1.dp, BarRim, CommunityGlass.Pill).padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.CenterStart) {
-                        if (text.isEmpty()) Text("Message", color = FriendsLook.Muted, fontSize = 16.sp)
+                        if (talk.draft.isEmpty()) Text("Message", color = FriendsLook.Muted, fontSize = 16.sp)
                         field()
                     }
                 },
             )
-            if (text.isBlank()) RoundKey(Icons.Rounded.SentimentSatisfied, "React", 48) { emoji = !emoji } else RoundKey(Icons.AutoMirrored.Rounded.Send, "Send", 48) { send() }
+            if (talk.draft.isBlank()) RoundKey(Icons.Rounded.SentimentSatisfied, "React", 48) { emoji = !emoji } else RoundKey(Icons.AutoMirrored.Rounded.Send, "Send", 48) { send() }
         }
     }
 }

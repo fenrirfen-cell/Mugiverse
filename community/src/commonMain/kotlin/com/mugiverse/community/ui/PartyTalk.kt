@@ -89,6 +89,8 @@ internal enum class TalkMode { Off, Answers, Mic, Thumbs, Keyboard, Chat }
 /** One message over the show. */
 internal class ShownMessage(val key: String, val from: String?, val text: String, failed: Boolean = false) {
     var failed by mutableStateOf(failed)
+    /** The server's reason ("Links aren't allowed here"): sending the same again won't help. */
+    var refused by mutableStateOf<String?>(null)
     /** Sent by you and seen back from the server. */
     var settled = false
 }
@@ -104,6 +106,8 @@ internal class PartyTalkState(private val controller: CommunityController, priva
     /** Friends' messages since you last opened the chat. */
     var missed by mutableStateOf(0)
     var chatOpen = false
+    /** What you're typing: the same in the thumb keys, your keyboard and the chat, and kept when you close them. */
+    var draft by mutableStateOf("")
     var lastFromFriend by mutableStateOf<String?>(null)
         private set
     private val roomId = "party:${session.partyId}"
@@ -161,13 +165,21 @@ internal class PartyTalkState(private val controller: CommunityController, priva
     fun send(text: String) {
         val body = PartyTyping.toSend(text)
         if (body.isEmpty()) return
+        missed = 0 // you answered, so you've seen them
         val m = ShownMessage("m${++count}", null, body)
         keep(m)
         if (!chatOpen) show(m)
         deliver(m)
     }
 
+    /** Tries again, or gives a refused message back to change it. */
     fun retry(m: ShownMessage) {
+        if (m.refused != null) {
+            history.remove(m)
+            shown.remove(m)
+            draft = "$draft ${m.text}".trim().take(PartyTyping.MAX_LINE)
+            return
+        }
         m.failed = false
         deliver(m)
     }
@@ -185,7 +197,8 @@ internal class PartyTalkState(private val controller: CommunityController, priva
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                m.refused = (e as? CommunityException)?.takeIf { it.status in 400..403 }?.message
                 m.failed = true
                 if (!chatOpen) show(m)
             }
@@ -216,7 +229,7 @@ internal fun BoxScope.PartyMessages(talk: PartyTalkState, people: Map<String, Pu
                     m.from?.let { PresetAvatar(people[it]?.avatar ?: "avatar_01", 32.dp) }
                     Column(Modifier.clip(RoundedCornerShape(18.dp)).background(look.backFor(m.from == null)).padding(horizontal = 13.dp, vertical = 7.dp)) {
                         Text(m.text, color = CommunityGlass.Text, fontSize = size, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, style = OverVideo)
-                        if (m.failed) Text("Not sent. Tap to try again", color = CommunityGlass.Warning, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        if (m.failed) Text(m.problem(), color = CommunityGlass.Warning, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -224,6 +237,8 @@ internal fun BoxScope.PartyMessages(talk: PartyTalkState, people: Map<String, Pu
         typingLine(typing.map { people[it]?.handle ?: "Your friend" })?.let { Text(it, color = CommunityGlass.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, style = OverVideo, modifier = Modifier.padding(horizontal = 6.dp)) }
     }
 }
+
+internal fun ShownMessage.problem(): String = refused?.let { "$it Tap to change it" } ?: "Not sent. Tap to try again"
 
 private val OverVideo = TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black, blurRadius = 6f))
 
@@ -246,7 +261,6 @@ internal fun BoxScope.PartyTalk(
     session: WatchPartySession, talk: PartyTalkState, mode: TalkMode, onMode: (TalkMode) -> Unit, canControl: Boolean,
     onNote: (String) -> Unit, onListening: (Boolean) -> Unit, widthDp: Float, upright: Boolean,
 ) {
-    var line by remember(session) { mutableStateOf("") }
     var heard by remember(session) { mutableStateOf("") }
     var ready by remember(session) { mutableStateOf<String?>(null) } // heard, sent in a moment
     var touched by remember { mutableStateOf(0) }
@@ -278,8 +292,8 @@ internal fun BoxScope.PartyTalk(
         send(text)
     }
     // the answers close by themselves; what you typed never does
-    LaunchedEffect(mode, touched, line.isEmpty()) {
-        if (mode == TalkMode.Answers || (mode == TalkMode.Thumbs || mode == TalkMode.Keyboard) && line.isEmpty()) {
+    LaunchedEffect(mode, touched, talk.draft.isEmpty()) {
+        if (mode == TalkMode.Answers || (mode == TalkMode.Thumbs || mode == TalkMode.Keyboard) && talk.draft.isEmpty()) {
             delay(if (mode == TalkMode.Answers) 7_000 else 12_000)
             close()
         }
@@ -343,17 +357,17 @@ internal fun BoxScope.PartyTalk(
             }
         }
         TalkMode.Thumbs -> ThumbKeys(
-            line, onLine = { line = it; touched++; if (it.isNotEmpty()) session.typing() }, onSend = { if (line.isNotBlank()) { talk.send(line); line = "" }; close() },
+            talk.draft, onLine = { talk.draft = it; touched++; if (it.isNotEmpty()) session.typing() }, onSend = { if (talk.draft.isNotBlank()) { talk.send(talk.draft); talk.draft = "" }; close() },
             onKeyboard = { onMode(TalkMode.Keyboard) }, onClose = { close() }, half = PartyTyping.halfOf(widthDp), upright = upright,
         )
         TalkMode.Keyboard -> {
             val focus = remember { FocusRequester() }
             LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-            val done = { if (line.isNotBlank()) { talk.send(line); line = "" }; close() }
+            val done = { if (talk.draft.isNotBlank()) { talk.send(talk.draft); talk.draft = "" }; close() }
             Box(Modifier.align(Alignment.BottomCenter).imePadding().padding(horizontal = 18.dp, vertical = 8.dp).widthIn(max = 620.dp)) {
                 TypedLine {
                     BasicTextField(
-                        value = line, onValueChange = { line = it.take(PartyTyping.MAX_LINE); touched++; if (it.isNotEmpty()) session.typing() }, singleLine = true,
+                        value = talk.draft, onValueChange = { talk.draft = it.take(PartyTyping.MAX_LINE); touched++; if (it.isNotEmpty()) session.typing() }, singleLine = true,
                         textStyle = TextStyle(color = CommunityGlass.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold), cursorBrush = SolidColor(FriendsLook.Accent),
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(onSend = { done() }),

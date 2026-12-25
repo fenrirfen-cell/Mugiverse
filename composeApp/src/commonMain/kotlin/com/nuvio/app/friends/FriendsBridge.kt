@@ -1,6 +1,8 @@
 package com.nuvio.app.friends
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,6 +30,9 @@ object FriendsBridge {
      * (owner decision, Dec 18: shipped in the normal app through the updater, off until you turn it on).
      */
     val available: Boolean get() = FriendsConfig.SERVER_URL.isNotBlank() && hook != null && FriendsSwitch.enabled.value
+
+    /** The party chat is open: the player may also be held upright (it's locked sideways otherwise). */
+    var mayTurn by androidx.compose.runtime.mutableStateOf(false)
 
     /** You're talking into the mic: it takes the sound for a moment, and the show must not stop for that. */
     @kotlin.concurrent.Volatile

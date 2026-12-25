@@ -220,6 +220,7 @@ internal fun PlayerScreenRuntime.BindFriendsEffects() {
 private fun PlayerScreenRuntime.onFriendsTalk(talk: com.nuvio.app.friends.FriendsTalk, size: Float) {
     val chat = talk == com.nuvio.app.friends.FriendsTalk.ChatBeside || talk == com.nuvio.app.friends.FriendsTalk.ChatBelow
     friendsChatDp = if (chat) size else 0f
+    FriendsBridge.mayTurn = chat || talk == com.nuvio.app.friends.FriendsTalk.Keys || talk == com.nuvio.app.friends.FriendsTalk.Keyboard
     val listening = talk == com.nuvio.app.friends.FriendsTalk.Listening
     if (listening != FriendsBridge.listening) {
         FriendsBridge.listening = listening

@@ -178,7 +178,7 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
 
     Box(Modifier.matchParentSize().onSizeChanged { wide = it.width / density; high = it.height / density })
     if (mode == TalkMode.Chat) PartyChat(
-        session, talk, people, view.typing, look, onLook = { look = it; controller.saveChatLook(it) }, onClose = { session.markChatSeen(); mode = TalkMode.Off },
+        session, talk, people, view.typing, look, onLook = { look = it; controller.saveChatLook(it) }, onClose = { session.markChatSeen(); mode = TalkMode.Off }, onCopy = { controller.copyText(it); said = "Copied" },
         modifier = if (room == PartyTalkRoom.ChatBelow) Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(chatSize.dp).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
         else Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(chatSize.dp).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Vertical)),
     )
@@ -188,7 +188,7 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
         if (look.over && mode != TalkMode.Chat) PartyMessages(
             talk, people, look, view.typing, hold = state?.playing == false || besideRoom, right = look.right && !besideRoom && !show,
             top = if (controlsVisible && !besideRoom) 108 else if (mode == TalkMode.Thumbs) (if (upright) (wide * 9f / 16f + 8f).toInt() else 70) else 16,
-        ) { session.markChatSeen(); talk.missed = 0; mode = TalkMode.Answers }
+        ) { session.markChatSeen(); mode = TalkMode.Answers }
         PartyTalk(session, talk, mode, onMode = { mode = it }, canControl = view.canControl, onNote = { said = it }, onListening = { listening = it }, widthDp = wide, upright = upright)
         // top: something to decide, else what just happened
         val check = state?.readyCheck
@@ -238,7 +238,7 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
                     Box(Modifier.width(26.dp).height(1.dp).background(Color(0x29FFFFFF)))
                     RailButton(Icons.Rounded.SentimentSatisfied, "React", on = reacting) { reacting = !reacting; panel = false }
                     Box {
-                        RailButton(Icons.Rounded.ChatBubbleOutline, if (talk.missed > 0) "Party chat, ${talk.missed} new" else "Party chat") { talk.missed = 0; session.markChatSeen(); panel = false; reacting = false; mode = TalkMode.Answers }
+                        RailButton(Icons.Rounded.ChatBubbleOutline, if (talk.missed > 0) "Party chat, ${talk.missed} new" else "Party chat") { session.markChatSeen(); panel = false; reacting = false; mode = TalkMode.Answers }
                         if (talk.missed > 0) Box(
                             Modifier.align(Alignment.TopEnd).heightIn(min = 20.dp).widthIn(min = 20.dp).clip(CommunityGlass.Pill).background(FriendsLook.Accent).padding(horizontal = 5.dp), contentAlignment = Alignment.Center,
                         ) { Text(if (talk.missed > 9) "9+" else "${talk.missed}", color = FriendsLook.Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
