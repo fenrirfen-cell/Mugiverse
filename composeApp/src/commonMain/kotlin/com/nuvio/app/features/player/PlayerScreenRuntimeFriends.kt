@@ -7,6 +7,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import com.nuvio.app.friends.FriendsBridge
@@ -151,6 +152,22 @@ private suspend fun PlayerScreenRuntime.tryAnotherLength(hook: com.nuvio.app.fri
     }
 }
 
+/** The party is at another episode: your own source for it, found like "next episode" does. */
+private suspend fun PlayerScreenRuntime.followPartyEpisode(season: Int, episode: Int) {
+    val next = nextEpisodeInfo
+    com.nuvio.app.core.ui.NuvioToastController.show("The party goes on to episode $episode")
+    if (next != null && next.hasAired && next.season == season && next.episode == episode) {
+        // your own "next episode" may have started looking already
+        if (!nextEpisodeAutoPlaySearching && nextEpisodeAutoPlayCountdown == null) playNextEpisode()
+        return
+    }
+    if (playerMetaVideos.isEmpty()) playerMetaVideos = com.nuvio.app.features.details.MetaDetailsRepository.fetch(parentMetaType, parentMetaId)?.videos ?: emptyList()
+    val video = playerMetaVideos.firstOrNull { it.season == season && it.episode == episode } ?: return
+    PlayerStreamsRepository.loadEpisodeStreams(type = contentType ?: parentMetaType, videoId = video.id, season = season, episode = episode)
+    episodeStreamsPanelState = EpisodeStreamsPanelState(showStreams = true, selectedEpisode = video)
+    showEpisodesPanel = true
+}
+
 /** Attaches the player to the party while the party's title / episode is the one playing. */
 @Composable
 internal fun PlayerScreenRuntime.BindFriendsEffects() {
@@ -160,7 +177,33 @@ internal fun PlayerScreenRuntime.BindFriendsEffects() {
     if (!inParty) return
     val catalog by produceState<Pair<String?, Boolean?>?>(null, parentMetaId, parentMetaType) { value = friendsCatalog() }
     val c = catalog ?: return
-    val matches = hook.matches(c.first, activeSeasonNumber, activeEpisodeNumber)
+    val partyEpisode by hook.episode.collectAsState()
+    val matches = androidx.compose.runtime.remember(partyEpisode, c, activeSeasonNumber, activeEpisodeNumber) { hook.matches(c.first, activeSeasonNumber, activeEpisodeNumber) }
+    // which episode this player and the party were last on together: null = they never were
+    var together by androidx.compose.runtime.remember(parentMetaId) { androidx.compose.runtime.mutableStateOf<Pair<Int, Int>?>(null) }
+    LaunchedEffect(matches, partyEpisode, activeSeasonNumber, activeEpisodeNumber) {
+        val mine = activeSeasonNumber?.let { s -> activeEpisodeNumber?.let { e -> s to e } } ?: return@LaunchedEffect
+        val party = partyEpisode ?: return@LaunchedEffect
+        if (matches) {
+            together = mine
+            return@LaunchedEffect
+        }
+        val last = together ?: return@LaunchedEffect
+        when {
+            // you went on: takes the party along if you're the host
+            mine != last && party == last -> {
+                together = null
+                hook.hostWentTo(mine.first, mine.second)
+                kotlinx.coroutines.delay(3_000)
+                together = last // it didn't come along (you aren't the host): still follow the party later
+            }
+            // the host went on: find that episode here
+            mine == last && party != last -> {
+                together = null
+                followPartyEpisode(party.first, party.second)
+            }
+        }
+    }
     DisposableEffect(matches, c) {
         if (matches) hook.attach(RuntimeFriendsPlayer(this@BindFriendsEffects), friendsSourceFacts(c.first, c.second))
         else hook.attach(null, null)

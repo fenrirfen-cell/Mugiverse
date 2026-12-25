@@ -49,6 +49,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -350,6 +352,13 @@ private class MugiCommunityHost(private val context: Context, private val activi
 private class MugiWatchHook(private val controller: CommunityController, private val scope: CoroutineScope) : FriendsWatchHook {
     override val inParty: StateFlow<Boolean> = controller.activeParty.map { it != null }.stateIn(scope, SharingStarted.Eagerly, false)
     private var adapter: Adapter? = null
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    override val episode: StateFlow<Pair<Int, Int>?> = controller.activeParty
+        .flatMapLatest { s -> s?.view?.map { v -> v.state?.episode?.let { it.season to it.episode } } ?: flowOf(null) }
+        .stateIn(scope, SharingStarted.Eagerly, null)
+
+    override fun hostWentTo(season: Int, episode: Int) { controller.activeParty.value?.moveToEpisode(season, episode) }
 
     override fun matches(catalogId: String?, season: Int?, episode: Int?): Boolean {
         val (key, ep) = MugiFriendsAndroid.partyMedia.value ?: return false

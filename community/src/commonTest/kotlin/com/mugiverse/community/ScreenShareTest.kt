@@ -20,6 +20,8 @@ class ScreenShareTest {
     fun picturesFitTheChosenSizeWithEvenSides() {
         assertEquals(576 to 1280, ShareQuality.Smooth.fit(1080, 2400))
         assertEquals(1280 to 576, ShareQuality.Smooth.fit(2400, 1080))
+        assertEquals(864 to 1920, ShareQuality.of(ShareChoice(), watching = 1).fit(1080, 2400))
+        assertEquals(ShareQuality.Smooth, ShareQuality.of(ShareChoice(), watching = 2))
         assertEquals(384 to 854, ShareQuality.of(ShareChoice(smooth = false)).fit(1080, 2400))
         // small screens are never blown up
         assertEquals(720 to 1080, ShareQuality.Smooth.fit(721, 1080))

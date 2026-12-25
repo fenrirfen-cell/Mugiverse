@@ -196,6 +196,12 @@ interface FriendsWatchHook {
     /** The party's title / episode is the one this player is playing (public id + episode). */
     fun matches(catalogId: String?, season: Int?, episode: Int?): Boolean
 
+    /** The party's episode now (season, episode); changes when the host goes on. */
+    val episode: StateFlow<Pair<Int, Int>?>
+
+    /** The host's player went on to another episode of the same show: the party goes along. Does nothing for others. */
+    fun hostWentTo(season: Int, episode: Int)
+
     /** The player opened (or closed: null) for the party, with the checked source. */
     fun attach(player: FriendsPlayer?, source: FriendsSourceFacts?)
 

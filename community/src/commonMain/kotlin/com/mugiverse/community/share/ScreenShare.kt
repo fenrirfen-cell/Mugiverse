@@ -38,11 +38,13 @@ data class ShareQuality(val longSide: Int, val fps: Int, val maxBitsPerSecond: I
     }
 
     companion object {
-        /** About 1 GB an hour. */
-        val Smooth = ShareQuality(1280, 30, 2_200_000)
+        /** One friend watching: full HD, about 2 GB an hour. */
+        val Best = ShareQuality(1920, 30, 5_000_000)
+        /** Two or three: each gets their own copy, so a bit smaller. About 1 GB an hour for each. */
+        val Smooth = ShareQuality(1280, 30, 2_500_000)
         /** About 400 MB an hour. */
         val DataSaver = ShareQuality(854, 24, 800_000)
-        fun of(choice: ShareChoice) = if (choice.smooth) Smooth else DataSaver
+        fun of(choice: ShareChoice, watching: Int = 1) = if (!choice.smooth) DataSaver else if (watching <= 1) Best else Smooth
     }
 }
 

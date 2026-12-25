@@ -2,6 +2,7 @@ package com.mugiverse.community.share
 
 import android.Manifest
 import android.app.Activity
+import android.app.Application
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -50,7 +51,7 @@ class AndroidScreenShare(
     override val mine: StateFlow<MyShare?> = _mine.asStateFlow()
     override val canShareSound: Boolean get() = Build.VERSION.SDK_INT >= 29
 
-    private class Running(val share: MyShare, val title: String, val quality: ShareQuality, val permission: Intent) {
+    private class Running(val share: MyShare, val title: String, val choice: ShareChoice, val permission: Intent) {
         var source: ScreenSource? = null
         var link: ShareLink? = null
         var ice: List<IceServer> = emptyList()
@@ -102,7 +103,7 @@ class AndroidScreenShare(
             try {
                 val started = controller.call { it.startShare(roomId, choice.sound) }
                 val share = MyShare(roomId, started.id, System.currentTimeMillis(), choice.sound)
-                running = Running(share, title, ShareQuality.of(choice), permission)
+                running = Running(share, title, choice, permission)
                 context.startForegroundService(Intent(context, ScreenShareService::class.java))
             } catch (e: CommunityException) {
                 controller.notice(e.message)
@@ -121,7 +122,7 @@ class AndroidScreenShare(
         if (r.source != null) return
         r.service = service
         try {
-            val source = ScreenSource(context, r.permission, r.quality, r.share.sound) { stop("Screen sharing stopped.") }
+            val source = ScreenSource(context, r.permission, ShareQuality.of(r.choice), r.share.sound) { stop("Screen sharing stopped.") }
             r.source = source
             source.start()
         } catch (e: Throwable) {
@@ -129,6 +130,7 @@ class AndroidScreenShare(
         }
         _mine.value = r.share
         r.link = controller.shareLink(r.share.roomId, r.share.shareId, host = true, onMessage = { onMessage(r, it) }) { stop("Screen sharing ended.") }.also { it.start() }
+        watchScreens(r)
         r.refresher = scope.launch {
             while (true) {
                 delay(2_000)
@@ -165,7 +167,7 @@ class AndroidScreenShare(
         val peer = runCatching {
             source.connect(r.ice, scope, send = { r.link?.send(conn, it) }) { state ->
                 when (state) {
-                    PeerConnection.PeerConnectionState.CONNECTED -> source.refreshIfStill()
+                    PeerConnection.PeerConnectionState.CONNECTED -> { if (source.hidden) r.link?.send(conn, awayMessage(true)); source.refreshIfStill() }
                     // their phone asks again when it can
                     PeerConnection.PeerConnectionState.FAILED -> { drop(r, conn); update(r) }
                     else -> {}
@@ -176,15 +178,56 @@ class AndroidScreenShare(
     }
 
     private fun drop(r: Running, conn: String) {
-        r.peers.remove(conn)?.second?.close()
+        r.peers.remove(conn)?.second?.let { r.source?.forget(it); it.close() }
     }
 
     private fun update(r: Running) {
         val watching = r.peers.values.map { it.first }.distinct()
+        r.source?.use(ShareQuality.of(r.choice, r.peers.size))
         val before = _mine.value ?: return
         if (before.watching == watching) return
         _mine.value = before.copy(watching = watching)
         r.service?.refresh()
+    }
+
+    private var watcher: Application.ActivityLifecycleCallbacks? = null
+
+    private fun awayMessage(on: Boolean) = buildJsonObject { put("kind", "away"); put("on", on.toString()) }
+
+    /**
+     * Friends only ever see MugiVerse: the moment it isn't in front (home button, another app, two apps side by side), no
+     * picture and no sound leave the phone. A moment later friends read why.
+     */
+    private fun watchScreens(r: Running) {
+        val front = mutableSetOf<Activity>()
+        activity()?.let { front += it }
+        var told = false
+        var telling: Job? = null
+        fun look() {
+            if (running !== r) return
+            val away = front.isEmpty() || front.any { it.isInMultiWindowMode && !it.isInPictureInPictureMode }
+            r.source?.hidden = away
+            telling?.cancel()
+            telling = scope.launch {
+                delay(if (away) 700 else 0) // going from one MugiVerse screen to the next takes a moment too
+                if (told == away) return@launch
+                told = away
+                r.peers.keys.forEach { r.link?.send(it, awayMessage(away)) }
+                if (!away) r.source?.refreshIfStill()
+            }
+        }
+        val events = object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityResumed(activity: Activity) { front += activity; look() }
+            override fun onActivityPaused(activity: Activity) { front -= activity; look() }
+            override fun onActivityCreated(activity: Activity, savedInstanceState: android.os.Bundle?) = Unit
+            override fun onActivityStarted(activity: Activity) = Unit
+            override fun onActivityStopped(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: android.os.Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        }
+        watcher = events
+        (context.applicationContext as Application).registerActivityLifecycleCallbacks(events)
+        look()
     }
 
     override fun stop() = stop(null)
@@ -194,11 +237,22 @@ class AndroidScreenShare(
         running = null
         _mine.value = null
         r.refresher?.cancel()
-        r.link?.stop()
-        r.peers.values.forEach { it.second.close() }
+        watcher?.let { (context.applicationContext as Application).unregisterActivityLifecycleCallbacks(it) }
+        watcher = null
+        r.source?.hidden = true
+        // say it first, then close: before, friends were left with the last picture
+        val link = r.link
+        r.peers.keys.forEach { link?.send(it, buildJsonObject { put("kind", "bye") }) }
+        val peers = r.peers.values.map { it.second }
         r.peers.clear()
-        r.source?.close()
-        r.service?.finish()
+        scope.launch {
+            delay(if (peers.isEmpty()) 0 else 400)
+            link?.stop()
+            peers.forEach { it.close() }
+            r.source?.close()
+            // a new share may have started in the meantime, in the same service
+            if (running == null) r.service?.finish()
+        }
         if (notice != null) controller.notice(notice)
         scope.launch {
             repeat(3) {

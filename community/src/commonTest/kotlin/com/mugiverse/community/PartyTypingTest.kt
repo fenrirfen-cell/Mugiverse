@@ -94,4 +94,33 @@ class PartyTypingTest {
         assertNull(host.view.value.ask)
         assertTrue("\"seek\"" in host.drainOutgoing().single())
     }
+
+    private class Fake : com.mugiverse.community.party.WatchPartyPlayer {
+        val got = mutableListOf<com.mugiverse.community.party.PlayerCommand>()
+        override fun snapshot() = com.mugiverse.community.party.PlayerSnapshot(1_000, false, sourceKey = "a")
+        override fun apply(command: com.mugiverse.community.party.PlayerCommand) { got += command }
+    }
+
+    @Test
+    fun theNextEpisodeTakesTheOthersAlong() {
+        fun hello(you: String) = WatchPartySession("p", PartySocketOpener { _, _ -> }, TestScope()).also {
+            it.handle("""{"t":"hello","you":"$you","serverMs":100000,"state":{"playing":true,"positionMs":60000,"at":100000,"rate":1,"seq":3,"host":"h","episode":{"season":1,"episode":1}},"presence":[{"id":"h","status":"playing"},{"id":"g","status":"playing"},{"id":"chatting","status":"away"}]}""")
+        }
+        val host = hello("h")
+        host.moveToEpisode(1, 1) // already there
+        assertTrue(host.drainOutgoing().isEmpty())
+        host.moveToEpisode(1, 2)
+        assertEquals(listOf("""{"t":"episode","season":1,"episode":2}"""), host.drainOutgoing())
+        assertEquals(listOf("g"), host.view.value.waitingFor) // not someone who only chats
+        val player = Fake()
+        host.attachPlayer(player, com.mugiverse.community.party.CheckedSource("a", com.mugiverse.community.party.Eligibility.Supported))
+        host.drainOutgoing()
+        host.startNow()
+        assertTrue(com.mugiverse.community.party.PlayerCommand.Play in player.got)
+        assertNull(host.view.value.waitingFor)
+        assertTrue("\"action\":\"play\"" in host.drainOutgoing().single())
+        val guest = hello("g")
+        guest.moveToEpisode(1, 2)
+        assertTrue(guest.drainOutgoing().isEmpty())
+    }
 }

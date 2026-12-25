@@ -2,7 +2,7 @@
 // reconnection behaviour, chat under Community rules, and privacy of what is shared.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { apply, newState } from "../src/party-session.ts";
+import { apply, newState, positionAt } from "../src/party-session.ts";
 import { connect, DAY, makeOwner, makeWorld, register, relogin, send, stepUp } from "./harness.ts";
 
 const MOVIE = { mediaKey: "tmdb:movie:603", mediaType: "movie", title: "A Film" };
@@ -266,3 +266,16 @@ test("someone without control can ask the host to pause or go back; it changes n
 });
 
 function hostGone(state: ReturnType<typeof newState>) { state.ended = true; }
+
+test("a play or jump counts from when the sender measured it, within limits", () => {
+  const state = newState("host", 0, null);
+  apply(state, "host", { t: "control", action: "play", positionMs: 5_000, at: 9_850 }, 10_000);
+  assert.equal(state.at, 9_850);
+  assert.equal(positionAt(state, 10_000), 5_150);
+  for (const at of [1, 7_000, 99_999, -5, Number.NaN, "10000", null]) {
+    apply(state, "host", { t: "control", action: "seek", positionMs: 5_000, at }, 20_000);
+    assert.equal(state.at, 20_000);
+  }
+  apply(state, "host", { t: "control", action: "pause", positionMs: 6_000, at: 29_000 }, 30_000);
+  assert.equal(state.at, 30_000);
+});

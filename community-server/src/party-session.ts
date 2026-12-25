@@ -83,6 +83,11 @@ function validPosition(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= MAX_POSITION_MS ? Math.round(value) : null;
 }
 
+/** When the sender's position was true (their estimate of this clock). Only a moment ago counts; anything else means now. */
+function measuredAt(value: unknown, now: number): number {
+  return typeof value === "number" && Number.isFinite(value) && value <= now + 100 && value >= now - 2_000 ? Math.min(now, Math.round(value)) : now;
+}
+
 function error(code: string, message: string): Outcome {
   return { reply: { t: "error", code, message } };
 }
@@ -100,11 +105,11 @@ export function apply(state: PlaybackState, from: string, msg: Record<string, un
   if (state.ended) return error("ended", "This party has ended.");
   const isHost = from === state.host;
   const canControl = isHost || state.everyoneControls;
-  const change = (action: string, mutate: () => void): Outcome => {
+  const change = (action: string, mutate: () => void, at = now): Outcome => {
     mutate();
     state.seq += 1;
     state.by = from;
-    state.at = now;
+    state.at = at;
     return { broadcast: { t: "state", action, state: publicState(state), serverMs: now } };
   };
 
@@ -118,9 +123,10 @@ export function apply(state: PlaybackState, from: string, msg: Record<string, un
       const action = msg.action;
       const position = msg.positionMs === undefined ? positionAt(state, now) : validPosition(msg.positionMs);
       if (position === null) return error("bad_position", "That position isn't valid.");
-      if (action === "play") return change("play", () => { state.positionMs = position; state.playing = true; state.readyCheck = null; });
+      const at = msg.positionMs === undefined ? now : measuredAt(msg.at, now);
+      if (action === "play") return change("play", () => { state.positionMs = position; state.playing = true; state.readyCheck = null; }, at);
       if (action === "pause") return change("pause", () => { state.positionMs = position; state.playing = false; });
-      if (action === "seek") return change("seek", () => { state.positionMs = position; });
+      if (action === "seek") return change("seek", () => { state.positionMs = position; }, at);
       return error("bad_action", "Unknown action.");
     }
 
