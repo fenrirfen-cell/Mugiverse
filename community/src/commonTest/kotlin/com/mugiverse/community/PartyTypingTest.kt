@@ -4,12 +4,14 @@ import com.mugiverse.community.party.PartySocketOpener
 import com.mugiverse.community.party.PartyTyping
 import com.mugiverse.community.party.WatchPartySession
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class PartyTypingTest {
     @Test
     fun answersFitWhatTheFriendSaid() {
@@ -208,5 +210,33 @@ class PartyTypingTest {
         val send = spots.first { it.id == touch.SEND }
         assertTrue(touch.pick(spots, send.x + send.w / 2, send.y - 14f, 'e', true)?.id != touch.SEND)
         assertTrue(spots.all { it.x >= 0 && it.x + it.w <= 284.01f })
+    }
+
+    @Test
+    fun theNextEpisodeStartsWhenEveryoneWatchingIsReady() {
+        val scope = TestScope()
+        val s = WatchPartySession("p", PartySocketOpener { _, _ -> }, scope)
+        val who = """[{"id":"h","status":"playing"},{"id":"g","status":"playing"},{"id":"chatting","status":"away"}]"""
+        fun state(seq: Int, next: String) = """{"playing":true,"positionMs":1000,"at":1,"rate":1,"seq":$seq,"host":"h","episode":{"season":1,"episode":1}$next}"""
+        s.handle("""{"t":"hello","you":"h","serverMs":1,"stamps":true,"state":${state(1, "")},"presence":$who}""")
+        s.offerNext(null) // nothing to take back
+        s.offerNext(1 to 1) // that's this one
+        assertTrue(s.drainOutgoing().isEmpty())
+        s.offerNext(1 to 2)
+        assertEquals(listOf("""{"t":"next","season":1,"episode":2}"""), s.drainOutgoing())
+        s.attachPlayer(Fake(), com.mugiverse.community.party.CheckedSource("a", com.mugiverse.community.party.Eligibility.Supported))
+        fun ready(seq: Int, ids: String) {
+            s.handle("""{"t":"state","action":"next_ready","serverMs":1,"state":${state(seq, ""","next":{"season":1,"episode":2,"ready":[$ids]}""")}}""")
+            scope.advanceTimeBy(1_000)
+        }
+        ready(2, "\"h\"")
+        assertEquals(listOf("g"), s.nextWaitsFor())
+        assertTrue(s.drainOutgoing().none { "\"episode\",\"season\"" in it || "\"t\":\"episode\"" in it })
+        ready(3, "\"g\"") // the host isn't ready
+        assertTrue(s.drainOutgoing().none { "\"t\":\"episode\"" in it })
+        ready(4, "\"h\",\"g\"")
+        assertEquals(1, s.drainOutgoing().count { it == """{"t":"episode","season":1,"episode":2}""" }) // once
+        assertEquals(listOf("g"), s.view.value.waitingFor)
+        s.stop()
     }
 }

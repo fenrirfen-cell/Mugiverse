@@ -207,6 +207,9 @@ interface FriendsWatchHook {
     /** The host's player went on to another episode of the same show: the party goes along. Does nothing for others. */
     fun hostWentTo(season: Int, episode: Int)
 
+    /** The host's episode is ending and [next] (season, episode) comes after it; null = not anymore. Only the host's counts. */
+    fun upNext(next: Pair<Int, Int>?)
+
     /** The player opened (or closed: null) for the party, with the checked source. */
     fun attach(player: FriendsPlayer?, source: FriendsSourceFacts?)
 

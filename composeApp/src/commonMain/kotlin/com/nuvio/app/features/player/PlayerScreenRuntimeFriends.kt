@@ -179,6 +179,17 @@ internal fun PlayerScreenRuntime.BindFriendsEffects() {
     val c = catalog ?: return
     val partyEpisode by hook.episode.collectAsState()
     val matches = hook.matches(c.first, activeSeasonNumber, activeEpisodeNumber) // looked at again when partyEpisode changes
+    DisposableEffect(matches) {
+        friendsTogether = matches
+        onDispose { friendsTogether = false }
+    }
+    val upNext = nextEpisodeInfo?.takeIf { friendsAtNext }?.let { it.season to it.episode }
+    LaunchedEffect(hook, matches, upNext) {
+        if (!matches) return@LaunchedEffect
+        // loading for a moment, or skipping about in the credits, takes nobody's "ready" away
+        if (upNext == null) kotlinx.coroutines.delay(4_000)
+        hook.upNext(upNext)
+    }
     // which episode this player and the party were last on together: null = they never were
     var together by androidx.compose.runtime.remember(parentMetaId) { androidx.compose.runtime.mutableStateOf<Pair<Int, Int>?>(null) }
     LaunchedEffect(matches, partyEpisode, activeSeasonNumber, activeEpisodeNumber) {

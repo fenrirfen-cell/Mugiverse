@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.SentimentSatisfied
@@ -49,6 +50,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -186,6 +188,8 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
         modifier = if (room == PartyTalkRoom.ChatBelow) Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(chatSize.dp).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
         else Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(chatSize.dp).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Vertical)),
     )
+    val nextUp = state?.next?.takeIf { !view.ended && view.waitingFor == null && it.let { n -> n.season to n.episode } != state.episode?.let { e -> e.season to e.episode } }
+    val nextBar = room == PartyTalkRoom.None || room == PartyTalkRoom.ChatBeside
     Box(Modifier.matchParentSize().padding(end = if (room == PartyTalkRoom.ChatBeside) chatSize.dp else 0.dp).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))) {
         // while the player's own title and buttons show, the messages sit below them
         val besideRoom = mode != TalkMode.Off // the answers, the mic and the keys sit at the right
@@ -204,6 +208,10 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
                 view.waitingFor?.isNotEmpty() == true -> TopNote(people[view.waitingFor!!.first()], "Waiting for ${view.waitingFor!!.map { people[it]?.handle ?: "your friend" }.joinToString(" and ")}…") {
                     MainButton("Resume now", compact = true) { session.startNow() }
                 }
+                // typing, or the chat below: a line at the top; else the bar at the bottom
+                nextUp != null && !nextBar -> TopNote(null, "Up next: ${nextUp.title(state.episode?.season)}") {
+                    if (view.you in nextUp.ready) (if (view.isHost) MainButton("Start now", compact = true) { session.nextNow() }) else MainButton("I'm ready", compact = true) { session.readyForNext(true) }
+                }
                 view.ask != null -> view.ask?.let { a ->
                     TopNote(people[a.from], "${people[a.from]?.handle ?: "Your friend"} wants to ${if (a.what == WatchPartySession.ASK_PAUSE) "pause" else "go back 10 sec"}") {
                         MainButton(if (a.what == WatchPartySession.ASK_PAUSE) "Pause" else "Go back", compact = true) { session.grantAsk() }
@@ -214,6 +222,12 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
                 !view.connected || view.ended || view.waitingForHost -> TopNote(null, problem ?: "")
             }
         }
+
+        if (nextUp != null && nextBar) NextUpBar(
+            nextUp, state.episode?.season, view.presence.filter { it.status != "away" && it.status != "unsupported" }.map { it.id }.distinct(), session.nextWaitsFor(view), people, view.you, view.isHost,
+            onReady = { session.readyForNext(it) }, onNow = { session.nextNow() },
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = if (controlsVisible) 112.dp else 22.dp, start = 12.dp, end = 12.dp),
+        )
 
         AnimatedVisibility(show, Modifier.align(Alignment.CenterEnd).padding(end = 18.dp), enter = fadeIn(), exit = fadeOut()) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -269,6 +283,47 @@ fun BoxScope.WatchPartyOverlay(controller: CommunityController, session: WatchPa
 }
 
 private val NameOverVideo = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black, blurRadius = 8f))
+
+private fun com.mugiverse.community.model.PartyNext.title(now: Int?): String = if (now == null || season == now) "Episode $episode" else "Season $season, episode $episode"
+
+/** The episode ends: who is ready for the next one. It starts by itself when everyone watching is. */
+@Composable
+private fun NextUpBar(
+    next: com.mugiverse.community.model.PartyNext, season: Int?, watching: List<String>, waiting: List<String>, people: Map<String, PublicProfile>, you: String?, host: Boolean,
+    onReady: (Boolean) -> Unit, onNow: () -> Unit, modifier: Modifier,
+) {
+    val ready = you in next.ready
+    val late = waiting.filter { it != you }.map { people[it]?.handle ?: "your friend" }
+    val shape = RoundedCornerShape(34.dp)
+    Row(
+        modifier.widthIn(max = 560.dp).clip(shape).background(Color(0xF208142A)).border(1.dp, BarRim, shape).padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            watching.take(4).forEach { id ->
+                val isReady = id !in waiting
+                Box(Modifier.semantics { contentDescription = "${if (id == you) "You" else people[id]?.handle ?: "Friend"}: ${if (isReady) "ready" else "not ready yet"}" }) {
+                    Box(Modifier.alpha(if (isReady) 1f else 0.45f)) { PresetAvatar(people[id]?.avatar ?: "avatar_01", 38.dp) }
+                    if (isReady) Box(Modifier.align(Alignment.BottomEnd).size(17.dp).clip(CircleShape).background(FriendsLook.Online), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Check, contentDescription = null, tint = FriendsLook.Ink, modifier = Modifier.size(13.dp))
+                    }
+                }
+            }
+        }
+        Column(Modifier.weight(1f, fill = false)) {
+            Text("Up next: ${next.title(season)}", color = CommunityGlass.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                if (late.isEmpty()) (if (ready) "Starting…" else if (watching.size > 1) "Everyone is ready but you" else "Starts when you're ready") else "Waiting for ${late.joinToString(" and ")}",
+                color = FriendsLook.Muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        when {
+            !ready -> MainButton("I'm ready") { onReady(true) }
+            host && late.isNotEmpty() -> GlassPill("Start now", false) { onNow() }
+            else -> GlassPill("Not yet", false) { onReady(false) }
+        }
+    }
+}
 
 /** How much of the player chatting needs right now. */
 enum class PartyTalkRoom { None, Side, Listening, Keys, Keyboard, ChatBeside, ChatBelow }

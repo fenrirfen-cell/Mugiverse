@@ -132,6 +132,14 @@ class WatchPartySyncTest {
     }
 
     @Test
+    fun theEndOfTheVideoIsLeftAlone() {
+        val driver = SyncDriver()
+        val end = playing.copy(positionMs = 1_399_000)
+        driver.step(end, PlayerSnapshot(1_399_000, true, durationMs = 1_400_000), 1_000_000, null)
+        assertTrue((0..40).flatMap { driver.step(end, PlayerSnapshot(1_400_000, false, durationMs = 1_400_000), 1_002_000 + it * 250L, 9_000) }.isEmpty())
+    }
+
+    @Test
     fun pausingYourselfDoesNotMoveYourPicture() {
         val driver = SyncDriver()
         driver.step(playing, PlayerSnapshot(60_000, true), 1_000_000, null, leads = true)

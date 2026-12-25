@@ -2,7 +2,7 @@
 // reconnection behaviour, chat under Community rules, and privacy of what is shared.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { apply, newState, positionAt } from "../src/party-session.ts";
+import { apply, newState, positionAt, transferHost } from "../src/party-session.ts";
 import { connect, DAY, makeOwner, makeWorld, register, relogin, send, stepUp } from "./harness.ts";
 
 const MOVIE = { mediaKey: "tmdb:movie:603", mediaType: "movie", title: "A Film" };
@@ -285,4 +285,41 @@ test("typing is passed on without any text, and changes nothing", () => {
   const out = apply(state, "guest", { t: "typing", text: "secret" }, 500);
   assert.deepEqual(out, { broadcast: { t: "typing", from: "guest", serverMs: 500 } });
   assert.equal(state.seq, 1);
+});
+
+test("changing a setting, a ready check or a new host never throws anyone back", () => {
+  for (const act of [
+    (st: any) => apply(st, "host", { t: "settings", everyoneControls: true }, 301_000),
+    (st: any) => apply(st, "host", { t: "ready_check" }, 301_000),
+    (st: any) => transferHost(st, "guest", 301_000),
+  ]) {
+    const state = newState("host", 1_000, null);
+    apply(state, "host", { t: "control", action: "play", positionMs: 0 }, 1_000);
+    act(state);
+    assert.equal(positionAt(state, 301_000), 300_000);
+  }
+});
+
+test("the next episode: the host offers it, everyone says ready, nothing moves by itself", () => {
+  const state = newState("host", 1_000, { season: 1, episode: 1 });
+  apply(state, "host", { t: "control", action: "play", positionMs: 0 }, 1_000);
+  assert.equal(apply(state, "guest", { t: "next_ready", ready: true }, 2_000).reply?.code, "no_next");
+  assert.equal(apply(state, "guest", { t: "next", season: 1, episode: 2 }, 2_000).reply?.code, "not_host");
+  assert.equal(apply(state, "host", { t: "next", season: 1, episode: -2 }, 2_000).reply?.code, "bad_episode");
+  assert.ok(apply(state, "host", { t: "next", season: 1, episode: 2 }, 2_000).broadcast);
+  apply(state, "guest", { t: "next_ready", ready: true }, 3_000);
+  assert.deepEqual(apply(state, "guest", { t: "next_ready", ready: true }, 3_000), {});
+  assert.deepEqual(state.next, { season: 1, episode: 2, ready: ["guest"] });
+  // offering the same one again keeps who was ready
+  assert.deepEqual(apply(state, "host", { t: "next", season: 1, episode: 2 }, 3_500), {});
+  apply(state, "host", { t: "next_ready", ready: true }, 4_000);
+  apply(state, "guest", { t: "next_ready", ready: false }, 4_000);
+  assert.deepEqual(state.next?.ready, ["host"]);
+  assert.equal(state.playing, true);
+  assert.equal(positionAt(state, 11_000), 10_000);
+  apply(state, "host", { t: "next" }, 5_000);
+  assert.equal(state.next, null);
+  apply(state, "host", { t: "next", season: 1, episode: 2 }, 6_000);
+  apply(state, "host", { t: "episode", season: 1, episode: 2 }, 7_000);
+  assert.equal(state.next, null);
 });

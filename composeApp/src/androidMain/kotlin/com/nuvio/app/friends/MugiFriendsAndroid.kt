@@ -358,6 +358,8 @@ private class MugiWatchHook(private val controller: CommunityController, private
         .flatMapLatest { s -> s?.view?.map { v -> v.state?.episode?.let { it.season to it.episode } } ?: flowOf(null) }
         .stateIn(scope, SharingStarted.Eagerly, null)
 
+    override fun upNext(next: Pair<Int, Int>?) { controller.activeParty.value?.offerNext(next) }
+
     override fun hostWentTo(season: Int, episode: Int) { controller.activeParty.value?.moveToEpisode(season, episode) }
 
     override fun matches(catalogId: String?, season: Int?, episode: Int?): Boolean {

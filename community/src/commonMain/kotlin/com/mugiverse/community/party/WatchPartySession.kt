@@ -192,6 +192,34 @@ class WatchPartySession(
         setEpisode(season, episode)
     }
 
+    /** Host: this episode is ending and [next] comes after it (null: not anymore, for example after going back). */
+    fun offerNext(next: Pair<Int, Int>?) {
+        val v = _view.value
+        if (!v.isHost || !stamps || v.state?.episode == null) return
+        val now = v.state.next?.let { it.season to it.episode }
+        if (now == next || next != null && v.state.episode.let { it.season to it.episode } == next) return
+        send(buildJsonObject { put("t", "next"); next?.let { put("season", it.first); put("episode", it.second) } })
+    }
+
+    fun readyForNext(ready: Boolean) = send(buildJsonObject { put("t", "next_ready"); put("ready", ready) })
+
+    /** Who the next episode waits for: people whose video is open here, not someone who only chats. */
+    fun nextWaitsFor(v: View = _view.value): List<String> {
+        val ready = v.state?.next?.ready ?: return emptyList()
+        return v.presence.filter { it.status != "away" && it.status != "unsupported" && it.id !in ready }.map { it.id }.distinct()
+    }
+
+    /** Host: go on now, ready or not. */
+    fun nextNow() { _view.value.state?.next?.let { moveToEpisode(it.season, it.episode) } }
+
+    /** The host's app starts the next episode when everyone watching said they're ready. */
+    private fun startNextWhenReady() {
+        val v = _view.value
+        val next = v.state?.next ?: return
+        if (!v.isHost || gathering != null || v.you !in next.ready || nextWaitsFor(v).isNotEmpty()) return
+        nextNow()
+    }
+
     /** Everyone is ready, it took too long, or the host doesn't want to wait. */
     fun startNow() {
         gathering = null
@@ -374,6 +402,7 @@ class WatchPartySession(
                         _view.update { it.copy(unsupported = null) }
                         lastStatus = null
                     }
+                    startNextWhenReady()
                     gather(state, snapshot)
                     val v = _view.value
                     seekStarted?.let { mark ->

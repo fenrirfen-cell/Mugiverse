@@ -220,6 +220,11 @@ class SyncDriver {
             recent.clear()
             return clearNudge(state, out)
         }
+        // the end of the video: nothing to correct, and pressing play there could start it over
+        if (state.playing && player.durationMs > 0L && expected >= player.durationMs - 300L && player.positionMs >= player.durationMs - 2_000L) {
+            recent.clear()
+            return clearNudge(state, out)
+        }
         if (player.isPlaying != state.playing) {
             recent.clear()
             out += if (state.playing) PlayerCommand.Play else PlayerCommand.Pause
