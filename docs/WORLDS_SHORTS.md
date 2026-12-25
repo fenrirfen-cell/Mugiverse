@@ -221,3 +221,4 @@ Owner-approved mockups: Design "MugiVerse phone: Short Dramas" and the page "Mug
 ## Shorts: Next episode again (beta 70)
 
 - Beta 68 had put "Next" only in the episode list. The row in full screen now has its own Next button beside "EP 3" (owner's report, Dec 25), and Next is in the Speed list again where it was.
+- **Leaving full screen (Dec 25):** a round button sits above our row in full screen (`ShortsSpeedLayer`, `leaveForGood`), also in the site's own full screen (`[data-out]`). After it the page stays small, also for the next episodes, until Full is tapped ("small:1").

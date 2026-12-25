@@ -311,7 +311,7 @@ fun BoxScope.ShareWatchOverlay(
         )
         if (numbers != null) Text(
             numbers, color = Color.White, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.align(Alignment.BottomStart).windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 18.dp, bottom = 14.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xB0000000)).padding(horizontal = 11.dp, vertical = 7.dp),
+            modifier = Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 12.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xB0000000)).padding(horizontal = 11.dp, vertical = 7.dp),
         )
     }
     ShareTalk(
