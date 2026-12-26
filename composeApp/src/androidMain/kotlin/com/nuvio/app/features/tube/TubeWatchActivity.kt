@@ -49,6 +49,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.nuvio.app.mugi.goToWorld
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -341,6 +343,7 @@ class TubeWatchActivity : ComponentActivity() {
         }
         SideEffect { line = next }
 
+        val list = rememberLazyListState()
         Box(Modifier.fillMaxSize().background(if (small) Color.Black else tubePage())) {
             Column(if (small) Modifier.fillMaxSize() else Modifier.fillMaxSize().statusBarsPadding().graphicsLayer { translationY = pulled }) {
                 if (!small) Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -366,7 +369,7 @@ class TubeWatchActivity : ComponentActivity() {
                     // the list goes on behind the phone's own bar at the bottom; stopping above it cut the page in half there
                     val bar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                     LazyColumn(
-                        Modifier.fillMaxSize(),
+                        Modifier.fillMaxSize(), state = list,
                         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = bar + 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         if (v.members) item(key = "members") {
@@ -447,6 +450,9 @@ class TubeWatchActivity : ComponentActivity() {
                     }
                 }
             }
+            if (!small && full == null && sheet == null) com.nuvio.app.mugi.MugiWorldBubble(
+                com.nuvio.app.mugi.MugiWorld.TUBE, TubeColors.Orange, busy = list.isScrollInProgress, topGap = 52.dp, modifier = Modifier.systemBarsPadding(),
+            ) { goToWorld(it) }
             full?.let { f -> AndroidView(factory = { f.also { (it.parent as? ViewGroup)?.removeView(it) } }, modifier = Modifier.fillMaxSize().background(Color.Black)) }
             if (!small) Box(Modifier.fillMaxSize().systemBarsPadding()) { com.nuvio.app.mugi.timer.MugiTimerFloat(menuVisible = false, reading = false) }
         }

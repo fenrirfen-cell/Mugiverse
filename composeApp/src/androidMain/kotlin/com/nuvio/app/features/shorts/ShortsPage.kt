@@ -342,7 +342,7 @@ internal class ShortsPage(start: Context, tab: ShortTab) {
         // quiet (owner, Dec 22): one note ever, then only the number on the shield goes up
         val first = !ShortsStore.state.value.knowsShield
         // no "Open it" for a known ad or scam address
-        lastStopped = Note(title, if (first) "$text. From now on, tap the shield to see this." else text, target?.takeUnless { ShortsRules.isWeb(it) && ShortsGuard.isPopupAdHost(ShortsRules.hostOf(it)) })
+        lastStopped = Note(title, if (first) "$text. From now on, look in the three dots to see this." else text, target?.takeUnless { ShortsRules.isWeb(it) && ShortsGuard.isPopupAdHost(ShortsRules.hostOf(it)) })
         if (first) {
             note = lastStopped
             ShortsStore.shieldExplained()

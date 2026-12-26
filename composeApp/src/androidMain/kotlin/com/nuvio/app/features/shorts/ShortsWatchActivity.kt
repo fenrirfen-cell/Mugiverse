@@ -13,6 +13,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
+import com.nuvio.app.mugi.goToWorld
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -45,7 +46,6 @@ import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.DropdownMenu
@@ -101,6 +101,7 @@ class ShortsWatchActivity : ComponentActivity() {
     private var crashedAt = 0L
     /** The three dots are open; and how often the bars at the top were touched. */
     private var topMenu by mutableStateOf(false)
+    private var worldsOpen by mutableStateOf(false)
     private var topTouched by androidx.compose.runtime.mutableIntStateOf(0)
 
     internal fun shows(p: ShortsPage) = page === p
@@ -231,10 +232,7 @@ class ShortsWatchActivity : ComponentActivity() {
 
     /** Home: the top of your Shorts page, which is right behind this screen. */
     private fun goHome() {
-        com.nuvio.app.mugi.MugiWorlds.show(com.nuvio.app.mugi.MugiWorld.SHORTS)
-        ShortsNav.page.value = ShortsNav.Page.HOME
-        ShortsNav.toTop.value++
-        finish()
+        goToWorld(com.nuvio.app.mugi.MugiWorld.SHORTS)
     }
 
     override fun onPause() {
@@ -283,7 +281,7 @@ class ShortsWatchActivity : ComponentActivity() {
         // a playing video fills the screen: the page lies under everything, and the bars come over it when you tap
         val big = page.speed.big && !page.failed && fullscreen == null
         val density = LocalDensity.current
-        var barsTall by remember { mutableStateOf(112.dp) }
+        var barsTall by remember { mutableStateOf(62.dp) }
         // the picture makes room for our buttons where they couldn't go into the site's own row
         var strip by remember { androidx.compose.runtime.mutableIntStateOf(0) }
         val speed = page.speed
@@ -291,9 +289,9 @@ class ShortsWatchActivity : ComponentActivity() {
         // over a full screen video the bars at the top leave by themselves, also while it's paused (owner, Dec 24); a tap
         // on the video brings them back, touching them keeps them
         var top by remember { mutableStateOf(false) }
-        LaunchedEffect(page, big, page.speed.shown, page.speed.taps, topTouched, topMenu) {
-            top = page.speed.shown || topMenu
-            if (top && !topMenu) { kotlinx.coroutines.delay(4_000); top = false }
+        LaunchedEffect(page, big, page.speed.shown, page.speed.taps, topTouched, topMenu, worldsOpen) {
+            top = page.speed.shown || topMenu || worldsOpen
+            if (top && !topMenu && !worldsOpen) { kotlinx.coroutines.delay(4_000); top = false }
         }
         LaunchedEffect(big, fullscreen != null) {
             if (fullscreen != null) return@LaunchedEffect
@@ -329,15 +327,25 @@ class ShortsWatchActivity : ComponentActivity() {
                         .pointerInput(Unit) { awaitPointerEventScope { while (true) { awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); topTouched++ } } }
                         .onSizeChanged { if (!big) barsTall = with(density) { it.height.toDp() } },
                 ) {
-                    if (big) VideoRow(data, d, page)
-                    else {
-                        TopRow(saved = data.isSaved(d), canSave = d != null, onSave = { d?.let(ShortsStore::toggleSaved) }, page = page)
-                        ShortsTabStrip(data, page.id, { show(it) }, ::close) { choosing = true }
-                    }
+                    TopRow(data, d, page)
                     Box(Modifier.fillMaxWidth().height(2.dp)) {
                         if (page.loading in 1..99) Box(Modifier.fillMaxWidth(page.loading / 100f).fillMaxHeight().background(ShortsColors.Rose))
                     }
                 }
+            }
+            // the worlds, over the page; over a full screen video together with the bar at the top
+            var scrolled by remember(page) { androidx.compose.runtime.mutableIntStateOf(0) }
+            var scrolling by remember(page) { mutableStateOf(false) }
+            androidx.compose.runtime.DisposableEffect(page) {
+                view.setOnScrollChangeListener { _, _, _, _, _ -> scrolled++ }
+                onDispose { view.setOnScrollChangeListener(null) }
+            }
+            LaunchedEffect(page, scrolled) { if (scrolled > 0) { scrolling = true; kotlinx.coroutines.delay(500); scrolling = false } }
+            AnimatedVisibility(visible = fullscreen == null && (!big || top), enter = fadeIn(), exit = fadeOut()) {
+                com.nuvio.app.mugi.MugiWorldBubble(
+                    com.nuvio.app.mugi.MugiWorld.SHORTS, ShortsColors.Rose, busy = scrolling && !big, topGap = barsTall,
+                    modifier = if (big) Modifier.displayCutoutPadding() else Modifier.systemBarsPadding(), onOpen = { worldsOpen = it },
+                ) { goToWorld(it) }
             }
             fullscreen?.let { v ->
                 AndroidView(
@@ -366,12 +374,12 @@ class ShortsWatchActivity : ComponentActivity() {
         }
     }
 
-    /** Over a full screen video: one slim row without a box, as little over the picture as can be (owner's pick "A", Dec 26). */
+    /** One slim row without a box, over a page and over a full screen video (owner's pick "A", Dec 26). The number is your open tabs. */
     @Composable
-    private fun VideoRow(data: ShortsData, d: ShortDrama?, page: ShortsPage) {
+    private fun TopRow(data: ShortsData, d: ShortDrama?, page: ShortsPage) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             BarIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Back to Shorts") { finish() }
-            Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = "Copy, paste or change the address") { addressing = true }.padding(horizontal = 4.dp, vertical = 5.dp)) {
                 Text(d?.title ?: page.name, color = Color.White, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(if (d == null) page.host else listOfNotNull(d.episode, page.name).joinToString(" \u00b7 "), color = Color(0xFFE0E0E0), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -387,60 +395,26 @@ class ShortsWatchActivity : ComponentActivity() {
                     Text("$open", color = Color.White, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold)
                 }
             }
-            MoreMenu(data, page, all = true)
-        }
-    }
-
-    @Composable
-    private fun TopRow(saved: Boolean, canSave: Boolean, onSave: () -> Unit, page: ShortsPage) {
-        val view = page.web
-        val host = page.host
-        val data by ShortsStore.state.collectAsState()
-        val shape = RoundedCornerShape(50)
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp).clip(shape).background(Color(0xFF2A1424)).border(1.dp, Color(0x33FFFFFF), shape).padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BarIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Back to Shorts") { finish() }
-            Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClickLabel = "Copy, paste or change the address") { addressing = true }.padding(vertical = 6.dp)) {
-                Text(page.name, color = Color.White, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(host, color = Color(0xFFCDBBC6), fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            if (page.stopped > 0) Row(
-                Modifier.heightIn(min = 40.dp).clip(shape).background(Color(0x2BFF9DB4))
-                    .clickable(role = Role.Button) { page.note = if (page.note == null) page.lastStopped else null }
-                    .padding(horizontal = 12.dp)
-                    .semantics { contentDescription = "${page.stopped} pop-ups and jumps stopped. Show the last one" },
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Icon(Icons.Outlined.Shield, null, tint = ShortsColors.Rose, modifier = Modifier.size(18.dp))
-                Text("${page.stopped}", color = ShortsColors.Rose, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            }
-            if (canSave) BarIcon(if (saved) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder, if (saved) "Remove from Saved" else "Save this drama", if (saved) ShortsColors.Rose else Color.White, onSave)
-            BarIcon(Icons.Rounded.Home, "Shorts home") { goHome() }
-            // while the page loads it's a stop button, like in a browser
-            val busy = page.loading in 1..99
-            BarIcon(if (busy) Icons.Rounded.Close else Icons.Rounded.Refresh, if (busy) "Stop loading" else "Refresh the page") {
-                if (busy) { view.stopLoading(); page.loading = 100 } else page.reloadPage()
-            }
             MoreMenu(data, page)
         }
     }
 
-    /** The three dots. [all]: also what has no button of its own over a full screen video. */
+    /** The three dots: everything that has no button of its own. */
     @Composable
-    private fun MoreMenu(data: ShortsData, page: ShortsPage, all: Boolean = false) {
+    private fun MoreMenu(data: ShortsData, page: ShortsPage) {
         val view = page.web
         val host = page.host
         Box {
             BarIcon(Icons.Rounded.MoreVert, "More") { topMenu = true }
             DropdownMenu(expanded = topMenu, onDismissRequest = { topMenu = false }, containerColor = ShortsColors.Panel) {
-                if (all) {
-                    DropdownMenuItem(text = { Text("Shorts home", color = Color.White) }, onClick = { topMenu = false; goHome() })
-                    DropdownMenuItem(text = { Text("Refresh", color = Color.White) }, onClick = { topMenu = false; page.reloadPage() })
-                    DropdownMenuItem(text = { Text("Address", color = Color.White) }, onClick = { topMenu = false; addressing = true })
-                    if (page.stopped > 0) DropdownMenuItem(text = { Text(if (page.stopped == 1) "1 pop-up stopped: show it" else "${page.stopped} pop-ups stopped: show the last", color = Color.White) }, onClick = { topMenu = false; page.note = page.lastStopped })
-                }
+                val busy = page.loading in 1..99
+                DropdownMenuItem(text = { Text("Shorts home", color = Color.White) }, onClick = { topMenu = false; goHome() })
+                DropdownMenuItem(text = { Text(if (busy) "Stop loading" else "Refresh", color = Color.White) }, onClick = {
+                    topMenu = false
+                    if (busy) { view.stopLoading(); page.loading = 100 } else page.reloadPage()
+                })
+                DropdownMenuItem(text = { Text("Address", color = Color.White) }, onClick = { topMenu = false; addressing = true })
+                if (page.stopped > 0) DropdownMenuItem(text = { Text(if (page.stopped == 1) "1 pop-up stopped: show it" else "${page.stopped} pop-ups stopped: show the last", color = Color.White) }, onClick = { topMenu = false; page.note = page.lastStopped })
                 if (data.blockAds) {
                     val blocked = data.blocksAdsOn(host)
                     DropdownMenuItem(text = { Text(if (blocked) "Video won't play? Allow ads here" else "Block ads here again", color = Color.White) }, onClick = {
