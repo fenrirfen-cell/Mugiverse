@@ -207,7 +207,9 @@ private fun TubeSearch() {
         problem?.let { p -> item(key = "problem") { Note(p, site = TubeRules.searchPage(asked)) } }
         if (!busy && problem == null) results?.let { r ->
             items(r.channels, key = { "c" + it.key }) { c -> ChannelRow(c) }
-            items(r.videos, key = { it.id }) { v -> VideoCard(v) }
+            val shown = r.videos.unlocked(data.hideMembers)
+            if (shown.isEmpty() && r.videos.isNotEmpty()) item(key = "hidden") { Note("Only videos for members found. They're hidden in MugiTube's settings.") }
+            items(shown, key = { it.id }) { v -> VideoCard(v) }
         }
     }
 }
@@ -454,7 +456,8 @@ internal fun VideoPicture(v: TubeVideo, modifier: Modifier, corner: Dp, large: B
         if (large) SharpPicture(v, Modifier.fillMaxSize()) else AsyncImage(model = v.picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         val length = TubeRules.clock(v.seconds)
         val part = parts[v.id] ?: seen
-        if (part == null) NewTag(v.at, Modifier.align(Alignment.TopStart).padding(if (large) 11.dp else 7.dp))
+        val tag = Modifier.align(Alignment.TopStart).padding(if (large) 11.dp else 7.dp)
+        if (v.members) MembersTag(tag) else if (part == null) NewTag(v.at, tag)
         if (length.isNotEmpty()) Text(
             length, color = Color.White, fontSize = if (large) 13.sp else 12.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.align(Alignment.BottomEnd).padding(if (large) 11.dp else 7.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xA8070709)).padding(horizontal = 7.dp, vertical = 2.dp),

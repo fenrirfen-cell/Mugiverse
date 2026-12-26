@@ -130,3 +130,4 @@ Watch Party in the player: one slim bar that hides with the controls, timing pan
 69: Friends notifications while the app is open, sooner when closed (2026-12-25)
 70: Friends notifications at once, Watch Party chat and sync, invite while you watch, Shorts next episode (2026-12-25)
 71: Share only the show, chat over it, less delay; Watch Party lines up by sound, My best or Same as friend; Shorts leaves full screen (2026-12-25)
+72: MugiTube members-only label and hide switch, swipe down to the small window with Pause and Next (2026-12-26)

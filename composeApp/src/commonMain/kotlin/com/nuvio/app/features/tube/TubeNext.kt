@@ -24,6 +24,8 @@ data class TubeDetails(
     val followers: String = "",
     val chapters: List<TubeChapter> = emptyList(),
     val related: List<TubeVideo> = emptyList(),
+    /** Only for paying members of the channel; null = the page didn't say. */
+    val members: Boolean? = null,
 )
 
 data class TubePage<T>(val items: List<T>, /** Asks for what comes after these; null = that's all. */ val more: String? = null)
@@ -65,6 +67,7 @@ object TubeNext {
             followers = owner["subscriberCountText"].words().substringBefore(' '),
             chapters = chapters(root["engagementPanels"]),
             related = related(page["secondaryResults"], now),
+            members = if (first == null) null else first["badges"].forMembers(),
         )
     }
 
@@ -99,6 +102,7 @@ object TubeNext {
             at = facts.firstOrNull { it.endsWith(" ago") }?.let { TubeRules.whenWas(it, now) } ?: 0,
             face = meta["image"].find("avatarViewModel").pictures().lastOrNull(),
             views = facts.firstOrNull { f -> f.any { it.isDigit() } && !f.endsWith(" ago") }.orEmpty(),
+            members = meta["metadata"].all("badges").any { it.forMembers() },
         )
     }
 
@@ -116,6 +120,7 @@ object TubeNext {
             at = TubeRules.whenWas(v["publishedTimeText"].words(), now),
             face = (v["channelThumbnail"] ?: v["channelThumbnailSupportedRenderers"]).pictures().lastOrNull(),
             views = v["shortViewCountText"].words().ifEmpty { v["viewCountText"].words() }.takeIf { t -> t.any { it.isDigit() } }.orEmpty().let(TubeRules::shortViews),
+            members = v["badges"].forMembers(),
         )
     }
 
@@ -210,6 +215,11 @@ object TubeNext {
         }
         return into
     }
+
+    /** These badges say "Members only", or "Members first": the same kind, open to everyone later. The words count too, for when YouTube renames the kind. */
+    private fun JsonElement?.forMembers(): Boolean =
+        (all("badgeStyle") + all("style")).any { it.text().orEmpty().endsWith("MEMBERS_ONLY") } ||
+            (all("badgeText") + all("label")).any { it.text()?.trim()?.lowercase() in setOf("members only", "members first") }
 
     /** YouTube writes text as "simpleText", or in pieces. */
     private fun JsonElement?.words(): String =

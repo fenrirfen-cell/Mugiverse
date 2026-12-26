@@ -38,6 +38,8 @@ internal class TubePlayer(private val context: Context, first: TubeVideo, start:
         fun gone()
         fun ended()
         fun skipped()
+        /** It started or stopped playing. */
+        fun turned()
     }
 
     enum class Trouble { ELSEWHERE_ONLY, REMOVED, NO_ANSWER }
@@ -97,6 +99,9 @@ internal class TubePlayer(private val context: Context, first: TubeVideo, start:
         video = next
         load(next, start)
     }
+
+    /** What the video's own page says about who may play it. Doesn't load anything again. */
+    fun members(id: String, on: Boolean) { if (id == video.id && video.members != on) video = video.copy(members = on) }
 
     fun retry() = load(video, position)
 
@@ -158,7 +163,7 @@ internal class TubePlayer(private val context: Context, first: TubeVideo, start:
         if (silent >= 25 && trouble == null) trouble = Trouble.NO_ANSWER
         if (!ready) return
         state = a.optInt(1, -1)
-        if (playing != was) ShortsListenService.changed()
+        if (playing != was) { ShortsListenService.changed(); screen.turned() }
         val at = a.optLong(3)
         a.optLong(4).takeIf { it > 0 }?.let { length = it }
         // during an ad and before the start it says 0: that's no reason to lose your place

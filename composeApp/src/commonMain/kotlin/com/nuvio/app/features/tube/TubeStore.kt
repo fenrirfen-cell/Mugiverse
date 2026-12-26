@@ -47,6 +47,8 @@ data class TubeData(
     val autoplay: Boolean = true,
     val skipSponsors: Boolean = true,
     val dislikes: Boolean = true,
+    /** Leaves videos for paying members out of the lists. Off: they have a label. */
+    val hideMembers: Boolean = false,
     /** Off: Tube's own dark brown. */
     val black: Boolean = false,
     /** Notifications: new videos, live, as soon as the YouTube app gets one, and that one put away. */
@@ -83,6 +85,16 @@ data class TubeData(
         copy(watched = (listOf(TubeWatched(v.copy(seconds = if (length > 0) length else v.seconds), position, length, now)) + watched.filterNot { it.video.id == v.id }).take(300))
 
     fun lookedFor(words: String): TubeData = words.trim().take(80).let { w -> if (w.isEmpty()) this else copy(searched = (listOf(w) + searched.filterNot { it.equals(w, ignoreCase = true) }).take(30)) }
+
+    /** What the video's own page says now: one saved long ago gets its label, one that opened to everyone loses it. */
+    fun withMembers(which: String, on: Boolean): TubeData {
+        fun TubeVideo.wrong() = id == which && members != on
+        if (saved.none { it.wrong() } && watched.none { it.video.wrong() }) return this
+        return copy(
+            saved = saved.map { if (it.wrong()) it.copy(members = on) else it },
+            watched = watched.map { if (it.video.wrong()) it.copy(video = it.video.copy(members = on)) else it },
+        )
+    }
 
     fun withoutResume(id: String): TubeData = copy(watched = watched.map { if (it.video.id == id) it.copy(put = true) else it })
 
@@ -129,6 +141,8 @@ object TubeStore {
     fun autoplay(on: Boolean) = change { it.copy(autoplay = on) }
     fun skipSponsors(on: Boolean) = change { it.copy(skipSponsors = on) }
     fun dislikes(on: Boolean) = change { it.copy(dislikes = on) }
+    fun members(id: String, on: Boolean) = change { it.withMembers(id, on) }
+    fun hideMembers(on: Boolean) = change { it.copy(hideMembers = on) }
     fun lookedFor(words: String) = change { it.lookedFor(words) }
     fun alerts(on: Boolean) = change { it.copy(alerts = on) }
     fun alertsLive(on: Boolean) = change { it.copy(alertsLive = on) }

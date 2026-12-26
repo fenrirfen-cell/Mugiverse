@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import java.net.HttpURLConnection
 import java.net.URL
@@ -180,8 +181,12 @@ object TubeNotices : TubeAlertsPhone {
 
     private fun wants(a: TubeAlert): Boolean = TubeStore.state.value.let { if (a.live) it.alertsLive else it.alerts }
 
-    private suspend fun show(a: TubeAlert): Boolean {
-        if (!wants(a) || !allowed()) return false
+    private suspend fun show(alert: TubeAlert): Boolean {
+        if (!wants(alert) || !allowed()) return false
+        // the bell doesn't say it's only for paying members; the video's own page does
+        val members = alert.video.members || withTimeoutOrNull(10_000) { orNull { TubeBridge.details?.invoke(alert.video.id) }?.members } == true
+        if (members && TubeStore.state.value.hideMembers) return false
+        val a = alert.copy(video = alert.video.copy(members = members))
         val picture = withContext(Dispatchers.IO) { picture(a.video.id, "hq720") ?: picture(a.video.id, "mqdefault") }
         val open = TubeWatchActivity.intent(app, a.video)
             // Android tells two of these apart by this, not by the video inside

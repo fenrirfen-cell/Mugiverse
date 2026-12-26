@@ -126,7 +126,9 @@ internal fun TubeHome() {
     val feed by TubeFeed.state.collectAsState()
     val feedLoading by TubeFeed.loading.collectAsState()
     val failed by TubeFeed.failed.collectAsState()
-    val forYou by TubeForYou.state.collectAsState()
+    val picks by TubeForYou.state.collectAsState()
+    val hide = data.hideMembers
+    val forYou = remember(picks, hide) { if (!hide) picks else picks.copy(videos = picks.videos.unlocked(true), because = picks.because.map { it.copy(videos = it.videos.unlocked(true)) }.filter { it.videos.isNotEmpty() }) }
     var chip by rememberSaveable { mutableStateOf(FOR_YOU) }
     var only by rememberSaveable { mutableStateOf<String?>(null) }
     var again by remember { mutableIntStateOf(0) }
@@ -175,13 +177,13 @@ internal fun TubeHome() {
     }
     // one from YouTube only: its own videos are read when you tap it
     LaunchedEffect(picked?.key, again) { picked?.takeIf { it.key !in keys }?.let { TubeFeed.refresh(listOf(it)) } }
-    val mine = remember(feed, following, picked, subs) {
+    val mine = remember(feed, following, picked, subs, hide) {
         val faces = following.associate { it.key to it.image }
         val list = if (picked == null) TubeSubs.videos(feed.videos(data.channels, null), subs, following)
         else (feed.videos(following, picked.key) + subs.videos.filter { it.isFrom(picked) }).distinctBy { it.id }.sortedByDescending { it.at }
-        list.map { v -> if (v.face != null || v.channelUrl.isEmpty()) v else v.copy(face = faces[TubeRules.channelKey(v.channelUrl)]) }
+        list.unlocked(hide).map { v -> if (v.face != null || v.channelUrl.isEmpty()) v else v.copy(face = faces[TubeRules.channelKey(v.channelUrl)]) }
     }
-    val now = shelf?.takeIf { it.first == chip }
+    val now = remember(shelf, chip, hide) { shelf?.takeIf { it.first == chip }?.let { (kind, videos) -> kind to videos?.unlocked(hide) } }
     val resume = data.carryOn
     val large = forYou.videos.take(if (resume == null) 5 else 4)
     val rest = forYou.videos.drop(large.size)
@@ -232,7 +234,7 @@ internal fun TubeHome() {
     LaunchedEffect(Unit) { snapshotFlow { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < 60 }.collect { TubeForYou.top(it) } }
 
     // the picture whose colors the page has: what's on top of the screen
-    val songs = if (forYou.music) music else emptyList()
+    val songs = remember(forYou.music, music, hide) { if (forYou.music) music.unlocked(hide) else emptyList() }
     val tints = remember(chip, resume, forYou, mine, now, songs) {
         val out = mutableMapOf<Any, String>()
         fun add(videos: List<TubeVideo>) = videos.forEach { out[it.id] = it.tint; out["r" + it.id] = it.tint }
@@ -304,10 +306,10 @@ internal fun TubeHome() {
                     }
                     when {
                         forYou.failed -> item(key = "more-failed") {
-                            Note("YouTube didn't answer. Check your connection.", "Try again", TubeRules.SITE) { if (forYou.videos.isEmpty()) again++ else scope.launch { TubeForYou.more() } }
+                            Note("YouTube didn't answer. Check your connection.", "Try again", TubeRules.SITE) { if (picks.videos.isEmpty()) again++ else scope.launch { TubeForYou.more() } }
                         }
-                        forYou.videos.isEmpty() && forYou.because.isEmpty() -> item(key = "busy") { Busy() }
-                        !forYou.end && forYou.videos.isNotEmpty() -> item(key = "more-${forYou.videos.size}-$round") { LaunchedEffect(Unit) { TubeForYou.more() }; Busy() }
+                        picks.videos.isEmpty() && picks.because.isEmpty() -> item(key = "busy") { Busy() }
+                        !forYou.end && picks.videos.isNotEmpty() -> item(key = "more-${picks.videos.size}-$round") { LaunchedEffect(Unit) { TubeForYou.more() }; Busy() }
                     }
                 }
                 FOLLOWING -> {
@@ -450,7 +452,8 @@ private fun LargeCard(v: TubeVideo, modifier: Modifier, watched: TubeWatched?, o
         Column {
             Box {
                 SharpPicture(v, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
-                if (watched == null) NewTag(v.at, Modifier.align(Alignment.TopStart).padding(12.dp))
+                val tag = Modifier.align(Alignment.TopStart).padding(12.dp)
+                if (v.members) MembersTag(tag) else if (watched == null) NewTag(v.at, tag)
             }
             Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 13.dp, bottom = 16.dp)) {
                 Text(v.title, color = Color.White, fontSize = 21.sp, lineHeight = 26.sp, letterSpacing = (-0.4).sp, fontWeight = FontWeight.Bold, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -501,7 +504,10 @@ private fun MusicRow(videos: List<TubeVideo>, numbers: Boolean) {
                     )
                     Column(Modifier.align(Alignment.TopEnd).width(142.dp)) {
                         // a square needs a picture without black edges
-                        SharpPicture(v, Modifier.size(142.dp).clip(RoundedCornerShape(20.dp)).background(TubeColors.Panel).border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(20.dp)), otherwise = v.tint)
+                        Box {
+                            SharpPicture(v, Modifier.size(142.dp).clip(RoundedCornerShape(20.dp)).background(TubeColors.Panel).border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(20.dp)), otherwise = v.tint)
+                            if (v.members) MembersTag(Modifier.align(Alignment.TopStart).padding(9.dp))
+                        }
                         Text(v.title, color = Color.White, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
                         Text(v.channel, color = TubeColors.Soft, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Posted("", "", v.at)

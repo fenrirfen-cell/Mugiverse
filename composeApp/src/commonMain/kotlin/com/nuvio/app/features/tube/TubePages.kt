@@ -132,6 +132,15 @@ internal fun NewTag(at: Long, modifier: Modifier = Modifier) {
     )
 }
 
+/** On videos only paying members of the channel can play, so you know before you tap. Green, as on YouTube. */
+@Composable
+internal fun MembersTag(modifier: Modifier = Modifier) {
+    Text(
+        "\u2605 Members only", color = Color(0xFF7BE495), fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+        modifier = modifier.clip(RoundedCornerShape(8.dp)).background(Color(0xE6070709)).padding(horizontal = 9.dp, vertical = 2.dp).semantics { contentDescription = "Members only" },
+    )
+}
+
 /** A video on Home: a large picture, the channel's face under it. */
 @Composable
 internal fun FeedCard(v: TubeVideo, modifier: Modifier = Modifier, side: Dp = 16.dp) {
@@ -307,8 +316,10 @@ fun TubeChannelScreen(start: TubeChannel, onBack: () -> Unit, onVideo: (TubeVide
             items(lists.orEmpty(), key = { it.url }) { p -> Box(Modifier.padding(horizontal = 16.dp)) { PlaylistRow(p) } }
         } else {
             val list = if (tab == LIVE) live else videos
+            val shown = list.items.unlocked(data.hideMembers)
             if (list.items.isEmpty()) item(key = "none") { Note("No videos here yet.", site = mine.url) }
-            items(list.items, key = { it.id }) { v -> Box(Modifier.padding(horizontal = 16.dp)) { ShortRow(v, dots(viewsOf(v), TubeRules.ago(v.at, nowMs()))) { onVideo(v) } } }
+            else if (shown.isEmpty() && list.next == null) item(key = "none") { Note("Only videos for members here. They're hidden in MugiTube's settings.") }
+            items(shown, key = { it.id }) { v -> Box(Modifier.padding(horizontal = 16.dp)) { ShortRow(v, dots(viewsOf(v), TubeRules.ago(v.at, nowMs()))) { onVideo(v) } } }
             item(key = "end-$tab") { End(list) }
         }
     }
@@ -343,6 +354,7 @@ fun TubePlaylistScreen(start: TubePlaylist, onBack: () -> Unit, onVideo: (TubeVi
     var again by remember { mutableIntStateOf(0) }
     var state by remember { mutableIntStateOf(0) } // 0 loading, 1 there, 2 failed
     val videos = remember { Endless<TubeVideo>({ it.id }) { TubeBridge.moreVideos!!(it) } }
+    val shown = videos.items.unlocked(data.hideMembers)
     LaunchedEffect(again) {
         if (state == 1) return@LaunchedEffect
         state = 0
@@ -377,7 +389,7 @@ fun TubePlaylistScreen(start: TubePlaylist, onBack: () -> Unit, onVideo: (TubeVi
             item(key = "buttons") {
                 val keeps = data.keeps(list.url)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (videos.items.isNotEmpty()) Pill("Play all", icon = true) { onVideo(videos.items.first(), videos.items) }
+                    if (shown.isNotEmpty()) Pill("Play all", icon = true) { onVideo(shown.firstOrNull { !it.members } ?: shown.first(), shown) }
                     Box(
                         Modifier.heightIn(min = 46.dp).clip(CircleShape).background(TubeColors.Glass)
                             .clickable(role = Role.Button) { TubeStore.keep(list) }.padding(horizontal = 20.dp),
@@ -390,7 +402,8 @@ fun TubePlaylistScreen(start: TubePlaylist, onBack: () -> Unit, onVideo: (TubeVi
                 2 -> item(key = "failed") { Note("YouTube didn't answer. Check your connection.", "Try again", start.url) { again++ } }
                 else -> {
                     if (videos.items.isEmpty()) item(key = "none") { Note("No videos here.", site = start.url) }
-                    items(videos.items, key = { it.id }) { v -> ShortRow(v, dots(v.channel, viewsOf(v), TubeRules.ago(v.at, nowMs()))) { onVideo(v, videos.items) } }
+                    else if (shown.isEmpty() && videos.next == null) item(key = "none") { Note("Only videos for members here. They're hidden in MugiTube's settings.") }
+                    items(shown, key = { it.id }) { v -> ShortRow(v, dots(v.channel, viewsOf(v), TubeRules.ago(v.at, nowMs()))) { onVideo(v, shown) } }
                     item(key = "end") { End(videos) }
                 }
             }
@@ -500,6 +513,7 @@ internal fun TubeOptions(onAlerts: () -> Unit, onDone: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Option("Skip sponsors", "Jumps past paid parts that viewers marked", data.skipSponsors, TubeStore::skipSponsors)
+                Option("Hide members-only videos", "In lists and notifications. Off: they have a green label", data.hideMembers, TubeStore::hideMembers)
                 Option("Dislike count", "An estimate", data.dislikes, TubeStore::dislikes)
                 Option("True black", "No colors behind the page. Easier on the battery", data.black, TubeStore::black)
                 if (TubeBridge.phone != null) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button) { onDone(); onAlerts() }, verticalAlignment = Alignment.CenterVertically) {

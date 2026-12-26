@@ -20,6 +20,8 @@ data class TubeVideo(
     /** The channel's picture and "1.2M views", when the list it came from says so. */
     val face: String? = null,
     val views: String = "",
+    /** Only for people who pay for this channel's membership (also when members just get it earlier). */
+    val members: Boolean = false,
 ) {
     val picture: String get() = TubeRules.picture(id)
     /** For large cards. Older videos don't have it. */
@@ -28,6 +30,9 @@ data class TubeVideo(
     val tint: String get() = "https://i.ytimg.com/vi/$id/mqdefault.jpg"
     fun isFrom(c: TubeChannel): Boolean = channelUrl.isNotEmpty() && TubeRules.channelKey(channelUrl) == c.key
 }
+
+/** Without the ones for paying members, when you don't want to see those. */
+fun List<TubeVideo>.unlocked(hide: Boolean): List<TubeVideo> = if (hide) filterNot { it.members } else this
 
 /** A video on one of your own YouTube pages. [part] = how much of it YouTube says you saw. */
 data class TubeMineRow(val day: String, val video: TubeVideo, val part: Float = 0f)

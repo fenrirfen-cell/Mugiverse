@@ -172,4 +172,11 @@ object TubeRules {
     }
 
     private const val DAY = 86_400_000L
+
+    /** Pulled far enough down (dp), or let go while going down fast (dp a second). Going back up means no. */
+    fun pulledAway(far: Float, speed: Float): Boolean = speed > -300f && (far > 110f || (far > 24f && speed > 900f))
+
+    /** What plays by itself after [v]. Never one you'd have to pay for, unless you were already watching one. */
+    fun after(v: TubeVideo?, line: List<TubeVideo>): TubeVideo? =
+        line.drop(line.indexOfFirst { it.id == v?.id } + 1).firstOrNull { !it.members || v?.members == true }
 }

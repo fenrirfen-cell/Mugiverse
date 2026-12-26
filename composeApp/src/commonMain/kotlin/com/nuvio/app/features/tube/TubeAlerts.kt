@@ -39,7 +39,7 @@ object TubeAlerts {
     }
 
     /** What stands under the video's name. */
-    fun line(a: TubeAlert): String = when {
+    fun line(a: TubeAlert): String = (if (a.video.members) "\u2605 Members only \u00b7 " else "") + when {
         a.live -> if (a.video.channel.isEmpty()) "Live now" else "${a.video.channel} is live now"
         a.video.channel.isEmpty() -> "New video"
         else -> "${a.video.channel} uploaded a video"

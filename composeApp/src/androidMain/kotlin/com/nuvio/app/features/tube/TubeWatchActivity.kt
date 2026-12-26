@@ -1,11 +1,17 @@
 package com.nuvio.app.features.tube
 
+import android.animation.ValueAnimator
+import android.app.PendingIntent
 import android.app.PictureInPictureParams
+import android.app.RemoteAction
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
@@ -17,6 +23,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -55,6 +62,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -62,6 +70,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -74,6 +83,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -91,7 +101,7 @@ class TubeWatchActivity : ComponentActivity() {
     private var line: List<TubeVideo> = emptyList()
 
     /** What plays by itself when this video is over. With the screen off the list isn't drawn again, so it goes on from its place in it. */
-    private fun after(): TubeVideo? = player?.video?.id.let { id -> line.getOrNull(line.indexOfFirst { it.id == id } + 1) }
+    private fun after(): TubeVideo? = player?.video.let { v -> TubeRules.after(v, line) }
 
     private var sheet by mutableStateOf<Sheet?>(null)
 
@@ -105,12 +115,16 @@ class TubeWatchActivity : ComponentActivity() {
         WindowCompat.getInsetsController(window, window.decorView).apply { isAppearanceLightStatusBars = false; isAppearanceLightNavigationBars = false }
         TubeStore.ensureLoaded()
         TubeFeed.ensureLoaded()
+        // you picked a video while another one was in the small window: this one takes its place
+        current?.get()?.takeIf { it !== this && it.inSmall }?.let { it.player?.keep(); it.finish() }
+        current = java.lang.ref.WeakReference(this)
         player = runCatching { TubePlayer(this, video, TubeStore.state.value.positionOf(video.id), screen) }.getOrNull()
         if (player == null) {
             Toast.makeText(this, "Android System WebView is missing or updating. Try again in a moment.", Toast.LENGTH_LONG).show()
             finish()
             return
         }
+        ContextCompat.registerReceiver(this, control, IntentFilter().apply { addAction(TOGGLE); addAction(NEXT) }, ContextCompat.RECEIVER_NOT_EXPORTED)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() { if (full != null) leaveFullscreen() else if (sheet != null) sheet = null else finish() }
         })
@@ -139,6 +153,7 @@ class TubeWatchActivity : ComponentActivity() {
         override fun gone() = stopped()
         override fun ended() { if (TubeStore.state.value.autoplay) after()?.let { change(it) } }
         override fun skipped() = Toast.makeText(this@TubeWatchActivity, "Skipped a sponsor", Toast.LENGTH_SHORT).show()
+        override fun turned() = buttons()
     }
 
     private fun enterFullscreen(view: View, callback: WebChromeClient.CustomViewCallback) {
@@ -173,15 +188,62 @@ class TubeWatchActivity : ComponentActivity() {
 
     private val canShrink by lazy { Build.VERSION.SDK_INT >= 26 && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) }
 
-    private fun shrink() {
-        if (Build.VERSION.SDK_INT < 26) return
-        val ok = runCatching { enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()) }.getOrDefault(false)
+    /** How far the video is pulled down now, in pixels. */
+    private var pulled by mutableFloatStateOf(0f)
+    private var back: ValueAnimator? = null
+
+    /** Pulled down: the video goes on in the small window, over the page you came from. One that doesn't play just closes. */
+    private fun pulledDown(p: TubePlayer) {
+        if (!canShrink || p.trouble != null || (p.video.members && !p.playing)) finish() else if (!shrink()) settle()
+    }
+
+    private fun settle() {
+        back?.cancel()
+        back = ValueAnimator.ofFloat(pulled, 0f).apply { duration = 180; addUpdateListener { pulled = it.animatedValue as Float }; start() }
+    }
+
+    /** The buttons in the small window: the player's own can't be reached there. */
+    private val control = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                TOGGLE -> player?.listener?.toggle()
+                NEXT -> after()?.let { change(it) }
+            }
+        }
+    }
+
+    @RequiresApi(26)
+    private fun actions(): List<RemoteAction> {
+        fun action(icon: Int, label: String, what: String) = RemoteAction(
+            android.graphics.drawable.Icon.createWithResource(this, icon), label, label,
+            PendingIntent.getBroadcast(this, what.hashCode(), Intent(what).setPackage(packageName), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE),
+        )
+        val on = player?.playing == true
+        return listOfNotNull(
+            if (on) action(android.R.drawable.ic_media_pause, "Pause", TOGGLE) else action(android.R.drawable.ic_media_play, "Play", TOGGLE),
+            if (after() != null) action(android.R.drawable.ic_media_next, "Next video", NEXT) else null,
+        )
+    }
+
+    /** Play becomes pause, and the other way around. */
+    private fun buttons() {
+        if (Build.VERSION.SDK_INT >= 26 && inSmall) runCatching { setPictureInPictureParams(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).setActions(actions()).build()) }
+    }
+
+    private fun shrink(): Boolean {
+        if (Build.VERSION.SDK_INT < 26) return false
+        // where the video is on the screen, so it shrinks from there
+        val place = Rect().takeIf { player?.web?.getGlobalVisibleRect(it) == true }
+        val ok = runCatching { enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).setSourceRectHint(place).setActions(actions()).build()) }.getOrDefault(false)
         if (!ok) Toast.makeText(this, "Android didn't allow a small window. Check Picture-in-picture for MugiVerse in your phone's settings.", Toast.LENGTH_LONG).show()
+        return ok
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         small = isInPictureInPictureMode
+        back?.cancel()
+        pulled = 0f
     }
 
     private val inSmall: Boolean get() = Build.VERSION.SDK_INT >= 26 && isInPictureInPictureMode
@@ -220,6 +282,10 @@ class TubeWatchActivity : ComponentActivity() {
         player?.let { ShortsListenService.stop(this, it.listener); it.destroy() }
         player = null
         full = null
+        back?.cancel()
+        // not there when it closed before it began
+        runCatching { unregisterReceiver(control) }
+        if (current?.get() === this) current = null
         super.onDestroy()
     }
 
@@ -242,17 +308,18 @@ class TubeWatchActivity : ComponentActivity() {
                 // without that page: at least the channel and its own videos
                 orNull { TubeBridge.channel?.invoke(url) }?.let { TubeDetails(channel = it.channel, related = it.videos) }
             }
+            info?.members?.let { p.members(v.id, it); TubeStore.members(v.id, it) }
             tried = true
             comments = orNull { TubeBridge.comments?.invoke(v.id) }
             noComments = comments == null
         }
         val known = data.channels.firstOrNull { v.isFrom(it) }
         val channel = info?.channel?.let { c -> if (known != null) known.copy(image = c.image ?: known.image) else c } ?: known ?: TubeChannel(v.channelUrl, v.channel, v.face)
-        val next = remember(feed, data.channels, info, v.id) { feed.upNext(v, data.channels, info?.related.orEmpty(), TubeQueue.videos) }
+        val next = remember(feed, data.channels, info, v.id, data.hideMembers) { feed.upNext(v, data.channels, info?.related.orEmpty(), TubeQueue.videos).unlocked(data.hideMembers) }
         SideEffect { line = next }
 
         Box(Modifier.fillMaxSize().background(if (small) Color.Black else tubePage())) {
-            Column(if (small) Modifier.fillMaxSize() else Modifier.fillMaxSize().statusBarsPadding()) {
+            Column(if (small) Modifier.fillMaxSize() else Modifier.fillMaxSize().statusBarsPadding().graphicsLayer { translationY = pulled }) {
                 if (!small) Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { finish() }.semantics { contentDescription = "Back to MugiTube" },
@@ -261,16 +328,30 @@ class TubeWatchActivity : ComponentActivity() {
                     Text("MugiTube", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 }
                 Box((if (small) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(16f / 9f)).background(Color.Black)) {
-                    AndroidView(factory = { p.web.also { (it.parent as? ViewGroup)?.removeView(it) } }, modifier = Modifier.fillMaxSize())
+                    AndroidView(
+                        factory = { c ->
+                            TubeSwipeDown(c, may = { !small && full == null && sheet == null }, moved = { back?.cancel(); pulled = it }) { away -> if (away) pulledDown(p) else settle() }
+                                .apply { addView(p.web.also { (it.parent as? ViewGroup)?.removeView(it) }) }
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
                     p.trouble?.let { Trouble(it, p) }
                 }
-                if (!small) Box(Modifier.fillMaxSize()) {
+                if (!small) Box(Modifier.fillMaxSize().graphicsLayer { alpha = (1f - pulled / (320.dp.toPx())).coerceIn(0f, 1f) }) {
                     // the light of the video on the page under it
                     TubeWash(v.tint, Modifier.fillMaxWidth().fillMaxHeight(0.75f))
                     LazyColumn(
                         Modifier.fillMaxSize().navigationBarsPadding(),
                         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
+                        if (v.members) item(key = "members") {
+                            val free = next.firstOrNull { !it.members }
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                MembersTag()
+                                Text("Only paying members of this channel can play this video.", color = Color.White, fontSize = 15.sp, lineHeight = 21.sp)
+                                if (free != null) Pill("Play the next free video", icon = true) { change(free) }
+                            }
+                        }
                         item(key = "title") { About(v, info, dislikes.takeIf { data.dislikes }) }
                         if (channel.name.isNotBlank()) item(key = "channel") {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -422,6 +503,10 @@ class TubeWatchActivity : ComponentActivity() {
 
     companion object {
         private const val VIDEO = "video"
+        private const val TOGGLE = "com.nuvio.app.tube.TOGGLE"
+        private const val NEXT = "com.nuvio.app.tube.NEXT"
+        /** The one that's open, perhaps in the small window. */
+        private var current: java.lang.ref.WeakReference<TubeWatchActivity>? = null
         private val json = Json { ignoreUnknownKeys = true }
 
         private fun read(text: String?): TubeVideo? = text?.let { runCatching { json.decodeFromString(TubeVideo.serializer(), it) }.getOrNull() }

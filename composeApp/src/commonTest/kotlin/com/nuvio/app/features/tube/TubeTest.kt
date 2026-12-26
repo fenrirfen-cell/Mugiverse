@@ -311,4 +311,54 @@ class TubeTest {
         assertEquals(null, TubeAlerts.about(list.items, listOf("Far Rails", "Something else")))
         assertFalse(TubeNext.alerts("""{"signedIn":"false","alerts":[]}""", now).signedIn)
     }
+
+    @Test
+    fun membersOnlyVideosAreKnownBeforeYouTap() {
+        fun row(id: String, badge: String) = """{"l":{"contentId":"$id","contentType":"LOCKUP_CONTENT_TYPE_VIDEO","metadata":{"lockupMetadataViewModel":{"title":{"content":"Audit | Post Show"},
+            "metadata":{"contentMetadataViewModel":{"metadataRows":[{"metadataParts":[{"text":{"content":"Small Pan"}}]}$badge]}}}}}}"""
+        fun old(id: String, style: String) = """{"v":{"videoId":"$id","title":{"simpleText":"Slow train"},"badges":[{"metadataBadgeRenderer":{"style":"$style","label":"x"}}]}}"""
+        val answer = """{"rows":[${row("aaaaaaaaaaa", """,{"badges":[{"badgeViewModel":{"badgeStyle":"BADGE_MEMBERS_ONLY","badgeText":"Members only"}}]}""")},${row("bbbbbbbbbbb", "")},
+            ${old("ccccccccccc", "BADGE_STYLE_TYPE_MEMBERS_ONLY")},${old("ddddddddddd", "BADGE_STYLE_TYPE_SIMPLE")}]}"""
+        val all = TubeNext.mine(answer, 0).rows.map { it.video }
+        assertEquals(listOf(true, false, true, false), all.map { it.members })
+        assertEquals(listOf("Small Pan", "Small Pan"), all.take(2).map { it.channel })
+        assertEquals(4, all.unlocked(false).size)
+        assertEquals(listOf("bbbbbbbbbbb", "ddddddddddd"), all.unlocked(true).map { it.id })
+        // autoplay steps over them, unless you're watching one
+        assertEquals("ddddddddddd", TubeRules.after(all[1], all)?.id)
+        assertEquals("ccccccccccc", TubeRules.after(all[0].copy(id = "bbbbbbbbbbb"), all)?.id)
+        assertEquals("bbbbbbbbbbb", TubeRules.after(null, all)?.id)
+        assertNull(TubeRules.after(all[3], all))
+    }
+
+    @Test
+    fun aVideosOwnPageSaysWhoMayPlayIt() {
+        fun page(badges: String) = TubeNext.read("""{"contents":{"twoColumnWatchNextResults":{"results":{"results":{"contents":[{"videoPrimaryInfoRenderer":{"title":{"simpleText":"Slow train"}$badges}}]}}}}}""", 0).members
+        assertEquals(true, page(""","badges":[{"metadataBadgeRenderer":{"style":"BADGE_STYLE_TYPE_MEMBERS_ONLY","label":"Members only"}}]"""))
+        assertEquals(true, page(""","badges":[{"metadataBadgeRenderer":{"style":"SOMETHING_NEW","label":"Members first"}}]"""))
+        assertEquals(false, page(""))
+        assertNull(TubeNext.read("{}", 0).members)
+    }
+
+    @Test
+    fun keptVideosFollowTheirPageAndNotificationsSayIt() {
+        val a = v("aaaaaaaaaaa", rails)
+        val d = TubeData().toggled(a).at(a, 120, 600)
+        assertTrue(d.withMembers(a.id, false) === d)
+        val locked = d.withMembers(a.id, true)
+        assertTrue(locked.saved.single().members && locked.watched.single().video.members)
+        assertFalse(locked.withMembers(a.id, false).saved.single().members)
+        assertEquals("Far Rails uploaded a video", TubeAlerts.line(TubeAlert(a)))
+        assertEquals("\u2605 Members only \u00b7 Far Rails uploaded a video", TubeAlerts.line(TubeAlert(a.copy(members = true))))
+    }
+
+    @Test
+    fun pullingAVideoDown() {
+        assertTrue(TubeRules.pulledAway(140f, 0f))
+        assertTrue(TubeRules.pulledAway(40f, 1_500f))
+        // a small slip, a slow short pull, and one that changed its mind
+        assertFalse(TubeRules.pulledAway(10f, 2_000f))
+        assertFalse(TubeRules.pulledAway(60f, 200f))
+        assertFalse(TubeRules.pulledAway(200f, -800f))
+    }
 }

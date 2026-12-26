@@ -49,6 +49,7 @@ import org.schabi.newpipe.extractor.playlist.PlaylistInfo
 import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
 import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper
+import org.schabi.newpipe.extractor.stream.ContentAvailability
 import org.schabi.newpipe.extractor.stream.Description
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import java.io.IOException
@@ -262,12 +263,18 @@ internal object TubeWiring {
     private fun video(id: String): TubeVideo {
         val link = URLEncoder.encode("https://www.youtube.com/watch?v=$id", "UTF-8")
         val answer = Fetch.execute(Request.newBuilder().get("https://www.youtube.com/oembed?format=json&url=$link").build())
-        if (answer.responseCode() != 200) throw IOException("oEmbed ${answer.responseCode()}")
+        // the video's own page knows whether it's only for paying members, also when the description is refused
+        val around = runCatching { details(id) }.getOrNull()
+        if (answer.responseCode() != 200) {
+            val c = around?.channel
+            if (around == null || around.title.isEmpty()) throw IOException("oEmbed ${answer.responseCode()}")
+            return TubeVideo(id, around.title, c?.name.orEmpty(), c?.url.orEmpty(), face = c?.image, members = around.members == true)
+        }
         val o = JSONObject(answer.responseBody())
         val page = o.optString("author_url")
         // the channel's lasting address, so Follow and "Following" know it again
         val channel = runCatching { ready(); ChannelInfo.getInfo(ServiceList.YouTube, page).url }.getOrDefault(page)
-        return TubeVideo(id, o.optString("title"), o.optString("author_name"), channel)
+        return TubeVideo(id, o.optString("title"), o.optString("author_name"), channel, members = around?.members == true)
     }
 
     private fun videos(items: List<InfoItem>, channel: String, channelUrl: String): List<TubeVideo> =
@@ -282,6 +289,7 @@ internal object TubeWiring {
                 // the reader doesn't know YouTube's short way ("3d ago") everywhere
                 at = runCatching { i.uploadDate?.instant?.toEpochMilli() }.getOrNull() ?: TubeRules.whenWas(i.textualUploadDate.orEmpty(), System.currentTimeMillis()),
                 face = face(i.uploaderAvatars), views = if (i.viewCount > 0) TubeRules.short(i.viewCount) + " views" else "",
+                members = i.contentAvailability == ContentAvailability.MEMBERSHIP,
             )
         }.distinctBy { it.id }
 
