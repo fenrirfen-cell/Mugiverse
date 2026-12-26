@@ -32,6 +32,7 @@ for k,c in rows.items():
         except Exception: ly+=" "+r[:12]
     res.append(dict(t=k[0],a=k[1],s=k[2],ms=k[3],id=x[0],n=x[1],u=x[2],d=x[3],sure=sure,first=naive,ly=ly,lt=round(lt,2)))
 json.dump(res,open("/tmp/res.json","w"))
+import sys; print('found'); sys.exit(0) if len(sys.argv)>1 else None
 from playwright.sync_api import sync_playwright
 HTML="""<html><body><div id=p></div><script>window.S=-9;window.E=0;window.T=0;function onYouTubeIframeAPIReady(){window.P=new YT.Player('p',{width:400,height:225,videoId:'%s',host:'https://www.youtube.com',playerVars:{autoplay:1,playsinline:1,origin:location.origin},events:{onReady:e=>{e.target.mute();e.target.playVideo()},onStateChange:e=>{S=e.data},onError:e=>{E=e.data}}});}</script><script src="https://www.youtube.com/iframe_api"></script></body></html>"""
 with sync_playwright() as p:

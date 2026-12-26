@@ -12,4 +12,4 @@ jobs:
         with: { distribution: temurin, java-version: "21" }
       - run: python3 mt/songs.py
       - run: chmod +x gradlew && ./gradlew -p .github/tube-check -q --console=plain run --args="/tmp/songs.tsv /tmp/found.tsv"
-      - run: pip install -q playwright && python3 mt/check.py
+      - run: pip install -q playwright && python3 mt/check.py no && python3 mt/ctl.py
