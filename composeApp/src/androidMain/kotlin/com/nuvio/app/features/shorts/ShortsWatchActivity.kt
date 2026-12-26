@@ -94,6 +94,8 @@ class ShortsWatchActivity : ComponentActivity() {
     private var choosing by mutableStateOf(false)
     private var addressing by mutableStateOf(false)
     private var adding by mutableStateOf(false)
+    /** The list of tabs, from the number over a full screen video. */
+    private var listing by mutableStateOf(false)
     private var fullscreen by mutableStateOf<View?>(null)
     private var fullscreenDone: WebChromeClient.CustomViewCallback? = null
     private var crashedAt = 0L
@@ -124,6 +126,7 @@ class ShortsWatchActivity : ComponentActivity() {
                     addressing -> addressing = false
                     adding -> adding = false
                     choosing -> choosing = false
+                    listing -> listing = false
                     page?.speed?.big == true -> page?.speed?.leaveBig()
                     w != null && w.canGoBack() -> w.goBack()
                     else -> finish()
@@ -136,6 +139,7 @@ class ShortsWatchActivity : ComponentActivity() {
     /** Puts [tab] in front; the one before it pauses where it is. */
     private fun show(tab: ShortTab): Boolean {
         choosing = false
+        listing = false
         addressing = false
         adding = false
         page?.held = null
@@ -321,12 +325,15 @@ class ShortsWatchActivity : ComponentActivity() {
             }
             AnimatedVisibility(visible = !big || top, enter = fadeIn(), exit = fadeOut()) {
                 Column(
-                    Modifier.fillMaxWidth().then(if (big) Modifier.background(Brush.verticalGradient(listOf(Color(0xD912040C), Color(0x9912040C), Color.Transparent))).displayCutoutPadding().padding(bottom = 24.dp) else Modifier.statusBarsPadding())
+                    Modifier.fillMaxWidth().then(if (big) Modifier.background(Brush.verticalGradient(listOf(Color(0xD9000000), Color(0x99000000), Color.Transparent))).displayCutoutPadding().padding(bottom = 24.dp) else Modifier.statusBarsPadding())
                         .pointerInput(Unit) { awaitPointerEventScope { while (true) { awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); topTouched++ } } }
                         .onSizeChanged { if (!big) barsTall = with(density) { it.height.toDp() } },
                 ) {
-                    TopRow(saved = data.isSaved(d), canSave = d != null, onSave = { d?.let(ShortsStore::toggleSaved) }, page = page)
-                    ShortsTabStrip(data, page.id, { show(it) }, ::close) { choosing = true }
+                    if (big) VideoRow(data, d, page)
+                    else {
+                        TopRow(saved = data.isSaved(d), canSave = d != null, onSave = { d?.let(ShortsStore::toggleSaved) }, page = page)
+                        ShortsTabStrip(data, page.id, { show(it) }, ::close) { choosing = true }
+                    }
                     Box(Modifier.fillMaxWidth().height(2.dp)) {
                         if (page.loading in 1..99) Box(Modifier.fillMaxWidth(page.loading / 100f).fillMaxHeight().background(ShortsColors.Rose))
                     }
@@ -340,6 +347,7 @@ class ShortsWatchActivity : ComponentActivity() {
                 ShortsSpeedLayer(page.speed, wide = true, onSmall = { page.speed.leaveForGood(); leaveFullscreen() }) { strip = it }
             }
             ShortsOpenAnother(data, choosing, onOpen = { url, site -> show(ShortsStore.openTab(url, site)) }, onAdd = { choosing = false; adding = true }) { choosing = false }
+            ShortsSheet(listing, { listing = false }) { ShortsTabList(data, page.id, { show(it) }, ::close) { listing = false; choosing = true } }
             ShortsSheet(adding, { adding = false }) { AddSiteForm(onAdded = { url, name -> open(url, name) }) { adding = false } }
             ShortsSheet(addressing, { addressing = false }) { ShortsAddress(view.url.orEmpty().ifEmpty { "https://${page.host}" }, ::copy, ::pasted, ::goTo) }
             ShortsSheet(page.held != null, { page.held = null }) {
@@ -355,6 +363,31 @@ class ShortsWatchActivity : ComponentActivity() {
                     onCopy = { page.held = null; copy(last) },
                 )
             }
+        }
+    }
+
+    /** Over a full screen video: one slim row without a box, as little over the picture as can be (owner's pick "A", Dec 26). */
+    @Composable
+    private fun VideoRow(data: ShortsData, d: ShortDrama?, page: ShortsPage) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            BarIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Back to Shorts") { finish() }
+            Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                Text(d?.title ?: page.name, color = Color.White, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (d == null) page.host else listOfNotNull(d.episode, page.name).joinToString(" \u00b7 "), color = Color(0xFFE0E0E0), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (d != null) data.isSaved(d).let { saved ->
+                BarIcon(if (saved) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder, if (saved) "Remove from Saved" else "Save this drama", if (saved) ShortsColors.Rose else Color.White) { ShortsStore.toggleSaved(d) }
+            }
+            val open = data.tabs.size
+            Box(
+                Modifier.size(width = 43.dp, height = 48.dp).clip(CircleShape).clickable(role = Role.Button) { listing = true }.semantics(mergeDescendants = true) { contentDescription = if (open == 1) "1 open tab" else "$open open tabs" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(22.dp).border(2.dp, Color.White, RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) {
+                    Text("$open", color = Color.White, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            MoreMenu(data, page, all = true)
         }
     }
 
@@ -390,26 +423,40 @@ class ShortsWatchActivity : ComponentActivity() {
             BarIcon(if (busy) Icons.Rounded.Close else Icons.Rounded.Refresh, if (busy) "Stop loading" else "Refresh the page") {
                 if (busy) { view.stopLoading(); page.loading = 100 } else page.reloadPage()
             }
-            Box {
-                BarIcon(Icons.Rounded.MoreVert, "More") { topMenu = true }
-                DropdownMenu(expanded = topMenu, onDismissRequest = { topMenu = false }, containerColor = ShortsColors.Panel) {
-                    if (data.blockAds) {
-                        val blocked = data.blocksAdsOn(host)
-                        DropdownMenuItem(text = { Text(if (blocked) "Video won't play? Allow ads here" else "Block ads here again", color = Color.White) }, onClick = {
-                            topMenu = false
-                            ShortsStore.allowAdsOn(host, blocked)
-                            view.reload()
-                        })
-                    }
-                    DropdownMenuItem(text = { Text(if (data.listenAway) "Background listening: on" else "Background listening: off", color = Color.White) }, onClick = {
+            MoreMenu(data, page)
+        }
+    }
+
+    /** The three dots. [all]: also what has no button of its own over a full screen video. */
+    @Composable
+    private fun MoreMenu(data: ShortsData, page: ShortsPage, all: Boolean = false) {
+        val view = page.web
+        val host = page.host
+        Box {
+            BarIcon(Icons.Rounded.MoreVert, "More") { topMenu = true }
+            DropdownMenu(expanded = topMenu, onDismissRequest = { topMenu = false }, containerColor = ShortsColors.Panel) {
+                if (all) {
+                    DropdownMenuItem(text = { Text("Shorts home", color = Color.White) }, onClick = { topMenu = false; goHome() })
+                    DropdownMenuItem(text = { Text("Refresh", color = Color.White) }, onClick = { topMenu = false; page.reloadPage() })
+                    DropdownMenuItem(text = { Text("Address", color = Color.White) }, onClick = { topMenu = false; addressing = true })
+                    if (page.stopped > 0) DropdownMenuItem(text = { Text(if (page.stopped == 1) "1 pop-up stopped: show it" else "${page.stopped} pop-ups stopped: show the last", color = Color.White) }, onClick = { topMenu = false; page.note = page.lastStopped })
+                }
+                if (data.blockAds) {
+                    val blocked = data.blocksAdsOn(host)
+                    DropdownMenuItem(text = { Text(if (blocked) "Video won't play? Allow ads here" else "Block ads here again", color = Color.White) }, onClick = {
                         topMenu = false
-                        ShortsStore.listenAway(!data.listenAway)
-                    })
-                    DropdownMenuItem(text = { Text("Open in browser", color = Color.White) }, onClick = {
-                        topMenu = false
-                        view.url?.takeIf(ShortsRules::isWeb)?.let { u -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) } }
+                        ShortsStore.allowAdsOn(host, blocked)
+                        view.reload()
                     })
                 }
+                DropdownMenuItem(text = { Text(if (data.listenAway) "Background listening: on" else "Background listening: off", color = Color.White) }, onClick = {
+                    topMenu = false
+                    ShortsStore.listenAway(!data.listenAway)
+                })
+                DropdownMenuItem(text = { Text("Open in browser", color = Color.White) }, onClick = {
+                    topMenu = false
+                    view.url?.takeIf(ShortsRules::isWeb)?.let { u -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) } }
+                })
             }
         }
     }

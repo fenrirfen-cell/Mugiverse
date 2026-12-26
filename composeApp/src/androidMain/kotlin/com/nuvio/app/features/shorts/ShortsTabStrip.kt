@@ -121,6 +121,44 @@ private fun Tab(data: ShortsData, tab: ShortTab, on: Boolean, modifier: Modifier
     }
 }
 
+/** The same tabs as a list, for over a full screen video: tap one to switch, X closes it. */
+@Composable
+internal fun ShortsTabList(data: ShortsData, front: String, onPick: (ShortTab) -> Unit, onClose: (ShortTab) -> Unit, onAdd: () -> Unit) {
+    Text("Open tabs", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp).semantics { heading() })
+    Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        data.tabs.forEach { tab ->
+            val on = tab.id == front
+            val site = data.labelOn(tab.url, tab.site)
+            val name = tab.title.ifEmpty { site }
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (on) Color(0x24FFFFFF) else Color.Transparent),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    Modifier.weight(1f).selectable(selected = on, role = Role.Tab) { onPick(tab) }.padding(8.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) {
+                        if (tab.title.isEmpty()) SiteBadge(site, tab.url, 44.dp) else ShortsArt(tab.image, Modifier.size(44.dp, 58.dp).clip(RoundedCornerShape(10.dp)))
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(name, color = Color.White, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            listOfNotNull("Watching now".takeIf { on }, if (tab.title.isEmpty()) "Site" else tab.episode ?: site).joinToString(" \u00b7 "),
+                            color = if (on) ShortsColors.Rose else Color(0xFFDDCBD5), fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Close $name") { onClose(tab) }.semantics { contentDescription = "Close $name" },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Rounded.Close, null, tint = Color(0xFFDDCBD5), modifier = Modifier.size(20.dp)) }
+            }
+        }
+    }
+    RosePill("Open another", Icons.Rounded.Add, onAdd, Modifier.fillMaxWidth().padding(horizontal = 20.dp))
+}
+
 /** A sheet from the bottom of the Shorts screen. */
 @Composable
 internal fun ShortsSheet(open: Boolean, onDone: () -> Unit, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
