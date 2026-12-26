@@ -1,27 +1,15 @@
-from playwright.sync_api import sync_playwright
-import re
-H=re.search(r'HTML="""(.*?)"""',open('mt/check.py').read(),re.S).group(1)
-V=[("zoo (plain video)","jNQXAC9IVRw"),("YouTube's own demo","M7lc1UVf-VE"),("Rick Astley video","dQw4w9WgXcQ"),("Big Buck Bunny","aqz-KE-bpKQ"),("Adele Hello video","YQHsXMglC9A"),("Billie bad guy video","DyDfgMOUjCI"),("Queen video","fJ9rUzIMcZQ"),("Despacito video","kJQP7kiw5Fk"),("Linkin Park Numb video","kXYiU_JCYtU"),("Weeknd video","4NRXx7tOVk8"),("Topic song Hello","SONG")]
-import json
-res=json.load(open('/tmp/res.json')); song=[r for r in res if r["t"]=="Hello"][0]["id"]
-with sync_playwright() as p:
-    b=p.chromium.launch(channel="chrome",args=["--autoplay-policy=no-user-gesture-required"])
-    for host in ("https://com.fenrirread.app","https://mugi.example"):
-        for n,v in V+[("Topic "+r["t"],r["id"]) for r in res[1:4]]:
-            v=song if v=="SONG" else v; body=H%v; g=b.new_page(); g.route(host+"/**",lambda q:q.fulfill(body=body,content_type="text/html")); g.goto(host+"/")
-            for _ in range(24):
-                g.wait_for_timeout(500); s=g.evaluate("[S,E,(window.P&&P.getCurrentTime)?P.getCurrentTime():0]")
-                if s[1] or s[2]>2: break
-            t=""
-            for f in g.frames[1:]:
-                try: t+=re.sub(r"\s+"," ",f.evaluate("document.body.innerText"))[:140]
-                except Exception: pass
-            print("CTL",host[8:],n,v,s,"|",t); g.close()
-    for u in ("https://music.youtube.com/watch?v="+song,"https://m.youtube.com/watch?v="+song,"https://www.youtube.com/watch?v=jNQXAC9IVRw"):
-        g=b.new_page(); 
-        try:
-            g.goto(u,timeout=40000); g.wait_for_timeout(12000)
-            print("CTL page",u,g.evaluate("(()=>{let v=document.querySelector('video');return [location.href.slice(0,80),v&&v.currentTime,v&&v.paused,document.body.innerText.replace(/\\s+/g,' ').slice(0,220)]})()"))
-        except Exception as e: print("CTL page",u,str(e)[:100])
-        g.close()
-    b.close()
+import json,urllib.request,urllib.parse,urllib.error,collections,time
+def o(v):
+    try: urllib.request.urlopen("https://www.youtube.com/oembed?format=json&url="+urllib.parse.quote("https://www.youtube.com/watch?v="+v),timeout=20).read(); return "yes"
+    except urllib.error.HTTPError as e: return "no%d"%e.code
+    except Exception as e: return str(e)[:30]
+def e(v):
+    import re
+    try:
+        t=urllib.request.urlopen(urllib.request.Request("https://www.youtube.com/embed/"+v,headers={"Referer":"https://com.fenrirread.app/","User-Agent":"Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0 Mobile Safari/537.36","Accept-Language":"en-US"}),timeout=20).read().decode()
+        m=re.search(r'\\?"playabilityStatus\\?":\{\\?"status\\?":\\?"(\w+)',t) or re.search(r'previewPlayabilityStatus.{0,40}?status\\?":\\?"(\w+)',t); r=re.search(r'reason\\?":\\?"([^"\\]+)',t); return (m and m.group(1),r and r.group(1))
+    except Exception as x: return str(x)[:40]
+for n,v in [("zoo","jNQXAC9IVRw"),("demo","M7lc1UVf-VE"),("Rick","dQw4w9WgXcQ"),("Hello video","YQHsXMglC9A"),("bad guy video","DyDfgMOUjCI"),("Queen video","fJ9rUzIMcZQ"),("Weeknd video","4NRXx7tOVk8"),("not a real one","aaaaaaaaaaa")]: print("CTL",n,o(v),e(v))
+R=json.load(open('/tmp/res.json')); a=[]; b=[]
+for r in R: x=o(r["id"]); a.append(x); y=str(e(r["id"])); b.append(y); time.sleep(.3)
+print("CTL songs oembed",collections.Counter(a)); print("CTL songs embed page",collections.Counter(b))
