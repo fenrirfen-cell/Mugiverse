@@ -32,6 +32,9 @@ fun main(a: Array<String>) {
         Thread.sleep(250)
     }
     File(a[1]).writeText(out.toString())
+    fun list(what: String, url: String) = println("list $what: " + runCatching { val i = org.schabi.newpipe.extractor.playlist.PlaylistInfo.getInfo(YouTube, url); i.name + " / " + i.relatedItems.size + " / " + i.relatedItems.take(4).joinToString { x -> x.name + " - " + x.uploaderName } }.getOrElse { it.toString().take(160) })
+    for (id in listOf("PL4fGSI1pDJn6O1LS0XSdF3RyO0Rq_LDeI", "PL4fGSI1pDJn5rWitrRWFKdm-ulaFiIyoK", "PL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i")) list("chart $id", "https://www.youtube.com/playlist?list=$id")
+    out.lines().filter { it.isNotBlank() }.distinctBy { it.substringBefore("\t") }.take(4).forEach { val id = it.split("\t")[4]; list("mix after ${it.substringBefore("\t")}", "https://www.youtube.com/watch?v=$id&list=RD$id") ; list("music mix", "https://www.youtube.com/watch?v=$id&list=RDAMVM$id") }
     YouTube.kioskList.availableKiosks.forEach { k -> println("list $k: " + runCatching { val e = YouTube.kioskList.getExtractorById(k, null); e.fetchPage(); e.initialPage.items.size }.getOrElse { it.toString().take(140) }) }
     out.lines().filter { it.isNotBlank() }.distinctBy { it.substringBefore("\t") }.take(6).forEach { val id = it.split("\t")[4]; println("direct stream $id: " + runCatching { StreamInfo.getInfo(YouTube, "https://www.youtube.com/watch?v=$id").audioStreams.size.toString() + " sounds" }.getOrElse { e -> e.toString().take(140) }) }
 }

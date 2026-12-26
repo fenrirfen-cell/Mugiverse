@@ -5,8 +5,13 @@ for l in open("/tmp/found.tsv").read().split("\n"):
     if l:
         t,a,s,ms,i,n,u,d=l.split("\t"); rows.setdefault((t,a,int(s),int(ms)),[]).append((i,n,u,int(d)))
 bad=re.compile(r"\b(live|remix|cover|karaoke|sped up|slowed|instrumental|acoustic|nightcore|8d)\b",re.I)
+import unicodedata
+norm=lambda x:re.sub(r"[^\w]+"," ",unicodedata.normalize("NFKD",re.sub(r"[\(\[].*|feat\..*","",x)).lower()).split()
+def same(k,x):
+    a,b=set(norm(k[1])),set(norm(x[2])); t,n=set(norm(k[0])),set(norm(x[1]))
+    return bool(a&b) and (bool(t&n) or not x[1].isascii())
 def pick(k,c):
-    ok=[x for x in c if abs(x[3]-k[2])<=4 and not (bad.search(x[1]) and not bad.search(k[0]))]
+    ok=[x for x in c if same(k,x) and abs(x[3]-k[2])<=5 and not (bad.search(x[1]) and not bad.search(k[0]))]
     return (ok[0],True) if ok else (c[0],False)
 def get(u):
     try: return urllib.request.urlopen(urllib.request.Request(u,headers={"User-Agent":"MugiVerse check (github.com/fenrirfen-cell/Mugiverse)"}),timeout=25).read().decode()
@@ -15,9 +20,10 @@ def get(u):
 res=[]
 for k,c in rows.items():
     x,sure=pick(k,c); naive=abs(c[0][3]-k[2])<=4 and not (bad.search(c[0][1]) and not bad.search(k[0]))
-    t0=time.time(); r=get("https://lrclib.net/api/get?"+urllib.parse.urlencode(dict(track_name=k[0],artist_name=k[1],duration=x[3]))); lt=time.time()-t0
+    time.sleep(1.2); t0=time.time(); r=get("https://lrclib.net/api/get?"+urllib.parse.urlencode(dict(track_name=k[0],artist_name=k[1],duration=x[3]))); lt=time.time()-t0
     ly="synced" if '"syncedLyrics":"' in r else "plain" if '"plainLyrics":"' in r else "none"
     if ly!="synced":
+        time.sleep(1.2)
         r=get("https://lrclib.net/api/search?"+urllib.parse.urlencode(dict(track_name=re.sub(r"\s*[\(\[].*","",k[0]),artist_name=k[1])))
         try:
             m=[q for q in json.loads(r) if abs((q.get("duration") or 0)-x[3])<=3]
@@ -31,13 +37,15 @@ HTML="""<html><body><div id=p></div><script>window.S=-9;window.E=0;window.T=0;fu
 with sync_playwright() as p:
     b=p.chromium.launch(channel="chrome",args=["--autoplay-policy=no-user-gesture-required"]); 
     for r in res:
-        pg=b.new_page(); pg.route("https://mugi.example/**",lambda q,i=r["id"]:q.fulfill(body=HTML%i,content_type="text/html")) 
+        pg=b.new_page(); body=HTML%r["id"]; pg.route("https://mugi.example/**",lambda q:q.fulfill(body=body,content_type="text/html")) 
         try:
             pg.goto("https://mugi.example/"); 
             for _ in range(24):
                 pg.wait_for_timeout(500); s=pg.evaluate("[S,E,(window.P&&P.getCurrentTime)?P.getCurrentTime():0,(window.P&&P.getDuration)?P.getDuration():0]")
                 if s[1] or s[2]>1.5: break
             r["embed"]=s
+            if r in res[:4]:
+                pg.wait_for_timeout(80000); print("LONG",r["t"],pg.evaluate("[S,E,P.getCurrentTime()]"))
             if r is res[0]: pg.screenshot(path="/tmp/first.png")
         except Exception as e: r["embed"]=[-8,str(e)[:60],0,0]
         pg.close()
