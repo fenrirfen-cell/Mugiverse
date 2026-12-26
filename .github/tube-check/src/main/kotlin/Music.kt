@@ -21,6 +21,7 @@ private object Fetch : Downloader() {
 }
 fun main(a: Array<String>) {
     NewPipe.init(Fetch, Localization("en", "US"), ContentCountry("US"))
+    sound(a); return
     val out = StringBuilder()
     File(a[0]).readLines().filter { it.isNotBlank() }.forEach { line ->
         val (title, artist, secs) = line.split("\t")

@@ -20,7 +20,7 @@ dependencies {
 
 kotlin.sourceSets.named("main") {
     kotlin.srcDir(repo.resolve("composeApp/src/commonMain/kotlin/com/nuvio/app/features/tube"))
-    kotlin.include("Music.kt")
+    kotlin.include("Music.kt", "Sound.kt")
 }
 
 application { mainClass.set("MusicKt") }
