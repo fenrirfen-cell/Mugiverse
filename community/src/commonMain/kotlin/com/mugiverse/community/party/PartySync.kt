@@ -25,8 +25,11 @@ data class PlayerSnapshot(
      * stream it opened). Never sent. Sync runs only while it matches the source that was checked.
      */
     val sourceKey: String? = null,
-    /** "1080p" and so on, when the source says so: friends' phones look for the same quality. Nothing else about the source is sent. */
+    /** "1080p" and so on, when the source says so: friends' phones look for the same quality. */
     val quality: String? = null,
+    /** Scrambled marks of the exact file and of its release, so friends' phones can find the very same one. Never its name, size or link. */
+    val copy: List<String> = emptyList(),
+    val family: String? = null,
 )
 
 /** What the sync engine asks the player to do. */
@@ -43,6 +46,8 @@ sealed interface PlayerCommand {
  */
 interface WatchPartyPlayer {
     fun snapshot(): PlayerSnapshot
+    /** The sound the video plays, from the video itself (never a microphone), with the video's own time; null = stop. */
+    fun listen(ear: SoundEar?) = Unit
     fun apply(command: PlayerCommand)
 }
 

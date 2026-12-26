@@ -611,13 +611,16 @@ export const SOCIAL = {
   },
 
   /** Unread counts for the app badge (no names, titles or text). */
-  socialUnread(this: Directory, session: Session): { requests: number; chats: number } {
+  socialUnread(this: Directory, session: Session): { requests: number; chats: number; latest: number } {
+    const waiting = this.sql.exec<Row>(
+      `select count(*) as n, max(c.last_activity) as latest from conversation_members m join conversations c on c.id = m.conversation_id where m.account_id = ? and m.muted = 0 and c.last_activity > m.last_read_at`,
+      session.accountId,
+    )[0];
     return {
       requests: num(this.sql.exec<Row>(`select count(*) as n from friend_requests where to_id = ?`, session.accountId)[0], "n"),
-      chats: num(this.sql.exec<Row>(
-        `select count(*) as n from conversation_members m join conversations c on c.id = m.conversation_id where m.account_id = ? and m.muted = 0 and c.last_activity > m.last_read_at`,
-        session.accountId,
-      )[0], "n"),
+      chats: num(waiting, "n"),
+      // so the small check notices one more message in a chat that already waits
+      latest: num(waiting, "latest"),
     };
   },
 
@@ -887,6 +890,15 @@ export const SOCIAL = {
       if (!t || typeof t !== "object" || Object.keys(t).some((k) => !allowed.has(k))) throw new ApiError(400, "card", "Only titles can be shared.");
     }
     return { kind: c.kind, titles: c.titles.map((t) => this.storyIdentity(t)) };
+  },
+
+  /** The show someone starts sharing: one title and the episode, nothing else. */
+  shareCard(this: Directory, session: Session, input: unknown): { titles: TitleCardInput["titles"]; place: { season?: number; episode?: number } } {
+    if (!input || typeof input !== "object") throw new ApiError(400, "card", "Only a title can be shared.");
+    const { season, episode, ...title } = input as Record<string, unknown>;
+    const card = this.titleCard(session, { kind: "share", titles: [title] })!;
+    const whole = (v: unknown, max: number) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= max;
+    return { titles: card.titles, place: whole(season, 200) && whole(episode, 5000) ? { season: season as number, episode: episode as number } : {} };
   },
 
   // ---------------------------------------------------------------- reading goals and Reading Together

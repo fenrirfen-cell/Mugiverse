@@ -1,6 +1,7 @@
 package com.nuvio.app.friends
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -47,6 +48,10 @@ object FriendsBridge {
     /** You're joining a party: your source is picked by itself for this title / episode. */
     @kotlin.concurrent.Volatile var partyJoin: PartyJoin? = null
 
+    /** My best / Same as my friend, in the party's panel; null when there is nothing to choose. */
+    val picture = MutableStateFlow<PartyPicture?>(null)
+    var choosePicture: ((same: Boolean) -> Unit)? = null
+
     /** New things in Friends (friend requests + unread chats + party invitations): the Profile dot and the Friends row. */
     val badge = MutableStateFlow(FriendsBadge())
 
@@ -55,6 +60,19 @@ object FriendsBridge {
 
     /** "Join" on a notification: once the app is ready, straight to your own video for that party. */
     val pendingJoin = MutableStateFlow<FriendsInvite?>(null)
+
+    /** Where leaving the party's player brings you: the chat or page in Friends you came from. */
+    @kotlin.concurrent.Volatile var afterPlayer: FriendsEntry? = null
+
+    /** The player closed. [party]: what played there was the party's. */
+    fun playerLeft(party: Boolean) {
+        val back = afterPlayer ?: return
+        afterPlayer = null
+        if (party) open?.invoke(back)
+    }
+
+    /** "Pick a show" while sharing: straight to Watch's own home (set by the app's main screen). */
+    var goWatch: (() -> Unit)? = null
 
     /** Accepts an invitation and opens its party (set by the Android app). */
     var join: ((FriendsInvite) -> Unit)? = null
@@ -155,6 +173,8 @@ data class FriendsInvite(val partyId: String, val hostName: String, val title: S
 sealed interface FriendsEntry {
     data object Home : FriendsEntry
     data class Party(val partyId: String, val chat: Boolean = false) : FriendsEntry
+    /** Friends as it was before the player opened. */
+    data class Resume(val at: Long) : FriendsEntry
     /** One chat, from its notification; [at] makes every tap count. */
     data class Chat(val chatId: String, val at: Long) : FriendsEntry
     /** A book from the Library's book page: share it, or [readTogether] to start Reading Together. */
@@ -179,8 +199,20 @@ interface FriendsPlayer {
     fun pause()
     fun seekTo(positionMs: Long)
     fun setSpeed(rate: Float)
+    /** Listens along with the sound: position (ms), one channel, how many, the rate. null = stop. */
+    fun listen(ear: ((Double, FloatArray, Int, Int) -> Unit)?) {}
     /** "1080p" and so on, when the source says so. */
     fun quality(): String?
+    /** What tells this exact file from another copy, and its release (see [PartyCopy]); only scrambled marks are ever sent. */
+    fun copyFacts(): List<String> = emptyList()
+    fun copyFamily(): String? = null
+}
+
+/** Your share as the rest of the app sees it; false where there's no Friends. */
+@Composable
+fun friendsSharing(): Boolean {
+    val hook = FriendsBridge.hook ?: return false
+    return hook.sharing.collectAsState().value
 }
 
 /** Facts about the stream playing now, checked on the device by Friends' source rules (never sent). */
@@ -203,8 +235,12 @@ interface FriendsWatchHook {
     /** True while this person is in a Watch Together party. */
     val inParty: StateFlow<Boolean>
 
-    /** You may invite people to watch along: signed in, and not a guest in someone else's party. */
+    /** You may invite people to watch along: signed in to Friends. */
     val mayInvite: StateFlow<Boolean>
+    /** You're in someone else's party (perhaps one you joined earlier and never left). */
+    val guest: StateFlow<Boolean>
+    /** Someone else in the party has their player open right now. */
+    val company: StateFlow<Boolean>
 
     /** The card behind the friends button. Inviting starts a party for [title] right where your video is. */
     @Composable
@@ -246,7 +282,25 @@ interface FriendsWatchHook {
 
     /** The party's bar over the video; it comes and goes with the player's own controls. */
     @Composable
-    fun Overlay(modifier: Modifier, controlsVisible: Boolean, onTalk: (FriendsTalk, Float) -> Unit)
+    fun Overlay(modifier: Modifier, controlsVisible: Boolean, onTalk: (FriendsTalk, Float) -> Unit, onLeave: () -> Unit)
+
+    /** You're closing the player you watched the party's show in. */
+    fun leavingShow()
+
+    /** You're sharing the shows you play with a friend. */
+    val sharing: StateFlow<Boolean>
+
+    /** Over your player while you share: who watches, the chat, Stop. */
+    @Composable
+    fun ShareOverlay(modifier: Modifier, controlsVisible: Boolean, onTalk: (FriendsTalk, Float) -> Unit)
+
+    /** At the top of Watch while you share and nothing plays. */
+    @Composable
+    fun ShareBar(modifier: Modifier)
+
+    /** "Share screen" on a title page: pick who, then [onPlay]. */
+    @Composable
+    fun ShareSheet(title: FriendsWatchRequest, onDismiss: () -> Unit, onPlay: () -> Unit)
 }
 
 /** What chatting over the video needs: nothing, the side, the mic (the show goes quiet), the bottom corners, the keyboard, or a chat next to it. */

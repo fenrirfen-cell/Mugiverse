@@ -312,7 +312,7 @@ internal fun RoomScreen(
                     }
                 }
             }
-            if (myShare != null && myShare.roomId == room.id) ShareBanner(myShare, nameOf = { id -> others.firstOrNull { it.id == id }?.handle ?: "A friend" }) { controller.screenShare?.stop() }
+            if (myShare != null && myShare.roomId == room.id) ShareBanner(myShare, nameOf = { id -> others.firstOrNull { it.id == id }?.handle ?: "A friend" }, onPick = { controller.pickShow?.invoke() }) { controller.screenShare?.stop() }
             if (conversation != null && conversation.pins.isNotEmpty()) {
                 Text(
                     "📌 ${conversation.pins.size} pinned",
@@ -473,9 +473,9 @@ internal fun RoomScreen(
 
     if (sendingExtensions) SendExtensionsDialog(controller, room.title, onDismiss = { sendingExtensions = false }) { sendingExtensions = false; sendCard(it) }
     if (sendingTitle) SendTitleDialog(onDismiss = { sendingTitle = false }) { sendingTitle = false; sendCard(it) }
-    if (startingShare) StartShareSheet(friend?.handle ?: room.title, controller.screenShare?.canShareSound == true, onDismiss = { startingShare = false }) { choice ->
+    if (startingShare) StartShareSheet(friend?.handle ?: room.title, onDismiss = { startingShare = false }) { choice ->
         startingShare = false
-        controller.screenShare?.start(room.id, friend?.handle ?: room.title, choice)
+        controller.screenShare?.start(room.id, friend?.handle ?: room.title, choice) { controller.pickShow?.invoke() }
     }
     if (watching) ChatPartySheet(
         controller, room.id, others.map { PublicProfile(it.id, it.handle, it.avatar) }, group = !dm,

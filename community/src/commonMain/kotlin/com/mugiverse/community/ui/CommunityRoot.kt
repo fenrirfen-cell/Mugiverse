@@ -51,6 +51,9 @@ sealed interface CommunityEntry {
     /** A party you just joined (Join on the island's invite): opens straight on the party. */
     data class OpenParty(val partyId: String, val chat: Boolean = false) : CommunityEntry
 
+    /** Back from the player: the same chat or page as before it opened. [at] makes every return count. */
+    data class Resume(val at: Long) : CommunityEntry
+
     /** One chat, from its notification. Back goes to the list. [at]: tapping another notification opens it again. */
     data class OpenChat(val chatId: String, val at: Long = 0) : CommunityEntry
 }
@@ -99,11 +102,15 @@ fun CommunityRoot(
                 is CommunityEntry.ShareTitle -> Screen.ShareTitle(entry.story, entry.mediaType, entry.startWith)
                 CommunityEntry.ShareExtensions -> Screen.ShareExtensions
                 is CommunityEntry.OpenParty -> if (entry.chat) Screen.PartyChat(entry.partyId) else Screen.Party(entry.partyId)
-                is CommunityEntry.OpenChat -> Screen.Home
+                is CommunityEntry.OpenChat, is CommunityEntry.Resume -> Screen.Home
             },
-        ).also { if (entry is CommunityEntry.OpenChat) it.add(Screen.Conversation(entry.chatId)) }
+        ).also { list ->
+            val kept = controller.keptScreens.filterIsInstance<Screen>()
+            if (entry is CommunityEntry.Resume && kept.isNotEmpty()) { list.clear(); list.addAll(kept) }
+        }.also { if (entry is CommunityEntry.OpenChat) it.add(Screen.Conversation(entry.chatId)) }
     }
     LaunchedEffect(Unit) { controller.start() }
+    androidx.compose.runtime.DisposableEffect(stack) { onDispose { controller.keptScreens = stack.toList() } }
     val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) else onExit() }
     val open: (Screen) -> Unit = { stack.add(it) }
 

@@ -19,7 +19,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.media3.common.text.Cue
 
-internal class SubtitleCuePresenter(private val style: () -> SubtitleStyleState) {
+internal class SubtitleCuePresenter(
+    /** The words shown right now, for a friend you share the show with. */
+    private val onWords: (String) -> Unit = {},
+    private val style: () -> SubtitleStyleState,
+) {
     var cues by mutableStateOf(StyledSubtitleCues())
         private set
     private var lastCues = emptyList<Cue>()
@@ -28,6 +32,7 @@ internal class SubtitleCuePresenter(private val style: () -> SubtitleStyleState)
     fun present(cues: List<Cue>, canStyle: Boolean = this.canStyle): List<Cue> {
         this.lastCues = cues
         this.canStyle = canStyle
+        onWords(cues.mapNotNull { it.text?.toString()?.trim()?.takeIf { t -> t.isNotEmpty() } }.distinct().joinToString("\n").take(600))
         return refresh()
     }
 

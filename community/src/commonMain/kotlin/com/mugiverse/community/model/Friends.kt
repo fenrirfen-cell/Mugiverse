@@ -65,7 +65,11 @@ data class FriendStatus(val status: String)
 data class PushKey(val key: String)
 
 @Serializable
-data class SocialUnread(val requests: Int = 0, val chats: Int = 0)
+data class SocialUnread(
+    val requests: Int = 0, val chats: Int = 0,
+    /** When the newest message you haven't read came (0 = none, or an older server). */
+    val latest: Long = 0,
+)
 
 /**
  * Any story: a catalog title or an original work (web novels with no catalog entry). Metadata

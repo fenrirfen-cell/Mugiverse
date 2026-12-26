@@ -92,6 +92,20 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** Where the chat over the show goes: a Watch Party, or the chat you share a show in. */
+internal interface TalkLink {
+    fun typing() {}
+    fun react(emoji: String)
+    /** Asks the host to pause or go back; null = nobody to ask here. */
+    val wish: ((String) -> Boolean)? get() = null
+}
+
+internal class PartyLink(private val session: WatchPartySession) : TalkLink {
+    override fun typing() = session.typing()
+    override fun react(emoji: String) = session.react(emoji)
+    override val wish: (String) -> Boolean = { session.wish(it) }
+}
+
 /** What the chat over the show is doing. */
 internal enum class TalkMode { Off, Answers, Mic, Thumbs, Keyboard, Chat }
 
@@ -108,7 +122,7 @@ internal class ShownMessage(val key: String, val from: String?, val text: String
  * The party's messages while the show plays: new ones only (nothing old is played again when you join or come back), at
  * most three, gone by themselves. Sending shows at once and says so when it didn't arrive.
  */
-internal class PartyTalkState(private val controller: CommunityController, private val session: WatchPartySession, private val scope: CoroutineScope) {
+internal class PartyTalkState(private val controller: CommunityController, private val roomId: String, private val scope: CoroutineScope) {
     val shown = mutableStateListOf<ShownMessage>()
     /** For the chat beside the show, oldest first. */
     val history = mutableStateListOf<ShownMessage>()
@@ -119,7 +133,6 @@ internal class PartyTalkState(private val controller: CommunityController, priva
     var draft by mutableStateOf("")
     var lastFromFriend by mutableStateOf<String?>(null)
         private set
-    private val roomId = "party:${session.partyId}"
     private var seen: Long? = null
     private var count = 0
 
@@ -273,11 +286,11 @@ internal fun typingLine(names: List<String>): String? = when (names.size) {
 /** Chatting without the keyboard over the show (owner-approved mockup, Dec 25). */
 @Composable
 internal fun BoxScope.PartyTalk(
-    session: WatchPartySession, talk: PartyTalkState, mode: TalkMode, onMode: (TalkMode) -> Unit, canControl: Boolean, playing: Boolean,
+    link: TalkLink, talk: PartyTalkState, mode: TalkMode, onMode: (TalkMode) -> Unit, canControl: Boolean, playing: Boolean,
     onNote: (String) -> Unit, onListening: (Boolean) -> Unit, widthDp: Float, upright: Boolean, keysDark: Int,
 ) {
-    var heard by remember(session) { mutableStateOf("") }
-    var ready by remember(session) { mutableStateOf<String?>(null) } // heard, sent in a moment
+    var heard by remember(link) { mutableStateOf("") }
+    var ready by remember(link) { mutableStateOf<String?>(null) } // heard, sent in a moment
     var touched by remember { mutableStateOf(0) }
     val now by rememberUpdatedState(mode)
 
@@ -346,13 +359,14 @@ internal fun BoxScope.PartyTalk(
             Column(Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, top = 14.dp, bottom = 14.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (mode == TalkMode.Answers) Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PartyTyping.answers(talk.lastFromFriend).forEach { a -> Answer(a, null) { send(a) } }
+                    val ask = link.wish
                     fun wish(what: String, asked: String) {
-                        val ok = session.wish(what)
+                        val ok = ask?.invoke(what) == true
                         if (!canControl) onNote(if (ok) asked else "You just asked. Give them a moment")
                         close()
                     }
-                    if (playing) Answer("Pause", Icons.Rounded.Pause) { wish(WatchPartySession.ASK_PAUSE, "Asked the host to pause") }
-                    Answer("Back 10 sec", Icons.Rounded.Replay) { wish(WatchPartySession.ASK_BACK, "Asked the host to go back") }
+                    if (ask != null && playing) Answer("Pause", Icons.Rounded.Pause) { wish(WatchPartySession.ASK_PAUSE, "Asked the host to pause") }
+                    if (ask != null) Answer("Back 10 sec", Icons.Rounded.Replay) { wish(WatchPartySession.ASK_BACK, "Asked the host to go back") }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     val still = if (mode == TalkMode.Answers) Modifier else Modifier.alpha(0f) // the mic mustn't move under the finger
@@ -380,7 +394,7 @@ internal fun BoxScope.PartyTalk(
             }
         }
         TalkMode.Thumbs -> ThumbKeys(
-            talk.draft, onLine = { talk.draft = it; touched++; if (it.isNotEmpty()) session.typing() }, onSend = { if (talk.draft.isNotBlank()) { talk.send(talk.draft); talk.draft = "" }; close() },
+            talk.draft, onLine = { talk.draft = it; touched++; if (it.isNotEmpty()) link.typing() }, onSend = { if (talk.draft.isNotBlank()) { talk.send(talk.draft); talk.draft = "" }; close() },
             onKeyboard = { onMode(TalkMode.Keyboard) }, onClose = { close() }, half = PartyTyping.halfOf(widthDp), upright = upright, dark = keysDark / 100f,
         )
         TalkMode.Keyboard -> {
@@ -390,7 +404,7 @@ internal fun BoxScope.PartyTalk(
             Box(Modifier.align(Alignment.BottomCenter).imePadding().padding(horizontal = 18.dp, vertical = 8.dp).widthIn(max = 620.dp)) {
                 TypedLine {
                     BasicTextField(
-                        value = talk.draft, onValueChange = { talk.draft = it.take(PartyTyping.MAX_LINE); touched++; if (it.isNotEmpty()) session.typing() }, singleLine = true,
+                        value = talk.draft, onValueChange = { talk.draft = it.take(PartyTyping.MAX_LINE); touched++; if (it.isNotEmpty()) link.typing() }, singleLine = true,
                         textStyle = TextStyle(color = CommunityGlass.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold), cursorBrush = SolidColor(FriendsLook.Accent),
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(onSend = { done() }),

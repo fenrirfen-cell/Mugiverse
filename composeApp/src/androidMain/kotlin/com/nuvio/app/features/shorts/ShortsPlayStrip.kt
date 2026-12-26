@@ -34,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
@@ -171,6 +172,7 @@ internal class ShortsSpeedControl {
                 if (!said.speed) { choosing = false; pick(1f) }
             }
             is ShortsSpeed.Said.Full -> if (line == current || !said.on) big = said.on && ShortsStore.state.value.big
+            ShortsSpeed.Said.Small -> leaveForGood()
             is ShortsSpeed.Said.Holding -> { holding = said.on; if (said.on) hide() }
             is ShortsSpeed.Said.Time -> if (line == current) {
                 time = said
@@ -202,6 +204,15 @@ internal class ShortsSpeedControl {
         small = true
         smallOf = time?.of ?: 0
         big = false
+        lines.toList().forEach { tell(it, "full:0") }
+    }
+
+    /** The button to leave full screen: small, also for the next videos, until you tap Full again. */
+    fun leaveForGood() {
+        small = false
+        big = false
+        touched++
+        ShortsStore.big(false)
         lines.toList().forEach { tell(it, "full:0") }
     }
 
@@ -263,10 +274,10 @@ private fun Modifier.darkBar(shape: Shape): Modifier = clip(shape).background(Da
  * or the video isn't full screen, they're here: plain, at the bottom. Over a full screen video the picture moves up by
  * [onTall] meanwhile, so nothing of the site is covered.
  *
- * [wide]: over the site's own full screen, which has its own way out.
+ * [wide]: over the site's own full screen. [onSmall] leaves either one; our row covers the site's own button for that.
  */
 @Composable
-internal fun ShortsSpeedLayer(control: ShortsSpeedControl, wide: Boolean, onTall: (Int) -> Unit = {}) {
+internal fun ShortsSpeedLayer(control: ShortsSpeedControl, wide: Boolean, onSmall: () -> Unit = control::leaveForGood, onTall: (Int) -> Unit = {}) {
     LaunchedEffect(control.shown, control.touched, control.choosing, control.playing, control.moved != null, control.sliding != null, control.started) {
         if (control.shown && control.playing && control.moved == null && control.sliding == null) { delay(if (control.started) 400 else if (control.choosing) 7_000 else 2_500); control.hide() }
     }
@@ -292,6 +303,9 @@ internal fun ShortsSpeedLayer(control: ShortsSpeedControl, wide: Boolean, onTall
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             Column(Modifier.widthIn(max = if (over) Dp.Unspecified else 560.dp).fillMaxWidth().then(if (over) Modifier else Modifier.padding(12.dp)), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (over && !control.choosing) Row(
+                    Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(end = 6.dp, bottom = 4.dp), horizontalArrangement = Arrangement.End,
+                ) { BarButton(Modifier.size(52.dp), null, "Leave full screen", onSmall) { Icon(Icons.Rounded.FullscreenExit, null, tint = Color.White, modifier = Modifier.size(34.dp)) } }
                 if (control.choosing && control.maySpeed) Speeds(control)
                 val moved = control.moved
                 if (moved != null) Bubble((if (moved > 0) "+" else if (moved < 0) "\u2212" else "") + "${kotlin.math.abs(moved)}s", null)

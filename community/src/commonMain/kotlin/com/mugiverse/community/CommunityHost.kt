@@ -53,6 +53,9 @@ interface CommunityHost {
     /** Small key-value store, partitioned by local profile, for device-only settings (spoiler picker). */
     fun localStore(profileKey: String): LocalStore
 
+    /** Where the sound comes out now (speaker, one pair of headphones…): each has its own delay. */
+    fun soundOutput(): String = ""
+
     /** Opens an app screen for a public title (title details). */
     fun openTitle(mediaKey: String)
 

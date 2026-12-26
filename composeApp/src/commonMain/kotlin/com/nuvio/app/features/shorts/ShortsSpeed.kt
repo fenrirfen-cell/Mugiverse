@@ -28,6 +28,8 @@ object ShortsSpeed {
         data class Here(val on: Boolean) : Said
         /** The video fills the screen, or no longer. */
         data class Full(val on: Boolean) : Said
+        /** You tapped the button to leave full screen, in the site's own row. */
+        data object Small : Said
         /** Where the video is, and how long it is, in seconds. */
         data class Time(val at: Int, val of: Int) : Said
         /** Who shows the buttons: 0 = we do, and the site has no line to slide on; 1 = we do, it has one; 2 = ours are in the site's own row. */
@@ -47,6 +49,7 @@ object ShortsSpeed {
         "play:0" -> Said.Playing(false)
         "full:1" -> Said.Full(true)
         "full:0" -> Said.Full(false)
+        "small:1" -> Said.Small
         "here:1" -> Said.Here(true)
         "here:0" -> Said.Here(false)
         "bar:0" -> Said.Bar(0)
@@ -169,7 +172,7 @@ door.onmessage=function(e){var m=String(e.data).split(':'),n=parseFloat(m[1]);if
 // full screen, and the site has a row of buttons under its line: then ours go in that row instead of a second bar (owner,
 // Dec 24). The site's own buttons stay in the page, only out of sight; nothing of the site is moved or removed.
 var row=null,line=null,whole=null,panel=null,parts=null,open=false,gone=false,told2=-1,styled=false,PACES=[@SPEEDS@],watch=null;
-var NEXT='M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z',BACK='M11 18V6l-8.5 6 8.5 6zm.5-6l8.5 6V6l-8.5 6z',FORTH='M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z',PLAY='M8 5v14l11-7z',PAUSE='M6 19h4V5H6v14zm8-14v14h4V5h-4z';
+var NEXT='M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z',BACK='M11 18V6l-8.5 6 8.5 6zm.5-6l8.5 6V6l-8.5 6z',FORTH='M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z',PLAY='M8 5v14l11-7z',PAUSE='M6 19h4V5H6v14zm8-14v14h4V5h-4z',SMALL='M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z';
 function name(b){return(b.getAttribute('aria-label')||b.getAttribute('title')||'').trim()}
 function buttons(r){return[].slice.call(r.querySelectorAll('button,[role=button]')).filter(function(b){return!panel||!panel.contains(b)})}
 function lineOf(v){var r=box(v);return[].slice.call(document.querySelectorAll('[role=slider],input[type=range],[role=progressbar],progress')).filter(function(e){var q=box(e);return q.width>=r.width*.4&&q.top>r.top+r.height*.5&&q.bottom<r.bottom+90})[0]||null}
@@ -178,7 +181,7 @@ function rowOf(v,l){var r=box(v),p=buttons(document).filter(function(b){var q=bo
 function style(){if(styled)return;var s=new CSSStyleSheet();s.replaceSync('[data-mugirow]{min-height:54px!important;overflow:visible!important}[data-mugirow]>*:not([data-mugibox]),[data-mugirow]>*:not([data-mugibox]) *{visibility:hidden!important;pointer-events:none!important}[data-mugiaway]{opacity:0!important;pointer-events:none!important;transition:opacity .25s!important}[data-mugiaway] *{pointer-events:none!important}[data-mugistay]{opacity:1!important;visibility:visible!important;pointer-events:auto!important}'+
  '[data-mugibox]{all:initial;position:absolute!important;left:0;right:0;top:0;bottom:0;color:#fff;font:700 17px Roboto,sans-serif;pointer-events:none;user-select:none;-webkit-user-select:none;direction:ltr}[data-mugibox] button{all:unset;box-sizing:border-box;position:absolute;top:50%;margin-top:-26px;width:52px;height:52px;display:flex;align-items:center;justify-content:center;pointer-events:auto;cursor:pointer;color:#fff;-webkit-tap-highlight-color:transparent;touch-action:manipulation}[data-mugibox] button:active{opacity:.6}[data-mugibox] svg{width:31px;height:31px;fill:#fff;pointer-events:none}[data-mugibox] span{position:absolute;left:4px;top:50%;transform:translateY(-50%);font:400 14px Roboto,sans-serif;opacity:.9}[data-mugibox] [hidden]{display:none}'+
  '[data-mugibox] section{position:absolute;right:0;bottom:calc(100% + 22px);width:min(326px,100%);box-sizing:border-box;padding:8px;border-radius:16px;background:rgba(0,0,0,.92);pointer-events:auto}[data-mugibox] section div{display:flex;gap:6px}[data-mugibox] section div+div{margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,.14)}[data-mugibox] section button{position:static;margin:0;flex:1 1 0;width:auto;height:48px;border-radius:10px;background:rgba(255,255,255,.09);font:600 15px Roboto,sans-serif}[data-mugibox] section button.on{background:#fff;color:#000}'+
- '[data-mugibox] button[data-ep]{left:0;width:auto;min-width:52px;padding:0 4px;white-space:nowrap}[data-mugibox] button[data-ep]:not([hidden])+span{top:auto;bottom:calc(100% + 14px);transform:none;text-shadow:0 1px 3px #000,0 0 2px #000}[data-mugibox] section.eps{left:0;right:auto;width:min(440px,100%);padding:0 10px 10px;background:#0b0b0c;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}[data-mugibox] section.eps h6{all:unset;display:block;position:sticky;top:0;z-index:1;padding:12px 4px 10px;background:#0b0b0c;font:700 19px Roboto,sans-serif}[data-mugibox] section.eps h6 i{font:500 16px Roboto,sans-serif;color:#aaa;margin-left:8px}[data-mugibox] section.eps div{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:6px}[data-mugibox] section.eps button{font-size:17px;touch-action:pan-y}');
+ '[data-mugibox] button[data-ep]{left:0;width:auto;min-width:52px;padding:0 4px;white-space:nowrap}[data-mugibox] button[data-ep]:not([hidden])+span{top:auto;bottom:calc(100% + 14px);transform:none;text-shadow:0 1px 3px #000,0 0 2px #000}[data-mugibox] button[data-out]{top:auto;bottom:calc(100% + 12px);margin:0;right:0;width:48px;height:48px;filter:drop-shadow(0 1px 3px #000)}[data-mugibox] section.eps{left:0;right:auto;width:min(440px,100%);padding:0 10px 10px;background:#0b0b0c;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}[data-mugibox] section.eps h6{all:unset;display:block;position:sticky;top:0;z-index:1;padding:12px 4px 10px;background:#0b0b0c;font:700 19px Roboto,sans-serif}[data-mugibox] section.eps h6 i{font:500 16px Roboto,sans-serif;color:#aaa;margin-left:8px}[data-mugibox] section.eps div{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:6px}[data-mugibox] section.eps button{font-size:17px;touch-action:pan-y}');
  document.adoptedStyleSheets=[].slice.call(document.adoptedStyleSheets||[]).concat([s]);styled=true}
 // the site's own list of episodes, by number: "Episode 7", or a link with just the number. Only one list, not other shows
 var eps=null,epsAt=0,wish=0,wasV=null,wasSrc='';
@@ -219,10 +222,12 @@ function build(){panel=document.createElement('div');panel.setAttribute('data-mu
  parts.play=press(panel,'Play',icon(PLAY),function(){door.onmessage({data:'toggle:0'})});parts.play.style.left='calc(50% - 26px)';parts.play.firstChild.style.cssText='width:38px;height:38px';
  parts.forth=press(panel,'Forward 10 seconds',icon(FORTH),function(){});parts.forth.style.left='calc(50% + 62px)';racer(parts.forth,1);
  parts.next=press(panel,'Next episode',icon(NEXT),goNext);parts.next.hidden=true;
+ // the site's own way out is under ours, so here is one (owner, Dec 25)
+ parts.out=press(panel,'Leave full screen',icon(SMALL),function(){if(document.fullscreenElement)document.exitFullscreen();say('small:1')});parts.out.setAttribute('data-out','');parts.out.firstChild.style.cssText='width:34px;height:34px';
  parts.speed=press(panel,'Speed','',function(){open=open==='speed'?false:'speed';menu()});parts.speed.style.right='0px'}
 // the color of the site's own line, so the picked speed belongs with it
 function tint(){var c=null;if(line)[line].concat([].slice.call(line.querySelectorAll('*'))).some(function(e){var m=(getComputedStyle(e).backgroundColor.match(/[\d.]+/g)||[]).map(Number);if(m.length<3||m[3]===0)return false;if(Math.max(m[0],m[1],m[2])-Math.min(m[0],m[1],m[2])<70)return false;c='rgb('+m[0]+','+m[1]+','+m[2]+')';return true});return c}
-function menu(){if(!panel)return;var m=panel.querySelector('section');if(m)m.remove();if(whole)whole[open?'setAttribute':'removeAttribute']('data-mugistay','');parts.time.hidden=open==='eps';if(!open)return;
+function menu(){if(!panel)return;var m=panel.querySelector('section');if(m)m.remove();if(whole)whole[open?'setAttribute':'removeAttribute']('data-mugistay','');parts.time.hidden=open==='eps';parts.out.hidden=!!open;if(!open)return;
  if(open==='eps'){epMenu();return}
  m=document.createElement('section');m.setAttribute('role','menu');shut(m);var a=document.createElement('div'),b=document.createElement('div'),c=tint();
  PACES.forEach(function(s){var x=press(a,'Speed '+s,pace2(s),function(){open=false;menu();say('pick:'+s)});if(s===want){x.className='on';if(c)x.style.cssText='background:'+c+';color:#fff'}});m.appendChild(a);

@@ -381,6 +381,14 @@ class CommunityController(
     /** Screen sharing on this phone; the Android app sets it. */
     var screenShare: com.mugiverse.community.share.ScreenShareDevice? = null
 
+    /** "Pick a show": the app closes Friends and shows Watch. */
+    var pickShow: (() -> Unit)? = null
+
+    /** The chat over a shared show: kept while the share runs, so what you send goes out also when you close the show. */
+    private var shareTalk: Pair<String, com.mugiverse.community.ui.PartyTalkState>? = null
+    internal fun shareTalk(roomId: String, shareId: String): com.mugiverse.community.ui.PartyTalkState =
+        shareTalk?.takeIf { it.first == shareId }?.second ?: com.mugiverse.community.ui.PartyTalkState(this, roomId, scope).also { shareTalk = shareId to it }
+
     /** A share's connection: signs in like every other call. */
     fun shareLink(
         roomId: String, shareId: String, host: Boolean,
@@ -408,6 +416,7 @@ class CommunityController(
     fun watchParty(partyId: String): com.mugiverse.community.party.WatchPartySession =
         parties.getOrPut(partyId) { com.mugiverse.community.party.WatchPartySession(partyId, partyOpener, scope) }.also {
             it.start()
+            if (it.view.value.offsetMs == 0L) partyTiming().takeIf { ms -> ms != 0L }?.let { ms -> it.adjustTiming(ms) }
             _activeParty.value = it
         }
 
@@ -446,6 +455,21 @@ class CommunityController(
         }
     }
 
+    /** Timing you set by ear, for this sound output. Big steps are about another cut of one title, so those aren't kept. */
+    private fun partyTiming(): Long = host.localStore(profileKey).get("partyTiming:${host.soundOutput()}")?.toLongOrNull() ?: 0L
+    internal fun savePartyTiming(ms: Long) {
+        if (kotlin.math.abs(ms) <= 1_000 && ms != partyTiming()) host.localStore(profileKey).put("partyTiming:${host.soundOutput()}", if (ms == 0L) null else "$ms")
+    }
+
+    /** Out of the party for good; what you watch goes on. */
+    internal fun quitParty(partyId: String) {
+        closeParty(partyId)
+        scope.launch { runCatching { call { it.leaveParty(partyId) } } }
+    }
+
+    /** Where you were in Friends when the player opened: leaving it brings you back there. */
+    internal var keptScreens: List<Any> = emptyList()
+
     fun closeParty(partyId: String) {
         parties.remove(partyId)?.stop()
         if (_activeParty.value?.partyId == partyId) _activeParty.value = null
@@ -477,6 +501,11 @@ class CommunityController(
     /** How party messages look over the show; kept on this device. */
     fun chatLook(): com.mugiverse.community.party.ChatLook = com.mugiverse.community.party.ChatLook.read(host.localStore(profileKey).get("partyChatLook"))
     fun saveChatLook(look: com.mugiverse.community.party.ChatLook) = host.localStore(profileKey).put("partyChatLook", look.save())
+
+    /** My best or the same as my friend, in their party; kept on this device. */
+    fun partyPicture(): com.mugiverse.community.party.PictureChoice =
+        com.mugiverse.community.party.PictureChoice.entries.firstOrNull { it.name == host.localStore(profileKey).get("partyPicture") } ?: com.mugiverse.community.party.PictureChoice.Ask
+    fun savePartyPicture(choice: com.mugiverse.community.party.PictureChoice) = host.localStore(profileKey).put("partyPicture", choice.name)
 
     fun recommendationState(postId: String): String? = host.localStore(profileKey).get("rec:$postId")
 

@@ -337,7 +337,7 @@ class ShortsWatchActivity : ComponentActivity() {
                     factory = { v.also { (it.parent as? ViewGroup)?.removeView(it) } },
                     modifier = Modifier.fillMaxSize().background(Color.Black).offset { androidx.compose.ui.unit.IntOffset(0, -up) },
                 )
-                ShortsSpeedLayer(page.speed, wide = true) { strip = it }
+                ShortsSpeedLayer(page.speed, wide = true, onSmall = { page.speed.leaveForGood(); leaveFullscreen() }) { strip = it }
             }
             ShortsOpenAnother(data, choosing, onOpen = { url, site -> show(ShortsStore.openTab(url, site)) }, onAdd = { choosing = false; adding = true }) { choosing = false }
             ShortsSheet(adding, { adding = false }) { AddSiteForm(onAdded = { url, name -> open(url, name) }) { adding = false } }

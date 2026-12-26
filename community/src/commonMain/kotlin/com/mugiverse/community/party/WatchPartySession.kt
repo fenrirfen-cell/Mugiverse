@@ -20,13 +20,17 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import kotlinx.serialization.json.put
+import kotlinx.coroutines.sync.withLock
+import kotlin.io.encoding.Base64
 import kotlin.math.abs
 import kotlin.random.Random
 import kotlin.time.TimeMark
@@ -47,6 +51,7 @@ fun interface PartySocketOpener {
  * or Debrid details, or profile information. Source eligibility is decided on the device; the
  * server only ever sees the status "unsupported".
  */
+@OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
 class WatchPartySession(
     val partyId: String,
     private val opener: PartySocketOpener,
@@ -79,6 +84,10 @@ class WatchPartySession(
         val typing: List<String> = emptyList(),
         /** Host only, after changing the episode: friends whose video isn't ready yet (null = not waiting). */
         val waitingFor: List<String>? = null,
+        /** Lined up by the show's own sound. */
+        val bySound: Boolean = false,
+        /** The host was watching and closed the show: it stands still here until you choose. */
+        val hostLeft: Boolean = false,
     ) {
         val isHost: Boolean get() = you != null && state?.host == you
         val canControl: Boolean get() = isHost || state?.everyoneControls == true
@@ -118,7 +127,22 @@ class WatchPartySession(
         return c.eligibility == Eligibility.Supported && snapshot?.sourceKey != null && snapshot.sourceKey == c.key
     }
     private var lastStatus: String? = null
+    private var lastCopy: List<String> = emptyList()
     private var lastSeekMark: TimeMark? = null
+
+    // ---- the show's own sound: a friend's copy can start earlier or later than the host's, see PartySound.kt
+    private var soundOk = false
+    private val soundOut = SoundSender { at, code -> scope.launch { saySound(at, code) } }
+    private val soundMatch = SoundMatch { later -> scope.launch { foundBySound(later) } }
+    private var listening = false
+    @kotlin.concurrent.Volatile private var host = false
+    /** Everything about the sound happens here, one after the other. */
+    private val soundLock = kotlinx.coroutines.sync.Mutex()
+    private val heard = Channel<Triple<Double, FloatArray, Int>>(capacity = 64, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
+    private var ears: Job? = null
+    /** Found by the sound: this copy's time minus the party's. The person's own timing is added to it. */
+    private var soundOffset = 0L
+    private var newOffset: Long? = null
     /** The server understands when a position was measured (it says so when connecting). */
     private var stamps = false
     /** How long this device's video takes to play again after a jump: a usual one at first, then learned from the last ones. */
@@ -138,6 +162,7 @@ class WatchPartySession(
     fun stop() {
         connection?.cancel()
         driving?.cancel()
+        stopListening(player)
         player = null
         _view.update { it.copy(connected = false) }
     }
@@ -175,7 +200,8 @@ class WatchPartySession(
     /** Joining a party that's already playing: where to start, and what to look for. */
     val hasPlayer: Boolean get() = player != null
     fun positionNow(): Long? = _view.value.state?.let { PartySync.expectedPositionMs(it, serverNow()) }
-    fun hostQuality(): String? = _view.value.let { v -> v.presence.firstOrNull { it.id == v.state?.host }?.quality }
+    fun hostPresence(): PartyPresence? = _view.value.let { v -> v.presence.firstOrNull { it.id == v.state?.host } }
+    fun hostQuality(): String? = hostPresence()?.quality
     /** This person's video against the host's length: "same", "different" or "unknown". */
     fun myVersion(): String = _view.value.let { v -> v.presence.firstOrNull { it.id == v.you }?.version } ?: "unknown"
 
@@ -322,9 +348,71 @@ class WatchPartySession(
     /** Manual timing adjustment, ±60 s in small steps; 0 = automatic. */
     fun adjustTiming(offsetMs: Long) {
         val clamped = offsetMs.coerceIn(-MAX_OFFSET_MS, MAX_OFFSET_MS)
-        driver.offsetMs = clamped
         _view.update { it.copy(offsetMs = clamped) }
+        driver.offsetMs = clamped + soundOffset
         driver.rejoin()
+    }
+
+    /** Listens while the video plays and someone else is there: the host tells how it sounds, a friend compares. */
+    private fun listenOrNot() {
+        val v = _view.value
+        val p = player
+        val want = soundOk && p != null && checked?.eligibility == Eligibility.Supported && v.connected && v.presence.size > 1
+        if (host != v.isHost) {
+            host = v.isHost
+            scope.launch { soundLock.withLock { soundOut.reset(); soundMatch.reset() } }
+        }
+        if (want == listening) return
+        listening = want
+        if (!want) {
+            p?.listen(null)
+            ears?.cancel()
+            ears = null
+            return
+        }
+        ears = scope.launch(kotlinx.coroutines.Dispatchers.Default) {
+            val marks = SoundMarks { at, m -> if (host) soundOut.frame(at, m) else soundMatch.mine(at, m) }
+            for ((at, samples, rate) in heard) soundLock.withLock { marks.hear(at, samples, samples.size, rate) }
+        }
+        p?.listen { at, samples, count, rate -> heard.trySend(Triple(at, samples.copyOf(count), rate)) }
+    }
+
+    private fun stopListening(p: WatchPartyPlayer?) {
+        if (!listening) return
+        listening = false
+        p?.listen(null)
+        ears?.cancel()
+        ears = null
+    }
+
+    /** Another video: what was found for the last one says nothing about it. */
+    private fun forgetSound() {
+        soundOffset = 0L
+        newOffset = null
+        driver.offsetMs = _view.value.offsetMs
+        scope.launch { soundLock.withLock { soundOut.reset(); soundMatch.reset() } }
+    }
+
+    private fun saySound(at: Double, code: ByteArray) {
+        val v = _view.value
+        if (!v.isHost || !v.connected || !soundOk || v.state?.playing != true) return
+        val party = at - driver.offsetMs
+        if (party < 0) return
+        send(buildJsonObject { put("t", "sound"); put("at", party.toLong()); put("code", Base64.encode(code)) })
+    }
+
+    internal fun foundBySound(later: Double) {
+        if (_view.value.isHost) return
+        val found = later.toLong()
+        val off = abs(found - soundOffset)
+        if (off < SOUND_CLOSE_MS) { newOffset = null; _view.update { it.copy(bySound = true) }; return }
+        // the first one is taken at once; later ones only when they come twice, so one odd moment changes nothing
+        val again = newOffset?.let { abs(it - found) < SOUND_CLOSE_MS } == true
+        if (_view.value.bySound && !again) { newOffset = found; return }
+        newOffset = null
+        soundOffset = found
+        driver.offsetMs = found + _view.value.offsetMs
+        _view.update { it.copy(bySound = true) }
     }
 
     /** Resync: back to the party's position now (keeps any manual adjustment). */
@@ -343,6 +431,57 @@ class WatchPartySession(
     /** A party started from the player: it begins where the host's video is, not at the start. */
     private var fromHere: TimeMark? = null
     fun startFromHere() { fromHere = timeSource.markNow() }
+
+    // ---- the host closes the show
+    private var hostWatched = false
+    private var hostGoneAt: TimeMark? = null
+    private var lastAction: String? = null
+
+    /** You host and close the player: the show stops for everyone, right where you are. */
+    fun leaveShow() {
+        val v = _view.value
+        if (!v.isHost || v.state?.playing != true) return
+        val at = player?.snapshot()?.takeIf { verified(it) }?.let { (it.positionMs - driver.offsetMs).coerceAtLeast(0L) } ?: positionNow() ?: return
+        acted()
+        pause(at)
+    }
+
+    /** "Keep watching": this player goes on by itself, out of the party. */
+    fun goOnAlone() {
+        val p = player
+        attachPlayer(null, null)
+        _view.update { it.copy(hostLeft = false) }
+        p?.apply(PlayerCommand.SetSpeed(1f))
+        p?.apply(PlayerCommand.Play)
+    }
+
+    /** Looked at a few times a second; true while the show has to stand still because the host is gone. */
+    private fun hostGone(state: PartyState, p: WatchPartyPlayer): Boolean {
+        val v = _view.value
+        val host = v.presence.firstOrNull { it.id == state.host }
+        val there = host != null && host.status != "away"
+        if (there) hostWatched = true
+        if (v.isHost || there || !hostWatched) {
+            hostGoneAt = null
+            if (v.hostLeft) {
+                _view.update { it.copy(hostLeft = false) }
+                driver.rejoin()
+            }
+            return false
+        }
+        val since = hostGoneAt ?: timeSource.markNow().also { hostGoneAt = it }
+        val patience = when {
+            lastAction == "episode" -> 60_000L // they're looking for their next episode
+            host == null && !state.hostAway -> 15_000L // perhaps only their connection
+            state.playing -> 5_000L
+            else -> 1_500L
+        }
+        if (!v.hostLeft && since.elapsedNow().inWholeMilliseconds >= patience) {
+            p.apply(PlayerCommand.Pause)
+            _view.update { it.copy(hostLeft = true) }
+        }
+        return _view.value.hostLeft
+    }
     private fun acted() {
         if (!_view.value.canControl) return
         actedAt = timeSource.markNow()
@@ -411,12 +550,14 @@ class WatchPartySession(
      * the party and chat.
      */
     fun attachPlayer(player: WatchPartyPlayer?, source: CheckedSource?) {
+        stopListening(this.player)
+        if (source?.key != this.checked?.key) { forgetSound(); _view.update { it.copy(bySound = false) } }
         this.player = player
         this.checked = source
         driving?.cancel()
         if (_view.value.waitingForHost) _view.update { it.copy(waitingForHost = false) }
         driver.reset()
-        driver.offsetMs = _view.value.offsetMs
+        driver.offsetMs = _view.value.offsetMs + soundOffset
         val unsupported = (eligibility as? Eligibility.Unsupported)?.reason
         _view.update { it.copy(unsupported = unsupported, syncStatus = if (unsupported != null) SyncStatus.UnsupportedSource else SyncStatus.Synchronizing, behindMs = null) }
         if (player == null || unsupported != null) {
@@ -472,12 +613,17 @@ class WatchPartySession(
                             continue
                         }
                     }
+                    if (hostGone(state, p)) {
+                        delay(TICK_MS)
+                        continue
+                    }
                     if (!answered(state)) {
                         delay(TICK_MS / 2)
                         continue
                     }
                     startNextWhenReady()
                     gather(state, snapshot)
+                    listenOrNot()
                     val v = _view.value
                     seekStarted?.let { mark ->
                         val took = mark.elapsedNow().inWholeMilliseconds
@@ -559,14 +705,18 @@ class WatchPartySession(
             snapshot.isPlaying -> "playing"
             else -> "paused"
         }
-        if (!force && status == lastStatus) return false
+        val copy = snapshot?.copy.orEmpty()
+        if (!force && status == lastStatus && copy == lastCopy) return false
         lastStatus = status
+        lastCopy = copy
         send(buildJsonObject {
             put("t", "status"); put("status", status)
             snapshot?.let {
                 put("positionMs", it.positionMs)
                 if (it.durationMs > 0L) put("durationMs", it.durationMs)
                 it.quality?.let { q -> put("quality", q) }
+                if (copy.isNotEmpty()) put("copy", JsonArray(copy.map(::JsonPrimitive)))
+                it.family?.let { f -> put("family", f) }
             }
         })
         return true
@@ -697,6 +847,7 @@ class WatchPartySession(
                 val state = msg["state"]?.let { json.decodeFromJsonElement(PartyState.serializer(), it) }
                 val presence = presenceOf(msg)
                 stamps = msg["stamps"]?.jsonPrimitive?.content == "true"
+                soundOk = msg["sound"]?.jsonPrimitive?.content == "true"
                 driver.reset()
                 _view.update { it.copy(state = state, presence = presence ?: it.presence, you = msg["you"]?.jsonPrimitive?.content ?: it.you) }
                 tellAgain(state)
@@ -714,6 +865,8 @@ class WatchPartySession(
                     "episode" -> state.episode?.let { "Next: season ${it.season}, episode ${it.episode}" }
                     else -> null
                 }
+                lastAction = msg["action"]?.jsonPrimitive?.content?.takeIf { it != "next" && it != "next_ready" && it != "settings" } ?: lastAction
+                if (current != null && current.host != state.host) hostWatched = false
                 _view.update { it.copy(state = state, notice = notice ?: it.notice) }
             }
             "presence" -> presenceOf(msg)?.let { p -> _view.update { it.copy(presence = p) } }
@@ -735,6 +888,12 @@ class WatchPartySession(
                     // your own wish, or one you can't grant, or the show is paused already
                     if (from == v.you || !v.canControl || (what == ASK_PAUSE && v.state?.playing != true)) v else v.copy(ask = ask)
                 }
+            }
+            "sound" -> {
+                if (_view.value.isHost || !listening) return
+                val at = msg["at"]?.jsonPrimitive?.content?.toDoubleOrNull() ?: return
+                val code = runCatching { Base64.decode(msg["code"]?.jsonPrimitive?.content ?: return) }.getOrNull() ?: return
+                scope.launch(kotlinx.coroutines.Dispatchers.Default) { soundLock.withLock { soundMatch.host(at, code) } }
             }
             "typing" -> {
                 val from = msg["from"]?.jsonPrimitive?.content ?: return
@@ -771,6 +930,8 @@ class WatchPartySession(
         const val ASK_BACK = "back"
         const val ASK_EVERY_MS = 5_000L
         const val MAX_OFFSET_MS = 60_000L
+        /** Nearer than this by sound is together. */
+        const val SOUND_CLOSE_MS = 45L
         const val TICK_MS = 250L
         const val HEARTBEAT_MS = 120_000L
         const val PING_MS = 10_000L

@@ -38,6 +38,8 @@ MugiVerse Project ({{CONTACT_EMAIL}}), a free, noncommercial project distributed
 | Reading goals; your chapter or volume number only if you choose to share it; ready answers | Reading Together | With the chat; unshared progress isn't stored |
 | Watch Parties: title id, host, members, invitations, schedule, a hash of the invitation code, and shared play/pause/position/episode state | To run the party | Until a day after the party ends |
 | Watch Party sync: your playback status, position and video length (rounded) | Keeping the party in step | Held only while you're connected to the party; others see only a status, a rounded "behind by" and "same/different version" |
+| Watch Party matching: a few scrambled marks of the host's file, its quality, and while the host plays, scrambled marks of when the show is loud or quiet | So friends' phones can find the same copy among their own sources, and line up two different copies | Passed on to the people in the party, not kept. No name, link or sound can be made from them |
+| Sharing a show in a chat: who shares, when, for how long, and the title if it is a public one | The card in the chat and the notification | With the chat's messages. The picture and sound go from phone to phone, encrypted, and never pass our server |
 | Reports: category, note, and a sealed copy of the messages the reporter chose to send | Safety | Closed reports 6 months; serious cases up to 2 years where justified |
 | Moderation decisions, strikes and appeals | Fairness and appeals | Strikes count 90 days; ordinary history 6 months; serious cases up to 2 years |
 | Audit trail of staff actions, including each time staff open a report | Accountability | 2 years where justified |

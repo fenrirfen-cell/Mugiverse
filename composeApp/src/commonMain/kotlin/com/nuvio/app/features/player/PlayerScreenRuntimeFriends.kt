@@ -77,11 +77,16 @@ private class RuntimeFriendsPlayer(private val runtime: PlayerScreenRuntime) : F
     // opaque: which exact stream is playing (changes with another stream, quality, mirror or episode)
     override fun sourceKey(): String? = runtime.activeSourceIdentityKey?.let { "${it.hashCode()}:${runtime.activeSeasonNumber}:${runtime.activeEpisodeNumber}" }
     override fun quality(): String? = runtime.activeStream?.let { com.nuvio.app.friends.partyQuality(com.nuvio.app.features.streams.mugiStreamFacts(it).resolution) }
+    override fun copyFacts(): List<String> = runtime.activeStream.let { s ->
+        com.nuvio.app.friends.PartyCopy.facts(s?.behaviorHints?.filename ?: runtime.activeSourceFilename, s?.behaviorHints?.videoSize, s?.p2pInfoHash, s?.p2pFileIdx)
+    }
+    override fun copyFamily(): String? = com.nuvio.app.friends.PartyCopy.family(runtime.activeStream?.behaviorHints?.filename ?: runtime.activeSourceFilename)
     // party commands go straight to the engine (not through the person's own controls, so nothing echoes back)
     override fun play() { runtime.shouldPlay = true; runtime.playerController?.play() }
     override fun pause() { runtime.shouldPlay = false; runtime.playerController?.pause() }
     override fun seekTo(positionMs: Long) { runtime.playerController?.seekTo(positionMs.coerceAtLeast(0L)) }
     override fun setSpeed(rate: Float) { runtime.playerController?.setPlaybackSpeed(rate) }
+    override fun listen(ear: ((Double, FloatArray, Int, Int) -> Unit)?) { runtime.friendsEar = ear; runtime.playerController?.listen(ear) }
 }
 
 /** Called wherever the person's own controls change playback (the same points the old party used). */
@@ -127,12 +132,27 @@ private suspend fun PlayerScreenRuntime.shareWatching(hook: com.nuvio.app.friend
     }
 }
 
-/** Your source was picked by itself and turns out to be another cut than the host's: try the next best ones, then say so. */
+/** Your source was picked by itself and is another file than the host's: take theirs if you have it. Of another length: try the next best ones, then say so. */
 private suspend fun PlayerScreenRuntime.tryAnotherLength(hook: com.nuvio.app.friends.FriendsWatchHook) {
     val join = FriendsBridge.partyJoin?.takeIf { it.matches(parentMetaId, activeSeasonNumber, activeEpisodeNumber) } ?: return
+    var looked = false
     while (true) {
         kotlinx.coroutines.delay(2_000)
         val now = playbackSnapshot
+        // you both opened it at the same moment: the host's phone says only now which file it plays
+        if (!looked && !now.isLoading && now.durationMs > 0L && join.hostCopy()?.exact?.isNotEmpty() == true) {
+            looked = true
+            if (!com.nuvio.app.friends.PartyJoin.same(activeStream, join.picked)) return
+            val theirs = if (join.isHostsFile(activeStream)) null else join.theirs()?.takeIf(join::isHostsFile)
+            // never a lower quality because of a friend, unless you chose theirs
+            if (theirs != null && (join.same || !join.differs(theirs))) {
+                join.picked = theirs
+                com.nuvio.app.core.ui.NuvioToastController.show("Changing to the same file as ${join.host}")
+                switchToSource(theirs, saveForReuse = false)
+                kotlinx.coroutines.delay(8_000)
+                continue
+            }
+        }
         if (now.isLoading || now.durationMs <= 0L || hook.versionMatch() != "different") continue
         // the server hears about a new source a moment later: look twice
         kotlinx.coroutines.delay(2_500)
@@ -149,6 +169,33 @@ private suspend fun PlayerScreenRuntime.tryAnotherLength(hook: com.nuvio.app.fri
         com.nuvio.app.core.ui.NuvioToastController.show("That one has another length. Trying your next source.")
         switchToSource(another, saveForReuse = false)
         kotlinx.coroutines.delay(8_000)
+    }
+}
+
+/** "Your picture" in the party's panel: your best or the same as the host, and changing it keeps your place. */
+private suspend fun PlayerScreenRuntime.offerPicture() {
+    try {
+        while (true) {
+            val join = FriendsBridge.partyJoin?.takeIf { it.matches(parentMetaId, activeSeasonNumber, activeEpisodeNumber) && it.mine != null }
+            val theirs = join?.theirs()
+            FriendsBridge.picture.value = if (join == null || theirs == null || !join.differs(theirs)) null else com.nuvio.app.friends.PartyPicture(
+                com.nuvio.app.friends.PartyJoin.label(join.mine?.let(com.nuvio.app.friends.PartyJoin::qualityOf)), com.nuvio.app.friends.PartyJoin.label(com.nuvio.app.friends.PartyJoin.qualityOf(theirs)), join.host, join.same,
+            )
+            FriendsBridge.choosePicture = { same ->
+                val to = if (same) join?.theirs() else join?.mine
+                if (join != null && to != null && same != join.same) {
+                    join.same = same
+                    join.picked = to
+                    join.next = com.nuvio.app.friends.PartyJoin.fallbacks(to, join.all)
+                    FriendsBridge.picture.value = FriendsBridge.picture.value?.copy(same = same)
+                    switchToSource(to, saveForReuse = false)
+                }
+            }
+            kotlinx.coroutines.delay(2_500)
+        }
+    } finally {
+        FriendsBridge.picture.value = null
+        FriendsBridge.choosePicture = null
     }
 }
 
@@ -190,10 +237,17 @@ internal fun PlayerScreenRuntime.BindFriendsEffects() {
     val c = catalog ?: return
     val partyEpisode by hook.episode.collectAsState()
     val matches = hook.matches(c.first, activeSeasonNumber, activeEpisodeNumber) // looked at again when partyEpisode changes
+    val company by hook.company.collectAsState()
     DisposableEffect(matches) {
-        friendsTogether = matches
-        onDispose { friendsTogether = false }
+        friendsMatches = matches
+        onDispose { friendsMatches = false }
     }
+    // nobody else is watching: the next episode comes by itself, as always. A short drop-out doesn't count as leaving
+    LaunchedEffect(matches, company) {
+        if (matches && !company && friendsTogether) kotlinx.coroutines.delay(20_000)
+        friendsTogether = matches && company
+    }
+    DisposableEffect(Unit) { onDispose { friendsTogether = false } }
     val upNext = nextEpisodeInfo?.takeIf { friendsAtNext }?.let { it.season to it.episode }
     LaunchedEffect(hook, matches, upNext) {
         if (!matches) return@LaunchedEffect
@@ -232,6 +286,7 @@ internal fun PlayerScreenRuntime.BindFriendsEffects() {
         onDispose { hook.attach(null, null) }
     }
     LaunchedEffect(matches) { if (matches) tryAnotherLength(hook) }
+    LaunchedEffect(matches) { if (matches) offerPicture() }
     // another stream, quality, mirror or episode: checked again before it can sync
     LaunchedEffect(activeSourceIdentityKey, activeSeasonNumber, activeEpisodeNumber, p2pResolvedSourceUrl) {
         if (matches) hook.sourceChanged(friendsSourceFacts(c.first, c.second))
@@ -261,5 +316,7 @@ internal fun PlayerScreenRuntime.subtitleStyleNow(): SubtitleStyleState =
 internal fun BoxScope.RenderFriends(runtime: PlayerScreenRuntime, controlsVisible: Boolean) {
     val hook = FriendsBridge.hook ?: return
     val inParty by hook.inParty.collectAsState()
-    if (inParty) hook.Overlay(Modifier.fillMaxSize(), controlsVisible) { talk, size -> runtime.onFriendsTalk(talk, size) }
+    val sharing by hook.sharing.collectAsState()
+    if (sharing && !inParty) hook.ShareOverlay(Modifier.fillMaxSize(), controlsVisible) { talk, size -> runtime.onFriendsTalk(talk, size) }
+    if (inParty) hook.Overlay(Modifier.fillMaxSize(), controlsVisible, { talk, size -> runtime.onFriendsTalk(talk, size) }, { runtime.leavePlayer() })
 }

@@ -45,7 +45,10 @@ internal fun PlayerScreenRuntime.requestLeavePlayer() {
 internal fun PlayerScreenRuntime.leavePlayer() {
     showBackChoices = false
     flushWatchProgress()
+    val party = friendsMatches
+    if (party) com.nuvio.app.friends.FriendsBridge.hook?.leavingShow()
     args.onBack()
+    com.nuvio.app.friends.FriendsBridge.playerLeft(party)
 }
 
 @Composable
@@ -54,6 +57,11 @@ internal fun PlayerScreenRuntime.RenderBackChoices() {
     // Catch the system back gesture the first time, unless a panel is open (it closes the panel).
     PlatformBackHandler(
         enabled = autoPicked && !backChoicesOffered && !isPanelOpen && activeVideoId != null,
+        onBack = { requestLeavePlayer() },
+    )
+    // In a party Back always goes through here: the show stops for your friends, and you return to where you were in Friends.
+    PlatformBackHandler(
+        enabled = friendsMatches && !isPanelOpen && !friendsInviteOpen && !timerPanel.value && friendsTalk == com.nuvio.app.friends.FriendsTalk.None,
         onBack = { requestLeavePlayer() },
     )
     // While the choices are showing, back leaves.

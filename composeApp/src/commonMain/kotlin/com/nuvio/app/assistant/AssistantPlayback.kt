@@ -33,6 +33,10 @@ data class AssistantStreamRequest(
     val episode: Int? = null,
     /** Joining a Watch Party: keep looking until every source answered before giving up. */
     val party: Boolean = false,
+    /** The host's file, to play the very same one when it is among your own sources (asked again at every look). */
+    val hostCopy: () -> com.nuvio.app.friends.PartyCopyMarks? = { null },
+    /** The person chose the host's copy over their own best. Otherwise it only counts among equally good ones. */
+    val hostFirst: Boolean = false,
 )
 
 /**

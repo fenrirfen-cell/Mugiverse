@@ -21,6 +21,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -28,10 +29,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import com.mugiverse.community.state.CommunityController
 import com.mugiverse.community.ui.PARTY_EMOJI
+import com.mugiverse.community.ui.PartyTalkRoom
 import com.mugiverse.community.ui.ShareWatchOverlay
 import com.mugiverse.community.ui.WatchState
 import kotlinx.coroutines.CoroutineScope
@@ -46,7 +49,6 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.webrtc.AudioTrack
-import org.webrtc.DefaultVideoDecoderFactory
 import org.webrtc.EglBase
 import org.webrtc.PeerConnection
 import org.webrtc.PeerConnectionFactory
@@ -55,10 +57,12 @@ import org.webrtc.SurfaceViewRenderer
 import org.webrtc.VideoTrack
 import org.webrtc.audio.JavaAudioDeviceModule
 
-/** Watching a friend's screen. Leaving it (or tapping Chat) keeps it in a small window. */
+/** Watching a friend's show, with the chat over it. Leaving the app keeps it in a small window. */
 class ScreenWatchActivity : ComponentActivity() {
     private var session by mutableStateOf<WatchSession?>(null)
     private var small by mutableStateOf(false)
+    private var chat by mutableStateOf(PartyTalkRoom.None to 0f)
+    private var typing = false
     private var shape = 16 to 9
     private var focus: AudioFocusRequest? = null
 
@@ -81,10 +85,23 @@ class ScreenWatchActivity : ComponentActivity() {
                 }
             }
             Box(Modifier.fillMaxSize().background(Color.Black)) {
-                key(s) { AndroidView(factory = { s.view(it) }, modifier = Modifier.fillMaxSize()) }
+                // the show makes room for the chat, it's never covered
+                val beside = if (!small && chat.first == PartyTalkRoom.ChatBeside) chat.second else 0f
+                val below = if (!small && chat.first == PartyTalkRoom.ChatBelow) chat.second else 0f
+                key(s) { AndroidView(factory = { s.view(it) }, modifier = Modifier.fillMaxSize().padding(end = beside.dp, bottom = below.dp)) }
+                // whatever came last must not stand there while nothing is shown
+                if (ui.state != WatchState.Live) Box(Modifier.fillMaxSize().background(Color(0xFF0B1324)))
                 if (!small) ShareWatchOverlay(
-                    name = s.name, state = ui.state, hasSound = ui.hasSound, soundOn = ui.soundOn, reactions = ui.reactions,
-                    onReact = s::react, onChat = ::backToChat, onSound = s::toggleSound, onRetry = s::retry, onLeave = ::leave,
+                    controller = s.controller, roomId = s.roomId, shareId = s.shareId, name = s.name, state = ui.state, words = ui.words, hasSound = ui.hasSound, soundOn = ui.soundOn, reactions = ui.reactions, numbers = ui.numbers,
+                    onReact = s::react, onSound = s::toggleSound, onRetry = s::retry, onLeave = ::leave,
+                    onTalk = { room, size ->
+                        chat = room to size
+                        // you talk into the mic: the show is quiet for a moment
+                        s.listening(room == PartyTalkRoom.Listening)
+                        val open = room == PartyTalkRoom.ChatBeside || room == PartyTalkRoom.ChatBelow || room == PartyTalkRoom.Keys || room == PartyTalkRoom.Keyboard
+                        // typing: the phone may be held upright too
+                        if (open != typing) { typing = open; turn() }
+                    },
                 )
             }
         }
@@ -123,8 +140,12 @@ class ScreenWatchActivity : ComponentActivity() {
     /** Turns with the friend's phone: a wide picture is watched sideways, a tall one upright. */
     private fun onSize(width: Int, height: Int) {
         shape = width to height
-        requestedOrientation = if (width > height) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+        turn()
         applyPip(session?.ui?.value?.state == WatchState.Live)
+    }
+
+    private fun turn() {
+        requestedOrientation = if (typing) ActivityInfo.SCREEN_ORIENTATION_FULL_USER else if (shape.first > shape.second) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
     }
 
     // ---------------------------------------------------------------- small window
@@ -154,15 +175,6 @@ class ScreenWatchActivity : ComponentActivity() {
         small = isInPictureInPictureMode
         // the small window was closed, not made big again
         if (!isInPictureInPictureMode && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) finish()
-    }
-
-    private fun backToChat() {
-        if (session?.ui?.value?.state != WatchState.Live) return leave()
-        if (!shrink()) {
-            AndroidScreenShare.current?.controller?.notice("Small windows are off for MugiVerse, so watching stopped. Tap Watch to go back.")
-            return leave()
-        }
-        showApp()
     }
 
     /** The chat this was opened from; after a trip through the small window it can be behind another app. */
@@ -208,8 +220,8 @@ class ScreenWatchActivity : ComponentActivity() {
 /** One friend's share being watched. Main thread only. */
 internal class WatchSession(
     private val context: Context,
-    private val controller: CommunityController,
-    private val roomId: String,
+    val controller: CommunityController,
+    val roomId: String,
     val shareId: String,
     val name: String,
     private val onSize: (Int, Int) -> Unit,
@@ -219,7 +231,9 @@ internal class WatchSession(
         val state: WatchState = WatchState.Connecting,
         val hasSound: Boolean = false,
         val soundOn: Boolean = true,
-        val reactions: List<Pair<Long, String>> = emptyList(),
+        val reactions: List<ShareReaction> = emptyList(),
+        val words: String = "",
+        val numbers: String? = null,
     )
 
     val ui = MutableStateFlow(Ui())
@@ -228,6 +242,8 @@ internal class WatchSession(
     private val egl = run { Rtc.init(context); EglBase.create() }
     private val audioModule = JavaAudioDeviceModule.builder(context.applicationContext)
         .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build())
+        .setUseStereoOutput(true)
+        .setUseLowLatency(true)
         .createAudioDeviceModule()
     private val factory: PeerConnectionFactory
     private var renderer: SurfaceViewRenderer? = null
@@ -249,7 +265,7 @@ internal class WatchSession(
     init {
         factory = PeerConnectionFactory.builder()
             .setAudioDeviceModule(audioModule)
-            .setVideoDecoderFactory(DefaultVideoDecoderFactory(egl.eglBaseContext))
+            .setVideoDecoderFactory(org.webrtc.QuickVideoDecoderFactory(egl.eglBaseContext))
             .createPeerConnectionFactory()
     }
 
@@ -317,7 +333,7 @@ internal class WatchSession(
                     "bye" -> { link?.stop(); dropPeer(); blank(); set(WatchState.Ended) }
                     // they left MugiVerse: nothing is sent until they're back
                     "away" -> { away = data.text("on") == "true"; if (away) blank(); settle() }
-                    "react" -> data.text("emoji")?.let { showReaction(it) }
+                    "react" -> data.text("emoji")?.let { showReaction(it, data.text("who") ?: "") }
                     "offer" -> {
                         dropPeer()
                         if (ui.value.state != WatchState.Live) set(WatchState.Connecting)
@@ -325,6 +341,7 @@ internal class WatchSession(
                         peer = Peer(
                             factory, ice, scope, send = { link?.send(null, it) }, onState = ::onState,
                             onVideo = { track -> video = track; renderer?.let { track.addSink(it) } },
+                            onNote = ::onNote,
                             onAudio = { track -> audio = track; ui.update { it.copy(hasSound = true) }; applySound() },
                         ).also { it.receive(data) }
                     }
@@ -390,22 +407,64 @@ internal class WatchSession(
         peer?.close()
         peer = null
         blink?.cancel()
+        meter?.cancel()
+        ui.update { it.copy(words = "", numbers = null) }
     }
 
     fun react(emoji: String) {
         link?.send(null, buildJsonObject { put("kind", "react"); put("emoji", emoji) })
-        showReaction(emoji)
+        showReaction(emoji, null)
     }
 
-    private fun showReaction(emoji: String) {
+    /** [who]: public id, null = you. */
+    private fun showReaction(emoji: String, who: String?) {
         if (emoji !in PARTY_EMOJI) return
         val id = ++reactionId
-        ui.update { it.copy(reactions = (it.reactions + (id to emoji)).takeLast(8)) }
+        ui.update { it.copy(reactions = (it.reactions + ShareReaction(id, who, emoji)).takeLast(8)) }
         scope.launch {
             delay(3_000)
-            ui.update { u -> u.copy(reactions = u.reactions.filter { it.first != id }) }
+            ui.update { u -> u.copy(reactions = u.reactions.filter { it.id != id }) }
         }
     }
+
+    // ---------------------------------------------------------------- notes straight from the other phone
+
+    private var meter: Job? = null
+    /** Their clock minus this phone's, from the quickest answer. */
+    private var clock = 0L
+    private var quickest = Long.MAX_VALUE
+
+    private fun onNote(note: kotlinx.serialization.json.JsonObject) {
+        when (note.text("k")) {
+            "open" -> if (ShareTest.NUMBERS) startMeter()
+            "sub" -> ui.update { it.copy(words = note.text("text").orEmpty()) }
+            "pong" -> {
+                val sent = note.text("t")?.toLongOrNull() ?: return
+                val theirs = note.text("clock")?.toLongOrNull() ?: return
+                val now = System.currentTimeMillis()
+                val trip = now - sent
+                if (trip in 0..quickest) { quickest = trip; clock = theirs + trip / 2 - now }
+            }
+        }
+    }
+
+    private fun startMeter() {
+        meter?.cancel()
+        quickest = Long.MAX_VALUE
+        val reader = ShareNumbers()
+        meter = scope.launch {
+            var round = 0
+            while (true) {
+                val p = peer ?: break
+                p.note(buildJsonObject { put("k", "ping"); put("t", System.currentTimeMillis().toString()) })
+                delay(if (round++ < 5) 200 else 1_000)
+                p.pc.getStats { report -> scope.launch { ui.update { it.copy(numbers = reader.read(report, clock, quickest)) } } }
+            }
+        }
+    }
+
+    private var listening = false
+    fun listening(on: Boolean) { listening = on; applySound() }
 
     fun toggleSound() {
         ui.update { it.copy(soundOn = !it.soundOn) }
@@ -418,7 +477,7 @@ internal class WatchSession(
     }
 
     private fun applySound() {
-        audio?.setEnabled(ui.value.soundOn && !paused)
+        audio?.setEnabled(ui.value.soundOn && !paused && !listening)
     }
 
     fun close() {

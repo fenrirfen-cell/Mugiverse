@@ -77,6 +77,7 @@ internal object MugiFriendsNews {
         }
         val news = newIn(context, waiting)
         val asked = counts.requests - seen(context).requests
+        waiting.filter { it.key.startsWith("chat:") }.maxOfOrNull { it.at }?.let { knowUpTo(context, it) }
         p.edit().apply {
             putStringSet("told", waiting.map { it.mark }.toSet())
             // only what still waits needs remembering
@@ -103,6 +104,7 @@ internal object MugiFriendsNews {
         // a chat that already waits isn't counted twice by the server either
         val again = p.getLong("pushed:$key", 0) > 0
         p.edit().putLong("pushed:$key", at).apply()
+        if (key.startsWith("chat:")) knowUpTo(context, at)
         if (!again) setSeen(context, when {
             key.startsWith("chat:") -> s.copy(chats = s.chats + 1)
             key.startsWith("party:") -> s.copy(invites = s.invites + 1)
@@ -187,10 +189,13 @@ internal object MugiFriendsNews {
         return api
     }
 
-    private suspend fun count(api: CommunityApi): FriendsBadge {
+    private suspend fun count(api: CommunityApi): Pair<FriendsBadge, Long> {
         val unread = api.unread()
-        return FriendsBadge(requests = unread.requests, chats = unread.chats, invites = api.partyInvitations().size)
+        return FriendsBadge(requests = unread.requests, chats = unread.chats, invites = api.partyInvitations().size) to unread.latest
     }
+
+    /** You know about messages up to here. */
+    private fun knowUpTo(context: Context, at: Long) = prefs(context).let { if (at > it.getLong("latest", 0L)) it.edit().putLong("latest", at).apply() }
 
     suspend fun check(context: Context) {
         if (FriendsConfig.SERVER_URL.isBlank()) return
@@ -198,7 +203,7 @@ internal object MugiFriendsNews {
         val profile = prefs(context).getString("profile", null) ?: return
         // on screen: the app shows its own dot and counts
         if (onScreen() || !NotificationManagerCompat.from(context).areNotificationsEnabled()) return
-        val counts = try {
+        val (counts, latest) = try {
             withServer(context, profile) { count(it) }
         } catch (e: CommunityException) {
             if (e.code == "no_account") stop(context, profile)
@@ -206,10 +211,13 @@ internal object MugiFriendsNews {
         }
         if (onScreen() || prefs(context).getString("profile", null) != profile) return
         val news = counts.newSince(seen(context))
+        // one more message in a chat that already waited
+        val another = counts.chats > 0 && latest > prefs(context).getLong("latest", 0L)
+        knowUpTo(context, latest)
         setSeen(context, counts)
         // all read on your other screen: the next message in the same chat counts as new again
         if (counts.total == 0) prefs(context).let { p -> p.edit().apply { p.all.keys.filter { it.startsWith("pushed:") }.forEach { remove(it) } }.apply() }
-        if (counts.total == 0) clear(context) else if (news.total > 0) {
+        if (counts.total == 0) clear(context) else if (news.total > 0 || another) {
             show(context, counts)
             prefs(context).edit().putLong("toldAt", System.currentTimeMillis()).apply()
         }

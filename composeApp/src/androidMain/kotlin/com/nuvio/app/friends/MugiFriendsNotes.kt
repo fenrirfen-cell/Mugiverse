@@ -39,7 +39,7 @@ internal object MugiFriendsNotes {
     /** What a message says in one line. Spoilers stay covered; stickers and cards get words. */
     fun words(body: String?, card: String?, title: String?, sticker: Boolean, spoiler: Boolean): String = when {
         spoiler -> "Sent a message with a spoiler"
-        card == "screen" -> "Is sharing their screen"
+        card == "screen" -> if (title != null) "Is playing $title for you. Tap to watch" else "Wants to show you something. Tap to watch"
         card == "extensions" -> "Sent you their extensions"
         card == "recommend" -> if (title != null) "Recommends $title" else "Recommends something to you"
         card != null -> if (title != null) "Shared $title" else "Shared something with you"

@@ -233,13 +233,18 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         }
         val resolvedAutoEngine = resolvedAutoEngineState.value
 
+        // a friend you share with gets the picture from this player: the other engine can't hand it over
+        val sharing = com.nuvio.app.friends.friendsSharing()
+        val shareEngine = remember(playbackKey) { if (sharing) AndroidPlaybackEngine.ExoPlayer else null }
+        androidx.compose.runtime.LaunchedEffect(sharing, playerController) { if (sharing && playerController?.playbackEngine == AndroidPlaybackEngine.Libmpv) switchPlaybackEngine() }
+
         if (playerSurfaceSourceUrl != null) {
             key(playbackKey) {
                 val active = remember { mutableStateOf(true) }
                 DisposableEffect(Unit) {
                     onDispose { active.value = false }
                 }
-                PlatformPlayerSurface(
+                androidx.compose.runtime.CompositionLocalProvider(LocalMainPlayer provides true) { PlatformPlayerSurface(
                     sourceUrl = playerSurfaceSourceUrl,
                     sourceAudioUrl = activeSourceAudioUrl,
                     sourceHeaders = activeSourceHeaders,
@@ -251,7 +256,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     initialPositionMs = activeInitialPositionMs.takeIf { it > 0L },
                     initialPositionRequestKey = initialPositionRequestKey,
                     resizeMode = if (partyPanelInset > 0.dp || friendsTalk == com.nuvio.app.friends.FriendsTalk.ChatBelow || friendsTalk == com.nuvio.app.friends.FriendsTalk.Keyboard) PlayerResizeMode.Fit else resizeMode, // chatting: the whole video, never cut
-                    playbackEngine = playbackEngineOverride ?: resolvedAutoEngine,
+                    playbackEngine = playbackEngineOverride ?: shareEngine ?: resolvedAutoEngine,
                     onInitialPositionHandled = { key, handled ->
                         if (active.value && playbackKey == activePlaybackKey && key == currentInitialPositionRequestKey()) {
                             initialSeekApplied = handled
@@ -260,6 +265,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     onControllerReady = { controller ->
                         if (active.value && playbackKey == activePlaybackKey) {
                             playerController = controller
+                            controller.listen(friendsEar)
                             playerControllerSourceUrl = activeSourceUrl
                         }
                     },
@@ -292,7 +298,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                             removeFailedStreamFromCache()
                         }
                     },
-                )
+                ) }
             }
         }
 

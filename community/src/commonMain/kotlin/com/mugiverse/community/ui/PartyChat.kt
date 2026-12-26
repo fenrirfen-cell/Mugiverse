@@ -75,8 +75,9 @@ private val PanelFill = Brush.linearGradient(listOf(Color(0xFF103A55), Color(0xF
 /** The chat beside the show (below it on a phone held upright): read back, answer, react (owner-approved mockup, Dec 25). */
 @Composable
 internal fun PartyChat(
-    session: WatchPartySession, talk: PartyTalkState, people: Map<String, PublicProfile>, typing: List<String>,
+    link: TalkLink, talk: PartyTalkState, people: Map<String, PublicProfile>, typing: List<String>,
     look: ChatLook, onLook: (ChatLook) -> Unit, onClose: () -> Unit, onCopy: (String) -> Unit, heightDp: Float, modifier: Modifier,
+    empty: String = "Say hi. Only people in this party see it.",
 ) {
     // where you left off: the messages after this one are new
     val newFrom = remember(talk) { talk.history.getOrNull(talk.history.size - talk.missed)?.key?.takeIf { talk.missed > 0 } }
@@ -141,12 +142,12 @@ internal fun PartyChat(
                 }
             }
         }
-        if (talk.history.isEmpty()) Text("Say hi. Only people in this party see it.", color = FriendsLook.Muted, fontSize = 15.sp)
+        if (talk.history.isEmpty()) Text(empty, color = FriendsLook.Muted, fontSize = 15.sp)
         typingLine(typing.map { people[it]?.handle ?: "Your friend" })?.let { Text(it, color = FriendsLook.AccentSoft, fontSize = 14.sp, modifier = Modifier.padding(start = 6.dp)) }
         if (emoji) FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = 4, horizontalArrangement = Arrangement.SpaceBetween) {
             WatchPartySession.REACTIONS.forEach { r ->
                 Box(
-                    Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { session.react(r); emoji = false }.semantics { contentDescription = "React $r" },
+                    Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { link.react(r); emoji = false }.semantics { contentDescription = "React $r" },
                     contentAlignment = Alignment.Center,
                 ) { Text(PARTY_EMOJI[r] ?: r, fontSize = 26.sp) }
             }
@@ -164,7 +165,7 @@ internal fun PartyChat(
                 val focus = remember { FocusRequester() }
                 LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
                 BasicTextField(
-                    value = talk.draft, onValueChange = { talk.draft = it.take(PartyTyping.MAX_LINE); if (it.isNotEmpty()) session.typing() }, maxLines = 3,
+                    value = talk.draft, onValueChange = { talk.draft = it.take(PartyTyping.MAX_LINE); if (it.isNotEmpty()) link.typing() }, maxLines = 3,
                     textStyle = TextStyle(color = CommunityGlass.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold), cursorBrush = SolidColor(FriendsLook.Accent),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { send() }),
                     modifier = Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = "Message" },
@@ -196,7 +197,7 @@ internal fun PartyChat(
                         KeyTouch.LETTERS -> signs = false
                         KeyTouch.SEND -> send()
                         PartyTyping.ERASE -> talk.draft = PartyTyping.erase(talk.draft)
-                        else -> { talk.draft = PartyTyping.type(talk.draft, if (k == KeyTouch.SPACE) " " else k); session.typing() }
+                        else -> { talk.draft = PartyTyping.type(talk.draft, if (k == KeyTouch.SPACE) " " else k); link.typing() }
                     }
                 },
             )

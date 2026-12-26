@@ -129,3 +129,4 @@ Watch Party in the player: one slim bar that hides with the controls, timing pan
 68: Shorts full screen, pick any episode (2026-12-25)
 69: Friends notifications while the app is open, sooner when closed (2026-12-25)
 70: Friends notifications at once, Watch Party chat and sync, invite while you watch, Shorts next episode (2026-12-25)
+71: Share only the show, chat over it, less delay; Watch Party lines up by sound, My best or Same as friend; Shorts leaves full screen (2026-12-25)

@@ -2,7 +2,6 @@ package com.mugiverse.community.share
 
 import android.Manifest
 import android.app.Activity
-import android.app.Application
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -13,7 +12,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
-import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.IBinder
 import androidx.activity.ComponentActivity
@@ -37,8 +35,9 @@ import kotlinx.serialization.json.put
 import org.webrtc.PeerConnection
 
 /**
- * Screen sharing on Android: asks for permission, then shares from [ScreenShareService], so it keeps going when the
- * person leaves the app. It ends with Stop (in the chat or the notification) or when the app is closed for good.
+ * Screen sharing on Android: the show in the app's own player, sent from [ScreenShareService], so it keeps going when the
+ * person leaves the app. It ends with Stop (in the chat, on Watch or in the notification) or when the app is closed for
+ * good. Android's own "share one app / entire screen" is never asked: the screen isn't read (owner, Dec 25).
  */
 class AndroidScreenShare(
     private val context: Context,
@@ -49,15 +48,17 @@ class AndroidScreenShare(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _mine = MutableStateFlow<MyShare?>(null)
     override val mine: StateFlow<MyShare?> = _mine.asStateFlow()
-    override val canShareSound: Boolean get() = Build.VERSION.SDK_INT >= 29
 
-    private class Running(val share: MyShare, val title: String, val choice: ShareChoice, val permission: Intent) {
+    private class Running(val share: MyShare, val choice: ShareChoice) {
         var source: ScreenSource? = null
         var link: ShareLink? = null
         var ice: List<IceServer> = emptyList()
         /** By connection: who it is, and their phone-to-phone connection. */
         val peers = mutableMapOf<String, Pair<String, Peer>>()
         var refresher: Job? = null
+        /** Friends were told you're picking something. */
+        var told = true
+        var words = ""
         var service: ScreenShareService? = null
     }
 
@@ -72,68 +73,73 @@ class AndroidScreenShare(
         current = this
     }
 
-    override fun start(roomId: String, title: String, choice: ShareChoice) {
+    override fun start(roomId: String, title: String, choice: ShareChoice, show: ShareShow?, started: () -> Unit) {
         if (running != null || asking) return
         val a = activity() as? ComponentActivity ?: return
         asking = true
         val needed = buildList {
-            if (choice.sound && canShareSound) add(Manifest.permission.RECORD_AUDIO)
+            if (choice.sound) add(Manifest.permission.RECORD_AUDIO)
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
         }.filter { !has(it) }
         val next = {
-            val sound = choice.sound && canShareSound && has(Manifest.permission.RECORD_AUDIO)
-            if (choice.sound && canShareSound && !sound) controller.notice("Sharing without sound. Allow the microphone to share what the phone plays.")
-            askForScreen(a, roomId, title, choice.copy(sound = sound))
+            val sound = choice.sound && has(Manifest.permission.RECORD_AUDIO)
+            if (choice.sound && !sound) controller.notice("Sharing without sound. Allow the microphone to share the show's sound. Your voice is never sent.")
+            begin(roomId, title, choice.copy(sound = sound), show, started)
         }
         if (needed.isEmpty()) next() else ask(a, ActivityResultContracts.RequestMultiplePermissions(), needed.toTypedArray()) { next() }
     }
 
-    private fun askForScreen(a: ComponentActivity, roomId: String, title: String, choice: ShareChoice) {
-        val manager = context.getSystemService(MediaProjectionManager::class.java)
-        ask(a, ActivityResultContracts.StartActivityForResult(), manager.createScreenCaptureIntent()) { result ->
-            asking = false
-            val permission = result.data
-            if (result.resultCode == Activity.RESULT_OK && permission != null) begin(roomId, title, choice, permission)
-        }
-    }
-
-    private fun begin(roomId: String, title: String, choice: ShareChoice, permission: Intent) {
+    private fun begin(roomId: String, title: String, choice: ShareChoice, show: ShareShow?, then: () -> Unit) {
         asking = true
         scope.launch {
             try {
-                val started = controller.call { it.startShare(roomId, choice.sound) }
-                val share = MyShare(roomId, started.id, System.currentTimeMillis(), choice.sound)
-                running = Running(share, title, choice, permission)
+                val started = controller.call { it.startShare(roomId, choice.sound, show) }
+                running = Running(MyShare(roomId, title, started.id, System.currentTimeMillis(), choice.sound), choice)
+                // before the player opens: it must be one that can be shared
+                ShowStage.wanted.value = true
                 context.startForegroundService(Intent(context, ScreenShareService::class.java))
+                then()
             } catch (e: CommunityException) {
                 controller.notice(e.message)
             } catch (e: Exception) {
                 // Android wouldn't start it (the app was left in the meantime)
-                stop("Couldn't share your screen. Please try again.")
+                stop("Couldn't start sharing. Please try again.")
             } finally {
                 asking = false
             }
         }
     }
 
-    /** The service is up (Android requires it before the screen can be read). */
+    /** The service is up: sharing keeps going when the app isn't in front. */
     internal fun onServiceReady(service: ScreenShareService) {
         val r = running ?: return service.stopSelf()
         if (r.source != null) return
         r.service = service
         try {
-            val source = ScreenSource(context, r.permission, ShareQuality.of(r.choice), r.share.sound) { stop("Screen sharing stopped.") }
-            r.source = source
-            source.start()
+            r.source = ScreenSource(context, ShareQuality.of(r.choice), r.share.sound, scope)
         } catch (e: Throwable) {
-            return stop("Couldn't share your screen. Please try again.")
+            return stop("Couldn't start sharing. Please try again.")
         }
         _mine.value = r.share
         r.link = controller.shareLink(r.share.roomId, r.share.shareId, host = true, onMessage = { onMessage(r, it) }) { stop("Screen sharing ended.") }.also { it.start() }
-        watchScreens(r)
+        r.source?.start(
+            onShow = { on ->
+                if (running === r) {
+                    _mine.value = _mine.value?.copy(showing = on)
+                    r.told = !on
+                    r.peers.keys.forEach { r.link?.send(it, awayMessage(!on)) }
+                    if (on) r.source?.again()
+                    r.service?.refresh()
+                }
+            },
+            onWords = { words ->
+                r.words = words
+                r.peers.values.forEach { it.second.note(wordsNote(words)) }
+            },
+        )
         r.refresher = scope.launch {
             while (true) {
-                delay(2_000)
+                delay(1_000)
                 if (r.peers.isNotEmpty()) r.source?.refreshIfStill()
             }
         }
@@ -154,20 +160,50 @@ class AndroidScreenShare(
                 val data = m.data ?: return
                 if (data.text("kind") != "react") return peer.receive(data)
                 val emoji = data.text("emoji")?.takeIf { it in PARTY_EMOJI } ?: return
-                _mine.value = _mine.value?.copy(reaction = id to emoji)
-                r.peers.keys.filter { it != m.from }.forEach { to -> r.link?.send(to, buildJsonObject { put("kind", "react"); put("emoji", emoji) }) }
+                reacted(id, emoji)
+                r.peers.keys.filter { it != m.from }.forEach { to -> r.link?.send(to, buildJsonObject { put("kind", "react"); put("emoji", emoji); put("who", id) }) }
             }
         }
         update(r)
+    }
+
+    private var reactionId = 0L
+
+    private fun reacted(from: String?, emoji: String) {
+        val one = ShareReaction(++reactionId, from, emoji)
+        _mine.value = _mine.value?.let { it.copy(reactions = (it.reactions + one).takeLast(8)) }
+        scope.launch {
+            delay(3_500)
+            _mine.value = _mine.value?.let { m -> m.copy(reactions = m.reactions.filter { it.id != one.id }) }
+        }
+    }
+
+    override fun react(emoji: String) {
+        val r = running ?: return
+        if (emoji !in PARTY_EMOJI) return
+        reacted(null, emoji)
+        val me = (controller.state.value as? com.mugiverse.community.state.CommunityState.Ready)?.me?.id
+        r.peers.keys.forEach { r.link?.send(it, buildJsonObject { put("kind", "react"); put("emoji", emoji); if (me != null) put("who", me) }) }
     }
 
     private fun connect(r: Running, conn: String, id: String) {
         val source = r.source ?: return
         drop(r, conn)
         val peer = runCatching {
-            source.connect(r.ice, scope, send = { r.link?.send(conn, it) }) { state ->
+            source.connect(r.ice, scope, send = { r.link?.send(conn, it) }, onNote = { note ->
+                val to = r.peers[conn]?.second
+                when (note.text("k")) {
+                    "open" -> to?.note(wordsNote(r.words))
+                    // how late the picture is, is worked out over there: it needs to know this phone's clock
+                    "ping" -> to?.note(buildJsonObject { put("k", "pong"); put("t", note.text("t")); put("clock", System.currentTimeMillis().toString()) })
+                }
+            }) { state ->
                 when (state) {
-                    PeerConnection.PeerConnectionState.CONNECTED -> { if (source.hidden) r.link?.send(conn, awayMessage(true)); source.refreshIfStill() }
+                    PeerConnection.PeerConnectionState.CONNECTED -> {
+                        // what the others were told; before, someone who connected at the wrong moment kept reading "left" over a live picture
+                        r.link?.send(conn, awayMessage(r.told))
+                        source.refreshIfStill()
+                    }
                     // their phone asks again when it can
                     PeerConnection.PeerConnectionState.FAILED -> { drop(r, conn); update(r) }
                     else -> {}
@@ -190,45 +226,8 @@ class AndroidScreenShare(
         r.service?.refresh()
     }
 
-    private var watcher: Application.ActivityLifecycleCallbacks? = null
-
     private fun awayMessage(on: Boolean) = buildJsonObject { put("kind", "away"); put("on", on.toString()) }
-
-    /**
-     * Friends only ever see MugiVerse: the moment it isn't in front (home button, another app, two apps side by side), no
-     * picture and no sound leave the phone. A moment later friends read why.
-     */
-    private fun watchScreens(r: Running) {
-        val front = mutableSetOf<Activity>()
-        activity()?.let { front += it }
-        var told = false
-        var telling: Job? = null
-        fun look() {
-            if (running !== r) return
-            val away = front.isEmpty() || front.any { it.isInMultiWindowMode && !it.isInPictureInPictureMode }
-            r.source?.hidden = away
-            telling?.cancel()
-            telling = scope.launch {
-                delay(if (away) 700 else 0) // going from one MugiVerse screen to the next takes a moment too
-                if (told == away) return@launch
-                told = away
-                r.peers.keys.forEach { r.link?.send(it, awayMessage(away)) }
-                if (!away) r.source?.refreshIfStill()
-            }
-        }
-        val events = object : Application.ActivityLifecycleCallbacks {
-            override fun onActivityResumed(activity: Activity) { front += activity; look() }
-            override fun onActivityPaused(activity: Activity) { front -= activity; look() }
-            override fun onActivityCreated(activity: Activity, savedInstanceState: android.os.Bundle?) = Unit
-            override fun onActivityStarted(activity: Activity) = Unit
-            override fun onActivityStopped(activity: Activity) = Unit
-            override fun onActivitySaveInstanceState(activity: Activity, outState: android.os.Bundle) = Unit
-            override fun onActivityDestroyed(activity: Activity) = Unit
-        }
-        watcher = events
-        (context.applicationContext as Application).registerActivityLifecycleCallbacks(events)
-        look()
-    }
+    private fun wordsNote(words: String) = buildJsonObject { put("k", "sub"); put("text", words) }
 
     override fun stop() = stop(null)
 
@@ -237,9 +236,9 @@ class AndroidScreenShare(
         running = null
         _mine.value = null
         r.refresher?.cancel()
-        watcher?.let { (context.applicationContext as Application).unregisterActivityLifecycleCallbacks(it) }
-        watcher = null
-        r.source?.hidden = true
+        ShowStage.wanted.value = false
+        // your own show plays on here without a hitch
+        r.source?.quiet()
         // say it first, then close: before, friends were left with the last picture
         val link = r.link
         r.peers.keys.forEach { link?.send(it, buildJsonObject { put("kind", "bye") }) }
@@ -274,14 +273,15 @@ class AndroidScreenShare(
 
     internal fun notification(service: Service): Notification {
         val manager = context.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Screen sharing", NotificationManager.IMPORTANCE_LOW).apply { description = "While you share your screen with friends" })
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Screen sharing", NotificationManager.IMPORTANCE_LOW).apply { description = "While you share a show with friends" })
         val stop = PendingIntent.getService(service, 1, Intent(service, ScreenShareService::class.java).setAction(ScreenShareService.STOP), PendingIntent.FLAG_IMMUTABLE)
         val r = running
         val names = r?.let { controller.chats.chat(it.share.roomId)?.info?.members }.orEmpty().associate { it.id to it.handle }
+        val showing = _mine.value?.showing == true
         return Notification.Builder(service, CHANNEL)
             .setSmallIcon(smallIcon)
-            .setContentTitle("Sharing your screen" + (r?.let { " with ${it.title}" } ?: ""))
-            .setContentText(watchingText(_mine.value?.watching.orEmpty().map { names[it] ?: "A friend" }))
+            .setContentTitle("Sharing with ${r?.share?.with ?: "a friend"}")
+            .setContentText(if (showing) watchingText(_mine.value?.watching.orEmpty().map { names[it] ?: "A friend" }) else "Play something to start")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setUsesChronometer(true)
@@ -305,7 +305,7 @@ class AndroidScreenShare(
         }
         runCatching { launcher[0]?.launch(input) }.onFailure {
             asking = false
-            controller.notice("This phone can't share its screen.")
+            controller.notice("Couldn't start sharing. Please try again.")
         }
     }
 
@@ -319,7 +319,7 @@ class AndroidScreenShare(
     }
 }
 
-/** Keeps a share going while other apps are open, with its Stop button in the notification. */
+/** Keeps a share going while the app isn't in front, with its Stop button in the notification. */
 class ScreenShareService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -336,14 +336,14 @@ class ScreenShareService : Service() {
         }
         try {
             if (Build.VERSION.SDK_INT >= 29) {
-                var type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                var type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
                 if (Build.VERSION.SDK_INT >= 30 && device.sharingSound) type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
                 startForeground(AndroidScreenShare.NOTIFICATION, device.notification(this), type)
             } else {
                 startForeground(AndroidScreenShare.NOTIFICATION, device.notification(this))
             }
         } catch (e: Exception) {
-            device.stop("Couldn't share your screen. Please try again.")
+            device.stop("Couldn't start sharing. Please try again.")
             stopSelf()
             return START_NOT_STICKY
         }

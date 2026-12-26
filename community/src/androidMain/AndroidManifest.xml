@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Screen sharing in Friends chats. Android's rules tie "what the phone plays" to the microphone permission; the
-         microphone itself is never sent (see PhoneSound). -->
+    <!-- Sharing a show in Friends chats. The video library can only send what a microphone records, so every piece of it
+         is replaced by the show's own sound first; the microphone itself is never sent (see SentSound). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
@@ -14,7 +14,7 @@
         <service
             android:name="com.mugiverse.community.share.ScreenShareService"
             android:exported="false"
-            android:foregroundServiceType="mediaProjection|microphone"
+            android:foregroundServiceType="mediaPlayback|microphone"
             android:stopWithTask="false" />
 
         <activity

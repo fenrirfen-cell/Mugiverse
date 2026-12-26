@@ -1,9 +1,16 @@
 package com.nuvio.app.friends
 
-import android.app.PendingIntent
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.ServiceConnection
+import android.os.Bundle
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.Message
+import android.os.Messenger
 import android.util.Base64
 import android.util.Log
 import com.mugiverse.community.push.PushMail
@@ -14,7 +21,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
+import kotlin.coroutines.resume
 
 /**
  * Friends notifications while the app is closed, at once (owner's request, Dec 25). The Friends server encrypts each one
@@ -22,7 +32,7 @@ import org.json.JSONObject
  * phone's own Google service directly (standard Web Push), so the app needs no Google library, project or account.
  * Phones without Google keep the small check in [MugiFriendsNews].
  *
- * The exchange with Google's service follows UnifiedPush's embedded FCM distributor (Apache-2.0).
+ * The exchange with Google's service follows UnifiedPush's embedded FCM distributor (Apache-2.0), 3.1 or newer.
  */
 internal object MugiFriendsPush {
     private const val TAG = "MugiFriendsPush"
@@ -47,7 +57,7 @@ internal object MugiFriendsPush {
     suspend fun keepUp(context: Context, profile: String, controller: CommunityController) {
         val now = System.currentTimeMillis()
         if (now < nextTry) return
-        nextTry = now + 20_000
+        nextTry = now + 60_000 // one at a time
         val me = (controller.state.value as? CommunityState.Ready)?.me?.id ?: return
         val p = prefs(context)
         if (runCatching { context.packageManager.getPackageInfo(GOOGLE, 0) }.isFailure) {
@@ -55,19 +65,22 @@ internal object MugiFriendsPush {
             return
         }
         try {
-            val address = p.getString("address", null)
-            val sent = "$profile:$me:$address"
+            var address = p.getString("address", null)
+            var sent = "$profile:$me:$address"
             // everything is in order: look again tomorrow, or in a while when nothing has arrived yet
             if (address != null && p.getString("sent", null) == sent && now - p.getLong("sentAt", 0L) < if (works(context)) DAY else 3_600_000L) return
-            if (address == null && now - p.getLong("asked", 0L) < 10 * 60_000) return // Google is still answering
             val server = controller.call { it.pushKey() }
-            if (address == null || p.getString("server", null) != server || now - p.getLong("asked", 0L) > 7 * DAY) {
-                askGoogle(context, server)
-                nextTry = now + 5_000 // the answer comes in a moment
-                return
+            if (address == null || p.getString("server", null) != server || now - p.getLong("asked", 0L) > 7 * DAY || p.getLong("sentAt", 0L) > 0 && !works(context)) {
+                val got = askGoogle(context, server)
+                if (got == null && address == null) {
+                    nextTry = now + 10 * 60_000
+                    return
+                }
+                address = got ?: address
+                sent = "$profile:$me:$address"
             }
-            val k = keys(context) ?: return askGoogle(context, server)
-            controller.call { it.savePush(address, b64(k.public), b64(k.auth)) }
+            val k = keys(context) ?: return
+            controller.call { it.savePush(address!!, b64(k.public), b64(k.auth)) }
             p.edit().putString("sent", sent).putLong("sentAt", now).putString("me", me).apply()
         } catch (e: CancellationException) {
             throw e
@@ -78,8 +91,11 @@ internal object MugiFriendsPush {
         }
     }
 
-    /** Asks the phone's Google service for an address only our server may send to. The answer comes to [MugiPushReceiver]. */
-    private fun askGoogle(context: Context, server: String) {
+    /**
+     * Asks the phone's Google service for an address only our server may send to. Google answers on the same line. (Beta 70
+     * asked by broadcast, like older apps; Google's service stopped answering those in November 2026, without a word.)
+     */
+    private suspend fun askGoogle(context: Context, server: String): String? {
         val p = prefs(context)
         if (keys(context) == null) {
             val k = PushMail.newKeys()
@@ -87,24 +103,62 @@ internal object MugiFriendsPush {
         }
         // another server key needs another name, or Google returns the address made for the old one
         val name = if (p.getString("server", null) == server) p.getString("name", null) ?: "mugi" else "mugi" + b64(java.security.MessageDigest.getInstance("SHA-256").digest(server.toByteArray())).take(10)
-        p.edit().putString("server", server).putString("name", name).putLong("asked", System.currentTimeMillis()).remove("address").apply()
-        context.sendBroadcast(
-            Intent("com.google.iid.TOKEN_REQUEST").setPackage(GOOGLE)
-                .putExtra("scope", "GCM").putExtra("sender", server).putExtra("subscription", server).putExtra("X-subscription", server)
-                .putExtra("subtype", "wp:$name").putExtra("X-subtype", "wp:$name").putExtra("kid", "0:$name")
-                .putExtra("app", PendingIntent.getBroadcast(context, 0, Intent(), PendingIntent.FLAG_IMMUTABLE)),
-        )
+        p.edit().putString("server", server).putString("name", name).apply()
+        val wish = Bundle().apply {
+            putString("scope", "GCM")
+            listOf("sender", "subscription", "X-subscription").forEach { putString(it, server) }
+            listOf("subtype", "X-subtype").forEach { putString(it, "wp:$name") }
+            putString("kid", "0:$name")
+        }
+        val answer = withTimeoutOrNull(25_000) { overTheLine(context.applicationContext, wish) }
+        val address = addressIn(answer, name)
+        if (address == null) Log.w(TAG, "Google gave no address: ${answer ?: "no answer"}")
+        else p.edit().putString("address", address).putLong("asked", System.currentTimeMillis()).apply()
+        return address
     }
 
-    /** Google's answer: "0:name:address". */
-    fun onAddress(context: Context, intent: Intent) {
-        val parts = intent.getStringExtra("registration_id")?.split(":", limit = 3)
-        if (parts?.size != 3 || parts[1] != prefs(context).getString("name", null)) {
-            Log.i(TAG, "No address: ${intent.getStringExtra("error")}")
-            nextTry = System.currentTimeMillis() + 10 * 60_000
-            return
+    /** One question to Google's service, one answer: "0:name:address", or null when it can't. */
+    private suspend fun overTheLine(context: Context, wish: Bundle): String? = suspendCancellableCoroutine { waiting ->
+        val line = object : ServiceConnection {
+            private var over = false
+            fun end(answer: String?) {
+                if (over) return
+                over = true
+                runCatching { context.unbindService(this) }
+                if (waiting.isActive) waiting.resume(answer)
+            }
+
+            override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+                val back = Messenger(object : Handler(Looper.getMainLooper()) {
+                    override fun handleMessage(m: Message) = end(m.data?.getBundle("data")?.let { it.getString("registration_id") ?: "error:${it.getString("error")}" })
+                })
+                val ask = Message.obtain().apply {
+                    what = 1
+                    arg1 = 1
+                    replyTo = back
+                    data = Bundle().apply { putBoolean("oneWay", false); putString("pkg", context.packageName); putBundle("data", wish) }
+                }
+                runCatching { Messenger(binder).send(ask) }.onFailure { end(null) }
+            }
+
+            override fun onServiceDisconnected(name: ComponentName) = Unit
+            override fun onNullBinding(name: ComponentName) = end(null)
         }
-        prefs(context).edit().putString("address", "https://fcm.googleapis.com/fcm/send/${parts[2]}").apply()
+        val open = runCatching { context.bindService(Intent("com.google.android.c2dm.intent.REGISTER").setPackage(GOOGLE), line, Context.BIND_AUTO_CREATE) }.getOrDefault(false)
+        if (!open) line.end(null)
+        waiting.invokeOnCancellation { Handler(Looper.getMainLooper()).post { line.end(null) } }
+    }
+
+    private fun addressIn(answer: String?, name: String?): String? {
+        val parts = answer?.split(":", limit = 3) ?: return null
+        return if (parts.size == 3 && parts[1] == name && parts[2].isNotBlank()) "https://fcm.googleapis.com/fcm/send/${parts[2]}" else null
+    }
+
+    /** Google changed this phone's address by itself: the old one is dead. */
+    fun onAddress(context: Context, intent: Intent) {
+        val p = prefs(context)
+        val address = addressIn(intent.getStringExtra("registration_id"), p.getString("name", null)) ?: return
+        p.edit().putString("address", address).apply()
         nextTry = 0L // tell the server at the next look
     }
 

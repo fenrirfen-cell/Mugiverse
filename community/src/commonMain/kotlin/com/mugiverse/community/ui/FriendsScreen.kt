@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Groups
@@ -558,6 +559,27 @@ private fun SettingsPane(controller: CommunityController, open: (Screen) -> Unit
         ChoiceCard(Icons.Rounded.Person, Color(0xFF5B4A9A), "Your account", "Name and picture", { open(Screen.Account) })
         ChoiceCard(Icons.Rounded.Shield, Color(0xFF2B6F7E), "Privacy", "Who sees what you do", { open(Screen.Privacy) })
         ChoiceCard(Icons.Rounded.IosShare, Color(0xFF8A5B3C), "Send my extensions", "Share your list with a friend", { open(Screen.ShareExtensions) })
+        var pictureOpen by rememberSaveable { mutableStateOf(false) }
+        var picture by remember { mutableStateOf(controller.partyPicture()) }
+        ChoiceCard(
+            Icons.Rounded.HighQuality, Color(0xFF3E5FA8), "Watch Party picture", picture.title, { pictureOpen = !pictureOpen },
+            below = if (!pictureOpen) null else ({
+                Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) {
+                    com.mugiverse.community.party.PictureChoice.entries.forEach { c ->
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(role = Role.RadioButton) { picture = c; controller.savePartyPicture(c) }.heightIn(min = 60.dp).padding(horizontal = 6.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(c.title, color = CommunityGlass.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                                Text(c.text, color = FriendsLook.Muted, fontSize = 15.sp)
+                            }
+                            androidx.compose.material3.RadioButton(selected = c == picture, onClick = null, colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = FriendsLook.Accent, unselectedColor = Color(0xFF7D8CA6)))
+                        }
+                    }
+                }
+            }),
+        )
         ChoiceCard(
             Icons.Rounded.Tv, Color(0xFF3F7D56), "Link a TV", if (tv.devices.isEmpty()) "Use Friends on your TV" else tv.devices.joinToString { it.label } + " linked", { tvsOpen = !tvsOpen },
             below = if (!tvsOpen) null else ({
