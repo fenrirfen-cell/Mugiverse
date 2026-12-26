@@ -8,8 +8,8 @@ object MugiBubble {
 
     data class Spot(val x: Float, val y: Float)
 
-    /** Low on the right, by your thumb, until you drag it somewhere. */
-    val first = Spot(1f, 0.86f)
+    /** On the right, a third of the way down (owner's pick, Dec 26), until you drag it somewhere. */
+    val first = Spot(1f, 0.334f)
 
     fun load(): Spot = read(runCatching { VoyageBridge.load(KEY) }.getOrNull())
     fun save(at: Spot) { runCatching { VoyageBridge.save(KEY, "${at.x} ${at.y}") } }
@@ -19,13 +19,13 @@ object MugiBubble {
         return Spot(x, y)
     }
 
-    /** The world you're in is nearest to the bubble; the others keep their order from the far end. */
-    fun order(worlds: List<MugiWorld>, current: MugiWorld): List<MugiWorld> = worlds.filter { it == current } + worlds.filter { it != current }.reversed()
-
-    /** The worlds go up from a bubble in the lower half and down from one in the upper half; the names are on the inner side. */
-    class Plan(val up: Boolean, val left: Boolean, val rows: Int, private val x: Float, private val y: Float, private val size: Float, private val step: Float, private val column: Float) {
-        fun iconX(i: Int): Float = x + (if (left) -1 else 1) * (i / rows) * column
-        fun iconY(i: Int): Float = y + (if (up) -1 else 1) * (i % rows + 1) * step
+    /**
+     * Half of the worlds go above the bubble and half below it, always in the same order (owner, Dec 26). What doesn't fit
+     * on one side goes to the other, and what fits on neither gets a second column. The names are on the inner side.
+     */
+    class Plan(val above: Int, val left: Boolean, private val fits: Int, private val x: Float, private val y: Float, private val size: Float, private val step: Float, private val column: Float) {
+        fun iconX(i: Int): Float = x + (if (left) -1 else 1) * (i / fits) * column
+        fun iconY(i: Int): Float = (i % fits).let { row -> y + (if (row < above) row - above else row - above + 1) * step }
 
         /** Which of [count] worlds is under the finger; null = none. The name counts too. */
         fun at(px: Float, py: Float, count: Int): Int? = (0 until count).firstOrNull { i ->
@@ -34,9 +34,11 @@ object MugiBubble {
         }
     }
 
-    fun plan(x: Float, y: Float, width: Float, height: Float, size: Float, step: Float, column: Float): Plan {
-        val up = y + size / 2 > height / 2
-        val room = if (up) y else height - y - size
-        return Plan(up, x + size / 2 > width / 2, (room / step).toInt().coerceAtLeast(1), x, y, size, step, column)
+    fun plan(count: Int, x: Float, y: Float, width: Float, height: Float, size: Float, step: Float, column: Float): Plan {
+        val up = (y / step).toInt().coerceAtLeast(0)
+        val down = ((height - y - size) / step).toInt().coerceAtLeast(0)
+        val fits = minOf(count, up + down).coerceAtLeast(1)
+        val above = (fits / 2).coerceIn((fits - down).coerceIn(0, fits), minOf(up, fits))
+        return Plan(above, x + size / 2 > width / 2, fits, x, y, size, step, column)
     }
 }

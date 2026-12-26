@@ -94,7 +94,7 @@ fun Activity.goToWorld(world: MugiWorld) {
  */
 @Composable
 fun MugiWorldBubble(current: MugiWorld, accent: Color, busy: Boolean, topGap: Dp, modifier: Modifier = Modifier, onOpen: (Boolean) -> Unit = {}, onPick: (MugiWorld) -> Unit) {
-    val worlds = remember(current) { MugiBubble.order(MugiWorlds.available(ReadModeBridge.isAvailable), current) }
+    val worlds = remember { MugiWorlds.available(ReadModeBridge.isAvailable) }
     if (worlds.size < 2) return
     var open by remember { mutableStateOf(false) }
     var under by remember { mutableStateOf<Int?>(null) }
@@ -120,7 +120,7 @@ fun MugiWorldBubble(current: MugiWorld, accent: Color, busy: Boolean, topGap: Dp
         val x = gap + spot.x * spaceX
         val y = top + gap + spot.y * spaceY
         // above it there's the header, so there's less room than on the screen as a whole
-        val plan = MugiBubble.plan(x, y - top, wide, tall - top, size, with(density) { 62.dp.toPx() }, with(density) { 160.dp.toPx() })
+        val plan = MugiBubble.plan(worlds.size, x, y - top, wide, tall - top, size, with(density) { 62.dp.toPx() }, with(density) { 160.dp.toPx() })
         val nowPlan by rememberUpdatedState(plan)
         val at by rememberUpdatedState(Offset(x, y))
         val space by rememberUpdatedState(Offset(spaceX, spaceY))
@@ -128,7 +128,7 @@ fun MugiWorldBubble(current: MugiWorld, accent: Color, busy: Boolean, topGap: Dp
         val nowWorlds by rememberUpdatedState(worlds)
 
         if (open || shown > 0f) {
-            val middle = Offset(x + size / 2, y + (if (plan.up) -1 else 1) * size * 2)
+            val middle = Offset(x + size / 2, y + size / 2)
             Box(
                 Modifier.fillMaxSize().graphicsLayer { alpha = shown }
                     .background(Brush.radialGradient(0f to Color(0xF2000000), 0.4f to Color(0xE6000000), 0.7f to Color(0x99000000), 1f to Color(0x33000000), center = middle, radius = with(density) { 380.dp.toPx() }))
@@ -147,7 +147,7 @@ fun MugiWorldBubble(current: MugiWorld, accent: Color, busy: Boolean, topGap: Dp
                 val name = @Composable { Text(world.title, color = if (here) accent else Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
                 Row(
                     Modifier.offset { IntOffset((if (plan.left) plan.iconX(i) + size - 160.dp.toPx() else plan.iconX(i)).roundToInt(), (nowTop + plan.iconY(i)).roundToInt()) }
-                        .width(160.dp).graphicsLayer { alpha = shown; translationY = (1f - shown) * (if (plan.up) 1 else -1) * 14.dp.toPx() }
+                        .width(160.dp).graphicsLayer { alpha = shown; translationY = (1f - shown) * (if (plan.iconY(i) + nowTop < y) 1 else -1) * 14.dp.toPx() }
                         .clickable(enabled = open, interactionSource = null, indication = null, role = Role.Button) { open = false; pick(world) },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(13.dp, if (plan.left) Alignment.End else Alignment.Start),

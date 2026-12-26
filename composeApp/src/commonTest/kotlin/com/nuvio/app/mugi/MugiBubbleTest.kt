@@ -13,35 +13,45 @@ class MugiBubbleTest {
         listOf(null, "", "x y", "0.5", "2 0.5", "0.1 0.2 0.3").forEach { assertEquals(MugiBubble.first, MugiBubble.read(it)) }
     }
 
+    private fun plan(y: Float, count: Int = 4, x: Float = 350f) = MugiBubble.plan(count, x, y, width = 412f, height = 600f, size = 50f, step = 62f, column = 160f)
+
     @Test
-    fun yourWorldIsNearest() {
-        assertEquals(listOf(MugiWorld.SHORTS, MugiWorld.TUBE, MugiWorld.READ, MugiWorld.WATCH), MugiBubble.order(MugiWorld.entries, MugiWorld.SHORTS))
-        assertEquals(listOf(MugiWorld.WATCH), MugiBubble.order(listOf(MugiWorld.WATCH), MugiWorld.TUBE))
+    fun halfGoAboveAndHalfBelow() {
+        val p = plan(200f)
+        assertEquals(2, p.above)
+        assertTrue(p.left)
+        assertEquals(listOf(76f, 138f, 262f, 324f), (0..3).map(p::iconY))
+        assertEquals(listOf(3, 4), listOf(plan(250f, 6).above, plan(280f, 8).above))
+        assertFalse(plan(200f, x = 12f).left)
     }
 
     @Test
-    fun itOpensToWhereThereIsRoom() {
-        val low = MugiBubble.plan(x = 350f, y = 500f, width = 412f, height = 600f, size = 50f, step = 62f, column = 160f)
-        assertTrue(low.up && low.left)
-        assertEquals(8, low.rows)
-        assertEquals(438f, low.iconY(0))
-        assertEquals(350f, low.iconX(7))
-        // a ninth world starts a second column on the inner side
-        assertEquals(190f, low.iconX(8))
-        assertEquals(438f, low.iconY(8))
-        val high = MugiBubble.plan(12f, 40f, 412f, 600f, 50f, 62f, 160f)
-        assertFalse(high.up || high.left)
-        assertEquals(102f, high.iconY(0))
+    fun whatDoesNotFitGoesToTheOtherSide() {
+        val top = plan(70f)
+        assertEquals(1, top.above)
+        assertEquals(listOf(8f, 132f, 194f, 256f), (0..3).map(top::iconY))
+        assertEquals(0, plan(10f).above)
+        assertEquals(4, plan(545f).above)
+        // every world stays on the screen, wherever the bubble is
+        (0..550 step 5).forEach { y -> val p = plan(y.toFloat()); (0..3).forEach { assertTrue(p.iconY(it) >= 0f && p.iconY(it) + 50f <= 600f, "$y") } }
+    }
+
+    @Test
+    fun tooManyForOneColumn() {
+        val p = plan(280f, 10)
+        assertEquals(350f, p.iconX(7))
+        assertEquals(190f, p.iconX(8))
+        assertEquals(p.iconY(0), p.iconY(8))
     }
 
     @Test
     fun theFingerFindsTheIconAndItsName() {
-        val p = MugiBubble.plan(350f, 500f, 412f, 600f, 50f, 62f, 160f)
-        assertEquals(0, p.at(375f, 460f, 4))
-        assertEquals(1, p.at(260f, 400f, 4))
-        assertNull(p.at(100f, 460f, 4))
+        val p = plan(200f)
+        assertEquals(1, p.at(375f, 150f, 4))
+        assertEquals(2, p.at(260f, 280f, 4))
+        assertNull(p.at(100f, 150f, 4))
         // on the bubble itself, and past the last world
-        assertNull(p.at(375f, 525f, 4))
-        assertNull(p.at(375f, 200f, 4))
+        assertNull(p.at(375f, 225f, 4))
+        assertNull(p.at(375f, 420f, 4))
     }
 }
