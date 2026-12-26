@@ -132,3 +132,4 @@ Watch Party in the player: one slim bar that hides with the controls, timing pan
 71: Share only the show, chat over it, less delay; Watch Party lines up by sound, My best or Same as friend; Shorts leaves full screen (2026-12-25)
 72: MugiTube members-only label and hide switch, swipe down to the small window with Pause and Next (2026-12-26)
 73: Shorts slim header over full screen videos, open tabs behind the number (2026-12-26)
+74: MugiTube parts of a series, page to the bottom of the screen, bigger comments, description box (2026-12-26)

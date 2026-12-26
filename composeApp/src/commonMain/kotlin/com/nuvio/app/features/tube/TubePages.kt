@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -477,23 +478,23 @@ fun TubeCommentsSheet(first: TubeComments, onClose: () -> Unit) {
     }
 }
 
+/** The parts of a series (owner-approved mockup, Dec 26). It opens at the one you're watching. */
 @Composable
-fun TubeChaptersSheet(chapters: List<TubeChapter>, position: Long, onPick: (TubeChapter) -> Unit, onClose: () -> Unit) {
-    val here = chapters.lastOrNull { it.at <= position }
+fun TubePartsSheet(parts: List<TubePart>, watching: String, onPick: (TubeVideo) -> Unit, onClose: () -> Unit) {
+    val list = rememberLazyListState((parts.indexOfFirst { it.video.id == watching } - 1).coerceAtLeast(0))
     Column(Modifier.fillMaxSize().background(TubeColors.Panel)) {
-        SheetTop("Chapters", onClose)
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp)) {
-            items(chapters, key = { it.at }) { c ->
+        SheetTop("All ${parts.size} parts", onClose)
+        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp)) {
+            items(parts, key = { it.video.id }) { part ->
+                val here = part.video.id == watching
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (c == here) TubeColors.Orange.copy(alpha = 0.2f) else Color.Transparent).clickable(role = Role.Button, onClickLabel = "Play from here") { onPick(c) }.padding(8.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (here) TubeColors.Orange.copy(alpha = 0.2f) else Color.Transparent).clickable(role = Role.Button, onClickLabel = "Play") { onPick(part.video) }.padding(8.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Box(Modifier.width(108.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(Color(0xFF1C0B06))) {
-                        if (c.image != null) AsyncImage(model = c.image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                    }
+                    AsyncImage(model = part.video.picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.width(108.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(Color(0xFF1C0B06)))
                     Column(Modifier.weight(1f)) {
-                        Text(c.title, color = Color.White, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(dots(TubeRules.clock(c.at).ifEmpty { "0:00" }, if (c == here) "playing now" else ""), color = Color(0xFFFFB08A), fontSize = 14.sp, lineHeight = 19.sp)
+                        Text(part.video.title, color = Color.White, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(dots(part.label, if (here) "playing now" else TubeRules.clock(part.video.seconds), if (part.video.members) "members only" else ""), color = Color(0xFFFFB08A), fontSize = 14.sp, lineHeight = 19.sp)
                     }
                 }
             }

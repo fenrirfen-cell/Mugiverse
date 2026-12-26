@@ -25,6 +25,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,7 +44,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -51,6 +56,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Headphones
@@ -105,7 +111,7 @@ class TubeWatchActivity : ComponentActivity() {
 
     private var sheet by mutableStateOf<Sheet?>(null)
 
-    private enum class Sheet { COMMENTS, CHAPTERS }
+    private enum class Sheet { COMMENTS, PARTS }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -301,6 +307,7 @@ class TubeWatchActivity : ComponentActivity() {
         var comments by remember(v.id) { mutableStateOf<TubeComments?>(null) }
         var noComments by remember(v.id) { mutableStateOf(false) }
         var dislikes by remember(v.id) { mutableStateOf<Long?>(null) }
+        var series by remember(v.id) { mutableStateOf<List<TubePart>>(emptyList()) }
         LaunchedEffect(v.id) {
             launch { if (data.skipSponsors) orNull { TubeBridge.sponsors?.invoke(v.id) }?.let { p.jumpPast(v.id, it) } }
             launch { if (data.dislikes) dislikes = orNull { TubeBridge.dislikes?.invoke(v.id) } }
@@ -310,12 +317,28 @@ class TubeWatchActivity : ComponentActivity() {
             }
             info?.members?.let { p.members(v.id, it); TubeStore.members(v.id, it) }
             tried = true
+            launch {
+                // a link or an old list may know less about it than its own page
+                val self = v.copy(title = v.title.ifBlank { info?.title.orEmpty() }, channel = v.channel.ifBlank { info?.channel?.name.orEmpty() }, channelUrl = v.channelUrl.ifEmpty { info?.channel?.url.orEmpty() })
+                val near = info?.related.orEmpty()
+                series = TubeSeries.parts(self, near)
+                TubeSeries.search(self)?.let { words ->
+                    val found = orNull { TubeBridge.search?.invoke(words) }?.videos.orEmpty()
+                    val newest = self.channelUrl.takeIf { it.isNotEmpty() }?.let { url -> orNull { TubeBridge.channel?.invoke(url) } }?.videos.orEmpty()
+                    series = TubeSeries.parts(self, near + found + newest)
+                }
+            }
             comments = orNull { TubeBridge.comments?.invoke(v.id) }
             noComments = comments == null
         }
         val known = data.channels.firstOrNull { v.isFrom(it) }
         val channel = info?.channel?.let { c -> if (known != null) known.copy(image = c.image ?: known.image) else c } ?: known ?: TubeChannel(v.channelUrl, v.channel, v.face)
-        val next = remember(feed, data.channels, info, v.id, data.hideMembers) { feed.upNext(v, data.channels, info?.related.orEmpty(), TubeQueue.videos).unlocked(data.hideMembers) }
+        val parts = remember(series, data.hideMembers) { if (data.hideMembers) series.filter { !it.video.members || it.video.id == v.id } else series }
+        val next = remember(feed, data.channels, info, v.id, data.hideMembers, parts) {
+            // the next part first, unless you're playing a list of your own
+            val part = if (TubeQueue.videos.any { it.id == v.id }) null else TubeSeries.next(v, parts)
+            (listOfNotNull(part) + feed.upNext(v, data.channels, info?.related.orEmpty(), TubeQueue.videos)).distinctBy { it.id }.unlocked(data.hideMembers)
+        }
         SideEffect { line = next }
 
         Box(Modifier.fillMaxSize().background(if (small) Color.Black else tubePage())) {
@@ -340,9 +363,11 @@ class TubeWatchActivity : ComponentActivity() {
                 if (!small) Box(Modifier.fillMaxSize().graphicsLayer { alpha = (1f - pulled / (320.dp.toPx())).coerceIn(0f, 1f) }) {
                     // the light of the video on the page under it
                     TubeWash(v.tint, Modifier.fillMaxWidth().fillMaxHeight(0.75f))
+                    // the list goes on behind the phone's own bar at the bottom; stopping above it cut the page in half there
+                    val bar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                     LazyColumn(
-                        Modifier.fillMaxSize().navigationBarsPadding(),
-                        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
+                        Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = bar + 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         if (v.members) item(key = "members") {
                             val free = next.firstOrNull { !it.members }
@@ -370,27 +395,25 @@ class TubeWatchActivity : ComponentActivity() {
                                 }
                             }
                         }
+                        // with a fourth button, the last two are only their pictures: all of them fit
+                        val many = parts.size > 1
                         item(key = "actions") {
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Action(Icons.Rounded.Headphones, if (data.listen) "Listening" else "Just listen", data.listen, Modifier.weight(1f)) {
+                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Action(Icons.Rounded.Headphones, if (data.listen) "Listening" else "Just listen", data.listen) {
                                     TubeStore.listen(!data.listen)
                                     if (!data.listen) Toast.makeText(this@TubeWatchActivity, "The sound keeps playing when you leave or turn the screen off", Toast.LENGTH_LONG).show()
                                 }
+                                if (many) Action(Icons.AutoMirrored.Rounded.List, "${parts.size} parts", false) { sheet = Sheet.PARTS }
                                 val saved = data.isSaved(v.id)
-                                Action(if (saved) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder, if (saved) "Saved" else "Save", saved, Modifier.weight(1f)) { TubeStore.toggleSaved(v) }
-                                if (canShrink) Action(Icons.Rounded.PictureInPictureAlt, "Small window", false, Modifier.weight(1f)) { shrink() }
+                                Action(if (saved) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder, if (saved) "Saved" else "Save", saved, short = many) { TubeStore.toggleSaved(v) }
+                                if (canShrink) Action(Icons.Rounded.PictureInPictureAlt, "Small window", false, short = many) { shrink() }
                             }
-                        }
-                        val chapters = info?.chapters.orEmpty()
-                        if (chapters.isNotEmpty()) item(key = "chapters") {
-                            Door("Chapters", chapters.lastOrNull { it.at <= p.position }?.let { "Now: ${it.title}" } ?: "${chapters.size} parts") { sheet = Sheet.CHAPTERS }
                         }
                         comments?.let { c ->
                             item(key = "comments") {
-                                val first = c.page.items.firstOrNull()
-                                Door(
+                                Card(
                                     if (c.count > 0) "Comments · ${TubeRules.short(c.count.toLong())}" else "Comments",
-                                    if (c.off) "Turned off for this video" else first?.let { "${it.name}: ${it.text.replace('\n', ' ')}" } ?: "No comments yet",
+                                    if (c.off) "Turned off for this video" else c.page.items.firstOrNull()?.let { "${it.name}: ${it.text.replace('\n', ' ')}" } ?: "No comments yet",
                                 ) { sheet = Sheet.COMMENTS }
                             }
                         }
@@ -414,9 +437,12 @@ class TubeWatchActivity : ComponentActivity() {
                         }
                         items(next, key = { it.id }) { n -> ShortRow(n, dots(n.channel, viewsOf(n), TubeRules.ago(n.at, System.currentTimeMillis()))) { change(n) } }
                     }
+                    // fades out before it, so no words run into the phone's buttons
+                    val page = tubePage()
+                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(bar + 16.dp).background(Brush.verticalGradient(0f to page.copy(alpha = 0f), 16.dp / (bar + 16.dp) to page.copy(alpha = 0.97f), 1f to page)))
                     when (sheet) {
                         Sheet.COMMENTS -> comments?.let { TubeCommentsSheet(it) { sheet = null } }
-                        Sheet.CHAPTERS -> TubeChaptersSheet(info?.chapters.orEmpty(), p.position, { p.seek(it.at) }) { sheet = null }
+                        Sheet.PARTS -> TubePartsSheet(parts, v.id, { if (it.id == v.id) sheet = null else change(it) }) { sheet = null }
                         null -> Unit
                     }
                 }
@@ -443,9 +469,27 @@ class TubeWatchActivity : ComponentActivity() {
                 Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(enabled = text.isNotEmpty(), role = Role.Button) { open = !open }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(facts, color = Color(0xFFD3D5DC), fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.weight(1f, fill = false))
-                if (text.isNotEmpty()) Text(if (open) "less" else "more", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                if (text.isNotEmpty()) Text(if (open) "Hide" else "Description", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
-            if (open) SelectionContainer { Text(text, color = Color(0xFFE6E7EC), fontSize = 14.sp, lineHeight = 21.sp) }
+            if (open) Column(Modifier.padding(top = 4.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(TubeColors.Glass).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Description", color = Color.White, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+                SelectionContainer { Text(text, color = Color(0xFFE6E7EC), fontSize = 15.sp, lineHeight = 22.sp) }
+            }
+        }
+    }
+
+    /** Like [Door], but the one that should stand out: the comments. */
+    @Composable
+    private fun Card(title: String, text: String, onTap: () -> Unit) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(TubeColors.Glass).clickable(role = Role.Button, onClick = onTap).padding(start = 14.dp, end = 8.dp, top = 9.dp, bottom = 9.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(title, color = Color.White, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(text, color = Color(0xFFE6E7EC), fontSize = 15.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Color.White)
         }
     }
 
@@ -489,15 +533,15 @@ class TubeWatchActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun Action(icon: ImageVector, text: String, on: Boolean, modifier: Modifier, onTap: () -> Unit) {
-        Column(
-            modifier.clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = onTap).semantics { selected = on }.padding(vertical = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp),
+    private fun Action(icon: ImageVector, text: String, on: Boolean, short: Boolean = false, onTap: () -> Unit) {
+        Row(
+            Modifier.heightIn(min = 48.dp).clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onTap).semantics(mergeDescendants = true) { selected = on; if (short) contentDescription = text }.padding(vertical = 3.dp)
+                .clip(CircleShape).background(if (on) Color.White else TubeColors.Glass).heightIn(min = 42.dp).padding(start = 13.dp, end = if (short) 13.dp else 16.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(Modifier.size(52.dp).clip(CircleShape).background(if (on) Color.White else TubeColors.Glass), contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = if (on) TubeColors.Ink else Color.White, modifier = Modifier.size(23.dp))
-            }
-            Text(text, color = Color.White, fontSize = 13.sp, lineHeight = 17.sp, textAlign = TextAlign.Center, maxLines = 2)
+            val ink = if (on) TubeColors.Ink else Color.White
+            Icon(icon, null, tint = ink, modifier = Modifier.size(20.dp))
+            if (!short) Text(text, color = ink, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
     }
 
