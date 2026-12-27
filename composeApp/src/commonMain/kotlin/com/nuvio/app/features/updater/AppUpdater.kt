@@ -43,6 +43,8 @@ data class AppUpdaterUiState(
     val showUnknownSourcesDialog: Boolean = false,
     val errorMessage: String? = null,
     val isDebugTest: Boolean = false,
+    /** The last look for a new version got no answer, so "all caught up" would be a guess. */
+    val checkFailed: Boolean = false,
 )
 
 class AppUpdaterController internal constructor(
@@ -83,7 +85,8 @@ class AppUpdaterController internal constructor(
         checkForUpdates(force = false, showNoUpdateFeedback = false)
     }
 
-    fun checkForUpdates(force: Boolean, showNoUpdateFeedback: Boolean) {
+    /** [keepPutAway]: a version put away with the cross stays away; a newer one still shows. */
+    fun checkForUpdates(force: Boolean, showNoUpdateFeedback: Boolean, keepPutAway: Boolean = false) {
         if (!AppFeaturePolicy.inAppUpdaterEnabled || !AppUpdaterPlatform.isSupported) {
             if (showNoUpdateFeedback) {
                 scope.launch {
@@ -100,6 +103,7 @@ class AppUpdaterController internal constructor(
             _uiState.update { state ->
                 state.copy(
                     isChecking = true,
+                    checkFailed = false,
                     errorMessage = null,
                     showUnknownSourcesDialog = false,
                     isDebugTest = false,
@@ -124,6 +128,7 @@ class AppUpdaterController internal constructor(
                 val shouldShowDialog = remoteNewer && (force || !ignored)
 
                 _uiState.update { state ->
+                    val putAway = keepPutAway && !state.showDialog && state.update?.tag == update.tag
                     state.copy(
                         isChecking = false,
                         update = update.takeIf { remoteNewer },
@@ -133,7 +138,7 @@ class AppUpdaterController internal constructor(
                         downloadedApkPath = state.downloadedApkPath.takeIf {
                             remoteNewer && state.update?.tag == update.tag
                         },
-                        showDialog = shouldShowDialog,
+                        showDialog = shouldShowDialog && !putAway,
                         showUnknownSourcesDialog = false,
                         errorMessage = null,
                     )
@@ -143,9 +148,13 @@ class AppUpdaterController internal constructor(
                     NuvioToastController.show(noUpdateMessage(channel))
                 }
             }.onFailure { error ->
-                _uiState.update { state ->
+                // no answer (offline, GitHub busy) says nothing about the version already found: keep showing it (Dec 27)
+                val keep = error !is NoChannelReleaseException && _uiState.value.update != null
+                if (keep) _uiState.update { state -> state.copy(isChecking = false, checkFailed = true) }
+                else _uiState.update { state ->
                     state.copy(
                         isChecking = false,
+                        checkFailed = error !is NoChannelReleaseException,
                         isDownloading = false,
                         downloadProgress = null,
                         downloadedApkPath = null,
@@ -203,6 +212,8 @@ class AppUpdaterController internal constructor(
             return
         }
 
+        // a look that finishes now would wipe the download's progress
+        updateCheckJob?.cancel()
         val previousDownload = downloadJob
         previousDownload?.cancel()
         val channel = preferences.channel.value
@@ -211,6 +222,7 @@ class AppUpdaterController internal constructor(
             val downloadContext = currentCoroutineContext()
             _uiState.update { state ->
                 state.copy(
+                    isChecking = false,
                     isDownloading = true,
                     downloadProgress = 0f,
                     errorMessage = null,
@@ -271,6 +283,8 @@ class AppUpdaterController internal constructor(
                 val fallbackMessage = error.message ?: getString(Res.string.updates_install_failed)
                 _uiState.update { state ->
                     state.copy(
+                        // the file may be gone (Android clears it when space is low): "try again" gets it again
+                        downloadedApkPath = null,
                         errorMessage = fallbackMessage,
                         showDialog = true,
                     )

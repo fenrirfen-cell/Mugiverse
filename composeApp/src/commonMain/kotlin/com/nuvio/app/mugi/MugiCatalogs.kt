@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nuvio.app.features.home.HomeCatalogSettingsItem
 import com.nuvio.app.features.home.HomeCatalogSettingsRepository
+import com.nuvio.app.features.home.RepeatRows
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -86,6 +87,10 @@ object MugiCatalogs {
 
     /** Opened from the control row or the slim bar. */
     val sheetOpen = MutableStateFlow(false)
+
+    /** Opens the menu on Repeats (from the "rows hidden" message). */
+    fun openRepeats() { startOnRepeats = true; sheetOpen.value = true }
+    private var startOnRepeats = false
 
     /** Catalog keys that belong on Home for this category (no collections; they keep their own place). */
     fun forKind(items: List<HomeCatalogSettingsItem>, kind: WatchKind): List<HomeCatalogSettingsItem> =
@@ -155,7 +160,7 @@ object MugiCatalogs {
         }
     }
 
-    private enum class Tab(val label: String) { ALL("All"), PINNED("Pinned"), HIDDEN("Hidden") }
+    private enum class Tab(val label: String) { ALL("All"), PINNED("Pinned"), HIDDEN("Hidden"), REPEATS("Repeats") }
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
@@ -163,7 +168,9 @@ object MugiCatalogs {
         val state by HomeCatalogSettingsRepository.uiState.collectAsState()
         val rendered by renderedKeys.collectAsState()
         val all = remember(state.items, kind) { forKind(state.items, kind) }
-        var tab by remember { mutableStateOf(Tab.ALL) }
+        var tab by remember { mutableStateOf(if (startOnRepeats) Tab.REPEATS else Tab.ALL).also { startOnRepeats = false } }
+        val hiddenByPage by RepeatRows.hidden.collectAsState()
+        val repeats = remember(hiddenByPage) { RepeatRows.all(hiddenByPage) }
         var query by remember { mutableStateOf("") }
         var editing by remember { mutableStateOf(false) }
         var undo by remember { mutableStateOf<HomeCatalogSettingsItem?>(null) }
@@ -179,6 +186,7 @@ object MugiCatalogs {
                     Tab.ALL -> it.enabled
                     Tab.PINNED -> it.enabled && it.pinned
                     Tab.HIDDEN -> !it.enabled
+                    Tab.REPEATS -> false
                 }
             }.filter { q.isEmpty() || it.displayTitle.lowercase().contains(q) || it.addonName.lowercase().contains(q) }
         }
@@ -200,50 +208,48 @@ object MugiCatalogs {
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                // search
-                Row(
-                    Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp))
-                        .border(1.dp, MugiGlass.Edge, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Outlined.Search, contentDescription = null, tint = MugiModern.Muted, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Box(Modifier.weight(1f)) {
-                        if (query.isEmpty()) Text("Search catalogs…", color = MugiModern.Muted, fontSize = 15.sp)
-                        BasicTextField(
-                            value = query, onValueChange = { query = it }, singleLine = true,
-                            textStyle = TextStyle(color = MugiModern.Text, fontSize = 15.sp),
-                            cursorBrush = SolidColor(MugiAether.Accent),
-                            modifier = Modifier.fillMaxWidth().semantics { this.contentDescription = "Search catalogs" },
-                        )
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                // All / Pinned / Hidden
-                Row(
-                    Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(12.dp))
-                        .background(MugiGlass.Smoke).border(1.dp, MugiGlass.Edge, RoundedCornerShape(12.dp)).padding(3.dp),
-                ) {
+                // All / Pinned / Hidden / Repeats
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     Tab.entries.forEach { t ->
                         val on = t == tab
-                        val count = when (t) { Tab.ALL -> 0; Tab.PINNED -> all.count { it.enabled && it.pinned }; Tab.HIDDEN -> all.count { !it.enabled } }
-                        Box(
-                            Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(10.dp))
-                                .background(if (on) MugiAether.Accent else Color.Transparent)
+                        val count = when (t) { Tab.ALL -> 0; Tab.PINNED -> all.count { it.enabled && it.pinned }; Tab.HIDDEN -> all.count { !it.enabled }; Tab.REPEATS -> repeats.size }
+                        Column(
+                            Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max).clip(RoundedCornerShape(8.dp))
                                 .clickable(role = Role.Tab) { tab = t; editing = false }
                                 .semantics { selected = on },
-                            contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                if (count > 0) "${t.label} ($count)" else t.label,
-                                color = if (on) Color(0xFF1A0A33) else MugiModern.Text,
-                                fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1,
-                            )
+                            Row(Modifier.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(t.label, color = if (on) MugiModern.Text else MugiModern.Muted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                if (count > 0) Text("$count", color = MugiAether.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 5.dp))
+                            }
+                            Box(Modifier.fillMaxWidth().height(2.5.dp).clip(RoundedCornerShape(2.dp)).background(if (on) MugiAether.Accent else Color.Transparent))
                         }
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                if (shown.isEmpty()) {
+                if (tab != Tab.REPEATS) {
+                    // search
+                    Row(
+                        Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp))
+                            .border(1.dp, MugiGlass.Edge, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Outlined.Search, contentDescription = null, tint = MugiModern.Muted, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Box(Modifier.weight(1f)) {
+                            if (query.isEmpty()) Text("Search catalogs…", color = MugiModern.Muted, fontSize = 15.sp)
+                            BasicTextField(
+                                value = query, onValueChange = { query = it }, singleLine = true,
+                                textStyle = TextStyle(color = MugiModern.Text, fontSize = 15.sp),
+                                cursorBrush = SolidColor(MugiAether.Accent),
+                                modifier = Modifier.fillMaxWidth().semantics { this.contentDescription = "Search catalogs" },
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                }
+                if (tab == Tab.REPEATS) RepeatsList()
+                else if (shown.isEmpty()) {
                     Text(
                         when {
                             query.isNotBlank() -> "No catalogs match \"$query\"."
@@ -269,6 +275,7 @@ object MugiCatalogs {
                                 onOpen = {
                                     if (!item.enabled) return@CatalogRow
                                     if (item.key in rendered) { requestJump(item.key); onDismiss() }
+                                    else if (repeats.any { it.key == item.key }) tab = Tab.REPEATS
                                     else notice = "${item.displayTitle} is still loading or has no ${kind.label.lowercase()} right now."
                                 },
                                 onPin = { HomeCatalogSettingsRepository.setPinned(item.key, !item.pinned) },

@@ -114,6 +114,44 @@ class AppUpdaterControllerTest {
         assertNull(controller.uiState.value.errorMessage)
     }
 
+    /** Dec 27: a look that got no answer made a waiting update disappear. */
+    @Test
+    fun aFailedCheckKeepsTheUpdateThatWasFound() {
+        var answer: Result<AppUpdate> = Result.success(update("999.0.0"))
+        val controller = controller { answer }
+        controller.checkForUpdates(force = false, showNoUpdateFeedback = false)
+        answer = Result.failure(IllegalStateException("offline"))
+        controller.checkForUpdates(force = false, showNoUpdateFeedback = false)
+
+        assertEquals("999.0.0", controller.uiState.value.update?.tag)
+        assertTrue(controller.uiState.value.showDialog)
+        assertTrue(controller.uiState.value.checkFailed)
+        assertFalse(controller.uiState.value.isChecking)
+
+        answer = Result.failure(NoChannelReleaseException())
+        controller.checkForUpdates(force = false, showNoUpdateFeedback = false)
+        assertNull(controller.uiState.value.update)
+        assertFalse(controller.uiState.value.checkFailed)
+    }
+
+    /** The cross takes a version's notice away; a quiet look only brings it back for a newer one. */
+    @Test
+    fun aQuietCheckLeavesAVersionPutAwayAlone() {
+        var tag = "999.0.0"
+        val controller = controller { Result.success(update(tag)) }
+        controller.checkForUpdates(force = false, showNoUpdateFeedback = false, keepPutAway = true)
+        assertTrue(controller.uiState.value.showDialog)
+        controller.dismissDialog()
+        controller.checkForUpdates(force = false, showNoUpdateFeedback = false, keepPutAway = true)
+        assertFalse(controller.uiState.value.showDialog)
+        assertEquals("999.0.0", controller.uiState.value.update?.tag)
+
+        tag = "999.0.1"
+        controller.checkForUpdates(force = false, showNoUpdateFeedback = false, keepPutAway = true)
+        assertTrue(controller.uiState.value.showDialog)
+        assertEquals("999.0.1", controller.uiState.value.update?.tag)
+    }
+
     @Test
     fun channelChangeCancelsDebugDownloadAndClearsItsState() {
         val controller = controller { error("Debug channel changes should not check for updates") }

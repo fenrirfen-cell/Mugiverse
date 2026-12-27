@@ -167,11 +167,18 @@ fun HomeScreen(
     // MugiVerse: anime and drama rows from add-ons move to the Ani-drama tab.
     val aniDramaAvailable by com.nuvio.app.features.anidrama.AniDramaBridge.isAvailable.collectAsStateWithLifecycle()
     val keepAniDramaRowsOnHome by com.nuvio.app.features.anidrama.AniDramaBridge.keepRowsOnHome.collectAsStateWithLifecycle()
-    // Fenrir: the same list from two add-ons shows once
-    val homeUiState = remember(rawHomeUiState, aniDramaAvailable, keepAniDramaRowsOnHome) {
+    // Fenrir: the same list from two add-ons shows once (a pinned one always shows)
+    val pinnedRows by HomeCatalogSettingsRepository.uiState.collectMappedAsState { s -> s.items.filter { it.pinned }.mapTo(HashSet()) { it.key } as Set<String> }
+    val hideRepeats by RepeatRows.on.collectAsStateWithLifecycle()
+    val shownAnyway by RepeatRows.shownAnyway.collectAsStateWithLifecycle()
+    val repeatsPage = remember { RowRepeats.Page() }
+    val filteredHome = remember(rawHomeUiState, aniDramaAvailable, keepAniDramaRowsOnHome, pinnedRows, hideRepeats, shownAnyway) {
         val base = com.nuvio.app.features.anidrama.AniDramaRows.filterHome(rawHomeUiState, aniDramaAvailable, keepAniDramaRowsOnHome)
-        if (com.nuvio.app.readmode.ReadModeBridge.isAvailable) com.nuvio.app.readmode.FenrirHomeFilter.apply(base) else base
+        if (com.nuvio.app.readmode.ReadModeBridge.isAvailable && hideRepeats) com.nuvio.app.readmode.FenrirHomeFilter.apply(base, pinnedRows + shownAnyway.keys, repeatsPage)
+        else com.nuvio.app.readmode.FenrirHomeFilter.Filtered(base, emptyList())
     }
+    val homeUiState = filteredHome.state
+    androidx.compose.runtime.SideEffect { RepeatRows.report("home", filteredHome.hidden) }
     HomeHeroMetaLoadEffect(homeUiState.heroItems)
     val homeSettingsUiState by remember {
         HomeCatalogSettingsRepository.snapshot()
@@ -1052,7 +1059,13 @@ fun HomeScreen(
     val hasRenderableHomeRows = homeUiState.sections.isNotEmpty() || hasRenderableCollectionRows
     // MugiVerse: a CloudStream source picked from the FENRIR WATCH drop-down replaces Nuvio's rows.
     val fenrirSourceId by com.nuvio.app.readmode.FenrirSourceHome.selected.collectAsStateWithLifecycle()
-    val fenrirSourceState by com.nuvio.app.readmode.FenrirSourceHome.state.collectAsStateWithLifecycle()
+    val fenrirSourceRaw by com.nuvio.app.readmode.FenrirSourceHome.state.collectAsStateWithLifecycle()
+    val sourceSplit = remember(fenrirSourceRaw, hideRepeats, shownAnyway) {
+        if (hideRepeats) com.nuvio.app.readmode.FenrirSourceHome.split(fenrirSourceRaw.sourceId.orEmpty(), fenrirSourceRaw.rows, shownAnyway.keys) else null
+    }
+    val fenrirSourceState = remember(fenrirSourceRaw, sourceSplit) { if (sourceSplit == null) fenrirSourceRaw else fenrirSourceRaw.copy(rows = sourceSplit.kept) }
+    val sourceHidden = remember(sourceSplit, fenrirSourceId) { if (fenrirSourceId == null) emptyList() else com.nuvio.app.readmode.FenrirSourceHome.hiddenRows(fenrirSourceRaw.sourceId.orEmpty(), sourceSplit) }
+    androidx.compose.runtime.SideEffect { RepeatRows.report("source", sourceHidden) }
     // a different feed starts at its top, with the full header (gold-hat menu → source, or Back to Home)
     val lastFeed = androidx.compose.runtime.remember { arrayOf<Any?>(Unit) }
     LaunchedEffect(fenrirSourceId) {
@@ -1570,6 +1583,11 @@ fun HomeScreen(
         }
         // MugiVerse: poster taps from a CloudStream source's rows, and its "See all" grid.
         com.nuvio.app.readmode.FenrirSourceHomeOverlays(onOpenShowPage = { onPosterClick?.invoke(it) })
+        com.nuvio.app.mugi.RepeatRowsHost(
+            count = if (fenrirSourceId != null) sourceHidden.size else filteredHome.hidden.size,
+            loading = if (fenrirSourceId != null) fenrirSourceState.loading else homeUiState.isLoading,
+            onOpen = if (fenrirSourceId == null && mugiHome) ({ com.nuvio.app.mugi.MugiCatalogs.openRepeats() }) else null,
+        )
     }
 }
 

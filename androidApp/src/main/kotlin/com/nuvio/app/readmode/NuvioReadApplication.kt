@@ -154,6 +154,17 @@ class NuvioReadApplication : App() {
         AniDramaBridge.install(
             keepRowsOnHome = aniDramaPrefs.getBoolean(KEY_KEEP_ROWS_ON_HOME, false),
         ) { keep -> aniDramaPrefs.edit().putBoolean(KEY_KEEP_ROWS_ON_HOME, keep).apply() }
+        // Hide repeat rows (per profile): the switch, whether the message was seen, and rows brought back ("key\tname")
+        com.nuvio.app.features.home.RepeatRows.install(
+            com.nuvio.app.features.home.RepeatRows.Saved(
+                on = aniDramaPrefs.getBoolean("hide_repeat_rows", true),
+                told = aniDramaPrefs.getBoolean("repeat_rows_told", false),
+                shownAnyway = aniDramaPrefs.getStringSet("repeat_rows_shown", emptySet()).orEmpty().associate { it.substringBefore('\t') to it.substringAfter('\t') },
+            ),
+        ) { s ->
+            aniDramaPrefs.edit().putBoolean("hide_repeat_rows", s.on).putBoolean("repeat_rows_told", s.told)
+                .putStringSet("repeat_rows_shown", s.shownAnyway.map { "${it.key}\t${it.value}" }.toSet()).apply()
+        }
 
         // Ani-drama keeps its downloaded lists on the phone so the tab opens straight away.
         val aniDramaCacheDir = java.io.File(cacheDir, "anidrama").apply { mkdirs() }

@@ -79,4 +79,13 @@ class FenrirPluginUpdatesTest {
         FenrirPluginUpdates.updateAll(listOf(Host(listOf("A", "B"), emptySet()))) { seen += it }
         assertEquals("All plugins updated", seen.last().title)
     }
+
+    /** Alerts looks for a new MugiVerse again after a while, not at every tap. */
+    @Test fun looksForTheAppAgainAfterAWhile() {
+        kotlin.test.assertTrue(FenrirAppUpdates.isOld(0, 1_000_000, 180_000))
+        kotlin.test.assertFalse(FenrirAppUpdates.isOld(900_000, 1_000_000, 180_000))
+        kotlin.test.assertTrue(FenrirAppUpdates.isOld(800_000, 1_000_000, 180_000))
+        // the phone's clock was set back
+        kotlin.test.assertTrue(FenrirAppUpdates.isOld(2_000_000, 1_000_000, 180_000))
+    }
 }

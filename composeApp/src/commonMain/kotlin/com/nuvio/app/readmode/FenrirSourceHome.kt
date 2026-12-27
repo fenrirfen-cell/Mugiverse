@@ -3,7 +3,11 @@ package com.nuvio.app.readmode
 import com.nuvio.app.features.addons.AddonRepository
 import com.nuvio.app.features.addons.enabledAddons
 import com.nuvio.app.features.catalog.fetchCatalogPage
+import com.nuvio.app.features.home.HiddenRow
 import com.nuvio.app.features.home.MetaPreview
+import com.nuvio.app.features.home.RowRepeats
+import com.nuvio.app.features.home.RowTitle
+import com.nuvio.app.features.home.RowToCompare
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -120,6 +124,18 @@ object FenrirSourceHome {
             )
         }
     }
+
+    private fun rowKey(sourceId: String, row: FenrirHomeRow) = "source:$sourceId:${row.title}"
+
+    /** A site often lists the same shows under two headings; SUB and DUB versions count as different (unit-tested). */
+    internal fun split(sourceId: String, rows: List<FenrirHomeRow>, keep: Set<String> = emptySet()): RowRepeats.Split<FenrirHomeRow> = RowRepeats.split(
+        rows.map { r ->
+            RowToCompare(r, r.title, r.items.take(20).map { RowTitle(setOf(it.hit.key), it.hit.title, it.year, it.isMovie, it.badge) }, keep = rowKey(sourceId, r) in keep)
+        },
+    )
+
+    internal fun hiddenRows(sourceId: String, split: RowRepeats.Split<FenrirHomeRow>?): List<HiddenRow> =
+        split?.hidden.orEmpty().map { (r, same) -> HiddenRow(rowKey(sourceId, r), r.title, same, r.items.mapNotNull { it.hit.poster }.take(3)) }
 
     // ------------------------------------------------------------------ Continue watching
 

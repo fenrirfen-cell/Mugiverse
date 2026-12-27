@@ -71,6 +71,9 @@ import com.nuvio.app.mugi.mugi
 import com.nuvio.app.features.home.HomeCatalogSection
 import com.nuvio.app.features.home.HomeRepository
 import com.nuvio.app.features.home.MetaPreview
+import com.nuvio.app.features.home.RepeatRows
+import com.nuvio.app.features.home.RowRepeats
+import com.nuvio.app.features.home.hiddenRows
 import com.nuvio.app.features.home.components.HomeCatalogRowSection
 
 /**
@@ -136,7 +139,7 @@ private fun AniDramaScreenBody(
     }
 
     val region = AniDramaRegion.entries[regionIndex]
-    // Owner (Dec 14 17:56 ET): Modern opens full lists from the overview's shelf headings and "More lists";
+    // Owner (Dec 14 17:56 ET): Modern opens full lists from the overview's shelf headings (every list is in the header's Airing menu);
     // Back returns to the overview (the p.5 top bar stays as it is)
     val openList: ((Int) -> Unit)? = if (!aetherRail) null else ({ index: Int ->
         airingExpanded = false
@@ -484,7 +487,9 @@ private fun AnimeOverview(
             AniSpotlight(AnimeRepository.applyAudioFilter(trending.value?.items.orEmpty(), audio), "Trending", onItemClick)
         },
         because = because?.let { { BecauseYouWatched(it, onItemClick, onItemLongClick, showDubBadge = true) { items -> AnimeRepository.applyAudioFilter(items, audio) } } },
-        moreLists = openList?.let { { MoreListsRow(listOf(AnimeChip.Trending, AnimeChip.Top100, AnimeChip.Seasons, AnimeChip.Genres, AnimeChip.Upcoming).map { it.label to it.ordinal }, openList) } },
+        own = listOf("Airing now" to airing.items, "Airing today" to todayItems, "Coming soon" to upcoming.items, "Top rated" to topRated.items, "Most popular of all time" to allTime.items)
+            .map { (title, items) -> title to AnimeRepository.applyAudioFilter(items.toList(), audio) },
+        ownReady = listOf(airing, upcoming, topRated, allTime).all { it.items.isNotEmpty() || it.failed } && (schedule.value != null || schedule.failed),
     ) {
         item(key = "airing") {
             AniDramaShelf(
@@ -790,7 +795,11 @@ private fun DramaOverview(
         onCatalogClick = onCatalogClick,
         spotlight = { AniSpotlight(popular.value?.items.orEmpty(), "Popular", onItemClick) },
         because = because?.let { { BecauseYouWatched(it, onItemClick, onItemLongClick) } },
-        moreLists = openList?.let { { MoreListsRow(listOf(DramaChip.New, DramaChip.Popular, DramaChip.TopRated, DramaChip.Genres, DramaChip.Networks).map { it.label to it.ordinal }, openList) } },
+        own = listOf(
+            "Released today" to releasedToday, "Earlier this week" to releasedThisWeek, "Earlier this month" to releasedThisMonth,
+            "Recently premiered" to premieredThisMonth, "Coming soon" to comingSoon.value.orEmpty(), "Airing now" to airing.items.toList(),
+        ),
+        ownReady = !weekLoading && !monthLoading && (comingSoon.value != null || comingSoon.failed) && (airing.items.isNotEmpty() || airing.failed),
     ) {
         // empty shelves are hidden (a loading shelf still shows its placeholder)
         if (weekLoading || releasedToday.isNotEmpty()) item(key = "released-today") {
@@ -893,42 +902,6 @@ private fun BecauseYouWatched(
         title = AniDramaSeed.heading(row.first.name), items = show(row.second), showDubBadge = showDubBadge,
         onItemClick = onItemClick, onItemLongClick = onItemLongClick,
     )
-}
-
-/**
- * One compact "More lists" row at the end of the Anime / Asian Drama overview (owner-approved, Dec 14 17:56 ET): the
- * full lists that have no shelf heading of their own. Labels are plain pills; each opens its full list.
- */
-@Composable
-private fun MoreListsRow(lists: List<Pair<String, Int>>, open: (Int) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-        if (com.nuvio.app.mugi.mugiOn()) com.nuvio.app.mugi.MugiRowHeader("More lists", null, 16.dp, null) else Text(
-            "More lists",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(horizontal = 16.dp),
-        )
-        Spacer(Modifier.height(8.dp))
-        androidx.compose.foundation.lazy.LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(lists.size) { i ->
-                val (label, index) = lists[i]
-                Text(
-                    label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                        .clickable(onClickLabel = "Open $label") { open(index) }
-                        .padding(horizontal = 14.dp, vertical = 9.dp),
-                )
-            }
-        }
-    }
 }
 
 @Composable
@@ -1034,12 +1007,29 @@ private fun OverviewColumn(
     onCatalogClick: ((HomeCatalogSection) -> Unit)?,
     spotlight: (@Composable () -> Unit)? = null,
     because: (@Composable () -> Unit)? = null,
-    moreLists: (@Composable () -> Unit)? = null,
+    own: List<Pair<String, List<AniDramaItem>>> = emptyList(),
+    ownReady: Boolean = true,
     shelves: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
 ) {
     val homeState by HomeRepository.uiState.collectAsStateWithLifecycle()
     val keepOnHome by AniDramaBridge.keepRowsOnHome.collectAsStateWithLifecycle()
-    val addonSections = remember(homeState.sections, region) { AniDramaRows.sectionsFor(region, homeState.sections) }
+    val settings by com.nuvio.app.features.home.HomeCatalogSettingsRepository.uiState.collectAsStateWithLifecycle()
+    val pinned = remember(settings.items) { settings.items.filter { it.pinned }.mapTo(HashSet()) { it.key } }
+    val hideRepeats by RepeatRows.on.collectAsStateWithLifecycle()
+    val shownAnyway by RepeatRows.shownAnyway.collectAsStateWithLifecycle()
+    // the add-on rows (last on the page) wait a moment for the rows they're compared with, so none shows up and goes again
+    var waited by remember(region) { mutableStateOf(false) }
+    LaunchedEffect(region) { kotlinx.coroutines.delay(4_000); waited = true }
+    val ready = ownReady || waited || !hideRepeats
+    val page = remember(region) { RowRepeats.Page() }
+    val split = remember(homeState.sections, homeState.isLoading, region, own, pinned, hideRepeats, shownAnyway, ready) {
+        if (hideRepeats && ready) AniDramaRows.splitFor(page, homeState.isLoading, region, homeState.sections, own, pinned + shownAnyway.keys) else null
+    }
+    val addonSections = remember(split, homeState.sections, region, ready) {
+        if (!ready) emptyList() else split?.kept ?: AniDramaRows.sectionsFor(region, homeState.sections)
+    }
+    val repeats = remember(split) { split?.hiddenRows().orEmpty() }
+    androidx.compose.runtime.SideEffect { RepeatRows.report("anidrama", repeats) }
     val topHeader = LocalAniTopHeader.current
 
     val overviewListState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -1100,8 +1090,8 @@ private fun OverviewColumn(
                 )
             }
         }
-        if (moreLists != null) item(key = "more-lists") { moreLists() }
-        item(key = "keep-on-home") {
+        // only with add-on rows to talk about
+        if (addonSections.isNotEmpty() || repeats.isNotEmpty()) item(key = "keep-on-home") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1129,6 +1119,7 @@ private fun OverviewColumn(
             }
         }
     }
+    com.nuvio.app.mugi.RepeatRowsHost(count = repeats.size, loading = homeState.isLoading)
 }
 
 /** Poster grid that keeps loading as you scroll, with an optional title/back row and header. */

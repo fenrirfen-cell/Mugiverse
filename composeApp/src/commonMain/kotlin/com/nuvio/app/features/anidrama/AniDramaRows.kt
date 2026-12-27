@@ -2,7 +2,11 @@ package com.nuvio.app.features.anidrama
 
 import com.nuvio.app.features.home.HomeCatalogSection
 import com.nuvio.app.features.home.HomeUiState
+import com.nuvio.app.features.home.RowRepeats
+import com.nuvio.app.features.home.RowTitle
+import com.nuvio.app.features.home.RowToCompare
 import com.nuvio.app.features.home.stableKey
+import com.nuvio.app.features.home.toCompare
 
 /**
  * Decides which add-on rows on Home are anime or Asian-drama rows. Those rows move into the
@@ -59,6 +63,16 @@ object AniDramaRows {
     /** Home rows that belong to [region]. */
     fun sectionsFor(region: AniDramaRegion, sections: List<HomeCatalogSection>): List<HomeCatalogSection> =
         sections.filter { regionOf(it) == region }
+
+    /** Add-on rows of [region] that aren't already on the page, in [above] (MugiVerse's own rows) or in an earlier add-on row. */
+    fun splitFor(
+        page: RowRepeats.Page, loading: Boolean,
+        region: AniDramaRegion, sections: List<HomeCatalogSection>, above: List<Pair<String, List<AniDramaItem>>>, keep: Set<String> = emptySet(),
+    ): RowRepeats.Split<HomeCatalogSection> = page.split(
+        sectionsFor(region, sections).map { it.toCompare(keep) },
+        above.map { (title, items) -> RowToCompare(title, title, items.take(20).map { RowTitle(it.matchIds, it.title, it.year?.take(4)?.toIntOrNull(), null) }) },
+        choices = listOf(region, keep, above.map { it.first }), loading = loading,
+    ) { it.key }
 
     /**
      * Home without the moved rows. Hero banner items that only came from moved rows are dropped

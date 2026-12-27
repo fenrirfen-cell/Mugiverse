@@ -2,7 +2,10 @@ package com.nuvio.app.readmode
 
 import com.nuvio.app.features.home.HomeCatalogSection
 import com.nuvio.app.features.home.HomeUiState
+import com.nuvio.app.features.home.RowRepeats
+import com.nuvio.app.features.home.hiddenRows
 import com.nuvio.app.features.home.stableKey
+import com.nuvio.app.features.home.toCompare
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -92,28 +95,14 @@ object FenrirHomeFilter {
         return langs.size >= 3 && langs.count { it.startsWith("es") || it.startsWith("spa") || it.startsWith("pt") || it.startsWith("por") } * 2 > langs.size
     }
 
-    private fun norm(t: String) = t.lowercase().replace(Regex("[^a-z0-9áéíóúñ]+"), " ").trim()
+    class Filtered(val state: HomeUiState, val hidden: List<com.nuvio.app.features.home.HiddenRow>)
 
-    fun apply(state: HomeUiState): HomeUiState {
-        val kept = mutableListOf<HomeCatalogSection>()
-        // Fenrir: add-ons use different IDs for the same title (IMDb vs TMDB), so also match by name.
-        fun ids(s: HomeCatalogSection) = s.items.take(20).map { it.stableKey() }.toSet()
-        fun names(s: HomeCatalogSection) = s.items.take(20).map { "${it.type}:${norm(it.name)}" }.filter { it.length > 6 }.toSet()
-        fun overlap(a: Set<String>, b: Set<String>) =
-            if (a.isEmpty() || b.isEmpty()) 0.0 else a.intersect(b).size.toDouble() / minOf(a.size, b.size)
-        for (section in state.sections) {
-            val keys = ids(section)
-            val titles = names(section)
-            val dupe = kept.any { other ->
-                val shared = maxOf(overlap(keys, ids(other)), overlap(titles, names(other)))
-                val sameName = norm(other.title) == norm(section.title) && other.target.contentType == section.target.contentType
-                (sameName && (shared >= 0.4 || keys.isEmpty())) || shared >= 0.8
-            }
-            if (!dupe) kept += section
-        }
-        if (kept.size == state.sections.size) return state
-        val keptKeys = kept.flatMapTo(HashSet()) { s -> s.items.map { it.stableKey() } }
+    /** Rows that only repeat one above them are skipped, whichever add-on they came from; [keep] ones always stay. */
+    fun apply(state: HomeUiState, keep: Set<String> = emptySet(), page: RowRepeats.Page = RowRepeats.Page()): Filtered {
+        val split = page.split(state.sections.map { it.toCompare(keep) }, emptyList(), keep, state.isLoading) { it.key }
+        if (split.hidden.isEmpty()) return Filtered(state, emptyList())
+        val keptKeys = split.kept.flatMapTo(HashSet()) { s -> s.items.map { it.stableKey() } }
         val hero = state.heroItems.filter { it.stableKey() in keptKeys }.ifEmpty { state.heroItems }
-        return state.copy(sections = kept, heroItems = hero)
+        return Filtered(state.copy(sections = split.kept, heroItems = hero), split.hiddenRows())
     }
 }

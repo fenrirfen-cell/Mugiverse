@@ -1356,8 +1356,8 @@ def catalog_checks(f):
             time.sleep(1); shot(f, "06d_pinned_tab")
             tap_text("All", exact=False); time.sleep(1)
         # jump to each catalog in turn; log where its heading lands (should sit just under the slim bar)
-        skip = ("Catalogs", "All", "Pinned", "Hidden", "Search catalogs…", "Manage catalog order", "Done")
-        names = [t for t, d, x, y in nodes() if t and t not in skip and not t.startswith("Pinned") and not t.startswith("Hidden")]
+        skip = ("Catalogs", "All", "Pinned", "Hidden", "Search catalogs…", "Manage catalog order", "Done", "Repeats")
+        names = [t for t, d, x, y in nodes() if t and t not in skip and not t.isdigit() and not t.startswith("Pinned") and not t.startswith("Hidden")]
         adb("shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
         for k, name in enumerate(names[:4]):
             if not tap_text("Catalogs", exact=True):

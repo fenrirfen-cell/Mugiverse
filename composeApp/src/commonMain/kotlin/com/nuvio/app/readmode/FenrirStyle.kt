@@ -257,9 +257,8 @@ fun FenrirModePill(
 ) {
     var open by remember { mutableStateOf(false) }
     // Fenrir: a new app version shows as a red dot here, with Update at the top of the menu.
-    val updaterFlow = FenrirPullRefresh.updaterState
-    val updater = updaterFlow?.collectAsStateWithLifecycle()?.value
-    val update = updater?.update?.takeIf { updater.showDialog }
+    val updater = FenrirAppUpdates.controller.uiState.collectAsStateWithLifecycle().value
+    val update = updater.update?.takeIf { updater.showDialog }
     val label = when (selected) {
         FenrirMode.Watch -> ReadModeBridge.watchLabel
         FenrirMode.AniDrama -> "Ani-drama"
@@ -315,7 +314,7 @@ fun FenrirModePill(
                 Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.32f), Color.White.copy(alpha = 0.05f), Color.White.copy(alpha = 0.12f))),
             ),
         ) {
-            if (update != null && updater != null) {
+            if (update != null) {
                 val red = Color(0xFFFF4D57)
                 val ready = updater.downloadedApkPath != null
                 Row(
@@ -457,8 +456,7 @@ fun FenrirNavigationBar(items: List<FenrirNavItem>, modifier: Modifier = Modifie
  */
 @Composable
 fun FenrirUpdateButton(hazeState: HazeState? = null): Boolean {
-    val flow = FenrirPullRefresh.updaterState ?: return false
-    val state by flow.collectAsStateWithLifecycle()
+    val state by FenrirAppUpdates.controller.uiState.collectAsStateWithLifecycle()
     val update = state.update
     if (!state.showDialog || update == null) return false
     val red = Color(0xFFFF4D57)

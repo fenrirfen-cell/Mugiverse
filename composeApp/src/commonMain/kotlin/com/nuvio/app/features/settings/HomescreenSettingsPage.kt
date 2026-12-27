@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -118,6 +119,17 @@ internal fun LazyListScope.homescreenSettingsContent(
                     isTablet = isTablet,
                     onCheckedChange = HomeCatalogSettingsRepository::setHideUnreleasedContent,
                 )
+                if (com.nuvio.app.readmode.ReadModeBridge.isAvailable) {
+                    val hideRepeats by com.nuvio.app.features.home.RepeatRows.on.collectAsState()
+                    SettingsGroupDivider(isTablet = isTablet)
+                    SettingsSwitchRow(
+                        title = "Hide repeat rows",
+                        description = "Keeps the first row, hides the copies",
+                        checked = hideRepeats,
+                        isTablet = isTablet,
+                        onCheckedChange = com.nuvio.app.features.home.RepeatRows::setOn,
+                    )
+                }
             }
         }
     }

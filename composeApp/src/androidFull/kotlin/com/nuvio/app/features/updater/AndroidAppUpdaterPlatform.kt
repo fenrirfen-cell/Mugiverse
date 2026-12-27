@@ -78,9 +78,6 @@ object AndroidAppUpdaterPlatform {
             val safeName = assetName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
             val destination = File(File(context.cacheDir, "updates"), safeName)
             destination.parentFile?.mkdirs()
-            if (destination.exists()) {
-                destination.delete()
-            }
 
             val request = Request.Builder()
                 .url(assetUrl)
@@ -93,6 +90,10 @@ object AndroidAppUpdaterPlatform {
 
                 val body = response.body ?: error(runBlocking { getString(Res.string.updates_empty_download_body) })
                 val totalBytes = body.contentLength().takeIf { it > 0L }
+                // already here in full (downloaded ahead, or before a failed install): don't fetch it twice
+                val whole = totalBytes != null && destination.length() == totalBytes &&
+                    context.packageManager.getPackageArchiveInfo(destination.absolutePath, 0) != null
+                if (whole) return@use
                 body.byteStream().use { input ->
                     FileOutputStream(destination).use { output ->
                         val buffer = ByteArray(DEFAULT_BUFFER_SIZE)

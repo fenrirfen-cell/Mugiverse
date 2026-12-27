@@ -344,15 +344,27 @@ fun MugiLogoWithRibbon(mode: MugiMode, logo: Painter, dropdown: Boolean = false)
 @Composable
 private fun MugiBell(narrow: Boolean = false, compact: Boolean = false, width: androidx.compose.ui.unit.Dp? = null) {
     var open by remember { mutableStateOf(false) }
-    val updater = com.nuvio.app.readmode.FenrirPullRefresh.updaterState?.collectAsStateWithLifecycle()?.value
-    val update = updater?.update?.takeIf { updater.showDialog }
+    // straight from the updater: the hook for the Library is set after this is first drawn, so it could be missed until
+    // you went to another world and back
+    val updater = com.nuvio.app.readmode.FenrirAppUpdates.controller.uiState.collectAsStateWithLifecycle().value
+    // the cross only takes the red dot away: the version stays listed here, so "all caught up" is always true
+    val update = updater.update
     // owner Dec 20: CloudStream plugin / Aniyomi extension updates show in Alerts too
     val pluginHosts = remember { com.nuvio.app.readmode.FenrirPlugins.all }
     val pluginStates = pluginHosts.map { it.state.collectAsStateWithLifecycle().value }
     val pluginUpdates = remember(pluginStates) { pluginHosts.sumOf { it.updates.size } }
     val updating by com.nuvio.app.readmode.FenrirPluginUpdates.progress.collectAsStateWithLifecycle()
+    // back in the app after a while; and when you open Alerts, or your plugins just finished updating
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        com.nuvio.app.readmode.FenrirAppUpdates.onResume()
+        onPauseOrDispose { }
+    }
+    val pluginsDone = updating?.running == false
+    androidx.compose.runtime.LaunchedEffect(open, pluginsDone) {
+        if (open) com.nuvio.app.readmode.FenrirAppUpdates.checkIfOld(if (pluginsDone) 60_000L else 3 * 60_000L)
+    }
     Box {
-        MugiHeaderTile("Alerts", narrow, compact = compact, width = width, onClick = { open = true }, badge = update != null || pluginUpdates > 0) {
+        MugiHeaderTile("Alerts", narrow, compact = compact, width = width, onClick = { open = true }, badge = (update != null && updater.showDialog) || pluginUpdates > 0) {
             if (MugiAppStyle.modern) Icon(Icons.Outlined.Notifications, contentDescription = null, tint = MugiModern.Text, modifier = Modifier.size(24.dp))
             else Icon(Icons.Rounded.Notifications, contentDescription = null, tint = Color(0xFFF2C14E), modifier = Modifier.size(30.dp))
         }
@@ -364,7 +376,7 @@ private fun MugiBell(narrow: Boolean = false, compact: Boolean = false, width: a
             containerColor = if (MugiAppStyle.modern) MugiGlass.Panel else Color(0xFF0E1822),
             border = if (MugiAppStyle.modern) BorderStroke(1.dp, MugiGlass.Edge) else BorderStroke(1.dp, MugiPalette.Gold),
         ) {
-            if (update != null && updater != null) {
+            if (update != null) {
                 val ready = updater.downloadedApkPath != null
                 Row(
                     Modifier
@@ -373,9 +385,9 @@ private fun MugiBell(narrow: Boolean = false, compact: Boolean = false, width: a
                         .clickable(enabled = !updater.isDownloading) {
                             if (ready) {
                                 open = false
-                                com.nuvio.app.readmode.FenrirPullRefresh.installUpdate?.invoke()
+                                com.nuvio.app.readmode.FenrirAppUpdates.controller.installDownloadedUpdate()
                             } else {
-                                com.nuvio.app.readmode.FenrirPullRefresh.downloadUpdate?.invoke()
+                                com.nuvio.app.readmode.FenrirAppUpdates.controller.downloadUpdate()
                             }
                         }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -395,10 +407,10 @@ private fun MugiBell(narrow: Boolean = false, compact: Boolean = false, width: a
                         )
                         Text(if (ready) "Ready to install" else "New version ready", color = MugiPalette.Muted, fontSize = 11.sp, maxLines = 1)
                     }
-                    if (!updater.isDownloading) {
+                    if (!updater.isDownloading && updater.showDialog) {
                         Text(
                             "✕", color = MugiPalette.Muted, fontSize = 13.sp,
-                            modifier = Modifier.clip(CircleShape).clickable { open = false; com.nuvio.app.readmode.FenrirPullRefresh.dismissUpdate?.invoke() }.padding(6.dp),
+                            modifier = Modifier.clip(CircleShape).clickable { open = false; com.nuvio.app.readmode.FenrirAppUpdates.controller.dismissDialog() }.padding(6.dp),
                         )
                     }
                 }
@@ -421,13 +433,22 @@ private fun MugiBell(narrow: Boolean = false, compact: Boolean = false, width: a
                             run?.title ?: if (pluginUpdates == 1) "1 plugin update" else "$pluginUpdates plugin updates",
                             color = MugiPalette.Ivory, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = if (run == null) 1 else 2,
                         )
-                        Text(run?.hint ?: "Tap to update now", color = MugiPalette.Muted, fontSize = 11.sp, maxLines = 3)
+                        // "all caught up" is only true when there's no new MugiVerse either
+                        val pluginsFine = run != null && !run.running && run.failed.isEmpty()
+                        Text(
+                            when {
+                                pluginsFine && update != null -> "MugiVerse has an update too, just above"
+                                pluginsFine && updater.isChecking -> "Checking for a MugiVerse update"
+                                pluginsFine && updater.checkFailed -> "Your plugins are fine. Couldn't check for a MugiVerse update"
+                                else -> run?.hint ?: "Tap to update now"
+                            },
+                            color = MugiPalette.Muted, fontSize = 11.sp, maxLines = 3)
                     }
                 }
             }
             if (update == null && pluginUpdates <= 0 && run == null) {
                 Text(
-                    "You're all caught up",
+                    if (updater.isChecking) "Checking for updates" else if (updater.checkFailed) "Couldn't check for updates. Try again in a moment" else "You're all caught up",
                     color = MugiPalette.Muted,
                     fontSize = 14.sp,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
