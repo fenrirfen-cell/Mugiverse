@@ -92,6 +92,8 @@ var want=1,held=false,back=1,rateOk=true,seekOk=true,cur=null,tries=0,greeted=fa
 function say(m){try{door.postMessage(m)}catch(x){}}
 function box(v){return v.getBoundingClientRect()}
 // the real player: not a live stream, not a small preview
+// the site took the video away, or keeps its page hidden behind the new one
+function away(){return !cur||!cur.isConnected||!box(cur).width}
 function real(v){if(!v||!v.isConnected||!(v.duration>0)||v.duration===Infinity)return false;var r=box(v);return r.width>=innerWidth*.35&&r.height>=120&&r.bottom>0&&r.top<innerHeight}
 function deep(root,out){[].slice.call(root.querySelectorAll('*')).forEach(function(e){if(e.tagName==='VIDEO')out.push(e);if(e.shadowRoot)deep(e.shadowRoot,out)});return out}
 function find(x,y){var l=[].slice.call(document.querySelectorAll('video'));if(!l.length)l=deep(document,[]);
@@ -127,10 +129,19 @@ function lay(v){undo();node=v;var r=box(v);
   if(s.willChange&&s.willChange!=='auto')f['will-change']='auto';if(s.containerType&&s.containerType!=='normal')f['container-type']='normal';if(s.zIndex!=='auto')f['z-index']=Z;put(p,f)}
  all.forEach(function(e){put(e,{width:'100%',height:'100%','max-width':'none','max-height':'none','min-width':'0px','min-height':'0px',margin:'0px',padding:'0px','border-width':'0px','border-radius':'0px','aspect-ratio':'auto','box-sizing':'border-box',transform:'none',translate:'none',position:e===c?'fixed':'absolute',left:'0px',top:'0px',right:'0px',bottom:'0px'})});
  put(c,{'z-index':Z,'background-color':'rgb(0, 0, 0)'});if(v.tagName==='VIDEO')put(v,{'object-fit':'contain'})}
+// while it fills the screen a dark sheet lies between the player and the page: when the site takes its player away for the
+// next episode, you wait on black instead of seeing the site jump by (owner, Dec 27)
+var dark=null,noDark=false;
+function cover(on){if(noDark)return;if(!on){if(dark)dark.remove();dark=null;return}if(dark&&dark.isConnected)return;var N='http://www.w3.org/2000/svg',g=document.createElementNS(N,'svg'),c=document.createElementNS(N,'circle');
+ dark=document.createElement('div');dark.setAttribute('data-mugidark','');dark.style.cssText='all:initial;position:fixed!important;left:0;top:0;right:0;bottom:0;z-index:1999999998!important;background:#000!important;display:flex!important;align-items:center;justify-content:center';
+ g.setAttribute('viewBox','0 0 24 24');g.style.cssText='width:40px;height:40px;fill:none;stroke:#fff;stroke-width:2.4;stroke-linecap:round;opacity:0';c.setAttribute('cx','12');c.setAttribute('cy','12');c.setAttribute('r','9');c.setAttribute('stroke-dasharray','38 60');g.appendChild(c);dark.appendChild(g);
+ (document.documentElement||document.body).appendChild(dark);try{g.animate([{transform:'rotate(0deg)'},{transform:'rotate(360deg)'}],{duration:900,iterations:Infinity})}catch(x){}g.style.opacity='.85'}
+// on a page that is built in layers it could end up over the video: then it goes away for good
+function peek(){if(!dark||!node||!node.isConnected)return;var r=box(node);if(r.width<innerWidth*.5||r.height<innerHeight*.4)return;if(dark.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))){dark.remove();dark=null;noDark=true}}
 function intact(){return node&&node.isConnected&&kept.every(function(k){return k[0].isConnected&&k[0].style.getPropertyValue(k[1])===k[4]})}
 function tellUp(on){if(window.parent!==window)try{window.parent.postMessage('@DOOR@:'+on,'*')}catch(x){}}
-function grow(v){if(!full||!v)return;if(!big||node!==v||!intact())lay(v);if(!big){big=true;say('full:1');mine()}tellUp(1)}
-function shrink(){over=0;asked=false;if(!document.fullscreenElement)drop();undo();if(big){big=false;say('full:0');tellUp(0)}}
+function grow(v){if(!full||!v)return;cover(1);if(!big||node!==v||!intact())lay(v);if(!big){big=true;say('full:1');mine()}peek();tellUp(1)}
+function shrink(){over=0;asked=false;cover(0);if(!document.fullscreenElement)drop();undo();if(big){big=false;say('full:0');tellUp(0)}}
 // the video is in a frame of the page: then the frame has to grow too
 addEventListener('message',function(e){if(e.data!=='@DOOR@:1'&&e.data!=='@DOOR@:0')return;e.stopImmediatePropagation();
  var f=[].slice.call(document.querySelectorAll('iframe')).filter(function(x){return x.contentWindow===e.source})[0];if(!f)return;
@@ -143,7 +154,7 @@ function time(v){if(!v||!(v.duration>0)||v.duration===Infinity)return;var m=Math
 ['timeupdate','seeked','durationchange'].forEach(function(n){document.addEventListener(n,function(e){if(e.target===cur)time(cur)},true)});
 function state(v){if(!here){here=true;say('here:1')}var p=v.paused||v.ended?'0':'1';if(p!==told){told=p;say('play:'+p)}time(v);if(v===cur&&!v.paused&&!v.ended)grow(v)}
 setInterval(function(){if(document.hidden||!cur)return;var h=real(cur);if(h!==here){here=h;say('here:'+(h?1:0))}if(h)state(cur);
- if(big){if(h&&!cur.ended){over=0;grow(cur)}else if(++over>2)shrink()}},1000);
+ if(big){if(h&&!cur.ended){over=0;grow(cur)}else if(++over>(away()?7:2))shrink()}},1000);
 // racing forward or back: about 12 seconds for every second you hold, one jump at a time so the player keeps up
 var scan=0,from=0,goal=0,quiet=false,last=0;
 function ends(v){return [v.seekable.start(0),v.seekable.end(v.seekable.length-1)-.3]}
@@ -186,7 +197,9 @@ function style(){if(styled)return;var s=new CSSStyleSheet();s.replaceSync('[data
 // the site's own list of episodes, by number: "Episode 7", or a link with just the number. Only one list, not other shows
 var eps=null,epsAt=0,wish=0,wasV=null,wasSrc='';
 function epOf(e){var t=(e.getAttribute('title')||e.getAttribute('aria-label')||e.textContent||'').trim(),m;if(t.length>24)return 0;m=t.match(/^(?:episode|ep|e)\W{0,2}0*(\d{1,4})$/i);if(!m&&/ep/i.test(e.getAttribute('href')||''))m=t.match(/^0*(\d{1,4})$/);return m?+m[1]:0}
-function epList(){var all=[].slice.call(document.querySelectorAll('li,a,button,[role=listitem],[role=button],summary')).filter(function(e){return(!panel||!panel.contains(e))&&epOf(e)}),best=null,most=1;
+// a site can keep the page of the show before this one, hidden: its longer list won, and Next went to that show (owner, Dec 27)
+function hiddenIn(m){return function h(e){if(!e||e===document.documentElement)return false;if(m.has(e))return m.get(e);var x=getComputedStyle(e).display==='none'||h(e.parentElement);m.set(e,x);return x}}
+function epList(){var off=hiddenIn(new Map()),all=[].slice.call(document.querySelectorAll('li,a,button,[role=listitem],[role=button],summary')).filter(function(e){return(!panel||!panel.contains(e))&&epOf(e)&&!off(e)}),best=null,most=1;
  function inside(p){return all.filter(function(e){return p.contains(e)})}
  function many(l){var o={},n=0;l.forEach(function(e){var k=epOf(e);if(!o[k]){o[k]=e;n++}});return{of:o,n:n}}
  var seen=[];all.forEach(function(e){for(var p=e.parentElement,i=0;p&&i<2;p=p.parentElement,i++)if(seen.indexOf(p)<0&&p!==document.body&&!p.querySelector('video')){seen.push(p);var n=many(inside(p)).n;if(n>most){most=n;best=p}}});
@@ -252,7 +265,7 @@ function fill(){if(!panel||!cur)return;function put2(e,k,x){if(e[k]!==x)e[k]=x}v
 function leave(on){gone=on;if(whole&&panel){if(on){open=false;menu();whole.setAttribute('data-mugiaway','')}else whole.removeAttribute('data-mugiaway')}}
 function drop(){if(watch){watch.disconnect();watch=null}if(whole){whole.removeAttribute('data-mugiaway');whole.removeAttribute('data-mugistay')}if(row){row.removeAttribute('data-mugirow');if(row.getAttribute('data-mugipos')){row.style.removeProperty('position');row.removeAttribute('data-mugipos')}}if(panel)panel.remove();row=line=whole=panel=null;open=false}
 function mine(){var v=cur&&cur.isConnected&&real(cur)?cur:null,fe=document.fullscreenElement,on=v&&(big||(fe&&fe!==v)),n=0;
- if(row&&(!on||!row.isConnected||!line.isConnected||(fe&&!fe.contains(row))))drop();
+ if(row&&(!on||!row.isConnected||!row.offsetWidth||!line.isConnected||(fe&&!fe.contains(row))))drop();
  if(v){var l=line||lineOf(v);n=l||v.controls?1:0;
   if(on&&!row&&l){var w=rowOf(v,l);if(w&&(!fe||fe.contains(w))&&document.adoptedStyleSheets){try{style();row=w;line=l;whole=l;while(whole.parentElement&&!whole.contains(row))whole=whole.parentElement;if(whole.contains(v))whole=row;
     if(getComputedStyle(row).position==='static'){row.style.setProperty('position','relative','important');row.setAttribute('data-mugipos','1')}

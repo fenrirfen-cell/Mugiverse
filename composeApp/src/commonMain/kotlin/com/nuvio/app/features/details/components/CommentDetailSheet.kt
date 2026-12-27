@@ -207,7 +207,7 @@ fun CommentDetailSheet(
                         )
                     }
                     Text(
-                        text = stringResource(Res.string.detail_comments_likes, comment.likes),
+                        text = if (comment.fromAniList) "${comment.likes} found helpful" else stringResource(Res.string.detail_comments_likes, comment.likes),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

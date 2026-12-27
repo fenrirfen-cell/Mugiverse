@@ -5,6 +5,7 @@ import com.nuvio.app.features.addons.httpGetText
 import com.nuvio.app.features.addons.httpPostJson
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
@@ -45,6 +46,10 @@ internal object AnimeRepository {
         latestCache = null
         scheduleCache.clear()
         dubbedMalIds = null
+        moreCache = emptyMap()
+        firstAnswers = null
+        firstFailedAt = 0L
+        recommendedCache.clear()
     }
 
     suspend fun dubbedIds(): Set<Int> = dubMutex.withLock {
@@ -67,7 +72,7 @@ internal object AnimeRepository {
         // Fenrir: fetch the dub list alongside the page instead of after it.
         val (fetched, dubbed) = coroutineScope {
             val dub = async { dubbedIds() }
-            AniListClient.page(query, page, PER_PAGE) to dub.await()
+            (if (page == 1 && query in firstRows) firstRow(query) else AniListClient.page(query, page, PER_PAGE)) to dub.await()
         }
         val (media, hasMore) = fetched ?: return null
         mapIds(media.map { it.id })
@@ -90,6 +95,69 @@ internal object AnimeRepository {
     }
 
     private const val PER_PAGE = 30
+
+    /** The rows you see first on the Anime page: one request for all five instead of five. */
+    private val firstRows = listOf(
+        AniListClient.MediaQuery(sort = "TRENDING_DESC", status = "RELEASING"),
+        AniListClient.MediaQuery(sort = "POPULARITY_DESC", status = "RELEASING"),
+        AniListClient.MediaQuery(sort = "POPULARITY_DESC", status = "NOT_YET_RELEASED"),
+        AniListClient.MediaQuery(sort = "SCORE_DESC"),
+        AniListClient.MediaQuery(sort = "POPULARITY_DESC"),
+    )
+    private val firstMutex = Mutex()
+    private var firstFailedAt = 0L
+    private var firstAnswers: List<Pair<List<AniListMedia>, Boolean>?>? = null
+
+    private suspend fun firstRow(query: AniListClient.MediaQuery): Pair<List<AniListMedia>, Boolean>? {
+        val together = firstMutex.withLock {
+            // it just failed for the row before this one: no use asking again right away
+            if (firstAnswers == null && AniDramaTime.nowEpochMs() - firstFailedAt > 60_000L) {
+                val all = AniListClient.lists(firstRows.map { q -> "sort: [${q.sort}]" + (q.status?.let { ", status: $it" } ?: "") }, PER_PAGE)
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                if (all.any { it != null }) firstAnswers = all else firstFailedAt = AniDramaTime.nowEpochMs()
+            }
+            firstAnswers
+        }
+        // the one that's missing is asked for alone
+        return together?.get(firstRows.indexOf(query)) ?: AniListClient.page(query, 1, PER_PAGE)
+    }
+
+    private val moreMutex = Mutex()
+    private var moreCache: Map<AnimeMore, List<AniDramaItem>> = emptyMap()
+    private val recommendedCache = HashMap<Int, List<AniDramaItem>>()
+
+    /** The rows further down the Anime page, all in one request; one that's missing from the answer is asked for alone. */
+    suspend fun more(row: AnimeMore): List<AniDramaItem> = moreMutex.withLock {
+        moreCache[row]?.let { return@withLock it }
+        val rows = AnimeMore.entries
+        val filters = rows.map { it.filter() }
+        val (lists, dubbed) = coroutineScope {
+            val dub = async { dubbedIds() }
+            AniListClient.lists(filters) to dub.await()
+        }
+        val all = rows.indices.mapNotNull { i ->
+            val media = lists[i] ?: if (rows[i] == row) AniListClient.lists(listOf(filters[i])).first() else null
+            media?.let { rows[i] to it.first }
+        }.toMap()
+        mapIds(all.values.flatten().map { it.id })
+        // a show is in one of the two "finished" rows, not in both
+        val starters = all[AnimeMore.Starter].orEmpty().mapTo(HashSet()) { it.id }
+        moreCache = moreCache + all.mapValues { (which, media) ->
+            media.filter { which != AnimeMore.Weekend || it.id !in starters }.map { it.toItem(dubbed, captionFor(it, which.query())) }
+        }
+        moreCache[row].orEmpty()
+    }
+
+    /** For "Because you watched": nothing when AniList has too few. */
+    suspend fun recommended(aniListId: Int): List<AniDramaItem> {
+        recommendedCache[aniListId]?.let { return it }
+        val media = AniListClient.recommended(aniListId) ?: return emptyList()
+        val dubbed = dubbedIds()
+        mapIds(media.map { it.id })
+        val items = media.distinctBy { it.id }.map { it.toItem(dubbed, captionFor(it, AniListClient.MediaQuery(sort = "POPULARITY_DESC"))) }
+        recommendedCache[aniListId] = items
+        return items
+    }
 
     /** Anime matching [text] (AniList search), matched to add-on IDs like the lists. */
     suspend fun search(text: String): List<AniDramaItem>? {
@@ -125,7 +193,8 @@ internal object AnimeRepository {
     suspend fun airingLatest(): AniDramaPage? {
         val today = AniDramaTime.todayIso()
         latestCache?.takeIf { it.first == today }?.let { return it.second }
-        val now = AniDramaTime.nowEpochMs() / 1000
+        // by the quarter of an hour, so that the saved answer can be used again
+        val now = AniDramaTime.nowEpochMs() / 1000 / 900 * 900
         val (airings, dubbed) = coroutineScope {
             val dub = async { dubbedIds() }
             AniListClient.schedule(now - 21L * 24 * 3600, now + 1, maxPages = 20, newestFirst = true) to dub.await()

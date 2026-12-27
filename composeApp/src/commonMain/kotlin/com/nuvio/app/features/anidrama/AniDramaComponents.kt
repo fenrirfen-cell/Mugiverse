@@ -301,7 +301,10 @@ internal fun AniDramaShelf(
     showDubBadge: Boolean = false,
     onSeeAll: (() -> Unit)? = null,
     tileWidth: Dp = 112.dp,
+    /** Only the main row says that it has nothing. */
+    hideWhenEmpty: Boolean = true,
 ) {
+    if (hideWhenEmpty && !loading && items.isEmpty()) return
     Column(modifier = modifier.fillMaxWidth()) {
         if (com.nuvio.app.mugi.mugiOn()) com.nuvio.app.mugi.MugiRowHeader(title, null, 16.dp, onSeeAll) else Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),

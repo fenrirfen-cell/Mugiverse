@@ -2,7 +2,7 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build. Keep it to at most 4 short points (only the first 4 are shown).
 
-- Shorts: a floating bubble switches worlds from right there. Tap it, or hold it, slide to a world and let go. Drag it where you like
-- Shorts: one slim header on every page. The number is your open tabs; Shorts home and Refresh are in the three dots
-- MugiTube: a video that's part of a series has a button with all its parts, and the next part comes first in Up next
-- MugiTube: a tidier page under the video, with bigger comments and the description in its own box
+- Anime, K-, C- and J-Drama have more rows: picks based on what you watched, good ones to start with, romance, crime and more
+- Anime pages show reviews from AniList. You don't need an account
+- Shorts: the website no longer flashes between episodes, and Next stays on the same show
+- K-drama and add-on rows show up faster, and one slow add-on no longer holds up the rest

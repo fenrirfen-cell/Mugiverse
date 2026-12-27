@@ -24,7 +24,6 @@ import kotlinx.serialization.json.JsonPrimitive
  */
 object AtlasUniverseRepository {
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true; explicitNulls = false }
-    private const val ANILIST = "https://graphql.anilist.co"
     private const val TMDB = "https://api.themoviedb.org/3/"
     private const val ID_MAP_URL = "https://arm.haglund.dev/api/v2/ids?include=anilist,kitsu"
 
@@ -108,7 +107,7 @@ object AtlasUniverseRepository {
         val body = json.encodeToString(Req.serializer(), Req(QUERY.trimIndent(), json.parseToJsonElement(vars)))
         val key = "atlasx|anilist|" + (id?.let { "id:$it" } ?: "mal:$idMal")
         val text = aniListPermits.withPermit {
-            AniDramaDiskCache.text(key, 3 * AniDramaDiskCache.DAY, survivesRefresh = true) { httpPostJson(ANILIST, body) }
+            AniDramaDiskCache.text(key, 3 * AniDramaDiskCache.DAY, survivesRefresh = true) { com.nuvio.app.features.anidrama.AniListGate.post(body) }
         }
         return json.decodeFromString<Resp>(text).data?.media
     }

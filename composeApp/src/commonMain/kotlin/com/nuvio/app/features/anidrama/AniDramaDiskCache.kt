@@ -36,15 +36,31 @@ object AniDramaDiskCache {
         return "${h.toULong().toString(16)}-${key.length}"
     }
 
+    /** The last text kept under [key] with [save], however old; null when there is none. */
+    suspend fun saved(key: String): String? =
+        withContext(Dispatchers.Default) { runCatching { read?.invoke(fileKey(key))?.second }.getOrNull() }?.takeIf { it.isNotBlank() }
+
+    /** Is there a copy that [text] would use as it is (with survivesRefresh)? */
+    suspend fun isFresh(key: String, maxAgeMs: Long): Boolean = withContext(Dispatchers.Default) {
+        val (at, body) = runCatching { read?.invoke(fileKey(key)) }.getOrNull() ?: return@withContext false
+        body.isNotBlank() && AniDramaTime.nowEpochMs() - at < maxAgeMs
+    }
+
+    /** Keeps [body] under [key] until the next [save]. */
+    suspend fun save(key: String, body: String) {
+        withContext(Dispatchers.Default) { runCatching { write?.invoke(fileKey(key), body) } }
+    }
+
     /** Saved text for [key] if it's newer than [maxAgeMs]; otherwise [load] it and save it. */
-    suspend fun text(key: String, maxAgeMs: Long, survivesRefresh: Boolean = false, load: suspend () -> String): String {
+    suspend fun text(key: String, maxAgeMs: Long, survivesRefresh: Boolean = false, busy: () -> Boolean = { false }, load: suspend () -> String): String {
         val name = fileKey(key)
         val saved = withContext(Dispatchers.Default) { runCatching { read?.invoke(name) }.getOrNull() }
         val now = AniDramaTime.nowEpochMs()
         if (saved != null) {
             val (savedAt, body) = saved
             val fresh = now - savedAt < maxAgeMs && (survivesRefresh || savedAt >= skipBefore)
-            if (fresh && body.isNotBlank()) return body
+            // an older copy is better than a long wait for the site's next free turn
+            if (body.isNotBlank() && (fresh || busy())) return body
         }
         return try {
             load().also { body ->

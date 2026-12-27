@@ -140,7 +140,7 @@ object TraktCommentsRepository {
         val normalized = meta.type.trim().lowercase()
         return when (normalized) {
             "movie" -> TraktCommentsType.MOVIE
-            "series", "show", "tv" -> TraktCommentsType.SHOW
+            "series", "show", "tv", "anime" -> TraktCommentsType.SHOW
             else -> null
         }
     }
@@ -153,12 +153,16 @@ object TraktCommentsRepository {
             val trimmed = part.trim()
             if (trimmed.startsWith("tt") && trimmed.length >= 7) return trimmed
         }
-        return null
+        return meta.imdbId?.trim()?.takeIf { it.startsWith("tt") && it.length >= 7 }
     }
 
-    private fun resolveTmdbCandidate(meta: MetaDetails): Int? {
-        val id = meta.id.trim()
+    private fun resolveTmdbCandidate(meta: MetaDetails): Int? = tmdbIdIn(meta.id)
+
+    /** Pure (unit-tested). "kitsu:7442" isn't TMDB's 7442: that brought another show's comments (Dec 27). */
+    internal fun tmdbIdIn(metaId: String): Int? {
+        val id = metaId.trim()
         val parts = id.split(":")
+        if (parts.size > 1 && !parts.first().trim().equals("tmdb", ignoreCase = true)) return null
         for (part in parts) {
             val trimmed = part.trim()
             if (!trimmed.startsWith("tt") && trimmed.all { it.isDigit() } && trimmed.isNotEmpty()) {

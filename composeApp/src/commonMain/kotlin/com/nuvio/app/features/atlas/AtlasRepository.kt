@@ -22,6 +22,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 
 /**
  * Builds Atlas "Unexplored" on demand (only when Atlas is opened; never at startup, Home,
@@ -67,7 +71,6 @@ object AtlasRepository {
 
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true; explicitNulls = false }
     private const val TMDB = "https://api.themoviedb.org/3/"
-    private const val ANILIST = "https://graphql.anilist.co"
     private const val MAX_MOVIES = 40
     private const val MAX_SHOWS = 30
     private const val MAX_ANIME = 30
@@ -94,7 +97,7 @@ object AtlasRepository {
             // then, without holding the list back, complete each anime's story (cached answers),
             // so Unexplored, Story Paths and Following all show the same franchise and order
             result.franchises.filter { it.kind == "Anime" && DIRECT_ONLY in it.gaps }.map { it.key }.forEach { key ->
-                if (_state.value.franchises.any { it.key == key }) runCatching { expandAnime(key) }
+                if (_state.value.franchises.any { it.key == key }) runCatching { expandAnime(key, background = true) }
             }
             // TV: community episode orders (TMDB episode groups) for every show, in the background and
             // cached (7 days), so Unexplored, Story Paths and Following all show the same orders
@@ -167,6 +170,7 @@ object AtlasRepository {
 
         val seedsLinked = animeSeeds.filter { !it.id.startsWith("kitsu:") } + linkedKitsu
         AtlasProgressRules.animeEpisodes(items, kitsuMap).let { (a, m) -> animeEps = a; malEps = m }
+        prefetch(seedsLinked.map { it.id })
         val animeFranchises = seedsLinked.map { seed ->
             async {
                 aniListPermits.withPermit {
@@ -292,16 +296,18 @@ object AtlasRepository {
 
     // --------------------------------------------------------------- AniList
 
-    private const val RELATIONS_QUERY = """
-        query (${'$'}id: Int, ${'$'}idMal: Int) {
-          Media(id: ${'$'}id, idMal: ${'$'}idMal, type: ANIME) {
+    private const val RELATIONS_FIELDS = """
             id idMal format status episodes duration title { english romaji } coverImage { large }
             startDate { year month day }
             relations { edges { relationType node {
               id idMal type format status episodes duration isAdult
               title { english romaji } coverImage { large } startDate { year month day }
             } } }
-          }
+    """
+
+    private const val RELATIONS_QUERY = """
+        query (${'$'}id: Int, ${'$'}idMal: Int) {
+          Media(id: ${'$'}id, idMal: ${'$'}idMal, type: ANIME) { $RELATIONS_FIELDS }
         }
     """
 
@@ -388,13 +394,44 @@ object AtlasRepository {
         return out
     }
 
+    private fun mediaKey(kind: String, number: Int) = "atlas|anilist|$kind:$number"
+
+    /**
+     * Fetches the entries that aren't saved yet ten at a time and saves each one, so that [media] finds them: AniList
+     * takes about 15 requests a minute, and a long history had one for every anime (Dec 27). What doesn't come back is
+     * asked for alone, as before.
+     */
+    private suspend fun prefetch(seedIds: List<String>, background: Boolean = true) {
+        for ((kind, argument, field) in listOf(Triple("anilist", "id_in", "id"), Triple("mal", "idMal_in", "idMal"))) {
+            val missing = seedIds.filter { it.startsWith("$kind:") }.mapNotNull { it.split(':').getOrNull(1)?.toIntOrNull() }.distinct()
+                .filter { !AniDramaDiskCache.isFresh(mediaKey(kind, it), 3 * AniDramaDiskCache.DAY) }
+            if (missing.size < 2) continue
+            for (some in missing.chunked(10)) {
+                val query = "query { Page(perPage: 50) { media($argument: [${some.joinToString()}], type: ANIME) { $RELATIONS_FIELDS } } }"
+                try {
+                    val body = json.encodeToString(AniListRequest.serializer(), AniListRequest(query, JsonObject(emptyMap())))
+                    val answer = json.parseToJsonElement(com.nuvio.app.features.anidrama.AniListGate.post(body, background)) as? JsonObject
+                    val list = ((answer?.get("data") as? JsonObject)?.get("Page") as? JsonObject)?.get("media") as? JsonArray
+                    list.orEmpty().forEach { entry ->
+                        val number = ((entry as? JsonObject)?.get(field) as? JsonPrimitive)?.intOrNull ?: return@forEach
+                        if (number in some) AniDramaDiskCache.save(mediaKey(kind, number), JsonObject(mapOf("data" to JsonObject(mapOf("Media" to entry)))).toString())
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    return // each one alone
+                }
+            }
+        }
+    }
+
     /** One AniList entry with its relations ("anilist:N" or "mal:N"), through the shared cache. */
-    private suspend fun media(seedId: String): AniMedia? {
+    private suspend fun media(seedId: String, background: Boolean = true): AniMedia? {
         val parts = seedId.split(':')
         val num = parts.getOrNull(1)?.toIntOrNull() ?: return null
         val vars = if (parts[0] == "anilist") """{"id":$num}""" else """{"idMal":$num}"""
         val body = json.encodeToString(AniListRequest.serializer(), AniListRequest(RELATIONS_QUERY.trimIndent(), json.parseToJsonElement(vars)))
-        val text = AniDramaDiskCache.text("atlas|anilist|${parts[0]}:$num", 3 * AniDramaDiskCache.DAY, survivesRefresh = true) { httpPostJson(ANILIST, body) }
+        val text = AniDramaDiskCache.text(mediaKey(parts[0], num), 3 * AniDramaDiskCache.DAY, survivesRefresh = true) { com.nuvio.app.features.anidrama.AniListGate.post(body, background) }
         return json.decodeFromString<AniListResponse>(text).data?.media
     }
 
@@ -404,7 +441,7 @@ object AtlasRepository {
      * spin-offs, alternate versions and recaps of those entries as extras. Links are AniList's own;
      * nothing is inferred. The order shown stays release order.
      */
-    suspend fun expandAnime(franchiseKey: String) {
+    suspend fun expandAnime(franchiseKey: String, background: Boolean = false) {
         val f = _state.value.franchises.firstOrNull { it.key == franchiseKey && it.kind == "Anime" } ?: return
         if (DIRECT_ONLY !in f.gaps || franchiseKey in _state.value.expanding) return
         val start = franchiseKey.removePrefix("anilist:").toIntOrNull() ?: return
@@ -419,7 +456,9 @@ object AtlasRepository {
                 if (visited.size >= MAX_PATH) { capped = true; break }
                 val id = queue.removeFirst()
                 if (id in visited) continue
-                val m = aniListPermits.withPermit { runCatching { media("anilist:$id") }.getOrNull() }
+                if (queue.isNotEmpty()) prefetch((queue + id).filter { it !in visited }.map { "anilist:$it" }, background)
+                // a path you opened doesn't wait behind the ones Atlas is filling in by itself
+                val m = if (background) aniListPermits.withPermit { runCatching { media("anilist:$id") }.getOrNull() } else runCatching { media("anilist:$id", background = false) }.getOrNull()
                 if (m == null) { failed = true; continue }
                 visited[id] = m
                 m.relations?.edges.orEmpty()

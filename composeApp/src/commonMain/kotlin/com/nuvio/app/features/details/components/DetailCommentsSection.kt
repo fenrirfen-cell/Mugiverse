@@ -72,7 +72,7 @@ fun DetailCommentsSection(
 
     Column(modifier = modifier.fillMaxWidth()) {
         if (showHeader) {
-            CommentsHeader()
+            CommentsHeader(aniList = comments.firstOrNull()?.fromAniList == true)
             Spacer(modifier = Modifier.height(12.dp))
         }
 
@@ -149,19 +149,28 @@ fun DetailCommentsSection(
 }
 
 @Composable
-private fun CommentsHeader() {
+private fun CommentsHeader(aniList: Boolean) {
     BoxWithConstraints {
         val isTablet = maxWidth >= 720.dp
         val titleSize = if (isTablet) 22.sp else 20.sp
 
-        Text(
-            text = stringResource(Res.string.detail_comments_title),
-            style = MaterialTheme.typography.titleLarge.copy(
-                fontSize = titleSize,
-                fontWeight = FontWeight.SemiBold,
-            ),
-            color = MaterialTheme.colorScheme.onBackground,
-        )
+        Row(Modifier.fillMaxWidth()) {
+            Text(
+                text = if (aniList) "Reviews" else stringResource(Res.string.detail_comments_title),
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontSize = titleSize,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.weight(1f).alignByBaseline(),
+            )
+            if (aniList) Text(
+                text = "from AniList",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.alignByBaseline(),
+            )
+        }
     }
 }
 
@@ -176,7 +185,7 @@ private fun CommentCard(
     val bodyText = if (review.hasSpoilerContent) {
         stringResource(Res.string.detail_comments_spoiler_card)
     } else {
-        review.comment
+        review.summary ?: review.comment
     }
 
     BoxWithConstraints {
@@ -235,7 +244,7 @@ private fun CommentCard(
                         )
                     }
                     Text(
-                        text = stringResource(Res.string.detail_comments_likes, review.likes),
+                        text = if (review.fromAniList) "${review.likes} found helpful" else stringResource(Res.string.detail_comments_likes, review.likes),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                         maxLines = 1,

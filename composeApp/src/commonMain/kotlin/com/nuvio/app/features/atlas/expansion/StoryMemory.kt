@@ -342,7 +342,7 @@ internal object StoryMemoryRepository {
         val airing = runCatching {
             json.decodeFromString<AiringResp>(
                 AniDramaDiskCache.text("atlasx|airing|$id", 3 * AniDramaDiskCache.DAY, survivesRefresh = true) {
-                    com.nuvio.app.features.addons.httpPostJson("https://graphql.anilist.co", body)
+                    com.nuvio.app.features.anidrama.AniListGate.post(body)
                 },
             ).data?.media?.airingSchedule?.nodes.orEmpty()
         }.getOrNull() ?: return base.copy(unavailable = "Couldn't load air dates right now.")

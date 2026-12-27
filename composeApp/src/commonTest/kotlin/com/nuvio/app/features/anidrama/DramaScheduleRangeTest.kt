@@ -28,4 +28,17 @@ class DramaScheduleRangeTest {
         assertTrue(DramaRepository.mayAirInRange(null, null, start, end))
         assertTrue(DramaRepository.mayAirInRange("", "bad", start, end))
     }
+
+    // Dec 26: the overview rows use the show's own newest / next episode, and only ask for the season list when they must
+    @Test fun todaysEpisodeNeedsNoSeasonList() =
+        assertFalse(DramaRepository.needsSeasonList("2026-12-26", "2026-12-27", "2026-12-26"))
+
+    @Test fun notStartedYetNeedsNoSeasonList() =
+        assertFalse(DramaRepository.needsSeasonList(null, "2026-12-30", "2026-12-26"))
+
+    @Test fun lastEpisodeAlreadyTomorrowNeedsTheSeasonList() =
+        assertTrue(DramaRepository.needsSeasonList("2026-12-27", "2027-01-02", "2026-12-26"))
+
+    @Test fun noDatesNeedsTheSeasonList() =
+        assertTrue(DramaRepository.needsSeasonList(null, "", "2026-12-26"))
 }

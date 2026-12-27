@@ -7,12 +7,17 @@ import com.nuvio.app.features.tmdb.buildTmdbUrl
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlin.math.roundToInt
 
@@ -47,6 +52,7 @@ internal object DramaRepository {
         airingCache.clear()
         latestCache.clear()
         scheduleCache.clear()
+        overviewCache.clear()
         seasonCache.clear()
     }
 
@@ -57,6 +63,10 @@ internal object DramaRepository {
         val networkId: Int? = null,
         /** Genres / Networks: newest premiere first instead of most popular. */
         val newest: Boolean = false,
+        /** Any of these TMDB genres. */
+        val anyGenre: List<Int> = emptyList(),
+        /** Finished, seen by many and liked. */
+        val starter: Boolean = false,
     )
 
     private val AniDramaRegion.country: String
@@ -121,13 +131,19 @@ internal object DramaRepository {
                 query["first_air_date.lte"] = AniDramaTime.addDays(startOfMonthOffset(today, 4), -1)
                 query["sort_by"] = "first_air_date.asc"
             }
-            DramaChip.Popular -> Unit
+            DramaChip.Popular -> if (filter.starter) {
+                query["with_status"] = "3"
+                query["sort_by"] = "vote_count.desc"
+                query["vote_average.gte"] = "7.5"
+                query["vote_count.gte"] = if (region == AniDramaRegion.KDrama) "100" else "30"
+            }
             DramaChip.TopRated -> {
                 query["sort_by"] = "vote_average.desc"
                 query["vote_count.gte"] = if (region == AniDramaRegion.KDrama) "150" else "60"
             }
             DramaChip.Genres -> {
                 filter.genreId?.let { query["with_genres"] = it.toString() }
+                if (filter.anyGenre.isNotEmpty()) query["with_genres"] = filter.anyGenre.joinToString("%7C")
                 filter.keywordId?.let { query["with_keywords"] = it.toString() }
             }
             DramaChip.Networks -> filter.networkId?.let { query["with_networks"] = it.toString() }
@@ -137,10 +153,14 @@ internal object DramaRepository {
             query["sort_by"] = "first_air_date.desc"
             query["first_air_date.lte"] = today
         }
-        val response = fetch<DiscoverResponse>("discover/tv", query) ?: return null
-        val names = genreNames(region)
+        val (answer, names) = coroutineScope {
+            val list = async { fetch<DiscoverResponse>("discover/tv", query) }
+            val named = async { genreNames(region) }
+            list.await() to named.await()
+        }
+        val response = answer ?: return null
         val dateSorted = filter.chip == DramaChip.New || filter.chip == DramaChip.Upcoming || newestBrowse
-        val ranked = filter.chip == DramaChip.Popular || filter.chip == DramaChip.TopRated
+        val ranked = (filter.chip == DramaChip.Popular && !filter.starter) || filter.chip == DramaChip.TopRated
         // Sorting by date alone pulls in tiny listings; skip ones without a poster.
         val results = if (dateSorted) response.results.filter { it.posterPath != null } else response.results
         val items = response.results.mapIndexedNotNull { index, show ->
@@ -187,6 +207,28 @@ internal object DramaRepository {
         val y = year + month.floorDiv(12)
         val m = month.mod(12) + 1
         return AniDramaTime.firstOfMonth(y, m)
+    }
+
+    /** The list behind one of the rows further down the page; null when TMDB doesn't know the word for it. */
+    suspend fun moreFilter(row: DramaMore): Filter? = when (row) {
+        DramaMore.Starter -> Filter(DramaChip.Popular, starter = true)
+        DramaMore.Romance -> keywordId(listOf("romance"))?.let { Filter(DramaChip.Genres, keywordId = it) }
+        // crime, mystery
+        DramaMore.Crime -> Filter(DramaChip.Genres, anyGenre = listOf(80, 9648))
+        DramaMore.TopRated -> Filter(DramaChip.TopRated)
+    }
+
+    /** Shows of the same country that TMDB recommends to people who watched [showId] ("tmdb:123" or "tt123"). */
+    suspend fun recommended(region: AniDramaRegion, showId: String): List<AniDramaItem> {
+        val tmdb = showId.removePrefix("tmdb:").takeIf { showId.startsWith("tmdb:") }?.substringBefore(':')?.toIntOrNull()
+            ?: showId.substringBefore(':').takeIf { it.startsWith("tt") }?.let { imdb ->
+                fetch<FindResult>("find/$imdb", mapOf("external_source" to "imdb_id"))?.tvResults?.firstOrNull()?.id
+            } ?: return emptyList()
+        val shows = fetch<DiscoverResponse>("tv/$tmdb/recommendations", mapOf("language" to language(), "page" to "1"))?.results.orEmpty()
+        val names = genreNames(region)
+        return shows.filter { it.posterPath != null && it.id != tmdb && MediaClassifier.classifyTv(it.originCountry, it.originalLanguage, it.genreIds).aniDramaRegion == region }
+            .distinctBy { it.id }
+            .map { it.toItem(caption = it.firstAirDate?.take(4), genreNames = it.genreIds.mapNotNull { g -> names[g] }) }
     }
 
     private val latestMutex = Mutex()
@@ -354,6 +396,172 @@ internal object DramaRepository {
             entries
         }
 
+    // ---- The K-/C-/J-Drama overview (Dec 26: still slow to load) ----
+
+    /** How long the first answer of the overview waits for one TMDB reply; late ones are added afterwards. */
+    private const val SLOW_REPLY_MS = 8_000L
+    /** Shared by every row: TMDB allows about 40 requests a second. */
+    private val detailGate = Semaphore(20)
+    private val overviewCache = HashMap<String, Pair<Long, List<AniDramaScheduleEntry>>>()
+    private val overviewMutex = Mutex()
+
+    /** The rows last loaded for this range since the app started. */
+    fun cachedOverview(region: AniDramaRegion, startIso: String, days: Int): List<AniDramaScheduleEntry>? =
+        overviewCache[scheduleKey(region, startIso, days)]?.second
+
+    /**
+     * Released episodes and premieres over [days] days from [startIso], for the overview rows. In steps: the rows saved on
+     * the phone, then fresh ones. A reply slower than [SLOW_REPLY_MS] doesn't hold the rest back; it's added when it's in.
+     */
+    fun overview(region: AniDramaRegion, startIso: String, days: Int): Flow<List<AniDramaScheduleEntry>> = flow {
+        val key = scheduleKey(region, startIso, days)
+        val now = AniDramaTime.nowEpochMs()
+        val kept = overviewMutex.withLock { overviewCache[key] }
+        if (kept != null) {
+            emit(kept.second)
+            if (now - kept.first < SCHEDULE_FRESH_MS) return@flow
+        }
+        // one file per region and week / month, so last week's file still fills this month's first days
+        val saveKey = "drama-overview|$region|${if (days <= 7) "week" else "month"}|${language()}"
+        val saved = kept?.second ?: AniDramaDiskCache.saved(saveKey)
+            ?.let { text -> runCatching { json.decodeFromString<List<SavedRow>>(text) }.getOrNull() }
+            ?.mapNotNull { it.toEntry(startIso, days) }
+            ?.takeIf { it.isNotEmpty() }
+            ?.also { emit(it) }
+
+        val pages = overviewPages(region, startIso, days).map { query -> sharedScope.async { fetch<DiscoverResponse>("discover/tv", query) } }
+        val quick = loadOverview(pages, startIso, days, SLOW_REPLY_MS)
+        if (quick.usable && !quick.late) emit(quick.entries)
+        else if (quick.usable && (saved != null || quick.entries.isNotEmpty())) {
+            // some replies are late: fresh rows now, and the saved ones for shows that haven't answered yet
+            val answered = quick.entries.mapTo(HashSet()) { it.item.key }
+            emit(quick.entries + saved.orEmpty().filter { it.item.key !in answered })
+        }
+        val full = if (quick.late) loadOverview(pages, startIso, days, null) else quick
+        if (!full.usable) return@flow
+        if (quick.late) emit(full.entries)
+        overviewMutex.withLock { overviewCache[key] = AniDramaTime.nowEpochMs() to full.entries }
+        AniDramaDiskCache.save(saveKey, json.encodeToString(full.entries.mapNotNull(::savedRow)))
+    }
+
+    private class OverviewLoad(val entries: List<AniDramaScheduleEntry>, val late: Boolean, val usable: Boolean)
+
+    private fun overviewPages(region: AniDramaRegion, startIso: String, days: Int): List<Map<String, String>> {
+        val endIso = AniDramaTime.addDays(startIso, days - 1)
+        val base = linkedMapOf(
+            "language" to language(),
+            "include_adult" to "false",
+            "with_origin_country" to region.country,
+            "with_original_language" to region.languageCode,
+            "without_genres" to EXCLUDED_GENRES,
+            "sort_by" to "popularity.desc",
+        )
+        return (1..3).map { base + mapOf("page" to "$it", "air_date.gte" to startIso, "air_date.lte" to endIso) } +
+            (1..2).map { base + mapOf("page" to "$it", "first_air_date.gte" to startIso, "first_air_date.lte" to endIso) }
+    }
+
+    private suspend fun loadOverview(
+        pages: List<kotlinx.coroutines.Deferred<DiscoverResponse?>>,
+        startIso: String,
+        days: Int,
+        limitMs: Long?,
+    ): OverviewLoad = coroutineScope {
+        val late = MutableStateFlow(false)
+        // the downloads run in [sharedScope], so giving up here leaves them running for the next step
+        suspend fun <T> inTime(block: suspend () -> T?): T? {
+            if (limitMs == null) return block()
+            var done = false
+            val result = withTimeoutOrNull(limitMs) { block().also { done = true } }
+            if (!done) late.value = true
+            return result
+        }
+        val lists = pages.map { page -> async { inTime { page.await() } } }.awaitAll()
+        val today = AniDramaTime.todayIso()
+        val endIso = AniDramaTime.addDays(startIso, days - 1)
+        val startDay = AniDramaTime.epochDay(startIso) ?: 0L
+        val ids = lists.flatMap { it?.results.orEmpty() }.map { it.id }.distinct().take(70)
+        val entries = ids.map { id ->
+            async {
+                val show = detailGate.withPermit { inTime { details(id) } } ?: return@async emptyList()
+                if (!mayAirInRange(show.lastEpisode?.airDate, show.nextEpisode?.airDate, startIso, endIso)) return@async emptyList()
+                val episodes = if (needsSeasonList(show.lastEpisode?.airDate, show.nextEpisode?.airDate, today)) {
+                    val season = show.lastEpisode?.seasonNumber ?: 1
+                    detailGate.withPermit { inTime { seasonEpisodes(id, season) } }.orEmpty()
+                } else {
+                    show.knownEpisodes()
+                }
+                episodes.mapNotNull { show.entryFor(it, startDay, days) }
+            }
+        }.awaitAll().flatten()
+        OverviewLoad(entries, late.value, usable = lists.any { it != null })
+    }
+
+    /** The newest and next episode, and the first episode of each season (for "Recently premiered"). */
+    private fun TvDetails.knownEpisodes(): List<Episode> {
+        val latest = listOfNotNull(nextEpisode, lastEpisode)
+        val premieres = seasons.filter { it.seasonNumber > 0 }
+            .map { Episode(airDate = it.airDate ?: firstAirDate.takeIf { _ -> it.seasonNumber == 1 }, episodeNumber = 1, seasonNumber = it.seasonNumber) }
+            .filter { first -> latest.none { it.seasonNumber == first.seasonNumber && it.episodeNumber == 1 } }
+        return latest + premieres
+    }
+
+    /**
+     * Pure (unit-tested): the show's details aren't enough to tell its newest released episode. TMDB's day can start before
+     * the phone's, so on a US evening "last episode" may already be tomorrow's and today's would be missed; or it has no dates.
+     */
+    internal fun needsSeasonList(lastAirIso: String?, nextAirIso: String?, todayIso: String): Boolean {
+        val last = lastAirIso?.takeIf { it.length >= 10 }
+        val next = nextAirIso?.takeIf { it.length >= 10 }
+        return if (last == null) next == null else last > todayIso
+    }
+
+    /** One overview entry as kept on the phone. */
+    @Serializable
+    private data class SavedRow(
+        val id: Int,
+        val title: String,
+        val poster: String? = null,
+        val backdrop: String? = null,
+        val year: String? = null,
+        val about: String? = null,
+        val genres: List<String> = emptyList(),
+        val ids: List<String> = emptyList(),
+        val date: String,
+        val episode: Int,
+        val premiere: Boolean = false,
+        val rerun: Boolean = false,
+        val network: String? = null,
+        val label: String = "",
+        val sort: Long = 0,
+    )
+
+    private fun savedRow(entry: AniDramaScheduleEntry): SavedRow? {
+        val id = (entry.item.source as? AniDramaSource.Tmdb)?.tmdbId ?: return null
+        val item = entry.item
+        return SavedRow(
+            id, item.title, item.poster, item.backdrop, item.year, item.description, item.genres, item.matchIds.toList(),
+            entry.dateIso, entry.episode, entry.isPremiere, entry.rerun, entry.network, entry.episodeLabel, entry.sortKey,
+        )
+    }
+
+    /** Null when its date is outside the range now being shown (rows saved last week or last month). */
+    private fun SavedRow.toEntry(startIso: String, days: Int): AniDramaScheduleEntry? {
+        val day = AniDramaTime.epochDay(date) ?: return null
+        val start = AniDramaTime.epochDay(startIso) ?: return null
+        if (day - start !in 0L until days.toLong()) return null
+        val weekday = AniDramaTime.weekdayOfEpochDay(day)
+        return AniDramaScheduleEntry(
+            item = AniDramaItem(
+                key = "tmdb:$id", title = title, poster = poster, backdrop = backdrop, source = AniDramaSource.Tmdb(id), badge = network,
+                caption = (if (rerun) "Rerun · " else "") + "EP $episode · ${AniDramaTime.weekdayShort[weekday]}",
+                year = year, description = about, genres = genres, matchIds = ids.toSet(),
+            ),
+            weekday = weekday, dateIso = date, episode = episode, isPremiere = premiere, rerun = rerun,
+            airEpochMs = AniDramaTime.localStartOfDayMs(date) + NOON_MS, network = network, timeLabel = null,
+            episodeLabel = label, sortKey = sort, genres = genres,
+        )
+    }
+
     /** Shows premiering in the next 90 days (most talked-about first), soonest date first. */
     suspend fun comingSoon(region: AniDramaRegion): List<AniDramaItem> {
         val today = AniDramaTime.todayIso()
@@ -443,12 +651,15 @@ internal object DramaRepository {
             seasonCache[key]?.let { return it }
             seasonsInFlight[key] ?: sharedScope.async {
                 // owner Dec 18 (dramas still slow): a season's episode list (air dates are set ahead) is kept for a day
-                fetch<SeasonDetails>("tv/$showId/season/$season", mapOf("language" to language()), AniDramaDiskCache.DAY)?.episodes.orEmpty()
+                fetch<SeasonDetails>("tv/$showId/season/$season", mapOf("language" to language()), AniDramaDiskCache.DAY)?.episodes.orEmpty().also { episodes ->
+                    sharedMutex.withLock {
+                        seasonsInFlight.remove(key)
+                        if (episodes.isNotEmpty()) seasonCache[key] = episodes
+                    }
+                }
             }.also { seasonsInFlight[key] = it }
         }
-        val episodes = try { job.await() } finally { sharedMutex.withLock { if (seasonsInFlight[key] === job) seasonsInFlight.remove(key) } }
-        if (episodes.isNotEmpty()) sharedMutex.withLock { seasonCache[key] = episodes }
-        return episodes
+        return job.await()
     }
 
     /**
@@ -547,12 +758,16 @@ internal object DramaRepository {
         val job = sharedMutex.withLock {
             detailCache[id]?.let { return it }
             detailsInFlight[id] ?: sharedScope.async {
-                fetch<TvDetails>("tv/$id", mapOf("language" to language(), "append_to_response" to "external_ids"), 12 * AniDramaDiskCache.HOUR)
+                fetch<TvDetails>("tv/$id", mapOf("language" to language(), "append_to_response" to "external_ids"), 12 * AniDramaDiskCache.HOUR).also { result ->
+                    // the download itself does this, so someone who stops waiting doesn't make the next one start it over
+                    sharedMutex.withLock {
+                        detailsInFlight.remove(id)
+                        if (result != null) detailCache[id] = result
+                    }
+                }
             }.also { detailsInFlight[id] = it }
         }
-        val result = try { job.await() } finally { sharedMutex.withLock { if (detailsInFlight[id] === job) detailsInFlight.remove(id) } }
-        if (result != null) sharedMutex.withLock { detailCache[id] = result }
-        return result
+        return job.await()
     }
 
     private suspend fun genreNames(region: AniDramaRegion): Map<Int, String> {
@@ -656,6 +871,13 @@ internal object DramaRepository {
         @SerialName("last_episode_to_air") val lastEpisode: Episode? = null,
         @SerialName("next_episode_to_air") val nextEpisode: Episode? = null,
         @SerialName("external_ids") val externalIds: ExternalIds? = null,
+        val seasons: List<SeasonInfo> = emptyList(),
+    )
+
+    @Serializable
+    private data class SeasonInfo(
+        @SerialName("air_date") val airDate: String? = null,
+        @SerialName("season_number") val seasonNumber: Int = 0,
     )
 
     @Serializable

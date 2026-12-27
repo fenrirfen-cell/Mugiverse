@@ -15,6 +15,9 @@ data class TraktCommentReview(
     val rating: Int? = null,
     val createdAt: String? = null,
     val updatedAt: String? = null,
+    /** A short version for the card (AniList). */
+    val summary: String? = null,
+    val fromAniList: Boolean = false,
 ) {
     val hasSpoilerContent: Boolean get() = spoiler || containsInlineSpoilers
 }

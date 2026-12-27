@@ -380,8 +380,13 @@ private fun AnimeContent(
     onPosterLongClick: ((MetaPreview) -> Unit)?,
     onCatalogClick: ((HomeCatalogSection) -> Unit)?,
 ) {
+    var seeRow by rememberSaveable { mutableStateOf<AnimeMore?>(null) }
+    com.nuvio.app.core.ui.PlatformBackHandler(enabled = chip == AnimeChip.Airing && seeRow != null) { seeRow = null }
     when (chip) {
-        AnimeChip.Airing -> if (airingExpanded) {
+        AnimeChip.Airing -> if (seeRow != null) {
+            val row = seeRow ?: AnimeMore.Season
+            AnimeGrid(query = remember(row) { row.query() }, audio = audio, title = row.title, onBack = { seeRow = null }, onItemClick = onItemClick, onItemLongClick = onItemLongClick)
+        } else if (airingExpanded) {
             AnimeGrid(
                 query = AniListClient.MediaQuery(sort = "LATEST_EPISODE", status = "RELEASING"),
                 audio = audio,
@@ -397,6 +402,7 @@ private fun AnimeContent(
                 openList = openList,
                 audio = audio,
                 onSeeAllAiring = { onExpandAiring(true) },
+                onSeeRow = { seeRow = it },
                 onItemClick = onItemClick,
                 onItemLongClick = onItemLongClick,
                 onPosterClick = onPosterClick,
@@ -430,6 +436,7 @@ private fun AnimeOverview(
     openList: ((Int) -> Unit)?,
     audio: AnimeAudioFilter,
     onSeeAllAiring: () -> Unit,
+    onSeeRow: (AnimeMore) -> Unit,
     onItemClick: (AniDramaItem) -> Unit,
     onItemLongClick: (AniDramaItem) -> Unit,
     onPosterClick: ((MetaPreview) -> Unit)?,
@@ -439,7 +446,7 @@ private fun AnimeOverview(
     val airing = rememberAniDramaPagedList(key = "anime-overview-airing") { page ->
         AnimeRepository.page(AniListClient.MediaQuery(sort = "POPULARITY_DESC", status = "RELEASING"), page)
     }
-    val (schedule, _) = rememberAniDramaLoad("anime-overview-schedule") { AnimeRepository.weekSchedule() }
+    val (schedule, _) = rememberAniDramaLoad("anime-overview-schedule") { AnimeRepository.schedule(AniDramaTime.todayIso(), 1) }
     // owner Dec 20: the Anime section felt small (two rows): more AniList shelves, one small request each
     val upcoming = rememberAniDramaPagedList(key = "anime-overview-upcoming") { page ->
         AnimeRepository.page(AniListClient.MediaQuery(sort = "POPULARITY_DESC", status = "NOT_YET_RELEASED"), page)
@@ -467,6 +474,7 @@ private fun AnimeOverview(
             null
         }
     }
+    val because = rememberBecause(AniDramaRegion.Anime)
     OverviewColumn(
         region = AniDramaRegion.Anime,
         onPosterClick = onPosterClick,
@@ -475,10 +483,13 @@ private fun AnimeOverview(
         spotlight = {
             AniSpotlight(AnimeRepository.applyAudioFilter(trending.value?.items.orEmpty(), audio), "Trending", onItemClick)
         },
+        because = because?.let { { BecauseYouWatched(it, onItemClick, onItemLongClick, showDubBadge = true) { items -> AnimeRepository.applyAudioFilter(items, audio) } } },
+        moreLists = openList?.let { { MoreListsRow(listOf(AnimeChip.Trending, AnimeChip.Top100, AnimeChip.Seasons, AnimeChip.Genres, AnimeChip.Upcoming).map { it.label to it.ordinal }, openList) } },
     ) {
         item(key = "airing") {
             AniDramaShelf(
                 title = "Airing now",
+                hideWhenEmpty = false,
                 items = AnimeRepository.applyAudioFilter(airing.items, audio),
                 loading = airing.loading,
                 showDubBadge = true,
@@ -498,11 +509,35 @@ private fun AnimeOverview(
                 onItemLongClick = onItemLongClick,
             )
         }
+        item(key = "more-season") {
+            MoreShelf(
+                "anime-more-Season", AnimeMore.Season.title, onItemClick, onItemLongClick, showDubBadge = true, onSeeAll = { onSeeRow(AnimeMore.Season) },
+                show = { AnimeRepository.applyAudioFilter(it, audio) },
+            ) { AnimeRepository.more(AnimeMore.Season) }
+        }
         item(key = "upcoming") {
             AniDramaShelf(
                 title = "Coming soon", items = AnimeRepository.applyAudioFilter(upcoming.items, audio), loading = upcoming.loading,
                 showDubBadge = true, onSeeAll = null, onItemClick = onItemClick, onItemLongClick = onItemLongClick,
             )
+        }
+        item(key = "more-starter") {
+            MoreShelf(
+                "anime-more-Starter", AnimeMore.Starter.title, onItemClick, onItemLongClick, showDubBadge = true,
+                show = { AnimeRepository.applyAudioFilter(it, audio) },
+            ) { AnimeRepository.more(AnimeMore.Starter) }
+        }
+        item(key = "more-weekend") {
+            MoreShelf(
+                "anime-more-Weekend", AnimeMore.Weekend.title, onItemClick, onItemLongClick, showDubBadge = true,
+                show = { AnimeRepository.applyAudioFilter(it, audio) },
+            ) { AnimeRepository.more(AnimeMore.Weekend) }
+        }
+        item(key = "more-movies") {
+            MoreShelf(
+                "anime-more-Movies", AnimeMore.Movies.title, onItemClick, onItemLongClick, showDubBadge = true, onSeeAll = { onSeeRow(AnimeMore.Movies) },
+                show = { AnimeRepository.applyAudioFilter(it, audio) },
+            ) { AnimeRepository.more(AnimeMore.Movies) }
         }
         item(key = "top") {
             AniDramaShelf(
@@ -633,8 +668,16 @@ private fun DramaContent(
     onPosterLongClick: ((MetaPreview) -> Unit)?,
     onCatalogClick: ((HomeCatalogSection) -> Unit)?,
 ) {
+    var seeRow by rememberSaveable(region) { mutableStateOf<DramaMore?>(null) }
+    com.nuvio.app.core.ui.PlatformBackHandler(enabled = chip == DramaChip.AiringNow && seeRow != null) { seeRow = null }
     when (chip) {
-        DramaChip.AiringNow -> if (airingExpanded) {
+        DramaChip.AiringNow -> if (seeRow != null) {
+            val row = seeRow ?: DramaMore.TopRated
+            val (filter, _) = rememberAniDramaLoad("drama-see-$row") { DramaRepository.moreFilter(row) }
+            val list = filter.value
+            if (list != null) DramaGrid(region = region, filter = list, title = row.title(region), onBack = { seeRow = null }, onItemClick = onItemClick, onItemLongClick = onItemLongClick)
+            else Column { AniTopHeaderStatic(); AniDramaLoading(Modifier.fillMaxWidth().height(200.dp)) }
+        } else if (airingExpanded) {
             DramaGrid(
                 region = region,
                 filter = DramaRepository.Filter(DramaChip.AiringNow),
@@ -645,7 +688,7 @@ private fun DramaContent(
                 onItemLongClick = onItemLongClick,
             )
         } else {
-            DramaOverview(region, { onExpandAiring(true) }, onItemClick, onItemLongClick, onPosterClick, onPosterLongClick, onCatalogClick, openList)
+            DramaOverview(region, { onExpandAiring(true) }, onItemClick, onItemLongClick, onPosterClick, onPosterLongClick, onCatalogClick, openList) { seeRow = it }
         }
         DramaChip.New, DramaChip.Upcoming, DramaChip.Popular, DramaChip.TopRated -> DramaGrid(
             region = region,
@@ -681,20 +724,22 @@ private fun DramaOverview(
     onPosterLongClick: ((MetaPreview) -> Unit)?,
     onCatalogClick: ((HomeCatalogSection) -> Unit)?,
     openList: ((Int) -> Unit)? = null,
+    onSeeRow: (DramaMore) -> Unit,
 ) {
     val newest = openList?.let { { it(DramaChip.New.ordinal) } }
-    val (schedule, _) = rememberAniDramaLoad("drama-overview-schedule-$region") { DramaRepository.weekSchedule(region) }
     val todayIso = remember { AniDramaTime.todayIso() }
+    val weekStart = remember { AniDramaTime.mondayOfThisWeek() }
     val monthStart = remember { todayIso.take(8) + "01" }
     val monthDays = remember {
         AniDramaTime.daysInMonth(todayIso.take(4).toIntOrNull() ?: 2026, todayIso.substring(5, 7).toIntOrNull() ?: 1)
     }
-    val (month, _) = rememberAniDramaLoad("drama-overview-month-$region-$monthStart") {
-        // Dec 17 (dramas slow): the week first ("Released today" / "this week" show sooner), then the month, which
-        // reuses the week's shows and seasons instead of downloading them a second time alongside it
-        // owner Dec 18 (still slow): the month no longer waits for the week; both run together and share each show's
-        // details and seasons (the same request asked twice is one download)
-        DramaRepository.schedule(region, monthStart, monthDays)
+    // Dec 26 (dramas still slow): saved rows show at once and refresh behind; one slow show no longer holds a row back,
+    // and season lists are left to the Calendar. The week and the month load side by side and share each show's details.
+    val schedule = rememberAniDramaSteps("drama-overview-schedule-$region-$weekStart", { DramaRepository.cachedOverview(region, weekStart, 7) }) {
+        DramaRepository.overview(region, weekStart, 7)
+    }
+    val month = rememberAniDramaSteps("drama-overview-month-$region-$monthStart", { DramaRepository.cachedOverview(region, monthStart, monthDays) }) {
+        DramaRepository.overview(region, monthStart, monthDays)
     }
     val (comingSoon, _) = rememberAniDramaLoad("drama-overview-soon-$region") { DramaRepository.comingSoon(region) }
     val airing = rememberAniDramaPagedList(key = "drama-overview-airing-$region") { page ->
@@ -713,10 +758,9 @@ private fun DramaOverview(
 
     // App-made release shelves (not provider catalogs): each show once, in the first shelf that fits
     // (today → earlier this week → earlier this month → recently premiered). Latest episode per show.
-    // r734 handoff p.2: on a later visit the rows show the last results for this region at once and refresh behind
-    // them; the week rows and the month rows each appear as soon as their own data is in
-    val weekData = schedule.value ?: remember(region) { DramaRepository.cachedSchedule(region, AniDramaTime.mondayOfThisWeek(), 7) }
-    val monthData = month.value ?: remember(region, monthStart) { DramaRepository.cachedSchedule(region, monthStart, monthDays) }
+    // the week rows and the month rows each appear as soon as their own data is in
+    val weekData = schedule.value
+    val monthData = month.value
     val weekLoading = schedule.loading && weekData == null
     val monthLoading = month.loading && monthData == null
     val shelves = remember(weekData, monthData) {
@@ -738,12 +782,15 @@ private fun DramaOverview(
     val (popular, _) = rememberAniDramaLoad("drama-spotlight-$region") {
         if (com.nuvio.app.mugi.MugiStyle.enabled.value) DramaRepository.page(region, DramaRepository.Filter(DramaChip.Popular), 1) else null
     }
+    val because = rememberBecause(region)
     OverviewColumn(
         region = region,
         onPosterClick = onPosterClick,
         onPosterLongClick = onPosterLongClick,
         onCatalogClick = onCatalogClick,
         spotlight = { AniSpotlight(popular.value?.items.orEmpty(), "Popular", onItemClick) },
+        because = because?.let { { BecauseYouWatched(it, onItemClick, onItemLongClick) } },
+        moreLists = openList?.let { { MoreListsRow(listOf(DramaChip.New, DramaChip.Popular, DramaChip.TopRated, DramaChip.Genres, DramaChip.Networks).map { it.label to it.ordinal }, openList) } },
     ) {
         // empty shelves are hidden (a loading shelf still shows its placeholder)
         if (weekLoading || releasedToday.isNotEmpty()) item(key = "released-today") {
@@ -771,6 +818,7 @@ private fun DramaOverview(
         item(key = "airing") {
             AniDramaShelf(
                 title = "Airing now",
+                hideWhenEmpty = false,
                 items = airing.items,
                 loading = airing.loading,
                 onSeeAll = onSeeAllAiring,
@@ -778,7 +826,73 @@ private fun DramaOverview(
                 onItemLongClick = onItemLongClick,
             )
         }
+        item(key = "more-starter") {
+            MoreShelf("drama-more-$region-Starter", DramaMore.Starter.title(region), onItemClick, onItemLongClick) { dramaRow(region, DramaMore.Starter) }
+        }
+        item(key = "more-romance") {
+            MoreShelf("drama-more-$region-Romance", DramaMore.Romance.title(region), onItemClick, onItemLongClick, onSeeAll = { onSeeRow(DramaMore.Romance) }) { dramaRow(region, DramaMore.Romance) }
+        }
+        item(key = "more-crime") {
+            MoreShelf("drama-more-$region-Crime", DramaMore.Crime.title(region), onItemClick, onItemLongClick, onSeeAll = { onSeeRow(DramaMore.Crime) }) { dramaRow(region, DramaMore.Crime) }
+        }
+        item(key = "more-toprated") {
+            MoreShelf("drama-more-$region-TopRated", DramaMore.TopRated.title(region), onItemClick, onItemLongClick, onSeeAll = { onSeeRow(DramaMore.TopRated) }) { dramaRow(region, DramaMore.TopRated) }
+        }
     }
+}
+
+/** Shows for one of the drama rows. */
+private suspend fun dramaRow(region: AniDramaRegion, row: DramaMore): List<AniDramaItem> =
+    DramaRepository.moreFilter(row)?.let { DramaRepository.page(region, it, 1)?.items }.orEmpty()
+
+/** A row further down the page: it only loads when you come near it, and stays away when it has nothing. */
+@Composable
+private fun MoreShelf(
+    key: String,
+    title: String,
+    onItemClick: (AniDramaItem) -> Unit,
+    onItemLongClick: (AniDramaItem) -> Unit,
+    showDubBadge: Boolean = false,
+    onSeeAll: (() -> Unit)? = null,
+    show: (List<AniDramaItem>) -> List<AniDramaItem> = { it },
+    load: suspend () -> List<AniDramaItem>,
+) {
+    // a row that scrolled away comes back as it was: no loading again, and the page keeps its place
+    val row = rememberAniDramaSteps(key, { AniDramaKept.row(key) }) { AniDramaKept.steps(key, load) }
+    AniDramaShelf(
+        title = title, items = show(row.value.orEmpty()), loading = row.loading && row.value == null, showDubBadge = showDubBadge, onSeeAll = onSeeAll,
+        onItemClick = onItemClick, onItemLongClick = onItemLongClick,
+    )
+}
+
+/** What "Because you watched ..." shows; null until you've watched something of this page. Lives as long as the page, not the row. */
+@Composable
+private fun rememberBecause(region: AniDramaRegion): Pair<LastWatched, List<AniDramaItem>>? {
+    val going by com.nuvio.app.voyage.VoyageData.watchContinue.collectAsStateWithLifecycle()
+    val newest = going.firstOrNull()?.parentMetaId
+    // back from an episode: the old row stays until the new one is here, so the page doesn't jump
+    var row by remember(region) { mutableStateOf<Pair<LastWatched, List<AniDramaItem>>?>(null) }
+    LaunchedEffect(region, newest) {
+        val seed = AniDramaSeed.of(region)
+        if (seed == null) row = null
+        else if (seed != row?.first) AniDramaSeed.recommended(region, seed).let { if (it.isNotEmpty() || row != null) row = seed to it }
+    }
+    return row
+}
+
+/** The row under Continue Watching. */
+@Composable
+private fun BecauseYouWatched(
+    row: Pair<LastWatched, List<AniDramaItem>>,
+    onItemClick: (AniDramaItem) -> Unit,
+    onItemLongClick: (AniDramaItem) -> Unit,
+    showDubBadge: Boolean = false,
+    show: (List<AniDramaItem>) -> List<AniDramaItem> = { it },
+) {
+    AniDramaShelf(
+        title = AniDramaSeed.heading(row.first.name), items = show(row.second), showDubBadge = showDubBadge,
+        onItemClick = onItemClick, onItemLongClick = onItemLongClick,
+    )
 }
 
 /**
@@ -788,7 +902,7 @@ private fun DramaOverview(
 @Composable
 private fun MoreListsRow(lists: List<Pair<String, Int>>, open: (Int) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-        Text(
+        if (com.nuvio.app.mugi.mugiOn()) com.nuvio.app.mugi.MugiRowHeader("More lists", null, 16.dp, null) else Text(
             "More lists",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
@@ -919,6 +1033,8 @@ private fun OverviewColumn(
     onPosterLongClick: ((MetaPreview) -> Unit)?,
     onCatalogClick: ((HomeCatalogSection) -> Unit)?,
     spotlight: (@Composable () -> Unit)? = null,
+    because: (@Composable () -> Unit)? = null,
+    moreLists: (@Composable () -> Unit)? = null,
     shelves: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
 ) {
     val homeState by HomeRepository.uiState.collectAsStateWithLifecycle()
@@ -964,6 +1080,7 @@ private fun OverviewColumn(
         topHeader?.let { h -> item(key = "ani-filters") { h() } }
         if (spotlight != null) item(key = "spotlight-$region") { spotlight() }
         item(key = "continue-$region") { AniDramaContinueRow(region) }
+        if (because != null) item(key = "because-$region") { because() }
         shelves()
         if (addonSections.isNotEmpty()) {
             item(key = "addons-title") {
@@ -983,6 +1100,7 @@ private fun OverviewColumn(
                 )
             }
         }
+        if (moreLists != null) item(key = "more-lists") { moreLists() }
         item(key = "keep-on-home") {
             Row(
                 modifier = Modifier

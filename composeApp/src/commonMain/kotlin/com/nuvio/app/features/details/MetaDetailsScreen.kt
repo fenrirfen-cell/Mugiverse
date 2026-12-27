@@ -146,8 +146,8 @@ import com.nuvio.app.features.streams.StreamAutoPlayPolicy
 import com.nuvio.app.features.tmdb.TmdbSettingsRepository
 import com.nuvio.app.features.tmdb.TmdbService
 import com.nuvio.app.features.trakt.TraktAuthRepository
+import com.nuvio.app.features.anidrama.AnimeReviews
 import com.nuvio.app.features.trakt.TraktCommentReview
-import com.nuvio.app.features.trakt.TraktCommentsRepository
 import com.nuvio.app.features.trakt.TraktCommentsSettings
 import com.nuvio.app.features.trakt.TraktConnectionMode
 import com.nuvio.app.features.tracking.TrackingLibraryTab
@@ -341,10 +341,16 @@ fun MetaDetailsScreen(
         }
     }
 
+    // anime has AniList's reviews, also without Trakt
     val shouldShowComments = commentsEnabled &&
-        traktAuthUiState.mode == TraktConnectionMode.CONNECTED &&
         displayedMeta != null &&
-        displayedMeta.type.lowercase().let { it == "movie" || it == "series" || it == "show" || it == "tv" }
+        (
+            AnimeReviews.mayBeAnime(displayedMeta) ||
+                (
+                    traktAuthUiState.mode == TraktConnectionMode.CONNECTED &&
+                        displayedMeta.type.lowercase().let { it == "movie" || it == "series" || it == "show" || it == "tv" }
+                    )
+            )
 
     LaunchedEffect(displayedMeta?.id) {
         deferredMetaWorkAllowed = false
@@ -366,7 +372,7 @@ fun MetaDetailsScreen(
         isCommentsLoading = true
         commentsError = null
         try {
-            val result = TraktCommentsRepository.getCommentsPage(displayedMeta, page = 1)
+            val result = AnimeReviews.page(displayedMeta, page = 1)
             comments = result.items
             commentsCurrentPage = result.currentPage
             commentsPageCount = result.pageCount
@@ -1313,7 +1319,7 @@ fun MetaDetailsScreen(
                                                 isCommentsLoading = true
                                                 commentsError = null
                                                 try {
-                                                    val result = TraktCommentsRepository.getCommentsPage(meta, page = 1, forceRefresh = true)
+                                                    val result = AnimeReviews.page(meta, page = 1, forceRefresh = true)
                                                     comments = result.items
                                                     commentsCurrentPage = result.currentPage
                                                     commentsPageCount = result.pageCount
@@ -1328,7 +1334,7 @@ fun MetaDetailsScreen(
                                                 isCommentsLoadingMore = true
                                                 try {
                                                     val nextPage = commentsCurrentPage + 1
-                                                    val result = TraktCommentsRepository.getCommentsPage(meta, page = nextPage)
+                                                    val result = AnimeReviews.page(meta, page = nextPage)
                                                     val existingIds = comments.map { it.id }.toSet()
                                                     val newComments = result.items.filter { it.id !in existingIds }
                                                     comments = comments + newComments
@@ -1660,7 +1666,7 @@ fun MetaDetailsScreen(
                                             isCommentsLoadingMore = true
                                             try {
                                                 val nextPage = commentsCurrentPage + 1
-                                                val result = TraktCommentsRepository.getCommentsPage(meta, page = nextPage)
+                                                val result = AnimeReviews.page(meta, page = nextPage)
                                                 val existingIds = comments.map { it.id }.toSet()
                                                 val newComments = result.items.filter { it.id !in existingIds }
                                                 comments = comments + newComments

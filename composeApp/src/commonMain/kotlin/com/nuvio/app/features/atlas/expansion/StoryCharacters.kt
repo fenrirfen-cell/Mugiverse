@@ -1,6 +1,5 @@
 package com.nuvio.app.features.atlas.expansion
 
-import com.nuvio.app.features.addons.httpPostJson
 import com.nuvio.app.features.anidrama.AniDramaDiskCache
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -192,7 +191,7 @@ object StoryCharacters {
         val body = buildJsonObject { put("query", q); put("variables", buildJsonObject { put("id", mediaId) }) }.toString()
         val text = runCatching {
             AniDramaDiskCache.text("atlasx|chars|$mediaId", 7 * AniDramaDiskCache.DAY, survivesRefresh = true) {
-                httpPostJson("https://graphql.anilist.co", body)
+                com.nuvio.app.features.anidrama.AniListGate.post(body)
             }
         }.getOrNull() ?: return emptyList()
         val edges = (((json.parseToJsonElement(text) as? JsonObject)?.get("data") as? JsonObject)?.get("Media") as? JsonObject)

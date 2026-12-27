@@ -18,6 +18,7 @@ internal object AniDramaRefresh {
         if (manual) AniDramaDiskCache.forgetLists()
         AnimeRepository.clearLists()
         DramaRepository.clearLists()
+        AniDramaKept.clear()
         lastLoadMs = AniDramaTime.nowEpochMs()
         generation.value += 1
     }

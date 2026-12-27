@@ -40,7 +40,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.nuvio.app.features.addons.httpPostJson
 import com.nuvio.app.features.anidrama.AniDramaDiskCache
 import com.nuvio.app.features.home.MetaPreview
 import kotlinx.serialization.json.Json
@@ -74,7 +73,7 @@ private object FranchiseLoader {
         val body = buildJsonObject { put("query", q); put("variables", buildJsonObject { putJsonArray("ids") { ok.forEach { add(it) } } }) }.toString()
         val text = runCatching {
             AniDramaDiskCache.text("atlasx|titles|${ok.sorted().joinToString(",").hashCode()}", 7 * AniDramaDiskCache.DAY, survivesRefresh = true) {
-                httpPostJson("https://graphql.anilist.co", body)
+                com.nuvio.app.features.anidrama.AniListGate.post(body)
             }
         }.getOrNull() ?: return emptyMap()
         val media = ((((json.parseToJsonElement(text) as? JsonObject)?.get("data") as? JsonObject)?.get("Page") as? JsonObject)?.get("media") as? JsonArray).orEmpty()

@@ -40,4 +40,14 @@ class ShortsSpeedTest {
         assertTrue("PACES=[1,1.25,1.5,2,3]" in s)
         assertFalse("@" in s)
     }
+
+    /** Dec 27: Next went to another show whose page the site had kept, hidden; and the site showed between two episodes. */
+    @Test fun nextLeavesHiddenPagesAloneAndTheSiteStaysCovered() {
+        val s = ShortsSpeed.script("mugi")
+        assertTrue("&&!off(e)" in s)
+        assertTrue("if(!full||!v)return;cover(1)" in s)
+        assertTrue("asked=false;cover(0)" in s)
+        // never over the video itself
+        assertTrue("}peek();tellUp(1)" in s)
+    }
 }
