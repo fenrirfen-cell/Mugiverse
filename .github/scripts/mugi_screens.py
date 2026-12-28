@@ -2748,7 +2748,7 @@ sqlite3 "$m" "update mangas set favorite=1, date_added=1700000000000 where title
             if word == "Sort":
                 tap_text("A–Z", exact=True)
         back()
-    if hold_desc("Delta Shelf 08") or hold_desc(next((d for _, d, _, _ in nodes() if "Delta Shelf 08" in (d or "")), "-")):
+    if hold_desc("Delta Shelf 02") or hold_desc(next((d for _, d, _, _ in nodes() if "Delta Shelf 02" in (d or "")), "-")):
         time.sleep(1); look(True, "p10_picking")
         tap_text("More", exact=True); look(True, "p11_picking_more"); back()
         tap_text("Move", exact=True); look(True, "p12_move"); back()
