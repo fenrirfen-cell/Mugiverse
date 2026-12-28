@@ -2583,13 +2583,14 @@ def new79_checks(f):
         flog(tap_text("Save privately", exact=True), "new79: Save privately is in the hold menu")
         time.sleep(5); shot(f, "n10_saved_privately")
         tx = " ".join(t + " " + d for t, d, _, _ in nodes())
-        flog("Saved privately" in tx and "Beta Harbor" in tx, "new79: stays on the book page after saving privately")
-        scroll(700)
-        if tap_text("Chapter 1", exact=True) or tap_text("Chapter 1"):
+        flog("Local source" in tx and "Beta Harbor" in tx and "Vault" not in tx, "new79: stays on the book page after saving privately")
+        if tap_text("Start Ch. 1"):
             time.sleep(7); shot(f, "n11_reading_private")
             tx = " ".join(t for t, _, _, _ in nodes())
             flog("Unlock" not in tx, "new79: the private book opens without unlocking")
-            leave_reader()
+            print("private reader:", tx[:300], flush=True)
+            w, h = size(); adb(f"shell input swipe {int(w*0.2)} {h//2} {int(w*0.85)} {h//2} 200"); time.sleep(2)
+            leave_reader(); time.sleep(2); shot(f, "n11b_after_reading")
     to_island()
     island("Library"); time.sleep(4); shot(f, "n12_library_after")
     tx = texts()
@@ -2619,9 +2620,7 @@ def new79_checks(f):
         time.sleep(5); shot(f, "n22_home_novels")
     for row, name in (("Choose rows", "n23_choose_rows"), ("Sources", "n24_sources"), ("Extensions", "n25_extensions"), ("Migrate", "n26_migrate")):
         to_island(); island("Home")
-        for t, d, x, y in nodes():
-            if (d or "").startswith("More") and y < size()[1] * 0.25:
-                adb(f"shell input tap {x} {y}"); time.sleep(2); break
+        time.sleep(2); more_menu(f, name + "_menu")
         if tap_text(row, exact=True):
             time.sleep(4); shot(f, name); back()
         else:
