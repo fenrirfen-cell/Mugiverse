@@ -328,7 +328,7 @@ def past_read_setup(f):
                 time.sleep(3)
                 continue
         # once the folder is granted, never pick it again (the storage step keeps its button)
-        if not folder_done and os.environ.get("MUGI_ONLY") in ("fold", "foldread", "libglass", "bookglass") and tap_text("Select a folder", exact=True):
+        if not folder_done and os.environ.get("MUGI_ONLY") in ("fold", "foldread", "libglass", "bookglass", "new79") and tap_text("Select a folder", exact=True):
             folder_done = pick_storage_folder(f) or True
             continue
         labels = ["ALLOW", "Allow", "USE THIS FOLDER", "Use this folder"] + ([] if folder_done else ["Select a folder"]) + ["Get started", "Next"]
@@ -2465,6 +2465,117 @@ def reader_checks(f):
     open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
 
 
+# ---- beta 79: the new reading side (MUGI_ONLY=new79) ----------------------------------------------
+
+def hold_desc(label, ms=900, low=False):
+    """Long-press the node whose text or description is [label] (low = the one in the island)."""
+    w, h = size()
+    for t, d, x, y in nodes():
+        if (d == label or t == label) and (not low or y > h * 0.75):
+            adb(f"shell input swipe {x} {y} {x} {y} {ms}"); time.sleep(2)
+            return True
+    return False
+
+
+def island(label):
+    """Tap a button of the island (never the same word higher up on the page)."""
+    w, h = size()
+    for t, d, x, y in nodes():
+        if ((t == label) or (d or "").split(",")[0] == label) and y > h * 0.75:
+            adb(f"shell input tap {x} {y}"); time.sleep(4)
+            return True
+    flog(False, f"new79: island button {label} found")
+    return False
+
+
+def more_menu(f, name):
+    ok = False
+    for t, d, x, y in nodes():
+        if (d or "").startswith("More") and y < size()[1] * 0.25:
+            adb(f"shell input tap {x} {y}"); ok = True; break
+    time.sleep(2); shot(f, name)
+    flog(ok, f"new79: {name} opened")
+    back()
+
+
+def to_island():
+    for _ in range(4):
+        h = size()[1]
+        if any((t == "Updates" or (d or "").startswith("Updates")) and y > h * 0.75 for t, d, _, y in nodes()):
+            return
+        back()
+
+
+def new79_checks(f):
+    if not tap_text("Library", exact=True):
+        go_mode("Read")
+    time.sleep(8); past_read_setup(f); tap_text("GOT IT", exact=True)
+    seed_books(); seed_more_books(); seed_novel()
+    time.sleep(3); shot(f, "n01_library_empty")
+    more_menu(f, "n02_library_more")
+    island("Home"); time.sleep(6); shot(f, "n03_home")
+    more_menu(f, "n04_home_more")
+    if tap_text("Local source"):
+        time.sleep(8); shot(f, "n05_source_tab")
+        if tap_text("Popular", exact=True):
+            time.sleep(3); shot(f, "n06_source_popular")
+    flog(tap_text("Alpha Voyage"), "new79: book opened from the source tab")
+    time.sleep(4); shot(f, "n07_book")
+    tap_text("Collections"); time.sleep(4); shot(f, "n08_book_saved")
+    back(); time.sleep(2)
+    # save privately: hold the library button, stay on the page, read
+    if tap_text("Beta Harbor"):
+        time.sleep(4); hold_desc("Collections"); shot(f, "n09_hold_menu")
+        flog(tap_text("Save privately", exact=True), "new79: Save privately is in the hold menu")
+        time.sleep(5); shot(f, "n10_saved_privately")
+        tx = " ".join(t + " " + d for t, d, _, _ in nodes())
+        flog("Saved privately" in tx and "Beta Harbor" in tx, "new79: stays on the book page after saving privately")
+        scroll(700)
+        if tap_text("Chapter 1", exact=True) or tap_text("Chapter 1"):
+            time.sleep(7); shot(f, "n11_reading_private")
+            tx = " ".join(t for t, _, _, _ in nodes())
+            flog("Unlock" not in tx, "new79: the private book opens without unlocking")
+            leave_reader()
+    to_island()
+    island("Library"); time.sleep(4); shot(f, "n12_library_after")
+    tx = texts()
+    flog(not any("Beta Harbor" in t for t in tx), "new79: the private book is not in the regular Library")
+    flog(any("Alpha Voyage" in t for t in tx), "new79: the regular book is in the Library")
+    # met again on the regular side it looks never saved
+    island("Home"); time.sleep(4)
+    if tap_text("Beta Harbor"):
+        time.sleep(4); shot(f, "n13_private_book_looks_unsaved")
+        tx = " ".join(t + " " + d for t, d, _, _ in nodes())
+        flog("Add to library" in tx and "Saved privately" not in tx, "new79: a closed private book looks never saved")
+    to_island()
+    island("Library"); hold_desc("Library", 1300, low=True); time.sleep(3); shot(f, "n14_hold_library")
+    tx = " ".join(texts())
+    flog("Just for you" in tx and "Beta Harbor" in tx, "new79: holding Library shows the last private books")
+    back(); to_island()
+    island("Updates"); shot(f, "n15_updates"); more_menu(f, "n16_updates_more")
+    if tap_text("History", exact=True):
+        time.sleep(3); shot(f, "n17_history")
+        flog(not any("Beta Harbor" in t for t in texts()), "new79: the private book is not in History")
+    if tap_text("Calendar", exact=True):
+        time.sleep(3); shot(f, "n18_calendar")
+    island("Settings"); shot(f, "n19_settings"); scroll(900); shot(f, "n20_settings_more"); scroll(-3000)
+    island("Home"); time.sleep(3); island("Home"); time.sleep(3); shot(f, "n21_home_search_or_front")
+    back(); to_island(); island("Home")
+    if tap_text("Manga", exact=True):
+        time.sleep(5); shot(f, "n22_home_novels")
+    for row, name in (("Choose rows", "n23_choose_rows"), ("Sources", "n24_sources"), ("Extensions", "n25_extensions"), ("Migrate", "n26_migrate")):
+        to_island(); island("Home")
+        for t, d, x, y in nodes():
+            if (d or "").startswith("More") and y < size()[1] * 0.25:
+                adb(f"shell input tap {x} {y}"); time.sleep(2); break
+        if tap_text(row, exact=True):
+            time.sleep(4); shot(f, name); back()
+        else:
+            flog(False, f"new79: {row} is in Home's menu")
+    to_island(); island("Library"); time.sleep(3); shot(f, "n27_library_end")
+    scroll(700); shot(f, "n28_library_scrolled")
+
+
 def run(tag):
     f = f"{OUT}/{tag}"
     # let the emulator settle (the launcher is often busy right after boot)
@@ -2495,6 +2606,13 @@ def run(tag):
     tap_text("Home", exact=True)
     time.sleep(15)
     shot(f, "01_watch_home")
+    if os.environ.get("MUGI_ONLY") == "new79":
+        try:
+            new79_checks(f)
+        except Exception as e:
+            flog(False, f"new79 stopped: {e}")
+        open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
+        return
     # ten different banners: swipe the hero along
     w, h = size()
     for k in range(10):
