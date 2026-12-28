@@ -2576,6 +2576,9 @@ def new79_checks(f):
     tap_text("Library", exact=True); time.sleep(5); shot(f, "n08_book_saved")
     scroll(700); time.sleep(1); shot(f, "n08b_book_chapters"); scroll(1500); shot(f, "n08c_book_pinned")
     scroll(-6000); hold_desc("Backup sources", 200); time.sleep(3); shot(f, "n08d_book_backups"); back()
+    if tap_text("Start Ch. 1"):
+        time.sleep(7); tap_text("GOT IT", exact=True); w, h = size()
+        adb(f"shell input swipe {int(w*0.85)} {h//2} {int(w*0.2)} {h//2} 200"); time.sleep(2); leave_reader(); time.sleep(2); shot(f, "n08e_book_continue")
     back(); time.sleep(2)
     # save privately: hold the library button, stay on the page, read
     if tap_text("Beta Harbor"):
@@ -2640,6 +2643,7 @@ for m in $D/databases/*.db; do
   id=$(sqlite3 "$m" "select _id from mangas where title='Alpha Voyage' limit 1" 2>/dev/null)
   [ -n "$id" ] || continue
   echo "book $id in $m"
+  sqlite3 "$m" "update mangas set favorite=1, date_added=1700000000000 where title like 'Delta Shelf%'; insert into categories(_id,name,sort,flags,content_type) values(101,'Webtoon',1,0,0),(102,'Manga',2,0,0),(103,'Novels',3,0,0),(104,'Finished',4,0,0); insert into mangas_categories(manga_id,category_id) select _id,101 from mangas where favorite=1;"
   for a in $D/databases/*; do
     sqlite3 "$a" "insert or replace into alt(manga_id,source_id,url,title,added_at,checked_at) values($id,1,'Ember Road','Alpha Voyage',1,9999999999999)" 2>/dev/null && echo "backup in $a"
   done
@@ -2650,10 +2654,14 @@ done
 """.replace("KEY", "library_cover"))
     adb("push /tmp/seed79.sh /data/local/tmp/seed79.sh")
     print(adb(f"shell sh /data/local/tmp/seed79.sh {PKG}"), flush=True)
-    sh(f"adb shell am start -W -n {PKG}/eu.kanade.tachiyomi.ui.main.MainActivity 2>&1"); time.sleep(14); shot(f, "n29_closed_library")
+    sh(f"adb shell am start -W -n {PKG}/eu.kanade.tachiyomi.ui.main.MainActivity 2>&1"); time.sleep(14)
+    if "Who's watching?" in texts():
+        w, h = size(); tap_text("Continue", exact=True) or adb(f"shell input tap {w//2} {int(h*0.86)}"); time.sleep(14)
+        sh(f"adb shell am start -W -n {PKG}/eu.kanade.tachiyomi.ui.main.MainActivity 2>&1"); time.sleep(12)
+    shot(f, "n29_closed_library")
     tx = " ".join(texts())
     flog("Welcome back" in tx and "Alpha" not in tx, "new79: the closed Library shows only words")
-    w, h = size(); adb(f"shell input tap {w//2} {h//3}"); time.sleep(3)
+    w, h = size(); adb(f"shell input tap {w//2} {h//3}"); time.sleep(4); shot(f, "n29b_library_opened"); scroll(500); shot(f, "n29c_library_scrolled"); scroll(-3000)
     if tap_text("Alpha Voyage"):
         time.sleep(5); shot(f, "n30_book_backup"); scroll(500)
         tx = " ".join(t for t, _, _, _ in nodes()); flog("Auto" in tx, "new79: a book with a backup shows Auto"); shot(f, "n31_backup_row")
