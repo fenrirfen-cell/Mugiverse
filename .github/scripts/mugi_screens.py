@@ -2668,7 +2668,7 @@ done
     shot(f, "n29_closed_library")
     tx = " ".join(texts())
     flog("Welcome back" in tx and "Alpha" not in tx, "new79: the closed Library shows only words")
-    w, h = size(); adb(f"shell input tap {w//2} {h//3}"); time.sleep(4); shot(f, "n29b_library_opened"); scroll(500); shot(f, "n29c_library_scrolled"); scroll(-3000)
+    w, h = size(); adb(f"shell input tap {w//2} {h//3}"); time.sleep(4); shot(f, "n29b_library_opened"); scroll(500); shot(f, "n29c_library_scrolled"); scroll(-3000); time.sleep(3)
     if tap_text("Alpha Voyage"):
         time.sleep(5); shot(f, "n30_book_backup"); scroll(500)
         tx = " ".join(t for t, _, _, _ in nodes()); flog("Auto" in tx, "new79: a book with a backup shows Auto"); shot(f, "n31_backup_row")
