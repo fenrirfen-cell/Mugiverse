@@ -2508,6 +2508,17 @@ def to_island():
 
 def new79_checks(f):
     # the Library is a card behind Worlds
+    # earlier steps can leave "Exit app?" or the profile page open
+    for _ in range(6):
+        tx = texts()
+        if "Exit app" in tx:
+            tap_text("No", exact=True)
+        elif "Worlds" in tx:
+            break
+        elif "Continue" in tx:
+            tap_text("Continue", exact=True); time.sleep(10)
+        else:
+            time.sleep(5)
     island("Worlds"); time.sleep(3); shot(f, "n00_worlds")
     def inside():
         h = size()[1]
