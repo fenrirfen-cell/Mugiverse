@@ -224,6 +224,15 @@ jobs:
           chmod +x gradlew
           ./gradlew :androidApp:assembleFullFast --stacktrace
 
+      - name: Keep the APK with this run (installable even if publishing fails)
+        if: steps.go.outputs.build == 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: MugiVerse-apk
+          path: androidApp/build/outputs/apk/full/fast/*.apk
+          retention-days: 7
+
       - name: Keep the test tools between builds
         if: steps.go.outputs.build == 'true'
         continue-on-error: true
@@ -240,6 +249,8 @@ jobs:
           # Maven Central sometimes answers "429 Too Many Requests" while the test tools download;
           # that isn't a failing test, so wait and try again (up to 3 times). Real test failures
           # stop the release straight away.
+          # the build's own helpers still hold most of the memory; without this the machine sometimes stops halfway
+          ./gradlew --stop || true; pkill -f KotlinCompileDaemon || true
           for attempt in 1 2 3; do
             set +e
             ./gradlew :composeApp:testAndroidHostTest :tsundoku:embedded:testDebugUnitTest --stacktrace --continue 2>&1 | tee test-output.log
@@ -297,15 +308,6 @@ jobs:
           AAPT2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -n1)
           echo "== badging"; "$AAPT2" dump badging "$APK" | grep -iE "^package|icon|launchable" | head -40
           echo "== launcher resources"; "$AAPT2" dump resources "$APK" | grep -iA12 "mipmap/ic_launcher_fenrir " | head -60
-
-      - name: Keep the APK with this run (installable even if publishing fails)
-        if: steps.go.outputs.build == 'true'
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: MugiVerse-apk
-          path: androidApp/build/outputs/apk/full/fast/*.apk
-          retention-days: 7
 
       - name: Publish release
         if: steps.go.outputs.build == 'true' && inputs.quick != true && (github.event_name != 'workflow_dispatch' || inputs.publish)
