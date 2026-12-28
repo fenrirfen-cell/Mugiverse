@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.PlaylistAddCheckCircle
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import com.nuvio.app.mugi.mugiPage
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -466,7 +467,7 @@ fun MetaDetailsScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .mugiPage(MaterialTheme.colorScheme.background),
     ) {
         Box(
             modifier = Modifier
@@ -478,7 +479,7 @@ fun MetaDetailsScreen(
                         Modifier
                     },
                 )
-                .background(MaterialTheme.colorScheme.background),
+                .mugiPage(MaterialTheme.colorScheme.background),
         ) {
             when {
             displayedMeta == null && uiState.isLoading -> {
@@ -1195,6 +1196,7 @@ fun MetaDetailsScreen(
                                     )
                                 }
                             }
+                            com.nuvio.app.mugi.ReturnToTop(listState)
                             CompositionLocalProvider(LocalOnBackdrop provides backgroundMode.usesBackdropBackground) {
                                 LazyColumn(
                                     state = listState,

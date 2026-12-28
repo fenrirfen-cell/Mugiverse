@@ -104,6 +104,8 @@ fun DetailHero(
             8.dp +
             ((40.dp - muteIconSize) / 2)
         val bottomGradientColor = heroGradientColor ?: MaterialTheme.colorScheme.background
+        // Modern: the picture itself fades into the purple page (owner, Dec 27), instead of into a dark strip
+        val fades = cinematicBackground || (heroGradientColor == null && com.nuvio.app.mugi.mugiModern())
         var logoLoadError by remember(meta.id, meta.logo) {
             mutableStateOf(false)
         }
@@ -128,7 +130,7 @@ fun DetailHero(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .then(if (cinematicBackground) Modifier.featherArtwork() else Modifier),
+                        .then(if (fades) Modifier.featherArtwork() else Modifier),
                 ) {
                     val imageUrl = meta.background ?: meta.poster
                     // r736 (owner 38791 @0:24–0:25): the preview's artwork stays until the full page's own backdrop has
@@ -255,7 +257,7 @@ fun DetailHero(
                     }
                 }
 
-                if (!cinematicBackground) {
+                if (!fades) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()

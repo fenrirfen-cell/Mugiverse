@@ -1030,7 +1030,7 @@ private fun TabletSettingsScreen(
             }
             val watchPartyRowClick = watchPartyRow(onWatchPartyClick)
             LazyColumn(
-                state = listState,
+                state = listState.also { com.nuvio.app.mugi.ReturnToTop(it, careful = true) },
                 modifier = Modifier
                     .fillMaxSize()
                     .nestedScroll(rootSearchRevealConnection),

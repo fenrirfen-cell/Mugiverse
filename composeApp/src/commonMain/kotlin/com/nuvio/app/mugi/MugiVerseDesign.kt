@@ -1,6 +1,9 @@
 // MugiVerse design kit (adapted to this app: package, back handler, compose resources).
 package com.nuvio.app.mugi
 
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -110,8 +113,28 @@ object MugiModern {
  * Owner Dec 18 (Amethyst): the Cinema page — deep purple base with a violet light on the left and a soft lavender
  * light on the right (the Library keeps its own navy).
  */
-fun Modifier.mugiAmethystPage(): Modifier = this.then(Modifier.drawBehind {
-    drawRect(MugiModern.Background)
+fun Modifier.mugiAmethystPage(): Modifier = this.then(Modifier.drawBehind { amethyst(size) })
+
+/**
+ * The page behind anything: a whole page, or a strip that covers what scrolls under it (sticky headings). A strip draws
+ * the part of the page it sits on, so it can't be told apart from the page (owner, Dec 27: solid strips and pages looked
+ * like black bars). Outside the Modern look it's the plain [fallback] color, as before.
+ */
+@Composable
+fun Modifier.mugiPage(fallback: Color): Modifier {
+    if (!mugiModern()) return this.background(fallback)
+    val window = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
+    val at = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    return this
+        .onGloballyPositioned { at.value = it.positionInWindow() }
+        .drawBehind {
+            val page = androidx.compose.ui.geometry.Size(maxOf(window.width.toFloat(), size.width), maxOf(window.height.toFloat(), size.height))
+            clipRect { translate(-at.value.x, -at.value.y) { amethyst(page) } }
+        }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.amethyst(size: androidx.compose.ui.geometry.Size) {
+    drawRect(MugiModern.Background, size = size)
     fun glow(x: Float, y: Float, r: Float, c: Color, a: Float) {
         val p = androidx.compose.ui.geometry.Offset(size.width * x, size.height * y)
         val radius = size.width * r
@@ -120,7 +143,7 @@ fun Modifier.mugiAmethystPage(): Modifier = this.then(Modifier.drawBehind {
     glow(-0.05f, 0.25f, 0.9f, Color(0xFF9B6BFF), 0.22f)
     glow(1.05f, 0.65f, 0.95f, Color(0xFFDCAAFF), 0.12f)
     glow(0.4f, 1.0f, 0.8f, Color(0xFF9B6BFF), 0.10f)
-})
+}
 
 /** The MugiVerse shell in its Modern style. */
 @Composable

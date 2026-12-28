@@ -136,6 +136,7 @@ object MugiGenreBrowse {
             containerColor = MugiGlass.Panel,
             contentColor = MugiModern.Text,
         ) {
+            ToTopHost(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(genre.first, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = MugiModern.Text, modifier = Modifier.weight(1f))
@@ -149,6 +150,7 @@ object MugiGenreBrowse {
                     }
                     list.isEmpty() -> Text("Nothing found right now.", color = MugiModern.Muted, modifier = Modifier.padding(vertical = 24.dp))
                     else -> LazyVerticalGrid(
+                        state = androidx.compose.foundation.lazy.grid.rememberLazyGridState().withToTop(),
                         columns = GridCells.Adaptive(108.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -164,6 +166,7 @@ object MugiGenreBrowse {
                         }
                     }
                 }
+            }
             }
         }
     }

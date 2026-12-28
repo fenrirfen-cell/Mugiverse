@@ -89,6 +89,8 @@ fun TabletDetailBackdrop(
     onHeroTrailerFinished: () -> Unit,
 ) {
     val backgroundColor = heroGradientColor ?: MaterialTheme.colorScheme.background
+    // Modern: the picture fades by itself into the purple page (as on phones)
+    val fades = cinematic || (heroGradientColor == null && com.nuvio.app.mugi.mugiModern())
     val scrollProgress = {
         val heroHeight = heroHeightPx()
         if (heroHeight <= 0) 0f else (scrollOffsetPx() / (heroHeight * 0.75f)).coerceIn(0f, 1f)
@@ -104,8 +106,8 @@ fun TabletDetailBackdrop(
         BackdropArtwork(
             meta = meta,
             gradientColor = backgroundColor,
-            cinematic = cinematic,
-            modifier = if (cinematic) {
+            cinematic = fades,
+            modifier = if (fades) {
                 Modifier.graphicsLayer { alpha = 1f - scrollProgress() }
             } else {
                 Modifier
@@ -119,7 +121,7 @@ fun TabletDetailBackdrop(
             onHeroTrailerReady = onHeroTrailerReady,
             onHeroTrailerFinished = onHeroTrailerFinished,
         )
-        if (!cinematic) {
+        if (!fades) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()

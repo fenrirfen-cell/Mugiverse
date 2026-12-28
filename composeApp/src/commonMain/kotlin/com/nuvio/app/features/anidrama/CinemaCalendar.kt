@@ -44,6 +44,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.mugi.MugiAether
 import com.nuvio.app.mugi.MugiModern
+import com.nuvio.app.mugi.mugiAmethystPage
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.collectAsState
@@ -86,10 +87,11 @@ fun CinemaCalendar(
             onPosterClick?.invoke(preview)
         }
         val long: (AniDramaItem) -> Unit = { item -> onPosterLongClick?.invoke(item.toMetaPreview()) }
+        com.nuvio.app.mugi.ToTopHost(Modifier.fillMaxSize()) {
         Column(
             Modifier
                 .fillMaxSize()
-                .background(MugiModern.Background)
+                .mugiAmethystPage()
                 .padding(
                     top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
                     bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
@@ -222,6 +224,7 @@ fun CinemaCalendar(
                 }
             }
             }
+        }
         }
     }
 }

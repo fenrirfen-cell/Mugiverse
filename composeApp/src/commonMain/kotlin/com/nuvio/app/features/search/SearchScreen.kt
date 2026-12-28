@@ -336,6 +336,7 @@ fun SearchScreen(
             listState = listState,
             modifier = Modifier.fillMaxSize(),
             background = if (mugi) androidx.compose.ui.graphics.Color.Transparent else null,
+            carefulToTop = false,
         ) {
         stickyHeader {
             Box(modifier = Modifier.fillMaxWidth()) {

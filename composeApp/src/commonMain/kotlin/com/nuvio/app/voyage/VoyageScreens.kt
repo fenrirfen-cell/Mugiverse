@@ -1,5 +1,6 @@
 package com.nuvio.app.voyage
 
+import com.nuvio.app.mugi.mugiPage
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.foundation.layout.heightIn
@@ -175,6 +176,7 @@ fun VoyageHost(actions: VoyageActions) {
             .voyageBackground(walnut = current == VoyageScreen.LOG || current == VoyageScreen.BOUNTIES)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { },
     ) {
+        com.nuvio.app.mugi.ToTopHost(Modifier.fillMaxSize()) {
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         Box(Modifier.fillMaxSize().padding(top = top)) {
@@ -195,6 +197,7 @@ fun VoyageHost(actions: VoyageActions) {
                 VoyageScreen.MY_BOUNTY -> MyBountyScreen(back, bottom)
             }
             }
+        }
         }
     }
 }
@@ -314,7 +317,7 @@ private fun ContinueScreen(actions: VoyageActions, onBack: () -> Unit, leave: ()
     val unlock: () -> Unit = {
         scope.launch { authError = ReadingPrivacy.requestUnlock() }
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), state = com.nuvio.app.mugi.rememberToTopList(careful = true), contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
         item(key = "head") {
             Box {
                 VoyageHeader("Continue", onBack, decoration = { VoyageShip(Modifier.size(width = 110.dp, height = 90.dp)) })
@@ -481,7 +484,7 @@ private fun CaptainsLogScreen(onBack: () -> Unit, bottom: androidx.compose.ui.un
     val dramaIds = rememberDramaIds(inputs)
     val split = remember(inputs, mode, range, dramaIds) { watchSplit(inputs, range, dramaIds, mode) }
     val board = remember(inputs, showReading) { bountyBoard(inputs).filter { showReading || !it.definition.isReading() } }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), state = com.nuvio.app.mugi.rememberToTopList(careful = true), contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
         item(key = "head") {
             VoyageFramedHeader("Captain's Log", onBack, decoration = { VoyageShip(Modifier.size(width = 110.dp, height = 96.dp)) })
             if (!showReading) {
@@ -696,7 +699,7 @@ private fun BountiesScreen(onBack: () -> Unit, bottom: androidx.compose.ui.unit.
             maxWidth >= 600.dp -> 3
             else -> 2
         }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), state = com.nuvio.app.mugi.rememberToTopList(careful = true), contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
             item(key = "head") {
                 VoyageFramedHeader("Bounties", onBack, decoration = { VoyageWheel(Modifier.size(88.dp)) })
                 Text(
@@ -826,7 +829,7 @@ private fun OfflineVoyageScreen(actions: VoyageActions, onBack: () -> Unit, leav
     val free = remember { VoyageBridge.freeBytes?.invoke() }
     val usedWatch = downloads.items.filter { it.status == DownloadStatus.Completed }.sumOf { it.totalBytes ?: it.downloadedBytes }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), state = com.nuvio.app.mugi.rememberToTopList(careful = true), contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
         item(key = "head") { VoyageHeader("Offline Voyage", onBack, decoration = { VoyageShip(Modifier.size(width = 110.dp, height = 90.dp)) }) }
         item(key = "prep") {
             Column(
@@ -1313,7 +1316,7 @@ private fun SurpriseScreen(actions: VoyageActions, onBack: () -> Unit, leave: ()
             chestKey++
         }
     }
-    Box(Modifier.fillMaxSize().background(if (com.nuvio.app.mugi.MugiAppStyle.modern) com.nuvio.app.mugi.MugiModern.Background else Color(0xFF06141E))) {
+    Box(Modifier.fillMaxSize().mugiPage(Color(0xFF06141E))) {
     // the faint nautical map behind everything (left out with fewer decorations, and in Modern)
     if (com.nuvio.app.mugi.MugiMotion.showDecorations() && !com.nuvio.app.mugi.MugiAppStyle.modern) {
         Image(
@@ -1323,7 +1326,7 @@ private fun SurpriseScreen(actions: VoyageActions, onBack: () -> Unit, leave: ()
             modifier = Modifier.matchParentSize(),
         )
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), state = com.nuvio.app.mugi.rememberToTopList(careful = true), contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
         item(key = "head") { VoyageHeader("Surprise Me", onBack, decoration = { CompassRose(Modifier.size(80.dp)) }) }
         item(key = "mode") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
@@ -1725,7 +1728,7 @@ private fun PrivacyScreen(onBack: () -> Unit, bottom: androidx.compose.ui.unit.D
     fun apply(next: ReadingPrivacySettings) {
         scope.launch { error = ReadingPrivacy.update(next) }
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), state = com.nuvio.app.mugi.rememberToTopList(careful = true), contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
         item(key = "head") { VoyageHeader("Privacy", onBack, decoration = { VoyageLantern(Modifier.padding(top = 18.dp, end = 18.dp).size(width = 46.dp, height = 96.dp)) }) }
         item(key = "cards") {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -1777,7 +1780,7 @@ private fun AppearanceMotionScreen(onBack: () -> Unit, bottom: androidx.compose.
     val s by com.nuvio.app.mugi.MugiMotion.settings.collectAsState()
     fun set(next: com.nuvio.app.mugi.MugiMotionSettings) = com.nuvio.app.mugi.MugiMotion.update(next)
     val systemOff = remember { com.nuvio.app.mugi.MugiStyle.systemReduceMotion() }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), state = com.nuvio.app.mugi.rememberToTopList(careful = true), contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
         item(key = "head") {
             VoyageHeader("Appearance & Motion", onBack, subtitle = "How MugiVerse looks, feels and moves on this phone")
         }
@@ -1897,7 +1900,7 @@ private fun MyBountyScreen(onBack: () -> Unit, bottom: androidx.compose.ui.unit.
     val ink = Color(0xFF2E1A0B)
     // r734 p.3: the poster's amount and rank always scroll fully clear of the dock and the system bar (both Fold sizes)
     val navBar = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom + navBar + 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    LazyColumn(Modifier.fillMaxSize(), state = com.nuvio.app.mugi.rememberToTopList(careful = true), contentPadding = PaddingValues(bottom = bottom + navBar + 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         item(key = "head") { VoyageFramedHeader("My Bounty", onBack, decoration = { VoyageShip(Modifier.size(width = 110.dp, height = 96.dp)) }) }
         item(key = "poster") {
             BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), contentAlignment = Alignment.Center) {
@@ -2208,7 +2211,7 @@ private fun ModernBounties(board: List<BountyProgress>, total: Long, onBack: () 
     val shown = when (filter) { 1 -> board.filter { it.unlocked }; 2 -> board.filter { !it.unlocked }; else -> board }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val cols = if (maxWidth >= 600.dp) 3 else 2
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), state = com.nuvio.app.mugi.rememberToTopList(careful = true), contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
             item(key = "head") {
                 VoyageHeader("Bounties", onBack)
                 Text("Earn achievements, complete challenges, and climb your rank!", color = muted, fontStyle = FontStyle.Italic, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))

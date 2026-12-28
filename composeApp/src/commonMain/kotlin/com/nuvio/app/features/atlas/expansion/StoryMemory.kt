@@ -594,7 +594,7 @@ internal fun StoryMemory(seed: AtlasSeed, onBack: () -> Unit, onOpen: (MetaPrevi
             loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = X.Accent) }
             d == null -> Note("This title has no reliable TMDB or AniList link, so there's nothing to recap. Atlas never matches titles by name.", Modifier.padding(top = 16.dp))
             else -> Column(Modifier.fillMaxSize()) {
-                LazyColumn(Modifier.weight(1f), state = AtlasKept.list(seed, "memory.list"), contentPadding = PaddingValues(bottom = 16.dp)) {
+                LazyColumn(Modifier.weight(1f), state = AtlasKept.list(seed, "memory.list").also { com.nuvio.app.mugi.ReturnToTop(it) }, contentPadding = PaddingValues(bottom = 16.dp)) {
                     // Your story so far: the title's own art, where you stopped, the bar, the spoiler shield
                     item(key = "hero") {
                         XHero(d.poster, "Your story so far", d.lastText ?: "Nothing watched yet") {
@@ -719,7 +719,7 @@ internal fun StoryCharactersPage(seed: AtlasSeed, onBack: () -> Unit) {
         when {
             loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = X.Accent) }
             d == null -> Note("This title has no reliable TMDB or AniList link, so its characters can't be listed safely. Titles are never matched by name.", Modifier.padding(top = 16.dp))
-            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+            else -> LazyColumn(Modifier.fillMaxSize(), state = com.nuvio.app.mugi.rememberToTopList(), contentPadding = PaddingValues(bottom = 16.dp)) {
                 item(key = "chars") { Column { CharacterGallery(seed, d) } }
                 item(key = "credits") {
                     XCredits { IntelSourcesNote(setOf("tmdb", "wikidata", "kb", "anidb")) }

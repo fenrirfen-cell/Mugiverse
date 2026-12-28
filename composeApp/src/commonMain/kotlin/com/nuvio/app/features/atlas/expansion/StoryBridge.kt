@@ -191,7 +191,7 @@ internal fun StoryBridge(seed: AtlasSeed, onBack: () -> Unit, onOpen: (MetaPrevi
                 Modifier.padding(top = 16.dp),
             )
             result == null -> Note("Nothing to show.")
-            else -> LazyColumn(state = AtlasKept.list(seed, "bridge.list"), contentPadding = PaddingValues(bottom = 32.dp)) {
+            else -> LazyColumn(state = AtlasKept.list(seed, "bridge.list").also { com.nuvio.app.mugi.ReturnToTop(it) }, contentPadding = PaddingValues(bottom = 32.dp)) {
                 // hero: the line you're on, with its own art
                 item(key = "hero") {
                     XHero(result.from.cover, u.title, "Compare the same story across formats")

@@ -1,5 +1,6 @@
 package com.nuvio.app.readmode
 
+import com.nuvio.app.mugi.mugiPage
 import androidx.compose.foundation.background
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.graphics.SolidColor
@@ -1524,6 +1525,8 @@ fun LazyListScope.fenrirSourceHomeItems(
     source: FenrirHomeSource?,
     sourceId: String,
     horizontalPadding: androidx.compose.ui.unit.Dp,
+    /** Rows that open with something new; null when "Hide repeat rows" is off. */
+    leads: com.nuvio.app.features.home.FreshLeads? = null,
 ) {
     when {
         state.rows.isEmpty() && state.loading -> {
@@ -1568,6 +1571,8 @@ fun LazyListScope.fenrirSourceHomeItems(
             // Fenrir: Top 10 from the site's first list
             state.rows.firstOrNull { !it.horizontalImages && it.items.size >= 5 }?.let { top ->
                 item(key = "fenrir_source_top10_${top.title}", contentType = "fenrir_top10") {
+                    // numbered, so it keeps its order; the rows below make way for it
+                    remember(top, leads) { leads?.order("top10", "Top 10 today", top.items, keep = true) { FenrirSourceHome.rowTitle(it) } }
                     FenrirTop10Row(
                         title = "Top 10 today",
                         subtitle = listOfNotNull(top.title, source?.name).joinToString(" · "),
@@ -1578,7 +1583,8 @@ fun LazyListScope.fenrirSourceHomeItems(
             }
             state.rows.forEachIndexed { index, row ->
                 item(key = "fenrir_source_row_${index}_${row.title}", contentType = "fenrir_source_row") {
-                    SourceRowSection(row, horizontalPadding, source?.name)
+                    val items = remember(row, leads) { leads?.order("$index:${row.title}", row.title, row.items) { FenrirSourceHome.rowTitle(it) } ?: row.items }
+                    SourceRowSection(row, items, horizontalPadding, source?.name)
                 }
             }
             if (state.loading) {
@@ -1589,7 +1595,7 @@ fun LazyListScope.fenrirSourceHomeItems(
 }
 
 @Composable
-private fun SourceRowSection(row: FenrirHomeRow, horizontalPadding: androidx.compose.ui.unit.Dp, sourceName: String? = null) {
+private fun SourceRowSection(row: FenrirHomeRow, shown: List<FenrirHomeItem>, horizontalPadding: androidx.compose.ui.unit.Dp, sourceName: String? = null) {
     Column(Modifier.fillMaxWidth().padding(top = 18.dp)) {
         // Fenrir: bold title, the site it comes from, a round › for See all
         FenrirRowHeader(
@@ -1603,7 +1609,7 @@ private fun SourceRowSection(row: FenrirHomeRow, horizontalPadding: androidx.com
             contentPadding = PaddingValues(horizontal = horizontalPadding),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            items(row.items, key = { it.hit.key }) { item ->
+            items(shown, key = { it.hit.key }) { item ->
                 PosterCard(item, Modifier.width(if (row.horizontalImages) 200.dp else 118.dp), wide = row.horizontalImages)
             }
         }
@@ -1771,7 +1777,8 @@ private fun SourceSearchDialog(sourceId: String, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        Column(Modifier.fillMaxSize().background(Color(0xFF0B0B0F))) {
+        com.nuvio.app.mugi.ToTopHost(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().mugiPage(Color(0xFF0B0B0F))) {
             Row(
                 Modifier.fillMaxWidth().padding(top = top + 8.dp, start = 8.dp, end = 16.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1820,6 +1827,7 @@ private fun SourceSearchDialog(sourceId: String, onDismiss: () -> Unit) {
                     modifier = Modifier.fillMaxWidth().padding(32.dp),
                 )
                 else -> LazyVerticalGrid(
+                    state = androidx.compose.foundation.lazy.grid.rememberLazyGridState().also { com.nuvio.app.mugi.ReturnToTop(it) },
                     columns = GridCells.Adaptive(minSize = 108.dp),
                     contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = bottom + 24.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1831,6 +1839,7 @@ private fun SourceSearchDialog(sourceId: String, onDismiss: () -> Unit) {
                     }
                 }
             }
+        }
         }
     }
 }
@@ -1865,7 +1874,8 @@ private fun SeeAllDialog(row: FenrirHomeRow, sourceId: String, onDismiss: () -> 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        Column(Modifier.fillMaxSize().background(Color(0xFF0B0B0F))) {
+        com.nuvio.app.mugi.ToTopHost(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().mugiPage(Color(0xFF0B0B0F))) {
             Row(
                 Modifier.fillMaxWidth().padding(top = top + 8.dp, start = 8.dp, end = 16.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1880,7 +1890,7 @@ private fun SeeAllDialog(row: FenrirHomeRow, sourceId: String, onDismiss: () -> 
             }
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 108.dp),
-                state = gridState,
+                state = gridState.also { com.nuvio.app.mugi.ReturnToTop(it) },
                 contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = bottom + 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1897,6 +1907,7 @@ private fun SeeAllDialog(row: FenrirHomeRow, sourceId: String, onDismiss: () -> 
                     }
                 }
             }
+        }
         }
     }
 }
@@ -1933,6 +1944,7 @@ private fun TitleSheet(item: FenrirHomeItem, onDismiss: () -> Unit) {
             Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
             contentAlignment = Alignment.BottomCenter,
         ) {
+            com.nuvio.app.mugi.ToTopHost(Modifier.fillMaxWidth()) {
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -1969,7 +1981,7 @@ private fun TitleSheet(item: FenrirHomeItem, onDismiss: () -> Unit) {
                         CircularProgressIndicator(color = Red, strokeWidth = 2.5.dp, modifier = Modifier.size(28.dp))
                     }
                     list.isEmpty() -> Text("No episodes found on ${item.hit.sourceName}.", color = Muted, modifier = Modifier.padding(16.dp))
-                    else -> LazyColumn(contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
+                    else -> LazyColumn(state = com.nuvio.app.mugi.rememberToTopList(), contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
                         items(list, key = { it.key }) { episode ->
                             val isOpen = openKey == episode.key
                             Column(
@@ -2041,6 +2053,7 @@ private fun TitleSheet(item: FenrirHomeItem, onDismiss: () -> Unit) {
                         }
                     }
                 }
+            }
             }
         }
     }

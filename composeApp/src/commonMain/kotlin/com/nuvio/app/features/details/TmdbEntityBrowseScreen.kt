@@ -1,5 +1,6 @@
 package com.nuvio.app.features.details
 
+import com.nuvio.app.mugi.mugiPage
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -173,7 +174,8 @@ private fun EntityBrowseContent(
             ?: data.rails.firstOrNull()?.items?.firstOrNull()?.poster
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    val modern = com.nuvio.app.mugi.mugiModern()
+    Box(modifier = Modifier.fillMaxSize().then(if (modern) Modifier.mugiPage(MaterialTheme.colorScheme.background) else Modifier)) {
         if (backgroundUrl != null) {
             AsyncImage(
                 model = backgroundUrl,
@@ -184,7 +186,8 @@ private fun EntityBrowseContent(
             )
         }
 
-        Box(
+        // (Modern: the poster behind is only a hint already; a painted fade here made the page black)
+        if (!modern) Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
@@ -220,7 +223,7 @@ private fun EntityBrowseContent(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(com.nuvio.app.mugi.rememberToTopScroll())
                         .windowInsetsPadding(WindowInsets.statusBars)
                         .padding(top = 56.dp),
                 ) {
@@ -296,7 +299,7 @@ private fun WideEntityBrowseContent(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(com.nuvio.app.mugi.rememberToTopScroll())
                     .padding(start = 40.dp, bottom = 40.dp),
                 verticalArrangement = Arrangement.spacedBy(34.dp),
             ) {
@@ -584,7 +587,7 @@ private fun EntityBrowseSkeleton() {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .mugiPage(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
             .windowInsetsPadding(WindowInsets.statusBars)
             .padding(top = 56.dp),
@@ -631,7 +634,7 @@ private fun EntityBrowseError(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .mugiPage(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {

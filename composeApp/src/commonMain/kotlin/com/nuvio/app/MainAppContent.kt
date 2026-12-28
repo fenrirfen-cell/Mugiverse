@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -464,7 +465,7 @@ internal fun MainAppContent(
 
         when (tab) {
             AppScreenTab.Home -> homeScrollToTopRequests.tryEmit(Unit)
-            AppScreenTab.AniDrama -> Unit
+            AppScreenTab.AniDrama -> com.nuvio.app.mugi.MugiToTop.homeAgain()
             AppScreenTab.Search -> {
                 searchFocusRequestCount++
                 searchScrollToTopRequests.tryEmit(Unit)
@@ -1512,6 +1513,7 @@ internal fun MainAppContent(
                     sharedTransitionScope = this@SharedTransitionLayout,
                     entryProvider = entryProvider<NavKey> {
                 entry<TabsRoute> {
+                    CompositionLocalProvider(com.nuvio.app.mugi.LocalToTopHost provides com.nuvio.app.mugi.MugiToTop.tabs) {
                     MainTabsDestination(
                         selectedTab = selectedTab,
                         initialHomeReady = initialHomeReady,
@@ -1701,6 +1703,7 @@ internal fun MainAppContent(
                         },
                         onAddProfileRequested = onSwitchProfile,
                     )
+                    }
                 }
                 entry<DetailRoute> { route ->
                     DetailsDestination(
@@ -1899,6 +1902,11 @@ internal fun MainAppContent(
                 )
                 }
             }
+            // the pages opened over the tabs (the tabs draw their own above the bar)
+            com.nuvio.app.mugi.MugiToTopButton(
+                Modifier.align(Alignment.BottomEnd).windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBars).padding(end = 16.dp, bottom = 16.dp),
+                com.nuvio.app.mugi.MugiToTop.pages,
+            )
             }
 
             selectedPosterActionTarget?.let { posterActionTarget ->

@@ -67,7 +67,7 @@ import kotlinx.coroutines.delay
  * [onOpen] is null on pages without the Catalogs menu: the list then opens by itself.
  */
 @Composable
-fun RepeatRowsHost(count: Int, loading: Boolean, onOpen: (() -> Unit)? = null) {
+fun RepeatRowsHost(count: Int, loading: Boolean, page: String? = null, onOpen: (() -> Unit)? = null) {
     val told by RepeatRows.told.collectAsState()
     var visible by remember { mutableStateOf(false) }
     var last by remember { mutableStateOf(0) }
@@ -83,7 +83,8 @@ fun RepeatRowsHost(count: Int, loading: Boolean, onOpen: (() -> Unit)? = null) {
         RepeatRows.setTold()
     }
     val dock = MugiBarSpace.height.value.takeIf { it > 0.dp } ?: 100.dp
-    Box(Modifier.fillMaxSize().padding(bottom = dock + 12.dp), contentAlignment = Alignment.BottomCenter) {
+    // above the 40 dp where the page fades out behind the bar: inside it the message came out dim
+    Box(Modifier.fillMaxSize().padding(bottom = dock + 44.dp), contentAlignment = Alignment.BottomCenter) {
         AnimatedVisibility(visible, enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }) {
             Row(
                 Modifier.padding(horizontal = 16.dp).shadow(14.dp, CircleShape).clip(CircleShape).background(MugiModern.SurfaceHigh).border(1.dp, MugiGlass.Edge, CircleShape)
@@ -99,7 +100,7 @@ fun RepeatRowsHost(count: Int, loading: Boolean, onOpen: (() -> Unit)? = null) {
             }
         }
     }
-    if (list) RepeatRowsSheet { list = false }
+    if (list) RepeatRowsSheet(page) { list = false }
 }
 
 @Composable
@@ -111,30 +112,30 @@ private fun TextAction(label: String, onClick: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RepeatRowsSheet(onDone: () -> Unit) {
+internal fun RepeatRowsSheet(page: String? = null, onDone: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDone, containerColor = MugiGlass.Panel, contentColor = MugiModern.Text) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             Text("Repeat rows", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = MugiModern.Text)
-            RepeatsList()
+            RepeatsList(page)
             Spacer(Modifier.height(16.dp))
         }
     }
 }
 
-/** The switch, what's hidden and why, and rows brought back. Used in Catalogs and in [RepeatRowsSheet]. */
+/** The switch, what's hidden and why, and rows brought back. Used in Catalogs and in [RepeatRowsSheet]; [page] shows one page's only. */
 @Composable
-internal fun RepeatsList() {
+internal fun RepeatsList(page: String? = null) {
     val on by RepeatRows.on.collectAsState()
     val byPage by RepeatRows.hidden.collectAsState()
     val back by RepeatRows.shownAnyway.collectAsState()
-    val hidden = remember(byPage) { RepeatRows.all(byPage) }
+    val hidden = remember(byPage, page) { if (page != null) byPage[page].orEmpty() else RepeatRows.all(byPage) }
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).toggleable(on, role = Role.Switch) { RepeatRows.setOn(it) }.padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text("Hide repeat rows", color = MugiModern.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            Text("Keeps the first row, hides the copies", color = MugiModern.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 3.dp))
+            Text("Hides copies, and each row starts with something new", color = MugiModern.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 3.dp))
         }
         Switch(on, onCheckedChange = null, colors = SwitchDefaults.colors(checkedTrackColor = MugiAether.Accent, checkedThumbColor = MugiModern.SurfaceHigh))
     }

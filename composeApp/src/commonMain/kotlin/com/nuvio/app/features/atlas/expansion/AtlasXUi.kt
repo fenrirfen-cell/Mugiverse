@@ -1,5 +1,6 @@
 package com.nuvio.app.features.atlas.expansion
 
+import com.nuvio.app.mugi.mugiPage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -87,8 +88,9 @@ internal fun XPage(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Dialog(onDismissRequest = onBack, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        com.nuvio.app.mugi.ToTopHost(Modifier.fillMaxSize()) {
         Column(
-            Modifier.fillMaxSize().background(X.Bg).padding(
+            Modifier.fillMaxSize().mugiPage(X.Bg).padding(
                 top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
                 bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
             ),
@@ -124,6 +126,7 @@ internal fun XPage(
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 Column(Modifier.widthIn(max = 720.dp).fillMaxSize(), content = content)
             }
+        }
         }
     }
 }

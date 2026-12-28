@@ -124,7 +124,7 @@ internal fun LazyListScope.homescreenSettingsContent(
                     SettingsGroupDivider(isTablet = isTablet)
                     SettingsSwitchRow(
                         title = "Hide repeat rows",
-                        description = "Keeps the first row, hides the copies",
+                        description = "Hides copies, and each row starts with something new",
                         checked = hideRepeats,
                         isTablet = isTablet,
                         onCheckedChange = com.nuvio.app.features.home.RepeatRows::setOn,

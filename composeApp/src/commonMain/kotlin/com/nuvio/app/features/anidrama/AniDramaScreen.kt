@@ -74,6 +74,7 @@ import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.home.RepeatRows
 import com.nuvio.app.features.home.RowRepeats
 import com.nuvio.app.features.home.hiddenRows
+import com.nuvio.app.features.home.rowTitle
 import com.nuvio.app.features.home.components.HomeCatalogRowSection
 
 /**
@@ -207,7 +208,8 @@ private fun AniDramaScreenBody(
             onSelect = pickRegion,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
         )
-        Spacer(Modifier.height(if (mugiArt != null) 6.dp else 10.dp))
+        // (none in Modern: the page fades out right under the bar; a gap here cut the posters off in a hard line)
+        if (!com.nuvio.app.mugi.mugiModern()) Spacer(Modifier.height(if (mugiArt != null) 6.dp else 10.dp))
         // MugiVerse: the filters scroll with the page (first thing in the list, not pinned over it)
         // Aether: the filters moved into the Cinema header rail (handoff p.5), so nothing in the page
         val mugiFilters: (@Composable () -> Unit)? = if (mugiArt != null && com.nuvio.app.mugi.MugiAether.on) null else if (false) { {
@@ -270,7 +272,7 @@ private fun AniDramaScreenBody(
                 )
             }
         }
-        Spacer(Modifier.height(6.dp))
+        if (!com.nuvio.app.mugi.mugiModern()) Spacer(Modifier.height(6.dp))
 
         // Fenrir: pull down to reload (and it reloads by itself after a while away).
         val refreshGen by AniDramaRefresh.generation.collectAsStateWithLifecycle()
@@ -301,7 +303,7 @@ private fun AniDramaScreenBody(
                 androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(
                     state = pullState,
                     isRefreshing = refreshing,
-                    containerColor = androidx.compose.ui.graphics.Color(0xFF1C1D26),
+                    containerColor = androidx.compose.ui.graphics.Color(0xFF2A1E44),
                     color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
@@ -1033,6 +1035,7 @@ private fun OverviewColumn(
     val topHeader = LocalAniTopHeader.current
 
     val overviewListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    com.nuvio.app.mugi.ReturnToTop(overviewListState, homeTap = true)
     // MugiVerse: the header follows this list's real position (same model as Cinema Home: no page movement)
     if (com.nuvio.app.mugi.mugiOn()) {
         androidx.compose.runtime.DisposableEffect(Unit) {
@@ -1054,6 +1057,11 @@ private fun OverviewColumn(
                 finally { com.nuvio.app.readmode.MugiHeaderScroll.listAtTop = false }
             }
     }
+    // Modern: Calendar, the list menu and the region sit under the hero instead of over it
+    val toolsOnPage = spotlight != null && com.nuvio.app.mugi.mugiOn() && com.nuvio.app.mugi.MugiAether.on
+    if (toolsOnPage) com.nuvio.app.mugi.MugiPageTools.Claim()
+    val leads = remember(region) { com.nuvio.app.features.home.FreshLeads() }.takeIf { hideRepeats }
+    androidx.compose.runtime.CompositionLocalProvider(LocalFreshLeads provides leads) {
     LazyColumn(
         state = overviewListState,
         modifier = Modifier.fillMaxSize().then(
@@ -1069,6 +1077,7 @@ private fun OverviewColumn(
         // MugiVerse: the filters, then the Spotlight cards, then Continue Watching (this category's shows; hidden when empty)
         topHeader?.let { h -> item(key = "ani-filters") { h() } }
         if (spotlight != null) item(key = "spotlight-$region") { spotlight() }
+        if (toolsOnPage) item(key = "mugi-tools") { com.nuvio.app.mugi.MugiPageTools.OnPage() }
         item(key = "continue-$region") { AniDramaContinueRow(region) }
         if (because != null) item(key = "because-$region") { because() }
         shelves()
@@ -1082,8 +1091,11 @@ private fun OverviewColumn(
                 )
             }
             items(addonSections, key = { "addon-${it.key}" }) { section ->
+                val row = remember(section, leads) {
+                    leads?.let { l -> section.copy(items = l.order(section.key, section.title, section.items) { it.rowTitle() }) } ?: section
+                }
                 HomeCatalogRowSection(
-                    section = section,
+                    section = row,
                     onViewAllClick = onCatalogClick?.let { open -> { open(section) } },
                     onPosterClick = onPosterClick,
                     onPosterLongClick = onPosterLongClick,
@@ -1119,7 +1131,8 @@ private fun OverviewColumn(
             }
         }
     }
-    com.nuvio.app.mugi.RepeatRowsHost(count = repeats.size, loading = homeState.isLoading)
+    }
+    com.nuvio.app.mugi.RepeatRowsHost(count = repeats.size, loading = homeState.isLoading, page = "anidrama")
 }
 
 /** Poster grid that keeps loading as you scroll, with an optional title/back row and header. */
@@ -1137,6 +1150,7 @@ private fun AniDramaGrid(
     onItemLongClick: (AniDramaItem) -> Unit,
 ) {
     val gridState: LazyGridState = remember(stateKey) { LazyGridState() }
+    com.nuvio.app.mugi.ReturnToTop(gridState, homeTap = true)
     val nearEnd by remember(gridState) {
         derivedStateOf {
             val info = gridState.layoutInfo
@@ -1261,7 +1275,7 @@ private fun AniDramaScheduleView(
     MugiAniListHeader({ scheduleState.firstVisibleItemIndex to scheduleState.firstVisibleItemScrollOffset })
     if (com.nuvio.app.mugi.mugiOn()) com.nuvio.app.readmode.MugiHeaderSnap(scheduleState)
     LazyColumn(
-        state = scheduleState,
+        state = scheduleState.also { com.nuvio.app.mugi.ReturnToTop(it) },
         modifier = Modifier.fillMaxSize().then(
             if (com.nuvio.app.mugi.mugiOn()) Modifier.nestedScroll(com.nuvio.app.readmode.MugiHeaderScroll.innerConnection) else Modifier,
         ),

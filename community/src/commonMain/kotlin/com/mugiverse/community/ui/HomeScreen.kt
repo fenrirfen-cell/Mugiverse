@@ -51,7 +51,7 @@ private enum class Tab(val label: String) { Discover("Discover"), MyRooms("My Ro
 @Composable
 internal fun HomeScreen(controller: CommunityController, me: Me, config: CommunityConfig, open: (Screen) -> Unit, back: () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(Tab.Discover) }
-    Column(Modifier.fillMaxSize()) {
+    ToTopHost(Modifier.fillMaxSize(), 24.dp) { Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = CommunityGlass.Text) }
             Text("Community", color = CommunityGlass.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -68,7 +68,7 @@ internal fun HomeScreen(controller: CommunityController, me: Me, config: Communi
             Tab.MyRooms -> MyRooms(controller, open)
             Tab.WatchParty -> WatchPartyTab(controller, open)
         }
-    }
+    } }
 }
 
 @Composable
@@ -94,7 +94,7 @@ private fun Discover(controller: CommunityController, me: Me, open: (Screen) -> 
             else -> true
         }
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), state = androidx.compose.foundation.lazy.rememberLazyListState().withToTop(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
         item {
             Column(Modifier.padding(16.dp).fillMaxWidth().frostedGlass().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Find your crew", color = CommunityGlass.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
@@ -162,7 +162,7 @@ private fun MyRooms(controller: CommunityController, open: (Screen) -> Unit) {
             emptyList()
         }
     }
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), state = androidx.compose.foundation.lazy.rememberLazyListState().withToTop()) {
         error?.let { item { Notice(it, warning = true) } }
         val list = rooms
         if (list == null) {

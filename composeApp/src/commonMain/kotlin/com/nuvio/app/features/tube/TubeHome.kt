@@ -268,7 +268,7 @@ internal fun TubeHome() {
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         TubePull(renew, top + 104.dp, refresh) {
         LazyColumn(
-            state = list, modifier = Modifier.fillMaxSize(),
+            state = list.also { com.nuvio.app.mugi.ReturnToTop(it) }, modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = top + 112.dp, bottom = MugiBarSpace.height.value + 20.dp),
             verticalArrangement = Arrangement.spacedBy(28.dp),
         ) {

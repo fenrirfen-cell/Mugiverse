@@ -358,6 +358,7 @@ fun ClearWaterBar(
             // under them: a solid strip behind the system bar, fading up to the middle of the island.
             // With gesture navigation (or no bar) this is only a few dp and looks the same as before.
             .drawBehind {
+                if (MugiBarSpace.pageFades.value && shown != MugiMode.READ) return@drawBehind
                 // design handoff (prototype `.dock:before`): content fades out behind the Fold dock — transparent
                 // ~40 dp above it, page colour at 41 % / solid from 70 % — so shelves, dots and titles never sit
                 // half-visible under the clear glass (38713 @0:15, 0:43, 0:53), with or without a nav bar
@@ -982,6 +983,9 @@ private fun EternalLensPopover(
 /** How tall the island bar really is right now (0 until it has been measured). */
 object MugiBarSpace {
     val height = androidx.compose.runtime.mutableStateOf(0.dp)
+
+    /** The page above fades out by itself behind the bar, so the bar paints nothing (Cinema's pages; set by the tabs). */
+    val pageFades = androidx.compose.runtime.mutableStateOf(false)
 }
 
 

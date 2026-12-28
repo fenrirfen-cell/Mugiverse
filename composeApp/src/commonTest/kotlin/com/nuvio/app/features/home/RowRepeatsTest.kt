@@ -20,7 +20,7 @@ class RowRepeatsTest {
 
     @Test fun otherShowsStay() = assertEquals(listOf("a", "b"), left(row("a", shows(1..12)), row("b", shows(20..32))))
 
-    @Test fun aFewSharedShowsAreFine() = assertEquals(listOf("a", "b"), left(row("a", shows(1..12)), row("b", shows(8..20))))
+    @Test fun aFewSharedShowsAreFine() = assertEquals(listOf("a", "b"), left(row("a", shows(1..12)), row("b", shows(9..20))))
 
     /** Tantara, Gift and Sacred Jewel opened both rows. */
     @Test fun rowsThatLookTheSameNeedLessInCommon() {
@@ -36,8 +36,15 @@ class RowRepeatsTest {
         assertEquals(listOf("a", "b"), left(row("a", shows(1..12), "Popular"), row("b", b, "New")))
     }
 
+    @Test fun halfTheSameIsARepeatUnlessTheListsAreOfAnotherKind() {
+        val half = shows(30..34) + shows(1..5)
+        assertEquals(listOf("a"), left(row("a", shows(1..12), "Kdrama Movies (Netflix)"), row("b", half, "Kdrama Movies (All Popular)")))
+        assertEquals(listOf("a", "b"), left(row("a", shows(1..12), "Popular"), row("b", half, "Trending")))
+        assertEquals(listOf("a", "b"), left(row("a", shows(1..12)), row("b", shows(30..35) + shows(1..4))))
+    }
+
     @Test fun aTopListSharingWithSeveralRowsStays() =
-        assertEquals(listOf("a", "b", "top"), left(row("a", shows(1..10)), row("b", shows(11..20)), row("top", shows(4..8) + shows(14..18))))
+        assertEquals(listOf("a", "b", "top"), left(row("a", shows(1..10)), row("b", shows(11..20)), row("top", shows(4..7) + shows(14..17) + shows(40..41))))
 
     @Test fun otherIdsMatchByName() {
         val other = (1..10).map { show("tmdb:$it", "SHOW $it!", null) }

@@ -1,5 +1,6 @@
 package com.nuvio.app.features.atlas
 
+import com.nuvio.app.mugi.mugiPage
 import com.nuvio.app.features.atlas.expansion.seed
 import com.nuvio.app.features.atlas.expansion.xGlass
 import com.nuvio.app.features.atlas.expansion.XGlass
@@ -177,8 +178,9 @@ fun AtlasScreen(onDismiss: () -> Unit, onOpen: ((MetaPreview) -> Unit)?) {
             AtlasNav.putAwayForDetails()
             onOpen?.invoke(preview)
         }
+        com.nuvio.app.mugi.ToTopHost(Modifier.fillMaxSize()) {
         Column(
-            Modifier.fillMaxSize().background(MugiModern.Background).padding(
+            Modifier.fillMaxSize().mugiPage(MugiModern.Background).padding(
                 top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
                 bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
             ),
@@ -203,6 +205,7 @@ fun AtlasScreen(onDismiss: () -> Unit, onOpen: ((MetaPreview) -> Unit)?) {
                 1 -> StoryPaths(shownState, open, store)
                 else -> Following(shownState, open, store)
             }
+        }
         }
     }
 }
@@ -239,7 +242,7 @@ private fun Unexplored(state: AtlasRepository.State, open: (AtlasEntry) -> Unit,
             state.error ?: "Nothing left to explore yet. Watch a movie or show and Atlas finds its sequels, missing seasons, specials and more.",
             color = MugiModern.Muted, fontSize = 14.sp, modifier = Modifier.padding(24.dp),
         )
-        else -> LazyColumn(state = AtlasViewState.list(0), contentPadding = PaddingValues(bottom = 24.dp)) {
+        else -> LazyColumn(state = AtlasViewState.list(0).also { com.nuvio.app.mugi.ReturnToTop(it) }, contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
                 val note = buildList {
                     if (state.error != null) add("Showing saved results — Atlas couldn't refresh.")
@@ -483,7 +486,7 @@ private fun StoryPaths(state: AtlasRepository.State, open: (AtlasEntry) -> Unit,
         Unexplored(state, open, store)
         return
     }
-    LazyColumn(state = AtlasViewState.list(1), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(state = AtlasViewState.list(1).also { com.nuvio.app.mugi.ReturnToTop(it) }, contentPadding = PaddingValues(bottom = 24.dp)) {
         item { PathControls(order, { order = it }, hasCommunity, extras, { extras = it }, recaps, { recaps = it }) }
         items(state.franchises, key = { "path-" + it.key }) { f ->
             val isOpen = expanded == f.key || (expanded == null && f == state.franchises.first())
@@ -830,7 +833,7 @@ private fun Following(state: AtlasRepository.State, open: (AtlasEntry) -> Unit, 
     }
     // Continue · Next · Newly released · Upcoming · Not watched yet (one line per universe), see AtlasFollowing
     val rows = remember(followed) { AtlasFollowing.rows(followed, com.nuvio.app.features.anidrama.AniDramaTime.todayIso()) }
-    LazyColumn(state = AtlasViewState.list(2), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(state = AtlasViewState.list(2).also { com.nuvio.app.mugi.ReturnToTop(it) }, contentPadding = PaddingValues(bottom = 24.dp)) {
         if (followed.isEmpty()) item {
             Text("You're not following anything yet. Follow a universe to keep its new and upcoming entries here.", color = MugiModern.Muted, fontSize = 14.sp, modifier = Modifier.padding(16.dp))
         }

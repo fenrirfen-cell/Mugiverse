@@ -63,13 +63,17 @@ object RowRepeats {
         if (front.isEmpty() || (front.size < SHORTEST && !sameName)) return false
         val same = front.count { above.has(it, DEPTH) }
         val looksTheSame = front.size >= ON_SCREEN && front.take(ON_SCREEN).all { above.has(it, ON_SCREEN) }
-        return same * 10 >= front.size * 7 || ((looksTheSame || sameName) && same * 10 >= front.size * 4)
+        // "Trending" and "Popular" naturally share a lot: two different kinds of list need more in common
+        val kinds = kind(row.title) to above.kind
+        val enough = if (kinds.first != null && kinds.second != null && kinds.first != kinds.second) 7 else 5
+        return same * 10 >= front.size * enough || ((looksTheSame || sameName) && same * 10 >= front.size * 4)
     }
 
-    private class Shown(row: RowToCompare<*>) {
+    internal class Shown(row: RowToCompare<*>) {
         val title = row.title
         val name = letters(row.title)
         val variant = variant(row.title)
+        val kind = kind(row.title)
         private val byId = HashMap<String, MutableList<Pair<Int, RowTitle>>>()
         private val byName = HashMap<String, MutableList<Pair<Int, RowTitle>>>()
 
@@ -99,6 +103,17 @@ object RowRepeats {
         "sub" to "sub", "subs" to "sub", "subbed" to "sub", "raw" to "raw", "4k" to "4k", "uhd" to "4k",
     )
 
+    private fun kind(title: String): String? {
+        val words = title.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).toSet()
+        return when {
+            "trending" in words -> "trending"
+            "popular" in words -> "popular"
+            "top" in words || "best" in words || "rated" in words -> "top"
+            words.any { it in setOf("new", "newest", "latest", "recent", "recently", "airing") } -> "new"
+            else -> null
+        }
+    }
+
     private fun variant(title: String): Set<String> =
         title.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).mapNotNullTo(HashSet()) { variants[it] }
 }
@@ -113,6 +128,6 @@ fun HomeCatalogSection.toCompare(pinned: Set<String> = emptySet()): RowToCompare
     title = title,
     // nothing to compare for your own server: it never goes, and no add-on row goes because of it
     titles = if (target !is com.nuvio.app.features.catalog.CatalogTarget.Addon) emptyList()
-        else items.take(20).map { RowTitle(setOf(it.id), it.name, it.releaseInfo?.take(4)?.toIntOrNull(), it.type.lowercase() == "movie") },
+        else items.take(20).map { it.rowTitle() },
     keep = key in pinned,
 )

@@ -98,7 +98,7 @@ internal fun UniverseExplorer(seed: AtlasSeed, onBack: () -> Unit, onOpen: (Meta
             else -> {
                 val focusKey = trail.lastOrNull() ?: u.rootKey
                 val focus = u.nodes[focusKey] ?: u.nodes.getValue(u.rootKey)
-                LazyColumn(state = AtlasKept.list(seed, "universe.list"), contentPadding = PaddingValues(bottom = 32.dp)) {
+                LazyColumn(state = AtlasKept.list(seed, "universe.list").also { com.nuvio.app.mugi.ReturnToTop(it) }, contentPadding = PaddingValues(bottom = 32.dp)) {
                     item(key = "hero") { UniverseHero(u, focus) }
                     item(key = "mode") {
                         XSegmented(listOf("⟜  Map", "☰  List"), if (mapMode) 0 else 1) { mapMode = it == 0 }

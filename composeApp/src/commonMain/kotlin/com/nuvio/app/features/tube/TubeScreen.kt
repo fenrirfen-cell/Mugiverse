@@ -110,7 +110,7 @@ fun TubeScreen(modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) { TubeStore.ensureLoaded(); TubeFeed.ensureLoaded() }
     val page by TubeNav.page.collectAsState()
     PlatformBackHandler(enabled = page != TubeNav.Page.HOME) { TubeNav.page.value = TubeNav.Page.HOME }
-    Box(modifier.fillMaxSize().background(tubePage())) {
+    com.nuvio.app.mugi.ToTopHost(modifier.fillMaxSize().background(tubePage()), MugiBarSpace.height.value + 12.dp, TubeColors.Panel, TubeColors.Orange) {
         when (page) {
             TubeNav.Page.HOME -> TubeHome()
             TubeNav.Page.SEARCH -> TubeSearch()
@@ -135,7 +135,7 @@ private fun Page(tint: String?, onRefresh: (suspend () -> Boolean)? = null, cont
         TubeWash(tint, Modifier.fillMaxWidth().fillMaxHeight(0.6f))
         val page: @Composable () -> Unit = {
         LazyColumn(
-            state = list,
+            state = list.also { com.nuvio.app.mugi.ReturnToTop(it) },
             modifier = Modifier.fillMaxSize().padding(top = top),
             contentPadding = PaddingValues(top = 8.dp, bottom = MugiBarSpace.height.value + 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),

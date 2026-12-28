@@ -1,5 +1,6 @@
 package com.nuvio.app.features.streams
 
+import com.nuvio.app.mugi.mugiPage
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -235,7 +236,7 @@ fun StreamsScreen(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .mugiPage(MaterialTheme.colorScheme.background),
     ) {
         val isTabletLayout = maxWidth >= 768.dp
 
@@ -609,7 +610,9 @@ private fun EpisodeHeaderArtwork(
     modifier: Modifier,
 ) {
     if (cinematic && blurred) return
-    Box(modifier = if (cinematic) modifier.featherArtwork() else modifier) {
+    // Modern: the picture itself fades out, so no black strip shows over the purple page
+    val fades = cinematic || com.nuvio.app.mugi.mugiModern()
+    Box(modifier = if (fades) modifier.featherArtwork() else modifier) {
         if (imageUrl != null) {
             AsyncImage(
                 model = imageUrl,
@@ -627,7 +630,7 @@ private fun EpisodeHeaderArtwork(
                 .background(Color.Black.copy(alpha = if (cinematic) 0.34f else 0.1f)),
         )
 
-        if (!cinematic) {
+        if (!fades) {
             val background = MaterialTheme.colorScheme.background
             Box(
                 modifier = Modifier
@@ -740,7 +743,7 @@ internal fun StreamList(
 
     CompositionLocalProvider(LocalStreamSizeLabelFormat provides formatStreamSize) {
     LazyColumn(
-        state = listState,
+        state = listState.also { com.nuvio.app.mugi.ReturnToTop(it) },
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(
             horizontal = 12.dp,

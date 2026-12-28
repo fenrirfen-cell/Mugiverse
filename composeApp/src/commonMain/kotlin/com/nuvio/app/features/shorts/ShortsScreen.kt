@@ -148,8 +148,9 @@ fun ShortsScreen(modifier: Modifier = Modifier) {
     }
     PlatformBackHandler(enabled = settings || page != ShortsNav.Page.HOME) { if (settings) settings = false else ShortsNav.page.value = ShortsNav.Page.HOME }
 
-    Box(
-        modifier.fillMaxSize().drawBehind {
+    com.nuvio.app.mugi.ToTopHost(
+        bottom = MugiBarSpace.height.value + 12.dp, fill = ShortsColors.Panel, arrow = ShortsColors.Rose,
+        modifier = modifier.fillMaxSize().drawBehind {
             drawRect(ShortsColors.Page)
             fun glow(x: Float, y: Float, r: Float, c: Color) {
                 val at = Offset(size.width * x, size.height * y)
@@ -168,7 +169,7 @@ fun ShortsScreen(modifier: Modifier = Modifier) {
             val across = ((maxWidth - 22.dp) / 122.dp).toInt().coerceAtLeast(3)
             val tiles = ((maxWidth - 16.dp) / TileWidth).toInt().coerceAtLeast(3)
             LazyColumn(
-                state = lists.getValue(page),
+                state = lists.getValue(page).also { com.nuvio.app.mugi.ReturnToTop(it) },
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 14.dp,

@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import coil3.compose.AsyncImage
+import com.nuvio.app.mugi.mugiPage
 import com.nuvio.app.core.ui.ArtworkBackdrop
 import com.nuvio.app.core.ui.NuvioBackButton
 import com.nuvio.app.core.ui.platformPhysicalTopInset
@@ -94,7 +95,7 @@ fun DetailFloatingHeader(
             modifier = Modifier
                 .fillMaxWidth()
                 .clipToBounds()
-                .then(if (background == null) Modifier.background(surfaceColor) else Modifier),
+                .then(if (background != null) Modifier else if (backgroundColor == null) Modifier.mugiPage(surfaceColor) else Modifier.background(surfaceColor)),
         ) {
             if (background != null) {
                 Box(modifier = Modifier.matchParentSize()) { background() }

@@ -256,7 +256,7 @@ fun MugiFollowingView(category: Int, onOpen: (MetaPreview) -> Unit) {
         entries!!.isEmpty() -> FollowingNote("Nothing announced yet for the ${mine.size} ${if (mine.size == 1) label.removeSuffix("s") else label} you follow.")
         else -> {
             val (week, later) = MugiFollowing.split(entries!!, today)
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), state = rememberToTopList(), contentPadding = PaddingValues(bottom = 24.dp)) {
                 if (week.isNotEmpty()) {
                     item(key = "h-week") { FollowingHeading("This week") }
                     items(week, key = { "w-" + it.title.id + it.label + it.dateIso }) { FollowingRow(it, onOpen) }

@@ -1,5 +1,8 @@
 package com.nuvio.app.voyage
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import com.nuvio.app.mugi.mugiPage
 import nuvio.composeapp.generated.resources.mugi_logo_modern
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.TheaterComedy
@@ -166,9 +169,10 @@ internal fun VoyageLogPoseScreen(onBack: () -> Unit, bottom: Dp) {
     val title = if (mode == VoyageMode.READ) "Reading Log Pose" else "Eternal Log Pose"
     val subtitle = when (mode) { VoyageMode.READ -> "Track Your Reading Voyage"; VoyageMode.ANI_DRAMA -> "Track Your Ani-Drama Voyage"; else -> "Track Your Watching Voyage" }
 
-    Box(Modifier.fillMaxSize().background(if (com.nuvio.app.mugi.MugiAppStyle.modern) com.nuvio.app.mugi.MugiModern.Background else if (mode == VoyageMode.READ) Color(0xFF1A100A) else Color(0xFF140C08))) {
+    Box(Modifier.fillMaxSize().mugiPage(if (mode == VoyageMode.READ) Color(0xFF1A100A) else Color(0xFF140C08))) {
         LazyColumn(
-            Modifier.fillMaxSize(),
+            state = com.nuvio.app.mugi.rememberToTopList(),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = bottom + 96.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -358,11 +362,16 @@ private fun ModernLogPoseScene(accent: Color, title: String, subtitle: String, p
                     painterResource(Res.drawable.modern_log_pose_orb), null,
                     contentScale = ContentScale.Fit,
                     colorFilter = hueShift(accent),
-                    modifier = Modifier.matchParentSize(),
+                    // the picture's edges fade out by themselves, whatever the page looks like behind it
+                    modifier = Modifier.matchParentSize()
+                        .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                        .drawWithContent {
+                            drawContent()
+                            val edges = arrayOf(0f to Color.Transparent, 0.08f to Color.Black, 0.92f to Color.Black, 1f to Color.Transparent)
+                            drawRect(Brush.horizontalGradient(*edges), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                            drawRect(Brush.verticalGradient(*edges), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                        },
                 )
-                // soften the picture's edges into the page
-                Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to com.nuvio.app.mugi.MugiModern.Background, 0.08f to Color.Transparent, 0.92f to Color.Transparent, 1f to com.nuvio.app.mugi.MugiModern.Background)))
-                Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to com.nuvio.app.mugi.MugiModern.Background, 0.08f to Color.Transparent, 0.9f to Color.Transparent, 1f to com.nuvio.app.mugi.MugiModern.Background)))
             }
         }
     }

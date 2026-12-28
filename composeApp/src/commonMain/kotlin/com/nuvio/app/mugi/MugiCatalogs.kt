@@ -3,6 +3,7 @@ package com.nuvio.app.mugi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
@@ -109,12 +111,17 @@ object MugiCatalogs {
 
     /** Slim toolbar shown once the Cinema header has scrolled away: category + Catalogs. */
     @Composable
-    fun SlimBar(label: String, onCatalogs: (() -> Unit)?, modifier: Modifier = Modifier) {
+    fun SlimBar(
+        label: String, onCatalogs: (() -> Unit)?, modifier: Modifier = Modifier,
+        /** Anime / Asian Drama: the list menu and K / C / J or Sub / Dub, as in the full header (they were out of reach once you scrolled). */
+        parts: List<@Composable (Modifier) -> Unit> = emptyList(),
+    ) {
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         Box(
             modifier
                 .fillMaxWidth()
-                .background(MugiModern.Background)
+                // taps stay here: the header's buttons behind it opened the Calendar and menus (owner's video, Dec 27)
+                .pointerInput(Unit) { detectTapGestures { } }
                 .padding(top = top),
         ) {
             Row(
@@ -133,6 +140,10 @@ object MugiCatalogs {
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                 )
                 if (onCatalogs != null) CatalogsButton(onCatalogs, bordered = false)
+                parts.forEach { part ->
+                    Box(Modifier.width(1.dp).height(22.dp).background(MugiModern.Border))
+                    part(Modifier.width(118.dp))
+                }
             }
         }
     }

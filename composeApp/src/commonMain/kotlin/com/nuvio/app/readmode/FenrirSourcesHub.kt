@@ -1,5 +1,6 @@
 package com.nuvio.app.readmode
 
+import com.nuvio.app.mugi.mugiPage
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
@@ -119,10 +120,12 @@ fun FenrirSourcesHubHost() {
         onDismissRequest = { FenrirSourcesHub.back() },
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        com.nuvio.app.mugi.ToTopHost(Modifier.fillMaxSize()) {
         when (current) {
             FenrirSourcesHub.Screen.Add -> AddSourceScreen()
             FenrirSourcesHub.Screen.Stremio -> StremioManager()
             else -> SourcesHub()
+        }
         }
     }
 }
@@ -138,12 +141,12 @@ private fun SourcesHub() {
     fun installed(count: Int?) = count?.let { if (it == 1) "1 installed" else "$it installed" }
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    Column(Modifier.fillMaxSize().background(Bg)) {
+    Column(Modifier.fillMaxSize().mugiPage(Bg)) {
         FenrirSheetHeader("Sources", onBack = { FenrirSourcesHub.back() }) {
             PillButton("+ Add", filled = true) { FenrirSourcesHub.go(FenrirSourcesHub.Screen.Add) }
             Spacer(Modifier.width(6.dp))
         }
-        LazyColumn(contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = bottom + 24.dp)) {
+        LazyColumn(state = com.nuvio.app.mugi.rememberToTopList(careful = true), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = bottom + 24.dp)) {
             item {
                 Text("Watch", color = HubMuted, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 6.dp, top = 8.dp, bottom = 6.dp))
             }
@@ -304,9 +307,9 @@ private fun AddSourceScreen() {
         link = ""
     }
 
-    Column(Modifier.fillMaxSize().background(Bg)) {
+    Column(Modifier.fillMaxSize().mugiPage(Bg)) {
         FenrirSheetHeader("Add sources", onBack = { FenrirSourcesHub.back() })
-        LazyColumn(contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = bottom + 24.dp)) {
+        LazyColumn(state = com.nuvio.app.mugi.rememberToTopList(careful = true), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = bottom + 24.dp)) {
             item {
                 Text(
                     "Paste a CloudStream repo or short code, an Aniyomi repo, or a Stremio add-on link.",
@@ -471,7 +474,7 @@ private fun StremioManager() {
         }
     }
 
-    Column(Modifier.fillMaxSize().background(Bg)) {
+    Column(Modifier.fillMaxSize().mugiPage(Bg)) {
         FenrirSheetHeader("Stremio add-ons", onBack = { FenrirSourcesHub.back() }) {
             if (busy || ui.addons.any { it.isRefreshing }) {
                 CircularProgressIndicator(modifier = Modifier.size(22.dp).padding(2.dp), strokeWidth = 2.dp)
@@ -490,7 +493,7 @@ private fun StremioManager() {
                 Text("OK", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { message = null }.padding(6.dp))
             }
         }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), state = com.nuvio.app.mugi.rememberToTopList(careful = true), contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
             when (tab) {
                 0 -> {
                     if (on.isEmpty()) item { EmptyNote("No add-ons turned on. Add one under Repositories.") }

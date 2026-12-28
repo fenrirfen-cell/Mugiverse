@@ -1,5 +1,6 @@
 package com.nuvio.app.voyage
 
+import com.nuvio.app.mugi.mugiPage
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.Schedule
@@ -222,7 +223,8 @@ internal fun VoyageRecapScreen(onBack: () -> Unit, bottom: androidx.compose.ui.u
     Box(Modifier.fillMaxSize()) {
         RecapBackground(mode)
         LazyColumn(
-            Modifier.fillMaxSize(),
+            state = com.nuvio.app.mugi.rememberToTopList(),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottom + 96.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -427,7 +429,7 @@ private fun RecapBackground(mode: VoyageMode) {
     if (com.nuvio.app.mugi.MugiAppStyle.modern) {
         // Modern: dark graphite with a few quiet orbit lines lit in the world's colour (static)
         val acc = mode.accent()
-        androidx.compose.foundation.Canvas(Modifier.fillMaxSize().background(com.nuvio.app.mugi.MugiModern.Background)) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize().mugiPage(com.nuvio.app.mugi.MugiModern.Background)) {
             val w = size.width; val h = size.height
             drawCircle(Brush.radialGradient(listOf(acc.copy(alpha = 0.22f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(w, 0f), radius = w * 0.8f), radius = w * 0.8f, center = androidx.compose.ui.geometry.Offset(w, 0f))
             drawCircle(Brush.radialGradient(listOf(acc.copy(alpha = 0.18f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(w, h), radius = w * 0.7f), radius = w * 0.7f, center = androidx.compose.ui.geometry.Offset(w, h))

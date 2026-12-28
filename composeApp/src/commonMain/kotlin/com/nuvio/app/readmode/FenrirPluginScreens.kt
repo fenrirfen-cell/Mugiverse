@@ -1,5 +1,6 @@
 package com.nuvio.app.readmode
 
+import com.nuvio.app.mugi.mugiPage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
@@ -100,10 +101,12 @@ fun FenrirPluginManagerDialog(host: FenrirPluginHost, onDismiss: () -> Unit) {
         onDismissRequest = { if (browsing) browsing = false else onDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        com.nuvio.app.mugi.ToTopHost(Modifier.fillMaxSize()) {
         if (browsing) {
             FenrirPluginBrowse(host = host, onBack = { browsing = false }, onPlayed = onDismiss)
         } else {
             FenrirPluginManager(host = host, onBack = onDismiss, onBrowse = { browsing = true })
+        }
         }
     }
 }
@@ -181,7 +184,7 @@ private fun FenrirPluginManager(host: FenrirPluginHost, onBack: () -> Unit, onBr
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     val installGuard = rememberInstallGuard(host)
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    Column(Modifier.fillMaxSize().background(Bg)) {
+    Column(Modifier.fillMaxSize().mugiPage(Bg)) {
         FenrirSheetHeader(host.title, onBack) {
             if (state.busy) {
                 CircularProgressIndicator(modifier = Modifier.size(22.dp).padding(2.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
@@ -207,6 +210,7 @@ private fun FenrirPluginManager(host: FenrirPluginHost, onBack: () -> Unit, onBr
             }
         }
         LazyColumn(
+            state = com.nuvio.app.mugi.rememberToTopList(careful = true),
             modifier = Modifier.fillMaxSize(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = bottom + 24.dp),
         ) {
@@ -617,7 +621,7 @@ private fun FenrirPluginBrowse(host: FenrirPluginHost, onBack: () -> Unit, onPla
         }
     }
 
-    Column(Modifier.fillMaxSize().background(Bg)) {
+    Column(Modifier.fillMaxSize().mugiPage(Bg)) {
         FenrirSheetHeader(openEpisode?.name ?: openHit?.title ?: "Browse ${host.title.lowercase()}", { back() })
         if (openHit == null) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -648,6 +652,7 @@ private fun FenrirPluginBrowse(host: FenrirPluginHost, onBack: () -> Unit, onPla
             }
         }
         LazyColumn(
+            state = com.nuvio.app.mugi.rememberToTopList(careful = true),
             modifier = Modifier.fillMaxSize(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 8.dp, bottom = bottom + 24.dp),
         ) {

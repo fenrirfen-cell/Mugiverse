@@ -125,12 +125,14 @@ object FenrirSourceHome {
         }
     }
 
+    internal fun rowTitle(item: FenrirHomeItem) = RowTitle(setOf(item.hit.key), item.hit.title, item.year, item.isMovie, item.badge)
+
     private fun rowKey(sourceId: String, row: FenrirHomeRow) = "source:$sourceId:${row.title}"
 
     /** A site often lists the same shows under two headings; SUB and DUB versions count as different (unit-tested). */
     internal fun split(sourceId: String, rows: List<FenrirHomeRow>, keep: Set<String> = emptySet()): RowRepeats.Split<FenrirHomeRow> = RowRepeats.split(
         rows.map { r ->
-            RowToCompare(r, r.title, r.items.take(20).map { RowTitle(setOf(it.hit.key), it.hit.title, it.year, it.isMovie, it.badge) }, keep = rowKey(sourceId, r) in keep)
+            RowToCompare(r, r.title, r.items.take(20).map(::rowTitle), keep = rowKey(sourceId, r) in keep)
         },
     )
 

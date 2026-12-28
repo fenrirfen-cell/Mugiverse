@@ -252,7 +252,7 @@ internal fun ModernCaptainsLog(onBackRaw: () -> Unit, bottom: Dp) {
             )
         }
     }
-    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), state = listState.also { com.nuvio.app.mugi.ReturnToTop(it, careful = true) }, contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
         item(key = "head") {
             VoyageFramedHeader("Captain's Log", onBack)
             // the one privacy note (r734 p.3): Cinema stats never include reading

@@ -290,6 +290,9 @@ internal fun AniDramaSegmented(
 }
 
 /** A titled horizontal row of posters with an optional "See all". */
+/** One page's [com.nuvio.app.features.home.FreshLeads]; null when "Hide repeat rows" is off. */
+internal val LocalFreshLeads = androidx.compose.runtime.staticCompositionLocalOf<com.nuvio.app.features.home.FreshLeads?> { null }
+
 @Composable
 internal fun AniDramaShelf(
     title: String,
@@ -305,6 +308,11 @@ internal fun AniDramaShelf(
     hideWhenEmpty: Boolean = true,
 ) {
     if (hideWhenEmpty && !loading && items.isEmpty()) return
+    val leads = LocalFreshLeads.current
+    val now = items.toList()
+    val shown = androidx.compose.runtime.remember(now, leads) {
+        leads?.order(title, title, now, keep = now.any { it.rank != null }) { com.nuvio.app.features.home.RowTitle(it.matchIds, it.title, it.year?.take(4)?.toIntOrNull(), null) } ?: now
+    }
     Column(modifier = modifier.fillMaxWidth()) {
         if (com.nuvio.app.mugi.mugiOn()) com.nuvio.app.mugi.MugiRowHeader(title, null, 16.dp, onSeeAll) else Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -336,7 +344,7 @@ internal fun AniDramaShelf(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(items, key = { it.key }) { item ->
+                    items(shown, key = { it.key }) { item ->
                         AniDramaPosterTile(
                             item = item,
                             onClick = { onItemClick(item) },

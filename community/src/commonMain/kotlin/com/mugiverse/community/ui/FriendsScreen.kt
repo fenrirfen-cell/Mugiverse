@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Color
 import com.mugiverse.community.model.PartyInfo
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -186,7 +187,9 @@ internal fun FriendsHome(controller: CommunityController, me: Me, config: Commun
         val wide = maxWidth >= 840.dp
         val list: @Composable (Modifier) -> Unit = { modifier ->
             // owner Dec 20: the title sat under the status bar (clock, notifications); it starts below it now
-            Box(modifier.friendsPage()) {
+            var barHeight by remember { mutableStateOf(0) }
+            val above = with(androidx.compose.ui.platform.LocalDensity.current) { barHeight.toDp() }
+            ToTopHost(modifier.friendsPage(), if (bar != null) above + 12.dp else 28.dp) {
             Column(Modifier.fillMaxSize().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars)) {
                 Row(Modifier.fillMaxWidth().padding(start = if (bar == null) 4.dp else 17.dp, end = 14.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     // the Library's bar has the way back in it
@@ -217,7 +220,7 @@ internal fun FriendsHome(controller: CommunityController, me: Me, config: Commun
                     FriendsTab.Settings -> SettingsPane(controller, open, room)
                 }
             }
-            if (bar != null) Box(Modifier.align(Alignment.BottomCenter)) { bar() }
+            if (bar != null) Box(Modifier.align(Alignment.BottomCenter).onSizeChanged { barHeight = it.height }) { bar() }
             }
         }
         if (wide) {
@@ -271,7 +274,7 @@ private fun ChatsPane(controller: CommunityController, selected: String?, room: 
     }
     Column(Modifier.fillMaxSize()) {
         error?.let { Notice(it, warning = true) }
-        Refreshable(controller, Modifier.weight(1f), onRefresh = { reload() }) { LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = room), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Refreshable(controller, Modifier.weight(1f), onRefresh = { reload() }) { LazyColumn(Modifier.fillMaxSize(), state = androidx.compose.foundation.lazy.rememberLazyListState().withToTop(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = room), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val list = chats
             item(key = "title") { FriendsPart("Your chats", "+ New chat") { writing = true } }
             if (list != null && list.isEmpty()) item(key = "none") {
@@ -374,7 +377,7 @@ private fun PeoplePane(controller: CommunityController, open: (Screen) -> Unit, 
     // owner-approved mockup, Dec 24: your code first (hidden until you show it), then your friends
     var adding by rememberSaveable { mutableStateOf(false) }
     var showCode by rememberSaveable { mutableStateOf(false) }
-    Refreshable(controller, Modifier.fillMaxSize(), onRefresh = { reload() }) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = room), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Refreshable(controller, Modifier.fillMaxSize(), onRefresh = { reload() }) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState().withToTop()).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = room), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         error?.let { Text(it, color = CommunityGlass.Warning, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 5.dp)) }
         info?.let { Text(it, color = FriendsLook.AccentSoft, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 5.dp)) }
         val d = data
@@ -553,7 +556,7 @@ private fun SettingsPane(controller: CommunityController, open: (Screen) -> Unit
     val tv = rememberTvLink(controller, onError = { error = it }, onInfo = { info = it }, onLinked = { tvCode = "" })
     val scan = rememberQrScanner { scanned -> scanned?.trim()?.let { tv.preview(it) } }
     LaunchedEffect(Unit) { tv.reload() }
-    Refreshable(controller, Modifier.fillMaxSize(), onRefresh = { tv.reload() }) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = room), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+    Refreshable(controller, Modifier.fillMaxSize(), onRefresh = { tv.reload() }) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState().withToTop(careful = true)).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = room), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         error?.let { Text(it, color = CommunityGlass.Warning, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 5.dp)) }
         info?.let { Text(it, color = FriendsLook.AccentSoft, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 5.dp)) }
         ChoiceCard(Icons.Rounded.Person, Color(0xFF5B4A9A), "Your account", "Name and picture", { open(Screen.Account) })

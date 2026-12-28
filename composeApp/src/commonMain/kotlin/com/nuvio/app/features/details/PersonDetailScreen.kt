@@ -1,5 +1,6 @@
 package com.nuvio.app.features.details
 
+import com.nuvio.app.mugi.mugiPage
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -127,7 +128,7 @@ fun PersonDetailScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .mugiPage(MaterialTheme.colorScheme.background),
     ) {
         when (val state = uiState) {
             is PersonDetailUiState.Loading -> PersonDetailSkeleton(
@@ -266,7 +267,7 @@ private fun PersonDetailContent(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .mugiPage(MaterialTheme.colorScheme.background),
     ) {
         Box(
             modifier = Modifier
@@ -298,7 +299,7 @@ private fun PersonDetailContent(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .verticalScroll(scrollState)
+                            .verticalScroll(scrollState.also { com.nuvio.app.mugi.ReturnToTop(it) })
                             .windowInsetsPadding(WindowInsets.statusBars)
                             .padding(top = 48.dp),
                     ) {
@@ -403,7 +404,7 @@ private fun WidePersonDetailContent(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(com.nuvio.app.mugi.rememberToTopScroll())
                 .padding(start = 40.dp, bottom = 40.dp),
             verticalArrangement = Arrangement.spacedBy(34.dp),
         ) {
@@ -817,7 +818,7 @@ private fun PersonDetailSkeleton(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .mugiPage(MaterialTheme.colorScheme.background),
     ) {
         Box(
             modifier = Modifier
@@ -1117,7 +1118,7 @@ private fun PersonDetailError(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .mugiPage(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {

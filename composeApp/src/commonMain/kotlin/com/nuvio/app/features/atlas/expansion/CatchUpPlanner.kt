@@ -90,7 +90,7 @@ internal fun CatchUpPlanner(franchiseKey: String, onBack: () -> Unit, onOpen: ((
         var editGoal by remember { mutableStateOf(false) }
         var pickedDay by remember(plan) { mutableStateOf(plan.days.firstOrNull()?.iso) }
         Column(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.weight(1f), state = AtlasKept.list("planner:$franchiseKey"), contentPadding = PaddingValues(bottom = 16.dp)) {
+        LazyColumn(Modifier.weight(1f), state = AtlasKept.list("planner:$franchiseKey").also { com.nuvio.app.mugi.ReturnToTop(it) }, contentPadding = PaddingValues(bottom = 16.dp)) {
             item(key = "goal") {
                 Glass(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), padding = 14.dp, frosted = true) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

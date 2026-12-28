@@ -279,7 +279,7 @@ internal fun ReleaseRadar(onlyFranchise: String?, onBack: () -> Unit, onOpen: (M
             else -> Box(Modifier.fillMaxSize()) {
                 val scoped = all.filter { only == null || it.franchiseKey == only }
                 val shown = scoped.filter { group == null || it.group() == group }
-                LazyColumn(state = AtlasKept.list("radar:${onlyFranchise ?: "all"}"), contentPadding = PaddingValues(bottom = 96.dp)) {
+                LazyColumn(state = AtlasKept.list("radar:${onlyFranchise ?: "all"}").also { com.nuvio.app.mugi.ReturnToTop(it) }, contentPadding = PaddingValues(bottom = 96.dp)) {
                     item(key = "chips") {
                         // compact, scrollable filters; counts only for groups that have entries
                         androidx.compose.foundation.lazy.LazyRow(

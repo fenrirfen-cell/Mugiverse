@@ -1,5 +1,6 @@
 package com.nuvio.app.voyage
 
+import com.nuvio.app.mugi.mugiAmethystPage
 import androidx.compose.material.icons.outlined.DirectionsBoat
 import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -139,9 +140,7 @@ val VoyageSerif: FontFamily @Composable get() = com.nuvio.app.mugi.MugiPlayfair
 val VoyageDisplay: FontFamily @Composable get() = com.nuvio.app.mugi.MugiCinzel
 
 /** Navy sea or walnut cabin, with faint chart lines. */
-fun Modifier.voyageBackground(walnut: Boolean): Modifier = drawBehind {
-    // Modern: plain graphite
-    if (com.nuvio.app.mugi.MugiAppStyle.modern) { drawRect(com.nuvio.app.mugi.MugiModern.Background); return@drawBehind }
+fun Modifier.voyageBackground(walnut: Boolean): Modifier = if (com.nuvio.app.mugi.MugiAppStyle.modern) mugiAmethystPage() else drawBehind {
     val colors = if (walnut) {
         listOf(Color(0xFF2A190D), VoyageColors.Walnut, Color(0xFF120A05))
     } else {

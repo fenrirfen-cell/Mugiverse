@@ -281,9 +281,10 @@ fun TubeChannelScreen(start: TubeChannel, onBack: () -> Unit, onVideo: (TubeVide
             (page != null && rest).also { if (it) { failed = false; busy = false } }
         }
     }
+    com.nuvio.app.mugi.ToTopHost(Modifier.fillMaxSize(), fill = TubeColors.Panel, arrow = TubeColors.Orange) {
     TubePull(renew, WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 4.dp, refresh) {
     LazyColumn(
-        Modifier.fillMaxSize().background(tubePage()),
+        Modifier.fillMaxSize().background(tubePage()), state = com.nuvio.app.mugi.rememberToTopList(),
         contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item(key = "top") {
@@ -323,6 +324,7 @@ fun TubeChannelScreen(start: TubeChannel, onBack: () -> Unit, onVideo: (TubeVide
             items(shown, key = { it.id }) { v -> Box(Modifier.padding(horizontal = 16.dp)) { ShortRow(v, dots(viewsOf(v), TubeRules.ago(v.at, nowMs()))) { onVideo(v) } } }
             item(key = "end-$tab") { End(list) }
         }
+    }
     }
     }
 }
@@ -366,13 +368,14 @@ fun TubePlaylistScreen(start: TubePlaylist, onBack: () -> Unit, onVideo: (TubeVi
         }
         state = if (page == null) 2 else 1
     }
+    com.nuvio.app.mugi.ToTopHost(Modifier.fillMaxSize(), fill = TubeColors.Panel, arrow = TubeColors.Orange) {
     Column(Modifier.fillMaxSize().background(tubePage())) {
         Box(
             Modifier.statusBarsPadding().padding(start = 8.dp).size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onBack).semantics { contentDescription = "Back" },
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = Color.White) }
         LazyColumn(
-            Modifier.fillMaxSize(),
+            Modifier.fillMaxSize(), state = com.nuvio.app.mugi.rememberToTopList(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -409,6 +412,7 @@ fun TubePlaylistScreen(start: TubePlaylist, onBack: () -> Unit, onVideo: (TubeVi
                 }
             }
         }
+    }
     }
 }
 
@@ -447,10 +451,11 @@ private fun CommentRow(c: TubeComment, onReplies: (() -> Unit)?, open: Boolean) 
 @Composable
 fun TubeCommentsSheet(first: TubeComments, onClose: () -> Unit) {
     val list = remember(first) { Endless<TubeComment>({ it.name + it.text + it.date }) { TubeBridge.moreComments!!(it) }.also { it.first(first.page) } }
+    com.nuvio.app.mugi.ToTopHost(Modifier.fillMaxSize(), fill = Color(0xFF24262F), arrow = TubeColors.Orange) {
     Column(Modifier.fillMaxSize().background(TubeColors.Panel)) {
         SheetTop(if (first.count > 0) "Comments · ${TubeRules.short(first.count.toLong())}" else "Comments", onClose)
         LazyColumn(
-            Modifier.fillMaxSize(),
+            Modifier.fillMaxSize(), state = com.nuvio.app.mugi.rememberToTopList(),
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             if (list.items.isEmpty()) item(key = "none") { Text(if (first.off) "Comments are turned off for this video." else "No comments yet.", color = TubeColors.Soft, fontSize = 15.sp) }
@@ -475,6 +480,7 @@ fun TubeCommentsSheet(first: TubeComments, onClose: () -> Unit) {
             }
             item(key = "end") { End(list) }
         }
+    }
     }
 }
 

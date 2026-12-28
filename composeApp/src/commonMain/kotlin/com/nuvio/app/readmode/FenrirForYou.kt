@@ -279,6 +279,7 @@ fun FenrirForYouHost(onOpen: (MetaPreview) -> Unit) {
             // Fenrir: swipe the top down to close, up for full screen.
             var dragY by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
             var full by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            com.nuvio.app.mugi.ToTopHost(Modifier.fillMaxWidth()) {
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -328,7 +329,7 @@ fun FenrirForYouHost(onOpen: (MetaPreview) -> Unit) {
                         fontSize = 14.sp,
                         modifier = Modifier.padding(18.dp),
                     )
-                    else -> LazyColumn(contentPadding = PaddingValues(bottom = bottom + 20.dp)) {
+                    else -> LazyColumn(state = com.nuvio.app.mugi.rememberToTopList(), contentPadding = PaddingValues(bottom = bottom + 20.dp)) {
                         items(rows, key = { it.title + it.because }) { row ->
                             Column(Modifier.padding(top = 10.dp)) {
                                 Row(Modifier.padding(horizontal = 18.dp)) {
@@ -364,6 +365,7 @@ fun FenrirForYouHost(onOpen: (MetaPreview) -> Unit) {
                         }
                     }
                 }
+            }
             }
         }
     }

@@ -73,7 +73,8 @@ internal object FriendsWiring {
                         // the reader's own shortcuts
                         when (page) {
                             MugiReadPages.Page.UPDATES -> "eu.kanade.tachiyomi.SHOW_RECENTLY_UPDATED"
-                            MugiReadPages.Page.BROWSE -> "eu.kanade.tachiyomi.SHOW_CATALOGUES"
+                            MugiReadPages.Page.HOME -> "eu.kanade.tachiyomi.SHOW_CATALOGUES"
+                            MugiReadPages.Page.SETTINGS -> "eu.kanade.tachiyomi.SHOW_MORE"
                             else -> "eu.kanade.tachiyomi.SHOW_LIBRARY"
                         },
                     )

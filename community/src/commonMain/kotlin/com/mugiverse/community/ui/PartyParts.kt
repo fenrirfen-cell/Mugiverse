@@ -185,7 +185,7 @@ internal fun PartiesPane(controller: CommunityController, open: (Screen) -> Unit
         }
     }
     Refreshable(controller, Modifier.fillMaxSize(), onRefresh = { reload() }) { Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = room).imePadding(),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState().withToTop()).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = room).imePadding(),
         verticalArrangement = Arrangement.spacedBy(9.dp),
     ) {
         error?.let { Text(it, color = CommunityGlass.Warning, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 6.dp)) }

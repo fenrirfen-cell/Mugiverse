@@ -140,7 +140,7 @@ internal fun CompleteFranchiseScreen(seed: AtlasSeed, onBack: () -> Unit, onOpen
                 val row: @Composable (FranchiseViews.Item, Int?, List<FranchiseViews.Item>) -> Unit = { i, n, kids ->
                     FranchiseCard(i, n, kids, byKey, onOpen, onBack)
                 }
-                LazyColumn(state = AtlasKept.list(seed, "franchise.list"), contentPadding = PaddingValues(bottom = 32.dp)) {
+                LazyColumn(state = AtlasKept.list(seed, "franchise.list").also { com.nuvio.app.mugi.ReturnToTop(it) }, contentPadding = PaddingValues(bottom = 32.dp)) {
                     item(key = "head") { FranchiseHeader(d, watched, screen) }
                     when (view) {
                         0 -> {

@@ -1,5 +1,6 @@
 package com.nuvio.app.features.library
 
+import com.nuvio.app.mugi.mugiPage
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -380,6 +381,7 @@ fun LibraryScreen(
             horizontalPadding = 0.dp,
             listState = listState,
             background = if (mugi) androidx.compose.ui.graphics.Color.Transparent else null,
+            carefulToTop = false,
         ) {
             stickyHeader {
                 Box(
@@ -390,7 +392,7 @@ fun LibraryScreen(
                     Box(
                         modifier = Modifier
                             .matchParentSize()
-                            .background(if (mugi) MugiList.Background.copy(alpha = 0.94f) else MaterialTheme.colorScheme.background)
+                            .mugiPage(if (mugi) MugiList.Background.copy(alpha = 0.94f) else MaterialTheme.colorScheme.background)
                             .nuvioConsumePointerEvents(),
                     )
                     androidx.compose.foundation.layout.Column(

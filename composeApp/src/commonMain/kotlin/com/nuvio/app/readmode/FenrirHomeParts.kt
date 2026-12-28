@@ -1,5 +1,6 @@
 package com.nuvio.app.readmode
 
+import com.nuvio.app.mugi.mugiHeroBackdrop
 import com.nuvio.app.mugi.mugiGlassCover
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -224,7 +225,10 @@ fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, mod
     }
     // MugiVerse Watch: the picture fades into the ocean map instead of the plain page colour
     val bg = if (mugiWatch) com.nuvio.app.mugi.MugiWatchColors.Ocean else androidx.compose.material3.MaterialTheme.colorScheme.background
-    Column(modifier.fillMaxWidth().fenrirUnderTopBar(topBarRoom)) {
+    // Modern (owner, Dec 27): the picture is drawn behind the page and the header, with no edges (MugiHeroBackdrop)
+    val images = remember(pages) { pages.map { it.image } }
+    val behind = if (aetherBleed) Modifier.mugiHeroBackdrop(images) { pagerState.currentPage + pagerState.currentPageOffsetFraction } else Modifier
+    Column(modifier.fillMaxWidth().fenrirUnderTopBar(topBarRoom).then(behind)) {
         androidx.compose.foundation.pager.HorizontalPager(
             state = pagerState,
             // MugiVerse Watch: about 20% shorter, so more of Continue Watching shows beneath it
@@ -233,6 +237,7 @@ fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, mod
         ) { i ->
             val p = pages.getOrNull(i) ?: return@HorizontalPager
             Box(Modifier.fillMaxSize().clickable(onClick = p.onInfo)) {
+                if (!aetherBleed) Box(Modifier.fillMaxSize()) {
                 if (!p.image.isNullOrBlank()) {
                     AsyncImage(
                         model = p.image, contentDescription = p.title, contentScale = ContentScale.Crop,
@@ -266,16 +271,6 @@ fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, mod
                         },
                     ),
                 )
-                if (aetherBleed) {
-                    // Modern (owner's 38768): a soft shade low on the left keeps the title, year · kind · genre and
-                    // rating readable over bright artwork; the right side of the picture stays clear
-                    Box(
-                        Modifier.fillMaxSize().background(
-                            androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                0f to bg.copy(alpha = 0.62f), 0.5f to bg.copy(alpha = 0.22f), 0.8f to Color.Transparent,
-                            ),
-                        ),
-                    )
                 }
                 if (mugiWatch) {
                     // soft shade behind the words on the left, melting into the picture
@@ -288,7 +283,14 @@ fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, mod
                     )
                 }
                 Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 14.dp)) {
-                    if (!p.tag.isNullOrBlank()) {
+                    val heroShadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.75f), androidx.compose.ui.geometry.Offset(0f, 2f), 8f)
+                    if (!p.tag.isNullOrBlank() && aetherBleed) {
+                        Text(
+                            heroTag(p.tag), color = Color(0xFFD9C2FF), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = androidx.compose.ui.text.TextStyle(shadow = heroShadow),
+                        )
+                        Spacer(Modifier.height(3.dp))
+                    } else if (!p.tag.isNullOrBlank()) {
                         Text(
                             p.tag, color = HomeOnRed, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp,
                             modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(HomeRed).padding(horizontal = 9.dp, vertical = 3.dp),
@@ -297,10 +299,9 @@ fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, mod
                     }
                     // Modern: the title is always text with one left edge for every line (a logo image can have its
                     // lines centred inside it: "YOU CAN SEE / EVERYTHING" in 38768)
-                    val heroShadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.75f), androidx.compose.ui.geometry.Offset(0f, 2f), 8f)
                     if (aetherBleed) {
                         Text(
-                            p.title, color = Color.White, fontSize = 30.sp, lineHeight = 33.sp, fontWeight = FontWeight.ExtraBold,
+                            p.title, color = Color.White, fontSize = 32.sp, lineHeight = 35.sp, fontWeight = FontWeight.ExtraBold,
                             maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Start,
                             style = androidx.compose.ui.text.TextStyle(shadow = heroShadow),
                             modifier = Modifier.fillMaxWidth(0.86f),
@@ -317,15 +318,12 @@ fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, mod
                             Text(p.title, color = Color.White, fontSize = 30.sp, lineHeight = 33.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                    val inlineRating = aetherBleed && p.compactMeta && p.audio == null
+                    val inlineRating = aetherBleed && p.audio == null
                     if (inlineRating && (!p.meta.isNullOrBlank() || p.rating != null)) {
                         Spacer(Modifier.height(6.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             p.rating?.let {
-                                Text(
-                                    "★ $it", color = Color(0xFF141414), fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(Gold).padding(horizontal = 7.dp, vertical = 2.dp),
-                                )
+                                Text("★ $it", color = Color(0xFFFFD45E), fontSize = 14.sp, fontWeight = FontWeight.Bold, style = androidx.compose.ui.text.TextStyle(shadow = heroShadow))
                                 Spacer(Modifier.width(10.dp))
                             }
                             if (!p.meta.isNullOrBlank()) Text(
@@ -364,7 +362,7 @@ fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, mod
                         if (mugiWatch) {
                             com.nuvio.app.mugi.MugiPlayButton(p.onPlay)
                         } else Row(
-                            Modifier.height(46.dp).width(180.dp).clip(RoundedCornerShape(23.dp)).background(Color.White).clickable(onClick = p.onPlay),
+                            Modifier.height(46.dp).width(if (aetherBleed) 156.dp else 180.dp).clip(RoundedCornerShape(23.dp)).background(Color.White).clickable(onClick = p.onPlay),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -383,11 +381,21 @@ fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, mod
                         }
                         Spacer(Modifier.width(10.dp))
                         HeroRoundButton(androidx.compose.material.icons.Icons.Rounded.Info, "Details", p.onInfo, gold = mugiWatch)
+                        if (aetherBleed && pages.size > 1) {
+                            // the dots, on the same line as the buttons
+                            Spacer(Modifier.weight(1f))
+                            pages.indices.forEach { d ->
+                                Box(
+                                    Modifier.padding(start = 5.dp).size(width = if (d == i) 15.dp else 6.dp, height = 6.dp).clip(CircleShape)
+                                        .background(if (d == i) Color.White else Color(0x59FFFFFF)),
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
-        if (pages.size > 1) {
+        if (pages.size > 1 && !aetherBleed) {
             Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp), horizontalArrangement = Arrangement.Center) {
                 pages.indices.forEach { i ->
                     val on = i == pagerState.currentPage
@@ -399,6 +407,13 @@ fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, mod
             }
         }
     }
+}
+
+/** "#1 TRENDING" and "Popular #1" read the same: "#1 trending", "#1 popular" (unit-tested). */
+internal fun heroTag(tag: String): String {
+    val m = Regex("^(.*?)\\s*(#\\d+)\\s*(.*)$").find(tag.trim()) ?: return tag
+    val words = (m.groupValues[1] + " " + m.groupValues[3]).trim().trimStart('·', ' ').let { w -> if (w.any { it.isLetter() } && w == w.uppercase()) w.lowercase().replaceFirstChar { it.uppercase() } else w }
+    return if (words.isBlank()) m.groupValues[2] else m.groupValues[2] + " " + words.replaceFirstChar { it.lowercase() }
 }
 
 @Composable

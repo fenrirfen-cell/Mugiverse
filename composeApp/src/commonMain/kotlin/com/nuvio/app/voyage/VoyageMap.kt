@@ -1,5 +1,6 @@
 package com.nuvio.app.voyage
 
+import com.nuvio.app.mugi.mugiPage
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.foundation.layout.Row
@@ -488,7 +489,7 @@ private fun ModernVoyageMap(mode: VoyageMode, islands: List<VoyageMapIsland>, su
         else -> Color(0xFFE91D42)
     }
     val bg = com.nuvio.app.mugi.MugiModern.Background
-    Box(Modifier.fillMaxSize().background(bg)) {
+    Box(Modifier.fillMaxSize().mugiPage(bg)) {
         // static orbit lines in the world's colour (no idle animation)
         Canvas(Modifier.matchParentSize()) {
             val w = size.width; val h = size.height

@@ -113,7 +113,8 @@ object MugiAether {
      */
     // design handoff p.4: no Cinema | Library row any more (the island's Library button switches), so only the
     // tools row adds height under the category tabs
-    val extraHeight = toolsRowHeight - toolsRowPad
+    // (0 while the page draws them under its hero)
+    val extraHeight get() = if (MugiPageTools.onPage) 0.dp else toolsRowHeight - toolsRowPad
     /** modeBarHeight's share above Cinema | Library beyond the standard 70: environmentTop - 70 + toolsRowPad. */
     val logoExtra = environmentTop - 70.dp + toolsRowPad
 
@@ -167,7 +168,22 @@ object MugiAether {
         genres: (@Composable (Modifier) -> Unit)? = null,
         /** Anime / Asian Drama (handoff p.5): Airing and region / audio parts after Calendar. */
         parts: List<@Composable (Modifier) -> Unit> = emptyList(),
+        /** Under the hero, as separate soft buttons (see [MugiPageTools]). */
+        onPage: Boolean = false,
     ) {
+        if (onPage) {
+            MugiPageTools.Pills(
+                parts = buildList {
+                    add { m -> RailPart("Calendar", Icons.Outlined.CalendarMonth, onCalendar, m) }
+                    addAll(parts)
+                    if (onCatalogs != null) add { m -> RailPart("Catalogs", Icons.Outlined.Layers, onCatalogs, m) }
+                    if (onSources != null) add { m -> RailPart("Sources", Icons.Outlined.Layers, onSources, m) }
+                    if (genres != null) add(genres)
+                },
+                small = sliders,
+            )
+            return
+        }
         // design handoff p.4 / prototype: ONE clear-glass rail — Calendar | Catalogs | sliders — thin dividers
         val shape = RoundedCornerShape(50)
         Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -175,8 +191,8 @@ object MugiAether {
                 // Dec 17 (owner approved, landscape mockup): as wide as the Library's rails (no 600 dp cap, same side margin)
                 Modifier.fillMaxWidth().height(toolsRowHeight).padding(horizontal = 12.dp, vertical = toolsRowPad)
                     .clip(shape)
-                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0x5916405A), Color(0x7702101A))))
-                    .border(1.dp, Color(0x33B4DFFF), shape),
+                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0x66443070), Color(0x77170F2A))))
+                    .border(1.dp, Color(0x40E0CCFF), shape),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RailPart("Calendar", Icons.Outlined.CalendarMonth, onCalendar, Modifier.weight(1f))
@@ -216,6 +232,10 @@ object MugiAether {
         }
         val currentList = lists.firstOrNull { it.second == chip }
         var menu by androidx.compose.runtime.remember(drama) { androidx.compose.runtime.mutableStateOf(false) }
+        var repeats by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        val hideRepeats by com.nuvio.app.features.home.RepeatRows.on.collectAsState()
+        val hiddenByPage by com.nuvio.app.features.home.RepeatRows.hidden.collectAsState()
+        val hiddenHere = hiddenByPage["anidrama"].orEmpty().size
         Box(modifier.fillMaxHeight()) {
             RailPart(
                 label = (currentList ?: lists.first()).first,
@@ -249,7 +269,15 @@ object MugiAether {
                         },
                     )
                 }
+                // the Catalogs menu (and its Repeats tab) is only on Movies / TV Shows: this is the way in here (owner, Dec 27)
+                Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).height(1.dp).background(Color(0x33E0CCFF)))
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text("Repeat rows", color = MugiModern.Text) },
+                    trailingIcon = { Text(if (!hideRepeats) "Off" else if (hiddenHere == 0) "None" else "$hiddenHere hidden", color = MugiFold.Cyan, fontSize = 13.sp) },
+                    onClick = { menu = false; repeats = true },
+                )
             }
+            if (repeats) RepeatRowsSheet("anidrama") { repeats = false }
         }
     }
 
@@ -320,7 +348,7 @@ object MugiAether {
     }
 
     @Composable
-    private fun RailDivider() { Box(Modifier.width(1.dp).fillMaxHeight(0.6f).background(Color(0x33B4DFFF))) }
+    private fun RailDivider() { Box(Modifier.width(1.dp).fillMaxHeight(0.6f).background(Color(0x33E0CCFF))) }
 
     @Composable
     private fun RailPart(

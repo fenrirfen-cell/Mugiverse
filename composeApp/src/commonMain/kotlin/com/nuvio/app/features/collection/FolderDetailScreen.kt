@@ -1,5 +1,6 @@
 package com.nuvio.app.features.collection
 
+import com.nuvio.app.mugi.mugiPage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
@@ -133,7 +134,7 @@ fun FolderDetailScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .mugiPage(MaterialTheme.colorScheme.background),
     ) {
         if (coverImageUrl != null && heroHeight > 0.dp) {
             FolderCoverImage(
@@ -239,7 +240,7 @@ private fun TabbedGridContent(
                     selectedTabIndex = uiState.selectedTabIndex,
                     modifier = Modifier.fillMaxWidth(),
                     edgePadding = 16.dp,
-                    containerColor = MaterialTheme.colorScheme.background,
+                    containerColor = if (com.nuvio.app.mugi.mugiModern()) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.background,
                     contentColor = MaterialTheme.colorScheme.onBackground,
                     divider = {},
                 ) {
@@ -279,7 +280,7 @@ private fun TabbedGridContent(
                 else -> {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(columns),
-                        state = gridState,
+                        state = gridState.also { com.nuvio.app.mugi.ReturnToTop(it) },
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
                             start = 16.dp,
@@ -341,6 +342,7 @@ private fun RowsContent(
     }
 
     LazyColumn(
+        state = com.nuvio.app.mugi.rememberToTopList(),
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             bottom = nuvioSafeBottomPadding(18.dp),

@@ -144,8 +144,11 @@ internal fun MainTabsDestination(
             // each mode remembers where you were, so rolling back lands there again
             mugiLastTab[mugiMode] = selectedTab
         }
+        // read here, not only inside the effect: this part of the screen didn't redraw when the section changed, so Movies
+        // still counted as Anime after a visit there and its page turned solid black (owner's screenshot, Dec 27)
+        val inAniDrama = mugi && mugiMode == com.nuvio.app.mugi.MugiMode.ANI_DRAMA
         androidx.compose.runtime.SideEffect {
-            com.nuvio.app.mugi.MugiAniMode.on.value = mugi && mugiMode == com.nuvio.app.mugi.MugiMode.ANI_DRAMA
+            com.nuvio.app.mugi.MugiAniMode.on.value = inAniDrama
             com.nuvio.app.mugi.MugiModeRequest.handledByMugi = mugi
             com.nuvio.app.readmode.SpotlightGate.homeShowing.value = !shortsShown && !tubeShown && (selectedTab == AppScreenTab.Home || selectedTab == AppScreenTab.AniDrama)
         }
@@ -382,7 +385,10 @@ internal fun MainTabsDestination(
                     // every tab of a mode gets that mode's illustrated background (Search, My List, Settings too)
                     when {
                         // Modern: one calm graphite background in every world (no large artwork loaded)
-                        com.nuvio.app.mugi.MugiAppStyle.modern -> Box(Modifier.fillMaxSize().mugiAmethystPage())
+                        com.nuvio.app.mugi.MugiAppStyle.modern -> {
+                            Box(Modifier.fillMaxSize().mugiAmethystPage())
+                            if (showModeBar && (selectedTab == AppScreenTab.Home || selectedTab == AppScreenTab.AniDrama)) com.nuvio.app.mugi.MugiHeroBackdropLayer()
+                        }
                         else -> when (mugiMode) {
                         com.nuvio.app.mugi.MugiMode.ANI_DRAMA -> com.nuvio.app.mugi.AniDramaBackdrop(Modifier.fillMaxSize())
                         com.nuvio.app.mugi.MugiMode.WATCH -> com.nuvio.app.mugi.MugiWatchBackground(Modifier.fillMaxSize())
@@ -482,6 +488,27 @@ internal fun MainTabsDestination(
                                                 size = androidx.compose.ui.geometry.Size(size.width, fade),
                                                 blendMode = androidx.compose.ui.graphics.BlendMode.DstOut,
                                             )
+                                            // and out again behind the island: the page itself fades, so the purple behind it
+                                            // stays (a painted fade was a black band; owner, Dec 27)
+                                            val bar = com.nuvio.app.mugi.MugiBarSpace.height.value.toPx()
+                                            if (com.nuvio.app.mugi.MugiBarSpace.pageFades.value && bar > 0f) {
+                                                // pages that follow the header are placed lower: measure from the screen's bottom
+                                                val range = com.nuvio.app.readmode.MugiHeaderScroll.listRoomPx
+                                                val down = if (com.nuvio.app.readmode.MugiHeaderScroll.listDriven) 0f
+                                                    else (range + com.nuvio.app.readmode.MugiHeaderScroll.offsetPx).coerceIn(0f, range)
+                                                val bottom = size.height - down
+                                                val from = bottom - bar - 40.dp.toPx()
+                                                val solid = androidx.compose.ui.graphics.Color.Black
+                                                drawRect(
+                                                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                                                        0f to androidx.compose.ui.graphics.Color.Transparent, 0.41f to solid.copy(alpha = 0.83f), 0.70f to solid, 1f to solid,
+                                                        startY = from, endY = bottom,
+                                                    ),
+                                                    topLeft = androidx.compose.ui.geometry.Offset(0f, from),
+                                                    size = androidx.compose.ui.geometry.Size(size.width, size.height - from),
+                                                    blendMode = androidx.compose.ui.graphics.BlendMode.DstOut,
+                                                )
+                                            }
                                         }
                                 } else Modifier,
                             )
@@ -493,6 +520,10 @@ internal fun MainTabsDestination(
                 }
 
                 // Watch / Ani-drama / Read switch (Android app with Read mode only).
+                androidx.compose.runtime.SideEffect {
+                    // Shorts and MugiTube draw their own page over this one and keep the bar's own fade
+                    com.nuvio.app.mugi.MugiBarSpace.pageFades.value = mugi && showModeBar && com.nuvio.app.mugi.MugiAppStyle.modern && com.nuvio.app.mugi.MugiAether.on && !inShorts && !inTube
+                }
                 if (showModeBar) {
                     androidx.compose.runtime.SideEffect {
                         com.nuvio.app.readmode.MugiHeaderScroll.listPageShown = selectedTab == AppScreenTab.Home || selectedTab == AppScreenTab.AniDrama
@@ -621,7 +652,10 @@ internal fun MainTabsDestination(
                                         },
                                     )
                                 }
-                                com.nuvio.app.mugi.MugiAether.ToolsRow(
+                                // under the hero on pages that have one, here on the others
+                                val tools: @Composable (Boolean) -> Unit = { onPage ->
+                                    com.nuvio.app.mugi.MugiAether.ToolsRow(
+                                        onPage = onPage,
                                     // the Cinema Calendar over any category (the category stays as it is)
                                     onCalendar = { aetherCalendar = true },
                                     // Sources moved to the gold hat button in the top row (design handoff p.6)
@@ -644,6 +678,14 @@ internal fun MainTabsDestination(
                                         )
                                     } else emptyList(),
                                 )
+                                }
+                                val drawTools by androidx.compose.runtime.rememberUpdatedState(tools)
+                                androidx.compose.runtime.DisposableEffect(Unit) {
+                                    val mine: @Composable () -> Unit = { drawTools(true) }
+                                    com.nuvio.app.mugi.MugiPageTools.content = mine
+                                    onDispose { if (com.nuvio.app.mugi.MugiPageTools.content === mine) com.nuvio.app.mugi.MugiPageTools.content = null }
+                                }
+                                if (!com.nuvio.app.mugi.MugiPageTools.onPage) tools(false)
                             }
                             if (showKind) {
                                 val catalogsOpen by com.nuvio.app.mugi.MugiCatalogs.sheetOpen.collectAsStateWithLifecycle()
@@ -654,14 +696,13 @@ internal fun MainTabsDestination(
                             run {
                                 // the slim bar once the header has scrolled away: category, plus Catalogs where
                                 // the category has add-on catalogs (Movies / TV Shows)
-                                val maxPx = com.nuvio.app.readmode.MugiHeaderScroll.maxPx
                                 // takes over once the header has fully tucked away (it stops 56 dp short, exactly
                                 // where this bar sits), and unrolls opaque from the top: no fade, so posters never
                                 // show through it (same correction as the Library's compact header)
                                 // (as soon as what's left of the header is no taller than the bar: no empty gap)
                                 val slimPx = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.toPx() }
                                 com.nuvio.app.readmode.MugiHeaderScroll.slimPx = slimPx
-                                val collapsed = maxPx > 0f && maxPx + com.nuvio.app.readmode.MugiHeaderScroll.offsetPx <= slimPx
+                                val collapsed = com.nuvio.app.readmode.MugiHeaderScroll.underSlim()
                                 androidx.compose.animation.AnimatedVisibility(
                                     visible = collapsed,
                                     // swap instantly at one point (owner's recording 38704 @8.3 s: a 140 ms shrink left the
@@ -673,6 +714,13 @@ internal fun MainTabsDestination(
                                     com.nuvio.app.mugi.MugiCatalogs.SlimBar(
                                         label = category.label,
                                         onCatalogs = if (showKind) ({ com.nuvio.app.mugi.MugiCatalogs.sheetOpen.value = true }) else null,
+                                        parts = if (!showKind && showAniPicker) {
+                                            val drama = category == com.nuvio.app.mugi.MugiAether.Category.DRAMA
+                                            listOf<@Composable (Modifier) -> Unit>(
+                                                { m -> com.nuvio.app.mugi.MugiAether.AiringListsPart(drama, m) },
+                                                { m -> com.nuvio.app.mugi.MugiAether.RegionPart(drama, m) },
+                                            )
+                                        } else emptyList(),
                                     )
                                 }
                             }
@@ -816,6 +864,11 @@ internal fun MainTabsDestination(
                     )
                 }
 
+                // over the page (which fades out behind the bar) and never over Shorts or MugiTube
+                if (mugi && !shortsShown && !tubeShown) com.nuvio.app.mugi.MugiToTopButton(
+                    Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = (com.nuvio.app.mugi.MugiBarSpace.height.value.takeIf { it > 0.dp } ?: 100.dp) + 12.dp),
+                    com.nuvio.app.mugi.MugiToTop.tabs,
+                )
                 if (shortsShown) com.nuvio.app.features.shorts.ShortsScreen()
                 if (tubeShown) com.nuvio.app.features.tube.TubeScreen()
 
@@ -1046,6 +1099,8 @@ private fun Modifier.mugiHeaderShift(mugi: Boolean): Modifier {
     return this
         .graphicsLayer { translationY = com.nuvio.app.readmode.MugiHeaderScroll.offsetPx }
         .drawWithContent {
+            // the slim bar is see-through and stands in for the header: nothing of the header may show behind it
+            if (com.nuvio.app.mugi.MugiWatch.selectorShown.value && com.nuvio.app.readmode.MugiHeaderScroll.underSlim()) return@drawWithContent
             val off = com.nuvio.app.readmode.MugiHeaderScroll.offsetPx
             val top = (statusPx - off).coerceAtLeast(0f)
             if (off >= 0f) drawContent() else clipRect(top = top) { this@drawWithContent.drawContent() }

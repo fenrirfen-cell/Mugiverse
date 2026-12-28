@@ -79,9 +79,9 @@ fun ColorScheme.mugi(mode: MugiMode): ColorScheme {
         surface = MugiModern.Surface,
         surfaceVariant = MugiModern.SurfaceHigh,
         // menus, sheets and dialogs: the shared glass body's average (same as the Library's theme)
-        surfaceContainerLow = Color(0xFF1D2028),
-        surfaceContainer = Color(0xFF1D2028),
-        surfaceContainerHigh = Color(0xFF22262F),
+        surfaceContainerLow = Color(0xFF221836),
+        surfaceContainer = Color(0xFF221836),
+        surfaceContainerHigh = Color(0xFF271C3E),
         surfaceContainerHighest = MugiModern.SurfaceHigh,
         onBackground = MugiModern.Text,
         onSurface = MugiModern.Text,
@@ -163,8 +163,8 @@ object AniDramaColors {
     val CardBackground = Color(0xFF190F24)
     val CardBorder = Color(0xFF59347A)
     val Purple = Color(0xFF992BE8)
-    // Modern: deep ice blue and the ice accent instead of Voyage violet and gold (calendar, chips)
-    val PurpleDark: Color get() = if (MugiAppStyle.modern) Color(0xFF1B4A60) else Color(0xFF59139E)
+    // Modern: amethyst like the rest of Cinema (Dec 27: a leftover ice blue showed on the Calendar's chosen day) instead of Voyage violet and gold (calendar, chips)
+    val PurpleDark: Color get() = if (MugiAppStyle.modern) Color(0xFF4B3580) else Color(0xFF59139E)
     val Gold: Color get() = if (MugiAppStyle.modern) Color(0xFFC9A7FF) else Color(0xFFD4AF65)
     val Ivory = Color(0xFFF5E8D0)
     val Secondary = Color(0xFFBDB0C8)

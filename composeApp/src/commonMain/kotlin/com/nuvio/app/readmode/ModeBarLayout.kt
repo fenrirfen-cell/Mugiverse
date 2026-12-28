@@ -150,6 +150,9 @@ object MugiHeaderScroll {
     /** Height of the Aether slim bar (px), set by the layout; 0 = no slim bar. */
     var slimPx = 0f
 
+    /** The slim bar has taken the header's place. */
+    fun underSlim(): Boolean { val off = offsetPx; return maxPx > 0f && maxPx + off <= slimPx }
+
     fun follow(index: Int, offset: Int) {
         if (!listDriven) return
         lastListPos = index to offset

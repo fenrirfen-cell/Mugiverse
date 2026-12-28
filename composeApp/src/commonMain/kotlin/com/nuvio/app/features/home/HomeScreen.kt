@@ -949,6 +949,7 @@ fun HomeScreen(
     val keyedEnabledHomeItems = remember(enabledHomeItems) {
         enabledHomeItems.withDuplicateSafeLazyKeys(HomeCatalogSettingsItem::key)
     }
+    val freshLeads = remember(mugiKind) { FreshLeads() }.takeIf { hideRepeats && com.nuvio.app.readmode.ReadModeBridge.isAvailable }
     // Aether catalog organizer: which rows are on screen (same rules as the list below), and
     // jumps to a row by its stable key. Nothing is reloaded; it only scrolls.
     val mugiRenderedRows = remember(keyedEnabledHomeItems, sectionsMap, collectionsMap, mugiHome, mugiKind) {
@@ -1064,6 +1065,7 @@ fun HomeScreen(
         if (hideRepeats) com.nuvio.app.readmode.FenrirSourceHome.split(fenrirSourceRaw.sourceId.orEmpty(), fenrirSourceRaw.rows, shownAnyway.keys) else null
     }
     val fenrirSourceState = remember(fenrirSourceRaw, sourceSplit) { if (sourceSplit == null) fenrirSourceRaw else fenrirSourceRaw.copy(rows = sourceSplit.kept) }
+    val sourceLeads = remember(fenrirSourceId) { FreshLeads() }.takeIf { hideRepeats }
     val sourceHidden = remember(sourceSplit, fenrirSourceId) { if (fenrirSourceId == null) emptyList() else com.nuvio.app.readmode.FenrirSourceHome.hiddenRows(fenrirSourceRaw.sourceId.orEmpty(), sourceSplit) }
     androidx.compose.runtime.SideEffect { RepeatRows.report("source", sourceHidden) }
     // a different feed starts at its top, with the full header (gold-hat menu → source, or Back to Home)
@@ -1079,6 +1081,9 @@ fun HomeScreen(
         isResolvingHeroSources = isResolvingHeroSources,
         hasRenderableHomeRows = hasRenderableHomeRows,
     )
+    // Modern: Calendar, Catalogs and the filters sit under the hero instead of over it
+    val toolsOnPage = mugiHome && com.nuvio.app.mugi.MugiAether.on && fenrirStyleOn && (showHeroSlot || fenrirSourceId != null)
+    if (toolsOnPage) com.nuvio.app.mugi.MugiPageTools.Claim()
     MaintainHomeScrollPosition(
         listState = homeListState,
         profileId = activeProfileId,
@@ -1191,7 +1196,7 @@ fun HomeScreen(
                     androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(
                         state = fenrirPullState,
                         isRefreshing = fenrirRefreshing,
-                        containerColor = Color(0xFF1C1D26),
+                        containerColor = Color(0xFF2A1E44),
                         color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
                         modifier = Modifier
                             .align(Alignment.TopCenter)
@@ -1201,12 +1206,13 @@ fun HomeScreen(
             },
         ) {
         // MugiVerse Watch: the ocean map behind the page (fixed to the screen, not the list)
-        val mugiWatchHome = com.nuvio.app.mugi.mugiWatchOn()
+        val mugiPage = com.nuvio.app.mugi.mugiOn()
         // (MugiVerse: the ocean map is drawn once behind the whole screen, header and island area included)
         NuvioScreen(
             modifier = Modifier.fillMaxSize().then(heroStretchModifier)
                 .then(if (com.nuvio.app.mugi.mugiOn()) Modifier.nestedScroll(com.nuvio.app.readmode.MugiHeaderScroll.innerConnection) else Modifier),
-            background = if (mugiWatchHome) Color.Transparent else null,
+            background = if (mugiPage) Color.Transparent else null,
+            carefulToTop = false,
             horizontalPadding = 0.dp,
             // With a CloudStream source picked, the mode-bar spacer already leaves room for the top
             // bar, so no extra top padding: the source pill sits right under FENRIR WATCH.
@@ -1222,7 +1228,7 @@ fun HomeScreen(
                 }
             }
             // Modern Movies / TV: "Home ▾" + genre row (TMDB extras on top; add-on catalogs untouched)
-            if (mugiHome && com.nuvio.app.mugi.MugiAppStyle.modern) {
+            if (mugiHome && com.nuvio.app.mugi.MugiAppStyle.modern && !toolsOnPage) {
                 item(key = "mugi_discover", contentType = "mugi_discover") {
                     com.nuvio.app.mugi.MugiDiscover.Section(mugiKind, homeSectionPadding) { m -> onPosterClick?.invoke(m) }
                 }
@@ -1289,6 +1295,16 @@ fun HomeScreen(
                     }
                 }
             }
+            // the buttons under the picture, then what a picked genre or feed shows, then the rows
+            val pageTools: () -> Unit = {
+                item(key = "mugi_tools", contentType = "mugi_tools") { com.nuvio.app.mugi.MugiPageTools.OnPage() }
+            }
+            if (toolsOnPage && fenrirSourceId == null) {
+                pageTools()
+                item(key = "mugi_discover", contentType = "mugi_discover") {
+                    com.nuvio.app.mugi.MugiDiscover.Section(mugiKind, homeSectionPadding) { m -> onPosterClick?.invoke(m) }
+                }
+            }
 
             when {
                 fenrirSourceId != null -> {
@@ -1305,6 +1321,7 @@ fun HomeScreen(
                             source = com.nuvio.app.readmode.FenrirSourceHome.sourceInfo(heroSourceId),
                         )
                     }
+                    if (toolsOnPage) pageTools()
                     homeContinueWatchingSections(
                         preferences = continueWatchingPreferences,
                         continueWatchingItems = cwShown,
@@ -1326,6 +1343,7 @@ fun HomeScreen(
                         source = com.nuvio.app.readmode.FenrirSourceHome.sourceInfo(sourceId),
                         sourceId = sourceId,
                         horizontalPadding = homeSectionPadding,
+                        leads = sourceLeads,
                     )
                 }
 
@@ -1551,9 +1569,12 @@ fun HomeScreen(
                                 ?.let { if (mugiHome) com.nuvio.app.mugi.MugiWatch.filterSection(it, mugiKind) else it }
                             if (section != null && section.items.isNotEmpty()) {
                                 item(key = keyedSettingsItem.lazyKey, contentType = "catalog") {
+                                    val entries = remember(section, freshLeads) {
+                                        (freshLeads?.order(section.key, section.title, section.items) { it.rowTitle() } ?: section.items).take(HOME_CATALOG_PREVIEW_LIMIT)
+                                    }
                                     HomeCatalogRowSection(
                                         section = section,
-                                        entries = section.items.take(HOME_CATALOG_PREVIEW_LIMIT),
+                                        entries = entries,
                                         modifier = Modifier.padding(bottom = 12.dp),
                                         sectionPadding = homeSectionPadding,
                                         onViewAllClick = if (section.canOpenCatalog(HOME_CATALOG_PREVIEW_LIMIT)) {

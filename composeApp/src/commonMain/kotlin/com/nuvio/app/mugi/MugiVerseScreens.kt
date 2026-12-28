@@ -1,5 +1,6 @@
 package com.nuvio.app.mugi
 
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -49,7 +50,8 @@ fun MugiResumeRail(art:MugiArt,mode:MugiMode,entries:List<ResumeUi>,
         val avail = maxWidth - 24.dp
         val cardWidth = if (MugiAppStyle.modern) {
             val fit = ((avail + 12.dp) / (minCard + 12.dp)).toInt()
-            if (fit <= 1) minOf(avail - 36.dp, 380.dp * fontScale).coerceAtLeast(minOf(avail, 260.dp))
+            // a phone: one big card and a good look at the next one
+            if (fit <= 1) minOf(avail * 0.78f, 340.dp).coerceAtLeast(minOf(avail, 260.dp))
             else minOf(360.dp * fontScale, (avail - 12.dp * (fit - 1)) / fit)
         } else if (maxWidth < 600.dp) maxWidth - 24.dp else minOf(420.dp, maxWidth * .47f)
         Column {
@@ -85,7 +87,11 @@ fun MugiParchmentTab(title: String, modifier: Modifier = Modifier, @Suppress("UN
 fun MugiWoodPlaque(title: String, modifier: Modifier = Modifier) {
     if (MugiAppStyle.modern) {
         // Modern: a plain bold heading
-        Text(title, color = MugiModern.Text, fontWeight = FontWeight.Bold, fontSize = 20.sp, maxLines = 1, softWrap = false, modifier = modifier)
+        // (a long add-on name was cut off in the middle of a letter: a little smaller, and "…" when it still doesn't fit)
+        Text(
+            title, color = MugiModern.Text, fontWeight = FontWeight.Bold, fontSize = if (title.length > 26) 17.sp else 20.sp, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = modifier,
+        )
         return
     }
     val shape = RoundedCornerShape(6.dp)
@@ -112,15 +118,15 @@ fun MugiWoodPlaque(title: String, modifier: Modifier = Modifier) {
 @Composable
 fun MugiRopeResumeCard(item: ResumeUi, mode: MugiMode, modifier: Modifier = Modifier, thumbnail: @Composable () -> Unit, onResume: () -> Unit, onMenu: () -> Unit) {
     if (MugiAppStyle.modern) {
-        // Modern: a plain card with a regular progress bar (red on Watch, purple on Ani-Drama)
+        // Modern (owner, Dec 27: the 96 dp strip was too skinny): the picture on top with Play and the time left, then the
+        // progress line, the title and the episode
         val accent = mode.accent
         // adaptive glass: the card's own (already cached) artwork, blurred and darkened behind crisp
         // text. Blur is a no-op before Android 12: the dark tint keeps it readable there too.
         // (shared Liquid Glass: same tint, reflection and rim as Continue Reading)
         Box(
             modifier
-                .height(96.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(18.dp))
                 .background(Color(0xFF15181D)),
         ) {
         Box(Modifier.matchParentSize().blur(28.dp)) { thumbnail() }
@@ -129,37 +135,28 @@ fun MugiRopeResumeCard(item: ResumeUi, mode: MugiMode, modifier: Modifier = Modi
             Modifier.matchParentSize()
                 // frosted material: the shared soft top light (same token as Continue Reading)
                 .background(MugiGlass.FrostSheen)
-                .border(1.dp, MugiGlass.Edge, RoundedCornerShape(14.dp)),
+                .border(1.dp, MugiGlass.Edge, RoundedCornerShape(18.dp)),
         )
-        Row(
-            Modifier
-                .matchParentSize()
-                .combinedClickable(onClickLabel = "Resume ${item.title}", onClick = onResume, onLongClick = onMenu),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.fillMaxHeight().aspectRatio(16f / 9f).clip(RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp))) { thumbnail() }
-            Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                Row(verticalAlignment = Alignment.Top) {
-                    Column(Modifier.weight(1f)) {
-                        Text(item.title, color = MugiModern.Text, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (item.subtitle.isNotBlank()) Text(item.subtitle, color = MugiModern.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Box(
-                        Modifier.size(40.dp).clip(CircleShape).border(1.5.dp, MugiModern.Text.copy(alpha = 0.8f), CircleShape)
-                            .clickable(onClickLabel = "Play ${item.title}", onClick = onResume),
-                        contentAlignment = Alignment.Center,
-                    ) { Text("▶", color = MugiModern.Text, fontSize = 14.sp) }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val v = item.progress.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
-                    Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(MugiModern.Border)) {
-                        Box(Modifier.fillMaxWidth(v).fillMaxHeight().background(accent))
-                    }
-                    if (item.remaining.isNotBlank()) {
-                        Spacer(Modifier.width(10.dp))
-                        Text(item.remaining, color = MugiModern.Muted, fontSize = 12.sp, maxLines = 1)
-                    }
-                }
+        Column(Modifier.fillMaxWidth().combinedClickable(onClickLabel = "Resume ${item.title}", onClick = onResume, onLongClick = onMenu)) {
+            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+                thumbnail()
+                Box(
+                    Modifier.align(Alignment.Center).size(56.dp).clip(CircleShape).background(Color(0x73000000)).border(1.5.dp, Color.White.copy(alpha = 0.85f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp)) }
+                if (item.remaining.isNotBlank()) Text(
+                    item.remaining, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xB3000000)).padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+            }
+            val v = item.progress.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+            Box(Modifier.fillMaxWidth().height(5.dp).background(MugiModern.Border)) {
+                Box(Modifier.fillMaxWidth(v).fillMaxHeight().background(accent))
+            }
+            Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 13.dp)) {
+                Text(item.title, color = MugiModern.Text, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // always there, so cards without an episode are as tall as the others
+                Text(item.subtitle.ifBlank { " " }, color = MugiModern.Muted, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         }

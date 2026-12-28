@@ -1,5 +1,6 @@
 package com.nuvio.app.core.ui
 
+import com.nuvio.app.mugi.mugiPage
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
@@ -81,15 +82,18 @@ fun NuvioScreen(
     topPadding: Dp? = null,
     listState: LazyListState = rememberLazyListState(),
     background: androidx.compose.ui.graphics.Color? = null,
+    /** Return to top only after scrolling up: most pages have switches or buttons where it sits. */
+    carefulToTop: Boolean = true,
     content: LazyListScope.() -> Unit,
 ) {
+    com.nuvio.app.mugi.ReturnToTop(listState, careful = carefulToTop)
     val tokens = MaterialTheme.nuvio
     val statusBarTop = if (LocalHeaderCoversStatusBar.current) 0.dp else WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     LazyColumn(
         state = listState,
         modifier = modifier
             .fillMaxSize()
-            .background(background ?: tokens.colors.background),
+            .then(if (background == null) Modifier.mugiPage(tokens.colors.background) else Modifier.background(background)),
         contentPadding = PaddingValues(
             start = horizontalPadding,
             top = topPadding ?: tokens.spacing.screenTop + statusBarTop + nuvioPlatformExtraTopPadding,
@@ -165,7 +169,7 @@ fun NuvioScreenHeader(
         Row(
             modifier = Modifier
                 .matchParentSize()
-                .background(tokens.colors.background)
+                .mugiPage(tokens.colors.background)
                 .nuvioConsumePointerEvents(),
         ) {}
         Row(
