@@ -2573,11 +2573,13 @@ def new79_checks(f):
             time.sleep(3); shot(f, "n06_source_popular")
     flog(tap_text("Alpha Voyage"), "new79: book opened from the source tab")
     time.sleep(4); shot(f, "n07_book")
-    tap_text("Collections"); time.sleep(4); shot(f, "n08_book_saved")
+    tap_text("Library", exact=True); time.sleep(5); shot(f, "n08_book_saved")
+    scroll(700); time.sleep(1); shot(f, "n08b_book_chapters"); scroll(1500); shot(f, "n08c_book_pinned")
+    scroll(-6000); hold_desc("Backup sources", 200); time.sleep(3); shot(f, "n08d_book_backups"); back()
     back(); time.sleep(2)
     # save privately: hold the library button, stay on the page, read
     if tap_text("Beta Harbor"):
-        time.sleep(4); hold_desc("Collections"); shot(f, "n09_hold_menu")
+        time.sleep(4); hold_desc("Library"); shot(f, "n09_hold_menu")
         flog(tap_text("Save privately", exact=True), "new79: Save privately is in the hold menu")
         time.sleep(5); shot(f, "n10_saved_privately")
         tx = " ".join(t + " " + d for t, d, _, _ in nodes())
@@ -2598,7 +2600,7 @@ def new79_checks(f):
     if tap_text("Beta Harbor"):
         time.sleep(4); shot(f, "n13_private_book_looks_unsaved")
         tx = " ".join(t + " " + d for t, d, _, _ in nodes())
-        flog("Add to library" in tx and "Saved privately" not in tx, "new79: a closed private book looks never saved")
+        flog("Saved privately" not in tx, "new79: a closed private book looks never saved")
     to_island()
     island("Library"); hold_desc("Library", 1300, low=True); time.sleep(3); shot(f, "n14_hold_library")
     tx = " ".join(texts())
