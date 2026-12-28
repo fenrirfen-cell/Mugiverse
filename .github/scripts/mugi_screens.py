@@ -2507,9 +2507,21 @@ def to_island():
 
 
 def new79_checks(f):
-    if not tap_text("Library", exact=True):
-        go_mode("Read")
-    time.sleep(8); past_read_setup(f); tap_text("GOT IT", exact=True)
+    # the Library is a card behind Worlds
+    island("Worlds"); time.sleep(3); shot(f, "n00_worlds")
+    def inside():
+        h = size()[1]
+        return any((t == "Updates" or (d or "").startswith("Updates")) and y > h * 0.75 for t, d, _, y in nodes()) or "Get started" in " ".join(texts()) or "storage" in " ".join(texts()).lower()
+    for _ in range(3):
+        if inside():
+            break
+        if not (tap_text("Library", exact=True) or tap_text("Library")):
+            print("worlds page:", [(t, d) for t, d, _, _ in nodes()][:40], flush=True)
+            w, h = size(); adb(f"shell input swipe {int(w*0.75)} {h//2} {int(w*0.25)} {h//2} 300"); time.sleep(2)
+        time.sleep(6)
+    if not inside():
+        flog(False, "new79: got into the Library"); shot(f, "n00x_not_library"); return
+    past_read_setup(f); tap_text("GOT IT", exact=True)
     seed_books(); seed_more_books(); seed_novel()
     time.sleep(3); shot(f, "n01_library_empty")
     more_menu(f, "n02_library_more")
