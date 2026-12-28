@@ -2620,7 +2620,10 @@ def new79_checks(f):
         time.sleep(5); shot(f, "n22_home_novels")
     for row, name in (("Choose rows", "n23_choose_rows"), ("Sources", "n24_sources"), ("Extensions", "n25_extensions"), ("Migrate", "n26_migrate")):
         to_island(); island("Home")
-        time.sleep(2); more_menu(f, name + "_menu")
+        time.sleep(3)
+        for t, d, x, y in nodes():
+            if d in ("More", "More options") and y < size()[1] * 0.25:
+                adb(f"shell input tap {x} {y}"); time.sleep(2); break
         if tap_text(row, exact=True):
             time.sleep(4); shot(f, name); back()
         else:
