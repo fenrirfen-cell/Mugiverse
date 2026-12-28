@@ -2745,6 +2745,8 @@ sqlite3 "$m" "update mangas set favorite=1, date_added=1700000000000 where title
         tap_desc("Unread: Hide"); shot(f, "p05c_filter_hide"); tap_desc("Unread: Hide")
         for word, name in (("Sort", "p06_sort"), ("View", "p07_view"), ("Tags", "p08_tags"), ("Sources", "p09_sources_filter")):
             look(tap_text(word, exact=True), name)
+            if word == "Sort":
+                tap_text("A–Z", exact=True)
         back()
     if hold_desc("Delta Shelf 08") or hold_desc(next((d for _, d, _, _ in nodes() if "Delta Shelf 08" in (d or "")), "-")):
         time.sleep(1); look(True, "p10_picking")
@@ -2771,8 +2773,8 @@ sqlite3 "$m" "update mangas set favorite=1, date_added=1700000000000 where title
     for group, rows in (
         ("Library & Reader", (("Manga reader", "p23_manga_reader"), ("Novel reader", "p24_novel_reader"), ("Appearance & layout", "p25_appearance"), ("Categories", "p26_categories"), ("Library", "p27_library_settings"))),
         ("Privacy & Security", (("Read privacy", "p28_read_privacy"), ("App lock & security", "p29_app_lock"))),
-        ("Sources & Tracking", (("Tracking", "p30_tracking"), ("Browse & extensions", "p31_browse_settings"))),
-        ("Data & App", (("Download queue", "p32_queue"), ("Manga downloads", "p33_downloads"), ("Storage & backup", "p34_storage"), ("Storage cleanup", "p35_cleanup"), ("Advanced", "p36_advanced"), ("About and updates", "p37_about"))),
+        ("Sources & Tracking", (("Browse & extensions", "p31_browse_settings"), ("Manga & novel sources", "p31b_sources"))),
+        ("Data & App", (("Download queue", "p32_queue"), ("Manga downloads", "p33_downloads"), ("Storage & backup", "p34_storage"), ("Storage cleanup", "p35_cleanup"), ("All app settings", "p35b_all_settings"), ("Advanced", "p36_advanced"), ("About and updates", "p37_about"))),
     ):
         to_island(); island("Settings"); time.sleep(1)
         if not tap_text(group, exact=True):
@@ -2781,6 +2783,8 @@ sqlite3 "$m" "update mangas set favorite=1, date_added=1700000000000 where title
         for row, name in rows:
             if tap_text(row, exact=True):
                 time.sleep(2); shot(f, name); flog(True, f"pop79: {name} opened"); back(); time.sleep(1.5)
+                if group == "Sources & Tracking":
+                    to_island(); island("Settings"); time.sleep(1); tap_text(group, exact=True); time.sleep(1.5)
             else:
                 flog(False, f"pop79: {row} is in {group}")
         back()
