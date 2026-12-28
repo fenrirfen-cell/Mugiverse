@@ -2603,7 +2603,9 @@ def new79_checks(f):
         tx = " ".join(t + " " + d for t, d, _, _ in nodes())
         flog("Saved privately" not in tx, "new79: a closed private book looks never saved")
     to_island()
-    island("Library"); hold_desc("Library", 1300, low=True); time.sleep(3); shot(f, "n14_hold_library")
+    print(adb("shell locksettings set-pin 1234"), flush=True)
+    island("Library"); hold_desc("Library", 1300, low=True); time.sleep(4); shot(f, "n14_hold_library_asks")
+    adb("shell input text 1234"); adb("shell input keyevent 66"); time.sleep(4); shot(f, "n14_hold_library")
     tx = " ".join(texts())
     flog("Just for you" in tx and "Beta Harbor" in tx, "new79: holding Library shows the last private books")
     back(); to_island()
@@ -2628,7 +2630,37 @@ def new79_checks(f):
             time.sleep(4); shot(f, name); back()
         else:
             flog(False, f"new79: {row} is in Home's menu")
-    to_island(); island("Library"); time.sleep(3); shot(f, "n27_library_end")
+    # a book with a backup source, and the closed Library: both set from outside, the app stopped
+    print(adb("shell locksettings clear --old 1234"), flush=True)
+    adb(f"shell am force-stop {PKG}")
+    open("/tmp/seed79.sh", "w").write(r"""
+D=/data/data/$1
+ls $D/databases $D/shared_prefs
+for m in $D/databases/*.db; do
+  id=$(sqlite3 "$m" "select _id from mangas where title='Alpha Voyage' limit 1" 2>/dev/null)
+  [ -n "$id" ] || continue
+  echo "book $id in $m"
+  for a in $D/databases/*; do
+    sqlite3 "$a" "insert or replace into alt(manga_id,source_id,url,title,added_at,checked_at) values($id,1,'Ember Road','Alpha Voyage',1,9999999999999)" 2>/dev/null && echo "backup in $a"
+  done
+done
+for x in $D/shared_prefs/mugi_vault*.xml; do
+  sed -i -e '/"KEY"/d' -e 's#</map>#<boolean name="KEY" value="true" /></map>#' "$x"; echo "cover on in $x"
+done
+""".replace("KEY", "library_cover"))
+    adb("push /tmp/seed79.sh /data/local/tmp/seed79.sh")
+    print(adb(f"shell sh /data/local/tmp/seed79.sh {PKG}"), flush=True)
+    sh(f"adb shell am start -W -n {PKG}/eu.kanade.tachiyomi.ui.main.MainActivity 2>&1"); time.sleep(14); shot(f, "n29_closed_library")
+    tx = " ".join(texts())
+    flog("Welcome back" in tx and "Alpha" not in tx, "new79: the closed Library shows only words")
+    w, h = size(); adb(f"shell input tap {w//2} {h//3}"); time.sleep(3)
+    if tap_text("Alpha Voyage"):
+        time.sleep(5); shot(f, "n30_book_backup"); scroll(500)
+        tx = " ".join(t for t, _, _, _ in nodes()); flog("Auto" in tx, "new79: a book with a backup shows Auto"); shot(f, "n31_backup_row")
+        tap_text("Local novels"); time.sleep(1); shot(f, "n32_backup_picked"); tap_text("Auto", exact=True); time.sleep(3)
+        tap_text("Start Ch. 1") or tap_text("Continue Ch. 1"); time.sleep(7)
+        w, h = size(); adb(f"shell input swipe {int(w*0.2)} {h//2} {int(w*0.85)} {h//2} 200"); time.sleep(2); leave_reader()
+    to_island(); island("Library"); time.sleep(4); shot(f, "n27_library_end")
     scroll(700); shot(f, "n28_library_scrolled")
 
 
