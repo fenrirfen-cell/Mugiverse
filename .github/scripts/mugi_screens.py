@@ -2532,10 +2532,20 @@ def new79_checks(f):
     for _ in range(4):
         if inside():
             break
-        if not (tap_text("Library", exact=True) or tap_text("Library")):
-            print("worlds page:", [(t, d) for t, d, _, _ in nodes()][:40], flush=True)
-            w, h = size(); adb(f"shell input swipe {int(w*0.75)} {h//2} {int(w*0.25)} {h//2} 300"); time.sleep(2)
-        time.sleep(6)
+        w, h = size()
+        # the Read card: to the front first, then its own Open button
+        read = [(x, y) for t, d, x, y in nodes() if t == "Read"]
+        if not read:
+            island("Worlds"); continue
+        if abs(read[0][0] - w // 2) > w * 0.28:
+            adb(f"shell input swipe {int(w*0.7)} {int(h*0.4)} {int(w*0.3)} {int(h*0.4)} 300"); time.sleep(3)
+            read = [(x, y) for t, d, x, y in nodes() if t == "Read"]
+        opens = [(abs(x - read[0][0]), x, y) for t, d, x, y in nodes() if t == "Open"] if read else []
+        if opens:
+            _, x, y = min(opens); adb(f"shell input tap {x} {y}")
+        elif read:
+            adb(f"shell input tap {read[0][0]} {read[0][1]}")
+        time.sleep(12)
     if not inside():
         # straight into the reading side (the emulator lets root start it)
         adb("root"); time.sleep(4); adb("wait-for-device")
