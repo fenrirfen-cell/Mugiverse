@@ -1082,7 +1082,8 @@ fun HomeScreen(
         hasRenderableHomeRows = hasRenderableHomeRows,
     )
     // Modern: Calendar, Catalogs and the filters sit under the hero instead of over it
-    val toolsOnPage = mugiHome && com.nuvio.app.mugi.MugiAether.on && fenrirStyleOn && (showHeroSlot || fenrirSourceId != null)
+    val styleOn by com.nuvio.app.readmode.FenrirStyle.enabled.collectAsStateWithLifecycle()
+    val toolsOnPage = mugiHome && com.nuvio.app.mugi.MugiAether.on && styleOn && (showHeroSlot || fenrirSourceId != null)
     if (toolsOnPage) com.nuvio.app.mugi.MugiPageTools.Claim()
     MaintainHomeScrollPosition(
         listState = homeListState,
