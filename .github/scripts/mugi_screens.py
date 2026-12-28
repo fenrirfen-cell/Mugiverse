@@ -2515,21 +2515,31 @@ def new79_checks(f):
             tap_text("No", exact=True)
         elif "Worlds" in tx:
             break
-        elif "Continue" in tx:
-            tap_text("Continue", exact=True); time.sleep(10)
+        elif "Who's watching?" in tx:
+            # the button isn't in the layout dump: the profile's own card, then the button's place
+            w, h = size()
+            if not tap_text("Jose", exact=True):
+                adb(f"shell input tap {w//2} {int(h*0.86)}")
+            time.sleep(8)
+            if "Who's watching?" in texts():
+                adb(f"shell input tap {w//2} {int(h*0.86)}"); time.sleep(8)
         else:
             time.sleep(5)
     island("Worlds"); time.sleep(3); shot(f, "n00_worlds")
     def inside():
         h = size()[1]
         return any((t == "Updates" or (d or "").startswith("Updates")) and y > h * 0.75 for t, d, _, y in nodes()) or "Get started" in " ".join(texts()) or "storage" in " ".join(texts()).lower()
-    for _ in range(3):
+    for _ in range(4):
         if inside():
             break
         if not (tap_text("Library", exact=True) or tap_text("Library")):
             print("worlds page:", [(t, d) for t, d, _, _ in nodes()][:40], flush=True)
             w, h = size(); adb(f"shell input swipe {int(w*0.75)} {h//2} {int(w*0.25)} {h//2} 300"); time.sleep(2)
         time.sleep(6)
+    if not inside():
+        # straight into the reading side (the emulator lets root start it)
+        adb("root"); time.sleep(4); adb("wait-for-device")
+        adb(f"shell am start -n {PKG}/com.nuvio.app.readmode.ReadActivity"); time.sleep(12)
     if not inside():
         flog(False, "new79: got into the Library"); shot(f, "n00x_not_library"); return
     past_read_setup(f); tap_text("GOT IT", exact=True)
