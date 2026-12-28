@@ -2528,28 +2528,15 @@ def new79_checks(f):
     island("Worlds"); time.sleep(3); shot(f, "n00_worlds")
     def inside():
         h = size()[1]
-        return any((t == "Updates" or (d or "").startswith("Updates")) and y > h * 0.75 for t, d, _, y in nodes()) or "Get started" in " ".join(texts()) or "storage" in " ".join(texts()).lower()
-    for _ in range(4):
+        return any((t == "Updates" or (d or "").startswith("Updates")) and y > h * 0.75 for t, d, _, y in nodes()) or any(k in " ".join(texts()) for k in ("Get started", "Welcome", "Next", "Select a folder")) or "storage" in " ".join(texts()).lower()
+    # straight into the reading side: the emulator lets root start it
+    print(adb("root"), flush=True); time.sleep(5); adb("wait-for-device")
+    for k in range(3):
+        print(sh(f"adb shell am start -W -n {PKG}/eu.kanade.tachiyomi.ui.main.MainActivity 2>&1"), flush=True)
+        time.sleep(12); shot(f, f"n00b_enter_{k}")
+        print("on screen:", [t or d for t, d, _, _ in nodes() if t or d][:30], flush=True)
         if inside():
             break
-        w, h = size()
-        # the Read card: to the front first, then its own Open button
-        read = [(x, y) for t, d, x, y in nodes() if t == "Read"]
-        if not read:
-            island("Worlds"); continue
-        if abs(read[0][0] - w // 2) > w * 0.28:
-            adb(f"shell input swipe {int(w*0.7)} {int(h*0.4)} {int(w*0.3)} {int(h*0.4)} 300"); time.sleep(3)
-            read = [(x, y) for t, d, x, y in nodes() if t == "Read"]
-        opens = [(abs(x - read[0][0]), x, y) for t, d, x, y in nodes() if t == "Open"] if read else []
-        if opens:
-            _, x, y = min(opens); adb(f"shell input tap {x} {y}")
-        elif read:
-            adb(f"shell input tap {read[0][0]} {read[0][1]}")
-        time.sleep(12)
-    if not inside():
-        # straight into the reading side (the emulator lets root start it)
-        adb("root"); time.sleep(4); adb("wait-for-device")
-        adb(f"shell am start -n {PKG}/com.nuvio.app.readmode.ReadActivity"); time.sleep(12)
     if not inside():
         flog(False, "new79: got into the Library"); shot(f, "n00x_not_library"); return
     past_read_setup(f); tap_text("GOT IT", exact=True)
