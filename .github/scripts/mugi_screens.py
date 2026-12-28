@@ -2618,13 +2618,19 @@ def new79_checks(f):
         flog(not any("Beta Harbor" in t for t in texts()), "new79: the private book is not in History")
     if tap_text("Calendar", exact=True):
         time.sleep(3); shot(f, "n18_calendar")
-    island("Settings"); shot(f, "n19_settings"); scroll(900); shot(f, "n20_settings_more"); scroll(-3000)
+    island("Settings"); shot(f, "n19_settings"); scroll(900); shot(f, "n20_settings_more"); scroll(-3000); time.sleep(1)
+    for row, name in (("Library & Reader", "n20b_settings_library"), ("Data & App", "n20c_settings_data")):
+        if tap_text(row, exact=True):
+            time.sleep(3); shot(f, name); back(); time.sleep(2)
+        else:
+            flog(False, f"new79: {row} is in Settings")
     island("Home"); time.sleep(3); island("Home"); time.sleep(3); shot(f, "n21_home_search_or_front")
     back(); to_island(); island("Home")
     if tap_text("Manga", exact=True):
         time.sleep(5); shot(f, "n22_home_novels")
     for row, name in (("Choose rows", "n23_choose_rows"), ("Sources", "n24_sources"), ("Extensions", "n25_extensions"), ("Migrate", "n26_migrate")):
-        to_island(); island("Home")
+        # Home while on Home opens the search, so come from another page
+        to_island(); island("Updates"); time.sleep(1); island("Home")
         time.sleep(3)
         for t, d, x, y in nodes():
             if d in ("More", "More options") and y < size()[1] * 0.25:
@@ -2649,9 +2655,10 @@ for m in $D/databases/*.db; do
   done
 done
 for x in $D/shared_prefs/mugi_vault*.xml; do
-  sed -i -e '/"KEY"/d' -e 's#</map>#<boolean name="KEY" value="true" /></map>#' "$x"; echo "cover on in $x"
+  sed -i -e '/"KEY"/d' -e '/"allow_private_recording"/d' -e '/"verify_method"/d' -e '/"app_pin_/d' -e 's#</map>#<boolean name="KEY" value="true" /><boolean name="allow_private_recording" value="true" /><string name="verify_method">APP_PIN</string><string name="app_pin_salt">PINSALT</string><string name="app_pin_hash">PINHASH</string><int name="app_pin_len" value="4" /></map>#' "$x"; echo "cover on in $x"
 done
-""".replace("KEY", "library_cover"))
+""".replace("KEY", "library_cover").replace("PINSALT", __import__("base64").b64encode(b"0123456789abcdef").decode())
+        .replace("PINHASH", __import__("base64").b64encode(__import__("hashlib").pbkdf2_hmac("sha256", b"1234", b"0123456789abcdef", 120000)).decode()))
     adb("push /tmp/seed79.sh /data/local/tmp/seed79.sh")
     print(adb(f"shell sh /data/local/tmp/seed79.sh {PKG}"), flush=True)
     sh(f"adb shell am start -W -n {PKG}/eu.kanade.tachiyomi.ui.main.MainActivity 2>&1"); time.sleep(14)
@@ -2669,7 +2676,24 @@ done
         tap_text("Start Ch. 1") or tap_text("Continue Ch. 1"); time.sleep(7)
         w, h = size(); adb(f"shell input swipe {int(w*0.2)} {h//2} {int(w*0.85)} {h//2} 200"); time.sleep(2); leave_reader()
     to_island(); island("Library"); time.sleep(4); shot(f, "n27_library_end")
-    scroll(700); shot(f, "n28_library_scrolled")
+    scroll(700); shot(f, "n28_library_scrolled"); scroll(-3000); time.sleep(1)
+    # the Private Library, seen: its own PIN, and "Allow screen recording" on for these pictures
+    hold_desc("Library", 1300, low=True); time.sleep(3); shot(f, "n33_pin_page")
+    flog("Enter your PIN" in texts(), "new79: the PIN page only says Enter your PIN")
+    for k in "1234":
+        tap_text(k, exact=True)
+    time.sleep(4); shot(f, "n34_just_for_you")
+    if tap_text("Open the whole Private Library"):
+        time.sleep(6); shot(f, "n35_private_library")
+        flog(any("Beta Harbor" in t for t in texts()) and not any("Delta Shelf" in t for t in texts()), "new79: the Private Library shows only private books")
+        if tap_text("Beta Harbor"):
+            time.sleep(5); shot(f, "n36_private_book"); back(); time.sleep(2)
+        to_island(); island("Home"); time.sleep(5); shot(f, "n37_private_home")
+        island("Updates"); time.sleep(3); shot(f, "n38_private_updates")
+        island("Settings"); time.sleep(3); shot(f, "n39_private_settings")
+        tap_text("Close the Private Library"); time.sleep(3); shot(f, "n40_private_closed")
+        island("Library"); time.sleep(3)
+        flog(not any("Beta Harbor" in t for t in texts()), "new79: closing hides the private books again")
 
 
 def run(tag):
