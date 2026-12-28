@@ -136,3 +136,4 @@ Watch Party in the player: one slim bar that hides with the controls, timing pan
 75: Floating worlds bubble on Shorts, two worlds above and two below, one slim Shorts header (2026-12-26)
 76: More anime and drama rows, anime reviews, faster K-drama and add-on rows, one shared queue for AniList, Shorts next episode fixes (2026-12-27)
 77: Hide repeat rows with Undo, More lists removed, new betas show in Alerts, update download fixes (2026-12-27)
+79: New look for the whole reading side, private saving from the book page, new Movies/TV/Anime/Drama top, return to top; includes 78 (2026-12-28)
