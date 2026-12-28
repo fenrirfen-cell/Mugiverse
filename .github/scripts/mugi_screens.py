@@ -379,7 +379,7 @@ def seed_books():
         if title != "Gamma Tide":
             open(f"{d}/ComicInfo.xml", "w").write(
                 '<?xml version="1.0"?><ComicInfo><Series>%s</Series><Genre>Manhwa</Genre></ComicInfo>' % title)
-    for root in ("/sdcard/MugiRead/local", "/sdcard/Tsundoku/local"):
+    for root in ("/sdcard/MugiRead/local", "/sdcard/Tsundoku/local", "/sdcard/Documents/local", "/sdcard/Documents/MugiRead/local"):
         adb(f'shell mkdir -p "{root}"')
         for title, _, _ in BOOKS:
             adb(f'push "/tmp/local/{title}" "{root}/"')
@@ -430,7 +430,7 @@ def seed_novel():
     os.makedirs(d, exist_ok=True)
     for i, t in enumerate(NOVEL_TEXT, 1):
         open(f"{d}/Chapter {i}.txt", "w").write((t + "\n\n") * 3)
-    for root in ("/sdcard/MugiRead/localnovels", "/sdcard/Tsundoku/localnovels"):
+    for root in ("/sdcard/MugiRead/localnovels", "/sdcard/Tsundoku/localnovels", "/sdcard/Documents/localnovels", "/sdcard/Documents/MugiRead/localnovels"):
         adb(f'shell mkdir -p "{root}"')
         adb(f'push "{d}" "{root}/"')
     open(SEEDED + "_novel", "w").write("1")
@@ -666,7 +666,7 @@ def seed_more_books():
         open(f"{d}/cover.png", "wb").write(cover)
         if i % 2:
             open(f"{d}/ComicInfo.xml", "w").write('<?xml version="1.0"?><ComicInfo><Series>%s</Series><Genre>Manhwa</Genre></ComicInfo>' % title)
-        for root in ("/sdcard/MugiRead/local", "/sdcard/Tsundoku/local"):
+        for root in ("/sdcard/MugiRead/local", "/sdcard/Tsundoku/local", "/sdcard/Documents/local", "/sdcard/Documents/MugiRead/local"):
             adb(f'shell mkdir -p "{root}"')
             adb(f'push "{d}" "{root}/"')
     open(SEEDED + "_more", "w").write("1")
@@ -2498,12 +2498,26 @@ def more_menu(f, name):
     back()
 
 
+def on_island():
+    h = size()[1]
+    return any((t == "Updates" or (d or "").startswith("Updates")) and y > h * 0.75 for t, d, _, y in nodes())
+
+
+def to_reading():
+    adb(f"shell am start -W -n {PKG}/eu.kanade.tachiyomi.ui.main.MainActivity"); time.sleep(8)
+
+
 def to_island():
     for _ in range(4):
-        h = size()[1]
-        if any((t == "Updates" or (d or "").startswith("Updates")) and y > h * 0.75 for t, d, _, y in nodes()):
-            return
-        back()
+        if on_island():
+            return True
+        if PKG not in adb("shell dumpsys window | grep mCurrentFocus"):
+            to_reading()  # the app went to the background: bring it back instead of pressing Back again
+        else:
+            back()
+    if not on_island():
+        to_reading()
+    return on_island()
 
 
 def new79_checks(f):
@@ -2539,8 +2553,16 @@ def new79_checks(f):
             break
     if not inside():
         flog(False, "new79: got into the Library"); shot(f, "n00x_not_library"); return
-    past_read_setup(f); tap_text("GOT IT", exact=True)
+    past_read_setup(f)
+    for k in range(4):
+        if to_island():
+            break
+        shot(f, f"n00c_setup_{k}"); print("on screen:", [t or d for t, d, _, _ in nodes() if t or d][:30], flush=True)
+        past_read_setup(f)
+    tap_text("GOT IT", exact=True)
     seed_books(); seed_more_books(); seed_novel()
+    if not on_island():
+        flog(False, "new79: past the first setup"); shot(f, "n00x_setup"); return
     time.sleep(3); shot(f, "n01_library_empty")
     more_menu(f, "n02_library_more")
     island("Home"); time.sleep(6); shot(f, "n03_home")
