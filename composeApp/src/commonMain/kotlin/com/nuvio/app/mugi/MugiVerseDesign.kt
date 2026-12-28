@@ -78,8 +78,8 @@ object MugiAppStyle {
     val modern: Boolean get() = state.value == AppStyle.MODERN
 
     /**
-     * Owner (Dec 8): Modern is the only active theme until it's approved. Voyage stays in the code and in
-     * the selector (locked, "Coming soon") but can't be turned on from anywhere. Someone who had Voyage runs
+     * Owner (Dec 28): Voyage is on hold for good, so there is no App style choice anywhere any more. Its code stays,
+     * locked, and can't be turned on. Someone who had Voyage runs
      * on Modern; their saved choice is left untouched, so nothing of theirs is lost when Voyage returns.
      * One switch to reopen it: set this to false.
      */

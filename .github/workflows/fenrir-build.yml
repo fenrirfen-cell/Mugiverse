@@ -27,6 +27,10 @@ on:
         description: "Publish a release (off: build and keep the APK with the run only, e.g. to check screenshots first)"
         type: boolean
         default: true
+      quick:
+        description: "Quick test build: no tests, never published, and it keeps its work for the next one"
+        type: boolean
+        default: false
       build_number:
         description: "Optional build number for the APK (empty = this run's number), e.g. to install over a higher test build"
         type: string
@@ -168,6 +172,9 @@ jobs:
       - name: Set up Gradle
         if: steps.go.outputs.build == 'true'
         uses: gradle/actions/setup-gradle@v4
+        with:
+          # side branches only read the saved work; a quick build saves its own, so the next one is shorter
+          cache-read-only: ${{ inputs.quick != true && github.ref_name != github.event.repository.default_branch }}
 
       - name: Keys and signing key
         if: steps.go.outputs.build == 'true'
@@ -227,7 +234,7 @@ jobs:
           restore-keys: robolectric-
 
       - name: Run tests (a failing test stops the release)
-        if: steps.go.outputs.build == 'true'
+        if: steps.go.outputs.build == 'true' && inputs.quick != true
         timeout-minutes: 25
         run: |
           # Maven Central sometimes answers "429 Too Many Requests" while the test tools download;

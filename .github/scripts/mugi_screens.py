@@ -2520,7 +2520,7 @@ def to_island():
     return on_island()
 
 
-def new79_checks(f):
+def new79_checks(f, enter_only=False):
     # the Library is a card behind Worlds
     # earlier steps can leave "Exit app?" or the profile page open
     for _ in range(6):
@@ -2563,6 +2563,8 @@ def new79_checks(f):
     seed_books(); seed_more_books(); seed_novel()
     if not on_island():
         flog(False, "new79: past the first setup"); shot(f, "n00x_setup"); return
+    if enter_only:
+        return True
     time.sleep(3); shot(f, "n01_library_empty")
     more_menu(f, "n02_library_more")
     island("Home"); time.sleep(6); shot(f, "n03_home")
@@ -2696,6 +2698,98 @@ done
         flog(not any("Beta Harbor" in t for t in texts()), "new79: closing hides the private books again")
 
 
+def pop79_checks(f):
+    """Every pop-up, sheet and settings page of the reading side."""
+    if not new79_checks(f, enter_only=True):
+        return
+    # open each test book once, so the app knows it; then shelves are set up from outside
+    island("Home"); time.sleep(5)
+    if tap_text("Local source"):
+        time.sleep(7)
+    if tap_text("Alpha Voyage"):
+        time.sleep(4); tap_text("Library", exact=True); time.sleep(4); back()
+    adb(f"shell am force-stop {PKG}")
+    open("/tmp/seedpop.sh", "w").write(r"""
+m=/data/data/$1/databases/tachiyomi.db
+sqlite3 "$m" "update mangas set favorite=1, date_added=1700000000000 where title like 'Delta Shelf%' or title like 'Alpha%'; insert or ignore into categories(_id,name,sort,flags,content_type) values(101,'Webtoon',1,0,0),(102,'Manga',2,0,0),(103,'Novels',3,0,0),(104,'Finished',4,0,0); insert into mangas_categories(manga_id,category_id) select _id,101 from mangas where favorite=1; insert into mangas_categories(manga_id,category_id) select _id,102 from mangas where title like 'Delta Shelf 0%';"
+""")
+    adb("push /tmp/seedpop.sh /data/local/tmp/seedpop.sh"); print(adb(f"shell sh /data/local/tmp/seedpop.sh {PKG}"), flush=True)
+    for _ in range(3):
+        sh(f"adb shell am start -W -n {PKG}/eu.kanade.tachiyomi.ui.main.MainActivity 2>&1"); time.sleep(10)
+        if "Who's watching?" in texts():
+            w, h = size(); tap_text("Continue", exact=True) or adb(f"shell input tap {w//2} {int(h*0.86)}"); time.sleep(10)
+        if to_island():
+            break
+    island("Library"); time.sleep(4); shot(f, "p01_library")
+
+    def top_more():
+        for t, d, x, y in nodes():
+            if (d or "").startswith("More") and y < size()[1] * 0.12:
+                adb(f"shell input tap {x} {y}"); time.sleep(1.5); return True
+        return False
+
+    def tap_desc(start):
+        for t, d, x, y in nodes():
+            if (d or "").startswith(start):
+                adb(f"shell input tap {x} {y}"); time.sleep(2); return True
+        return False
+
+    def look(ok, name):
+        flog(ok, f"pop79: {name} opened"); time.sleep(1); shot(f, name)
+    look(tap_desc("All shelves"), "p02_shelves"); back()
+    look(hold_desc(next((d for _, d, _, _ in nodes() if (d or "").startswith("All shelves")), "All shelves")), "p03_sort_sheet"); back()
+    top_more(); shot(f, "p04_library_menu")
+    if tap_text("Filter & sort"):
+        time.sleep(2); look(True, "p05_filter")
+        flog(tap_desc("Unread: Only"), "pop79: Unread: Only can be tapped"); shot(f, "p05b_filter_picked")
+        tap_desc("Unread: Hide"); shot(f, "p05c_filter_hide"); tap_desc("Unread: Hide")
+        for word, name in (("Sort", "p06_sort"), ("View", "p07_view"), ("Tags", "p08_tags"), ("Sources", "p09_sources_filter")):
+            look(tap_text(word, exact=True), name)
+        back()
+    if hold_desc("Delta Shelf 08") or hold_desc(next((d for _, d, _, _ in nodes() if "Delta Shelf 08" in (d or "")), "-")):
+        time.sleep(1); look(True, "p10_picking")
+        tap_text("More", exact=True); look(True, "p11_picking_more"); back()
+        tap_text("Move", exact=True); look(True, "p12_move"); back()
+        tap_text("Delete", exact=True); look(True, "p13_delete"); back()
+        tap_desc("Stop picking")
+    if tap_text("Alpha Voyage"):
+        time.sleep(4)
+        for start, name in (("Reading options", "p14_reading_options"), ("Page bookmarks", "p15_bookmarks")):
+            look(tap_desc(start), name); back(); time.sleep(1)
+        look(tap_text("Tracker", exact=True), "p16_tracker"); back(); time.sleep(1)
+        look(top_more(), "p17_book_menu")
+        if tap_text("Edit info") or tap_text("Edit", exact=True):
+            look(True, "p18_edit"); back(); back()
+        else:
+            back()
+        time.sleep(1); scroll(600)
+        look(tap_text("3 chapters"), "p19_chapter_filter"); back(); time.sleep(1)
+        look(hold_desc("Chapter 2"), "p20_chapter_picking"); back(); back()
+    to_island(); island("Updates"); time.sleep(2)
+    look(tap_text("Calendar", exact=True), "p21_calendar")
+    to_island(); island("Settings"); time.sleep(2); shot(f, "p22_settings")
+    for group, rows in (
+        ("Library & Reader", (("Manga reader", "p23_manga_reader"), ("Novel reader", "p24_novel_reader"), ("Appearance & layout", "p25_appearance"), ("Categories", "p26_categories"), ("Library", "p27_library_settings"))),
+        ("Privacy & Security", (("Read privacy", "p28_read_privacy"), ("App lock & security", "p29_app_lock"))),
+        ("Sources & Tracking", (("Tracking", "p30_tracking"), ("Browse & extensions", "p31_browse_settings"))),
+        ("Data & App", (("Download queue", "p32_queue"), ("Manga downloads", "p33_downloads"), ("Storage & backup", "p34_storage"), ("Storage cleanup", "p35_cleanup"), ("Advanced", "p36_advanced"), ("About and updates", "p37_about"))),
+    ):
+        to_island(); island("Settings"); time.sleep(1)
+        if not tap_text(group, exact=True):
+            flog(False, f"pop79: {group} is in Settings"); continue
+        time.sleep(1.5)
+        for row, name in rows:
+            if tap_text(row, exact=True):
+                time.sleep(2); shot(f, name); flog(True, f"pop79: {name} opened"); back(); time.sleep(1.5)
+            else:
+                flog(False, f"pop79: {row} is in {group}")
+        back()
+    to_island(); island("Settings"); time.sleep(1)
+    if tap_text("Notifications", exact=True):
+        time.sleep(2); shot(f, "p38_notifications"); back()
+    flog(not any("Voyage" in t for t in texts()), "pop79: no Voyage in Settings")
+
+
 def run(tag):
     f = f"{OUT}/{tag}"
     # let the emulator settle (the launcher is often busy right after boot)
@@ -2714,6 +2808,14 @@ def run(tag):
         make_profile(f)
     get_past_setup()
     time.sleep(6)
+    if os.environ.get("MUGI_ONLY") == "pop79":
+        # the reading side only: nothing from Watch is needed
+        try:
+            pop79_checks(f)
+        except Exception as e:
+            flog(False, f"pop79 stopped: {e}")
+        open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
+        return
     # a catalog add-on so Home has something to show (Cinemeta, the public Stremio catalog)
     adb('shell am start -a android.intent.action.VIEW -d "stremio://v3-cinemeta.strem.io/manifest.json"')
     time.sleep(8)

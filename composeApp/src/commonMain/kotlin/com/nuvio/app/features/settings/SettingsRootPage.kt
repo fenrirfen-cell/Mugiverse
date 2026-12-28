@@ -141,11 +141,6 @@ internal fun LazyListScope.settingsRootContent(
                         }
                     }
                     SettingsCategory.Look -> {
-                        // two looks only: Modern or Voyage
-                        if (com.nuvio.app.mugi.MugiStyle.isAvailable) {
-                            AppStyleRow()
-                            SettingsGroupDivider(isTablet = isTablet)
-                        }
                         SettingsPageRow(
                             page = SettingsPage.Appearance,
                             description = Res.string.settings_appearance_description,
@@ -491,11 +486,6 @@ private fun LazyListScope.mugiSettingsRootContent(
                     }
                     MugiSettingsGroup.AppearanceLayout -> {
                         SettingsGroup(isTablet = isTablet) {
-                            // two looks only: Modern or Voyage (the one App Style for the whole app)
-                            if (com.nuvio.app.mugi.MugiStyle.isAvailable) {
-                                AppStyleRow()
-                                SettingsGroupDivider(isTablet = isTablet)
-                            }
                             SettingsPageRow(SettingsPage.Appearance, Res.string.settings_appearance_description, isTablet, onPageClick)
                             SettingsGroupDivider(isTablet = isTablet)
                             SettingsPageRow(SettingsPage.Layout, Res.string.compose_settings_root_layout_description, isTablet, onPageClick)
@@ -790,9 +780,6 @@ private fun MugiModernGroupPage(
         }
         MugiSettingsGroup.AppearanceLayout -> {
             if (com.nuvio.app.mugi.MugiStyle.isAvailable) {
-                MugiSectionLabel("APP STYLE")
-                Text("Choose the look and feel of MugiVerse.", color = MugiSettingsColors.Text, fontSize = 14.sp, modifier = Modifier.padding(start = 24.dp, bottom = 4.dp))
-                AppStyleRow()
                 MugiAccentPicker()
             }
             MugiCard(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {
@@ -1044,40 +1031,6 @@ private fun MugiAccentPicker() {
 }
 
 
-/** App Style: Modern (clean) or Voyage (pirate artwork). App-wide; only the look changes. */
-@Composable
-private fun AppStyleRow() {
-    val style = com.nuvio.app.mugi.MugiAppStyle.style
-    if (com.nuvio.app.mugi.MugiAppStyle.modern) {
-        // Modern: heading and description first, Modern and Voyage beneath (nothing overlaps); same as the Library's
-        AppStyleTiles()
-        return
-    }
-    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Text("App Style", style = androidx.compose.material3.MaterialTheme.typography.titleMedium, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface)
-        Text(
-            "Modern is clean and simple; Voyage is the full pirate look. Your lists, progress and sources stay the same.",
-            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        androidx.compose.foundation.layout.Row(
-            Modifier.padding(top = 10.dp),
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
-        ) {
-            com.nuvio.app.mugi.AppStyle.entries.forEach { s ->
-                val locked = s == com.nuvio.app.mugi.AppStyle.VOYAGE && com.nuvio.app.mugi.MugiAppStyle.voyageLocked
-                androidx.compose.material3.FilterChip(
-                    selected = style == s,
-                    enabled = !locked,
-                    onClick = { com.nuvio.app.mugi.MugiAppStyle.set(s) },
-                    leadingIcon = if (locked) ({ Icon(Icons.Outlined.Lock, contentDescription = null, modifier = Modifier.size(16.dp)) }) else null,
-                    label = { Text(if (locked) "Voyage · Coming soon" else s.title) },
-                    modifier = Modifier.heightIn(min = 48.dp).then(if (locked) Modifier.semantics { stateDescription = "Locked, coming soon" } else Modifier),
-                )
-            }
-        }
-    }
-}
 
 
 @Composable
@@ -1117,61 +1070,6 @@ private fun ModernSettingsRow(title: String, icon: androidx.compose.ui.graphics.
     }
 }
 
-/** App Style with Modern | Voyage right in the row (Modern settings). */
-@Composable
-private fun AppStyleInlineRow() {
-    val style = com.nuvio.app.mugi.MugiAppStyle.style
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Outlined.Brush, contentDescription = null, tint = com.nuvio.app.mugi.MugiModern.Text, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(18.dp))
-        Text("App Style", color = com.nuvio.app.mugi.MugiModern.Text, fontSize = 16.sp, modifier = Modifier.weight(1f), maxLines = 1)
-        Row(Modifier.clip(RoundedCornerShape(50)).border(1.dp, com.nuvio.app.mugi.MugiModern.Border, RoundedCornerShape(50))) {
-            com.nuvio.app.mugi.AppStyle.entries.forEach { s ->
-                val on = style == s
-                val locked = s == com.nuvio.app.mugi.AppStyle.VOYAGE && com.nuvio.app.mugi.MugiAppStyle.voyageLocked
-                if (locked) {
-                    // Voyage stays visible but can't be chosen until Modern is approved
-                    Row(
-                        Modifier.heightIn(min = 40.dp).padding(horizontal = 12.dp)
-                            .semantics(mergeDescendants = true) { contentDescription = "Voyage, locked, coming soon" },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Outlined.Lock, contentDescription = null, tint = com.nuvio.app.mugi.MugiModern.Muted, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text(s.title, color = com.nuvio.app.mugi.MugiModern.Muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            "Coming soon", color = com.nuvio.app.mugi.MugiModern.Text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clip(RoundedCornerShape(50)).background(com.nuvio.app.mugi.MugiGlass.Smoke)
-                                .border(1.dp, com.nuvio.app.mugi.MugiGlass.Edge, RoundedCornerShape(50)).padding(horizontal = 7.dp, vertical = 2.dp),
-                        )
-                    }
-                    return@forEach
-                }
-                Text(
-                    (if (on) "✓ " else "") + s.title,
-                    color = if (on) androidx.compose.ui.graphics.Color(0xFF1A0A33) else com.nuvio.app.mugi.MugiModern.Text,
-                    fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(50))
-                        .background(if (on) com.nuvio.app.mugi.MugiMode.WATCH.accent else androidx.compose.ui.graphics.Color.Transparent)
-                        .clickable(onClickLabel = s.title) { com.nuvio.app.mugi.MugiAppStyle.set(s) }
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                )
-            }
-        }
-    }
-    // Modern is the primary design; Voyage's redesign is in progress (its look and settings are kept)
-    Text(
-        if (com.nuvio.app.mugi.MugiAppStyle.voyageLocked) "Modern is the active theme while Voyage is being finished" else "Voyage redesign is under construction",
-        color = com.nuvio.app.mugi.MugiModern.Muted, fontSize = 12.sp,
-        modifier = Modifier.padding(start = 20.dp, top = 2.dp, bottom = 6.dp),
-    )
-    StartupInlineRow()
-    StreamingServicesRow()
-}
 
 /** Open on start: Last used | Cinema | Library (Library opens through its own lock). */
 @Composable
@@ -1271,49 +1169,6 @@ private fun StreamingServicesRow() {
     if (open) com.nuvio.app.mugi.MugiServices.Sheet(onDismiss = { open = false })
 }
 
-/** App style (Modern): heading, description, then Modern / Voyage tiles. Voyage locked with Coming soon. */
-@Composable
-private fun AppStyleTiles() {
-    val style = com.nuvio.app.mugi.MugiAppStyle.style
-    val ice = com.nuvio.app.mugi.MugiAether.Accent
-    val ink = androidx.compose.ui.graphics.Color(0xFF1A0A33)
-    val text = com.nuvio.app.mugi.MugiModern.Text
-    val muted = com.nuvio.app.mugi.MugiModern.Muted
-    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp)) {
-        Text("App style", color = text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp).semantics { heading() })
-        Text("Choose the look and feel of MugiVerse.", color = muted, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 12.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
-            com.nuvio.app.mugi.AppStyle.entries.forEach { s ->
-                val on = style == s
-                val locked = s == com.nuvio.app.mugi.AppStyle.VOYAGE && com.nuvio.app.mugi.MugiAppStyle.voyageLocked
-                val tile = RoundedCornerShape(16.dp)
-                androidx.compose.foundation.layout.Box(
-                    Modifier.weight(1f).heightIn(min = 96.dp)
-                        .then(if (on) Modifier.clip(tile).background(ice) else Modifier.mugiGlassPanel(tile))
-                        .clickable(enabled = !locked && !on, onClickLabel = s.title) { com.nuvio.app.mugi.MugiAppStyle.set(s) }
-                        .semantics(mergeDescendants = true) {
-                            contentDescription = if (locked) "Voyage, locked, coming soon" else s.title + if (on) ", selected" else ""
-                        }
-                        .padding(10.dp),
-                ) {
-                    if (on) androidx.compose.foundation.layout.Box(
-                        Modifier.align(Alignment.TopEnd).size(22.dp).clip(androidx.compose.foundation.shape.CircleShape).background(ink),
-                        contentAlignment = Alignment.Center,
-                    ) { Text("✓", color = ice, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
-                    if (locked) Icon(Icons.Outlined.Lock, contentDescription = null, tint = muted, modifier = Modifier.align(Alignment.TopEnd).size(18.dp))
-                    androidx.compose.foundation.layout.Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            if (s == com.nuvio.app.mugi.AppStyle.VOYAGE) Icons.Outlined.Explore else Icons.Outlined.Layers, contentDescription = null,
-                            tint = if (on) ink else if (locked) muted else text, modifier = Modifier.size(28.dp),
-                        )
-                        Text(s.title, color = if (on) ink else if (locked) muted else text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        if (locked) Text("Coming soon", color = muted, fontSize = 12.sp, maxLines = 1)
-                    }
-                }
-            }
-        }
-    }
-}
 
 
 /** Room under the last Settings row: the dock's measured height (100 dp until it has been laid out) + 16 dp. */

@@ -17,6 +17,10 @@ on:
         description: "Optional: run one short flow only (catalogs, visual, atlasx, reader, populated)"
         type: string
         default: ""
+      sizes:
+        description: "Screen sizes to look at"
+        type: string
+        default: '["phone","fold_cover","fold_inner","tablet"]'
       gpu:
         description: "Emulator renderer (diagnostics): swangle_indirect (default, stable), swiftshader_indirect (crashed on Watch Home Dec 14), guest"
         type: string
@@ -32,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        size: [phone, fold_cover, fold_inner, tablet]
+        size: ${{ fromJSON(inputs.sizes || '["phone","fold_cover","fold_inner","tablet"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 100
     steps:
