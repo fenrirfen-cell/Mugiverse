@@ -3326,7 +3326,7 @@ def set80_checks(f):
     tap_text("Make 5 shelves", exact=True); time.sleep(6); shot(f, "d12_library")
     w, h = size()
     ok(on_island(), "the setup ends in the app")
-    ok(any(t in ("Library is empty", "Your library is empty") or "Light Novels" in t or "Manga" in t for t in texts()) and "Trending now" not in texts(), "it opens on Library")
+    ok(("Your library awaits" in texts() or "Search your library" in words()) and "Trending now" not in texts(), "it opens on Library")
     seed_books(); seed_more_books(); seed_novel()
     open_reading(stop=True); ok("Set up reading" not in texts(), "the setup doesn't come back"); shot(f, "d13_open_again")
     # ---- AniList ----
@@ -3355,6 +3355,12 @@ def set80_checks(f):
     time.sleep(5); shot(f, "d17_popular_all"); back(); time.sleep(2)
     for _ in range(3):
         scroll(-2500)
+    # the manga side has a manhwa row
+    tap_top("Home"); time.sleep(2); tap_top("Novels"); time.sleep(4); tap_top("AniList"); time.sleep(14); shot(f, "d17b_anilist_manga"); scroll(1100); time.sleep(6); shot(f, "d17c_anilist_manga_more")
+    ok("Popular manhwa" in texts() and "Find manga" in texts(), "the manga side has its own rows, with manhwa")
+    for _ in range(3):
+        scroll(-2500)
+    tap_top("Home"); time.sleep(2); tap_top("Manga"); time.sleep(3); tap_top("AniList"); time.sleep(4)
     # find where to read a book the made-up sources have
     def visible_book():
         for t, d, x, y in nodes():
