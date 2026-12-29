@@ -2888,6 +2888,28 @@ def ext80_checks(f):
         adb(f"shell input swipe {int(w*a)} {y} {int(w*b)} {y} 450"); time.sleep(2)
         return True
 
+    def snap(name):
+        """A picture, and the words that were on it: the bar with Undo is gone before a second look."""
+        shot(f, name)
+        out = []
+        try:
+            for m in re.finditer(r'<node [^>]*>', open(f"{f}/{name}.xml", encoding="utf-8").read()):
+                t = html.unescape(re.search(r' text="([^"]*)"', m[0])[1] or re.search(r'content-desc="([^"]*)"', m[0])[1])
+                b = list(map(int, re.findall(r"\d+", re.search(r'bounds="([^"]*)"', m[0])[1])))
+                if t:
+                    out.append((t, (b[0] + b[2]) // 2, (b[1] + b[3]) // 2))
+        except Exception as e:
+            print("snap", name, e, flush=True)
+        return out
+
+    says = lambda sn, *want: all(any(w in t for t, _, _ in sn) for w in want)
+
+    def press(sn, label):
+        for t, x, y in sn:
+            if t == label:
+                adb(f"shell input tap {x} {y}"); time.sleep(1); return True
+        return False
+
     start()
     # Home shows the novel sources once, so their books are remembered
     island("Home"); time.sleep(5)
@@ -2911,23 +2933,30 @@ def ext80_checks(f):
     ok("Got it" not in w0 and "4 added" in w0, "the tip is gone and four are added")
     back(); extensions(); ok("Slide left to delete" not in words(), "the tip shows only once")
 
+    # every slide has to hold, also the first one on a card
+    held = []
+    for k, (name, left) in enumerate([("Moon Shelf", False), ("Quiet Pages", True), ("Paper Lantern", False), ("Harbor Light", True), ("Moon Shelf", True), ("Quiet Pages", False)]):
+        slide(name, left); w0 = words(); held.append(("Delete" if left else "Turn off") in w0 and not ("Delete" in w0 and "Turn off" in w0))
+        if k == 2: back(); time.sleep(1)
+    print("held", held, flush=True); ok(all(held), "six slides in a row hold, one open at a time"); back(); time.sleep(1)
+
     # turn off, undo, off again, on again
-    slide("Moon Shelf", False); shot(f, "e05_slid_right"); ok("Turn off" in words(), "slid right shows Turn off")
-    tap_text("Turn off", exact=True); shot(f, "e06_off")
-    ok("Moon Shelf is off" in words() and "1 off" in words(), "it is off, and the line on top says so")
-    tap_text("Undo", exact=True); time.sleep(1); ok("1 off" not in words(), "Undo turns it on again")
-    slide("Moon Shelf", False); tap_text("Turn off", exact=True); time.sleep(6)
+    slide("Moon Shelf", False); sn = snap("e05_slid_right"); ok(says(sn, "Turn off"), "slid right shows Turn off")
+    press(sn, "Turn off"); sn = snap("e06_off")
+    ok(says(sn, "Moon Shelf is off", "1 off", "Undo"), "it is off, and the line on top says so")
+    ok(press(sn, "Undo") and "1 off" not in words(), "Undo turns it on again")
+    slide("Moon Shelf", False); ok(tap_text("Turn off", exact=True), "Turn off can be tapped again"); time.sleep(6)
     to_island(); island("Updates"); time.sleep(1); island("Home"); time.sleep(4); shot(f, "e07_home_without")
     seen = texts(); scroll(1500); seen += texts(); scroll(-3000)
     ok(any("Harbor Light" in t for t in seen) and not any("Moon Shelf" in t for t in seen), "off is gone from Home")
-    extensions(); tap_text("Turn on", exact=True); time.sleep(2); shot(f, "e08_on_again"); ok("1 off" not in words(), "Turn on works")
+    extensions(); sn = snap("e08_still_off"); ok(says(sn, "4 added", "1 off", "Turn on"), "the top line is there when the page opens")
+    press(sn, "Turn on"); time.sleep(1); ok("1 off" not in words(), "Turn on works")
 
     # delete and add back
-    slide("Quiet Pages", True); shot(f, "e09_slid_left"); ok("Delete" in words(), "slid left shows Delete")
-    ok(slide("Moon Shelf", False) and "Delete" not in words(), "only one card is open at a time"); shot(f, "e10_one_open"); back(); time.sleep(1)
-    slide("Quiet Pages", True); tap_text("Delete", exact=True); time.sleep(1); shot(f, "e11_deleted")
-    ok("Quiet Pages deleted" in words() and "3 added" in words(), "Delete removes it at once")
-    tap_text("Add back", exact=True); time.sleep(4); shot(f, "e12_back"); ok("4 added" in words(), "Add back brings it back")
+    slide("Quiet Pages", True); sn = snap("e09_slid_left"); ok(says(sn, "Delete"), "slid left shows Delete")
+    press(sn, "Delete"); sn = snap("e11_deleted")
+    ok(says(sn, "Quiet Pages deleted", "3 added", "Add back"), "Delete removes it at once")
+    ok(press(sn, "Add back"), "Add back can be tapped"); time.sleep(4); sn = snap("e12_back"); ok(says(sn, "4 added", "Quiet Pages"), "Add back brings it back")
 
     # three dots, asking first, picking several
     ok(tap_desc("More for Paper Lantern"), "the three dots open"); shot(f, "e13_sheet")
@@ -2943,7 +2972,8 @@ ls $D/databases
 m=$(for d in $D/databases/*.db; do [ -n "$(sqlite3 "$d" "select _id from mangas where title='Paper Lantern book 4' limit 1" 2>/dev/null)" ] && echo "$d"; done | head -1); echo "db $m"
 sqlite3 "$m" "update mangas set favorite=1, date_added=1700000000000 where title in ('Paper Lantern book 1','Paper Lantern book 2','Paper Lantern book 3','Paper Lantern book 4');"
 id=$(sqlite3 "$m" "select _id from mangas where title='Paper Lantern book 4' limit 1"); echo "private $id"
-for x in $D/shared_prefs/mugi_vault*.xml; do sed -i -e 's#</map>#PRIVATE</map>#' "$x"; sed -i "s/IDHERE/$id/" "$x"; echo "$x"; done
+[ -f $D/shared_prefs/mugi_vault.xml ] || { echo "<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map></map>" > $D/shared_prefs/mugi_vault.xml; chown $(stat -c %u:%g $D/shared_prefs) $D/shared_prefs/mugi_vault.xml; chmod 660 $D/shared_prefs/mugi_vault.xml; restorecon $D/shared_prefs/mugi_vault.xml; }
+for x in $D/shared_prefs/mugi_vault*.xml; do sed -i -e 's#</map>#PRIVATE</map>#' "$x"; sed -i "s/IDHERE/$id/" "$x"; echo "$x"; cat "$x"; done
 """.replace("PRIVATE", '<set name="private_ids"><string>IDHERE</string></set>'))
     adb("push /tmp/seed80.sh /data/local/tmp/seed80.sh"); print(adb(f"shell sh /data/local/tmp/seed80.sh {PKG}"), flush=True)
     start(); extensions(); tap_text("Paper Lantern", exact=True); time.sleep(5); shot(f, "e16_page")
@@ -2951,8 +2981,17 @@ for x in $D/shared_prefs/mugi_vault*.xml; do sed -i -e 's#</map>#PRIVATE</map>#'
     ok("Your books from here" in w0, "its page shows your books")
     ns = nodes(); num = [t for t, d, x, y in ns if t.isdigit()]
     ok("3" in num and "4" not in num and "Paper Lantern book 4" not in w0, "the private book is not counted or shown"); print("numbers", num, flush=True)
-    scroll(900); shot(f, "e17_page_rest"); scroll(1500); shot(f, "e18_page_end")
+    scroll(420); shot(f, "e17_page_rest"); scroll(1500); shot(f, "e18_page_end")
     ok("Clear its cookies" in words(), "the rest of its page is there")
+    if tap_text("Chapter order", exact=True):
+        time.sleep(2); shot(f, "e18b_settings"); back()
+    if tap_text("Turn off", exact=True):
+        sn = snap("e18c_page_off"); ok(says(sn, "Turn on"), "Turn off on its page works"); tap_text("Turn on", exact=True)
+    for p in range(3):
+        if any(t == "Your books from here" for t in texts()): break
+        scroll(-900)
+    tap_text("Your books from here", exact=True); time.sleep(3); sn = snap("e18d_all_books")
+    ok(says(sn, "Paper Lantern book 1") and not says(sn, "Paper Lantern book 4"), "all your books, without the private one"); back(); time.sleep(1)
     back(); time.sleep(1)
 
     # get more: paste the store's link, get one, update one
@@ -2964,8 +3003,26 @@ for x in $D/shared_prefs/mugi_vault*.xml; do sed -i -e 's#</map>#PRIVATE</map>#'
     tap_text("Novels", exact=True); time.sleep(3); scroll(500); shot(f, "e21_get_more_novels")
     ok(any("Willow Tales" in t for t in texts()), "the store's plugin is listed")
     to_island(); extensions(); time.sleep(4); shot(f, "e22_update"); ok("Update 1" in words(), "one update is found")
+    to_island(); extensions()
     tap_text("Harbor Light", exact=True); time.sleep(4); shot(f, "e23_page_update"); ok("Update to 1.1.0" in words(), "its page says which version is new")
     tap_text("Update to 1.1.0", exact=True); time.sleep(8); shot(f, "e24_updated"); ok("Update to 1.1.0" not in words(), "it updates")
+    # deleting from its page goes back to the list, and Add back is there
+    scroll(1500)
+    if tap_text("Delete", exact=True):
+        time.sleep(1); shot(f, "e25_page_asks"); w, h = size()
+        spots = [(x, y) for t, d, x, y in nodes() if t == "Delete"]
+        if spots:
+            adb(f"shell input tap {max(spots, key=lambda p: p[1])[0]} {max(spots, key=lambda p: p[1])[1]}"); time.sleep(1)
+        sn = snap("e26_page_deleted"); ok(says(sn, "Extensions", "Harbor Light deleted", "Add back"), "deleted from its page: back on the list with Add back")
+        press(sn, "Add back"); time.sleep(4); ok("4 added" in words(), "and it comes back")
+    # a closed Library: no books and no numbers
+    adb(f"shell am force-stop {PKG}")
+    print(adb(f"""shell "sed -i 's#</map>#<boolean name=\\"library_cover\\" value=\\"true\\" /></map>#' /data/data/{PKG}/shared_prefs/mugi_vault.xml; cat /data/data/{PKG}/shared_prefs/mugi_vault.xml" """), flush=True)
+    for _ in range(2):
+        sh(f"adb shell am start -W -n {PKG}/eu.kanade.tachiyomi.ui.main.MainActivity 2>&1"); time.sleep(12)
+        if "Who's watching?" in texts():
+            w, h = size(); tap_text("Continue", exact=True) or adb(f"shell input tap {w//2} {int(h*0.86)}"); time.sleep(10)
+    shot(f, "e27_closed_library")
     print(open("/tmp/ext80web.log").read()[-1500:], flush=True)
 
 
