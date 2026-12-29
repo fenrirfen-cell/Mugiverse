@@ -328,7 +328,7 @@ def past_read_setup(f):
                 time.sleep(3)
                 continue
         # once the folder is granted, never pick it again (the storage step keeps its button)
-        if not folder_done and os.environ.get("MUGI_ONLY") in ("fold", "foldread", "libglass", "bookglass", "new79") and tap_text("Select a folder", exact=True):
+        if not folder_done and os.environ.get("MUGI_ONLY") in ("fold", "foldread", "libglass", "bookglass", "new79", "ext80") and tap_text("Select a folder", exact=True):
             folder_done = pick_storage_folder(f) or True
             continue
         labels = ["ALLOW", "Allow", "USE THIS FOLDER", "Use this folder"] + ([] if folder_done else ["Select a folder"]) + ["Get started", "Next"]
@@ -2996,6 +2996,249 @@ sqlite3 "$m" "update mangas set favorite=1, date_added=1700000000000 where title
     flog(not any("Voyage" in t for t in texts()), "pop79: no Voyage in Settings")
 
 
+# ---- beta 80: Extensions (MUGI_ONLY=ext80) --------------------------------------------------------
+# Made-up novel plugins and covers, served by this machine itself (the emulator sees it as 10.0.2.2).
+
+EXT80_SITE = "http://10.0.2.2:8099"
+EXT80 = [("harborlight", "Harbor Light", (38, 92, 150)), ("moonshelf", "Moon Shelf", (104, 70, 170)),
+         ("paperlantern", "Paper Lantern", (176, 74, 58)), ("quietpages", "Quiet Pages", (120, 120, 124)),
+         ("willowtales", "Willow Tales", (60, 130, 92))]
+
+
+def ext80_serve():
+    """Writes the plugins, their list and covers, and starts the little server. Returns the folder for the phone."""
+    import json
+    web, phone = "/tmp/ext80web", "/tmp/ext80phone/lnreader_plugins"
+    os.makedirs(web, exist_ok=True); os.makedirs(phone, exist_ok=True)
+    index = []
+    for k, (pid, name, rgb) in enumerate(EXT80):
+        open(f"{web}/{pid}.png", "wb").write(_png(96, 96, rgb, tuple(min(255, c + 60) for c in rgb)))
+        for b in range(12):
+            open(f"{web}/{pid}-{b}.png", "wb").write(_cover_png(240, 340, k * 12 + b))
+        def code(version):
+            return ("'use strict';\nObject.defineProperty(exports, '__esModule', { value: true });\n"
+                    "function P() { this.id = '%s'; this.name = '%s'; this.version = '%s'; this.site = '%s/'; this.icon = ''; this.filters = {}; }\n"
+                    "P.prototype.popularNovels = async function (page) { var out = []; if (page > 1) return out; for (var i = 0; i < 12; i++) out.push({ name: '%s book ' + (i + 1), path: '%s/book-' + (i + 1), cover: '%s/%s-' + i + '.png' }); return out; };\n"
+                    "P.prototype.searchNovels = async function () { return []; };\n"
+                    "P.prototype.parseNovel = async function (path) { return { path: path, name: '%s ' + path, chapters: [{ name: 'Chapter 1', path: path + '/1' }] }; };\n"
+                    "P.prototype.parseChapter = async function () { return '<p>Made-up text.</p>'; };\nexports.default = new P();\n"
+                    ) % (pid, name, version, EXT80_SITE, name, pid, EXT80_SITE, pid, name)
+        newest = "1.1.0" if pid == "harborlight" else "1.0.0"
+        open(f"{web}/{pid}.js", "w").write(code(newest))
+        meta = {"id": pid, "name": name, "site": EXT80_SITE + "/", "lang": "English", "version": newest,
+                "url": f"{EXT80_SITE}/{pid}.js", "iconUrl": f"{EXT80_SITE}/{pid}.png"}
+        index.append(meta)
+        if pid != "willowtales":  # this one is only in the store, for Get more
+            open(f"{phone}/{pid}.js", "w").write(code("1.0.0"))
+            open(f"{phone}/{pid}.json", "w").write(json.dumps({**meta, "version": "1.0.0", "repositoryUrl": f"{EXT80_SITE}/plugins.json"}))
+    open(f"{web}/plugins.json", "w").write(json.dumps(index))
+    subprocess.Popen(["python3", "-m", "http.server", "8099", "--bind", "0.0.0.0", "--directory", web], stdout=open("/tmp/ext80web.log", "w"), stderr=subprocess.STDOUT)
+    time.sleep(2)
+    return phone
+
+
+def ext80_checks(f):
+    if not new79_checks(f, enter_only=True):
+        return
+    ok = lambda good, what: flog(good, "ext80: " + what)
+    words = lambda: " | ".join((t + " " + d).strip() for t, d, _, _ in nodes() if t or d)
+    phone = ext80_serve()
+    # every profile but the first has a folder of its own, in the app's folder or in its private one
+    found = adb(f"shell find /sdcard/ /data/data/{PKG}/files -maxdepth 6 -name 'lnreader_plugins*' -type d").split() + [
+        p + "/lnreader_plugins" for p in adb("shell ls -d /sdcard/Documents/MugiRead/profiles/*").split() if p.startswith("/sdcard")]
+    print("plugin folders", found, flush=True)
+    for folder in sorted(set(found + ["/sdcard/Documents/lnreader_plugins"])):
+        adb(f'shell mkdir -p "{folder}"')
+        for name in os.listdir(phone):
+            adb(f'push "{phone}/{name}" "{folder}/{name}"')
+        if folder.startswith("/data/"):
+            print(adb(f"shell 'chown -R $(stat -c %u:%g /data/data/{PKG}/files) {folder}; restorecon -R {folder}'"), flush=True)
+        print(adb(f'shell ls -la "{folder}"'), flush=True)
+
+    def start():
+        adb(f"shell am force-stop {PKG}")
+        for _ in range(3):
+            sh(f"adb shell am start -W -n {PKG}/eu.kanade.tachiyomi.ui.main.MainActivity 2>&1"); time.sleep(12)
+            if "Who's watching?" in texts():
+                w, h = size(); tap_text("Continue", exact=True) or adb(f"shell input tap {w//2} {int(h*0.86)}"); time.sleep(10)
+            if to_island():
+                return
+
+    def tap_desc(label):
+        for t, d, x, y in nodes():
+            if d == label or t == label:
+                adb(f"shell input tap {x} {y}"); time.sleep(2.5); return True
+        return False
+
+    def extensions():
+        to_island(); island("Updates"); time.sleep(1); island("Home"); time.sleep(3)
+        for t, d, x, y in nodes():
+            if (d or "").startswith("More") and y < size()[1] * 0.25:
+                adb(f"shell input tap {x} {y}"); time.sleep(2); break
+        got = tap_text("Extensions", exact=True); time.sleep(5)
+        return got
+
+    def at(name):
+        return next(((x, y) for t, d, x, y in nodes() if t == name), None)
+
+    def slide(name, left):
+        p = at(name); w, h = size()
+        if not p:
+            return False
+        y = p[1] + int(h * 0.02)
+        a, b = (0.75, 0.35) if left else (0.3, 0.72)
+        adb(f"shell input swipe {int(w*a)} {y} {int(w*b)} {y} 450"); time.sleep(2)
+        return True
+
+    def snap(name):
+        """A picture, and the words that were on it: the bar with Undo is gone before a second look."""
+        shot(f, name)
+        out = []
+        try:
+            for m in re.finditer(r'<node [^>]*>', open(f"{f}/{name}.xml", encoding="utf-8").read()):
+                t = html.unescape(re.search(r' text="([^"]*)"', m[0])[1] or re.search(r'content-desc="([^"]*)"', m[0])[1])
+                b = list(map(int, re.findall(r"\d+", re.search(r'bounds="([^"]*)"', m[0])[1])))
+                if t:
+                    out.append((t, (b[0] + b[2]) // 2, (b[1] + b[3]) // 2))
+        except Exception as e:
+            print("snap", name, e, flush=True)
+        return out
+
+    says = lambda sn, *want: all(any(w in t for t, _, _ in sn) for w in want)
+
+    def press(sn, label):
+        for t, x, y in sn:
+            if t == label:
+                adb(f"shell input tap {x} {y}"); time.sleep(1); return True
+        return False
+
+    start()
+    # Home shows the novel sources once, so their books are remembered
+    island("Home"); time.sleep(5)
+    for t, d, x, y in nodes():
+        if d == "Switch to novels":
+            adb(f"shell input tap {x} {y}"); break
+    time.sleep(15); shot(f, "e01_home_novels")
+    scroll(1500); time.sleep(3); scroll(1500); time.sleep(3); shot(f, "e01b_home_novels_down"); scroll(-3000); scroll(-3000)
+    ok(any("Harbor Light" in t for t in texts()), "the test plugins are in the app")
+    if not any("Harbor Light" in t for t in texts()):
+        print(adb("shell logcat -d | grep -iE 'JsPlugin|lnreader' | tail -40"), flush=True)
+        print(adb(f"shell find /sdcard/Documents /data/data/{PKG}/files -maxdepth 5 -type d"), flush=True)
+        return  # nothing below means anything without them
+
+    ok(extensions(), "Extensions opens from Home's menu"); shot(f, "e02_tip_left")
+    ok("Slide left to delete" in words(), "the first tip shows")
+    tap_text("Next", exact=True); time.sleep(2); shot(f, "e03_tip_right")
+    ok("Slide right to turn it off" in words(), "the second tip shows")
+    tap_text("Got it", exact=True); time.sleep(2); shot(f, "e04_cards")
+    w0 = words()
+    ok("Got it" not in w0 and "4 added" in w0, "the tip is gone and four are added")
+    back(); extensions(); ok("Slide left to delete" not in words(), "the tip shows only once")
+
+    # every slide has to hold, also the first one on a card: 30 of them, a picture of each that doesn't
+    import random
+    random.seed(80); held = []; names = ["Harbor Light", "Moon Shelf", "Paper Lantern", "Quiet Pages"]
+    for k in range(30):
+        name, left = random.choice(names), random.random() < 0.5
+        before = [t for t in ("Delete", "Turn off") if t in words()]
+        slide(name, left); sn = snap("z_slide"); here = [t for t, _, _ in sn if t in ("Delete", "Turn off")]
+        good = here == ["Delete" if left else "Turn off"]
+        held.append(good)
+        print("slide", k, name, "left" if left else "right", "open before", before, "now", here, "OK" if good else "MISS", flush=True)
+        if not good:
+            sh(f"cp {f}/z_slide.png {f}/z_miss_{k:02d}.png")
+        if k % 5 == 4: back(); time.sleep(1)
+        if "Harbor Light" not in texts(): extensions()
+    ok(all(held), f"{sum(held)} of {len(held)} slides hold, one open at a time"); back(); time.sleep(1)
+    if "Extensions" not in texts(): extensions()
+
+    # turn off, undo, off again, on again
+    slide("Moon Shelf", False); sn = snap("e05_slid_right"); ok(says(sn, "Turn off"), "slid right shows Turn off")
+    press(sn, "Turn off"); sn = snap("e06_off")
+    ok(says(sn, "Moon Shelf is off", "1 off", "Undo"), "it is off, and the line on top says so")
+    ok(press(sn, "Undo") and "1 off" not in words(), "Undo turns it on again")
+    slide("Moon Shelf", False); ok(tap_text("Turn off", exact=True), "Turn off can be tapped again"); time.sleep(6)
+    to_island(); island("Updates"); time.sleep(1); island("Home"); time.sleep(4); shot(f, "e07_home_without")
+    seen = texts(); scroll(1500); seen += texts(); scroll(-3000)
+    ok(any("Harbor Light" in t for t in seen) and not any("Moon Shelf" in t for t in seen), "off is gone from Home")
+    extensions(); sn = snap("e08_still_off"); ok(says(sn, "4 added", "1 off", "Turn on"), "the top line is there when the page opens")
+    press(sn, "Turn on"); time.sleep(1); ok("1 off" not in words(), "Turn on works")
+
+    # delete and add back
+    slide("Quiet Pages", True); sn = snap("e09_slid_left"); ok(says(sn, "Delete"), "slid left shows Delete")
+    press(sn, "Delete"); sn = snap("e11_deleted")
+    ok(says(sn, "Quiet Pages deleted", "3 added", "Add back"), "Delete removes it at once")
+    ok(press(sn, "Add back"), "Add back can be tapped"); time.sleep(4); sn = snap("e12_back"); ok(says(sn, "4 added", "Quiet Pages"), "Add back brings it back")
+
+    # three dots, asking first, picking several
+    ok(tap_desc("More for Paper Lantern"), "the three dots open"); shot(f, "e13_sheet")
+    tap_text("Delete", exact=True); time.sleep(2); shot(f, "e14_asks"); ok("Delete Paper Lantern?" in words(), "from the sheet it asks first")
+    tap_text("Keep it", exact=True); time.sleep(1); ok("4 added" in words(), "Keep it keeps it")
+    hold_desc("Paper Lantern"); tap_text("Quiet Pages", exact=True); shot(f, "e15_picked"); ok("2 picked" in words(), "holding picks several"); back()
+
+    # its page, with books of yours: three normal ones and one in the Private Library
+    adb(f"shell am force-stop {PKG}")
+    open("/tmp/seed80.sh", "w").write(r"""
+D=/data/data/$1
+ls $D/databases
+m=$(for d in $D/databases/*.db; do [ -n "$(sqlite3 "$d" "select _id from mangas where title='Paper Lantern book 4' limit 1" 2>/dev/null)" ] && echo "$d"; done | head -1); echo "db $m"
+sqlite3 "$m" "update mangas set favorite=1, date_added=1700000000000 where title in ('Paper Lantern book 1','Paper Lantern book 2','Paper Lantern book 3','Paper Lantern book 4');"
+id=$(sqlite3 "$m" "select _id from mangas where title='Paper Lantern book 4' limit 1"); echo "private $id"
+[ -f $D/shared_prefs/mugi_vault.xml ] || { echo "<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map></map>" > $D/shared_prefs/mugi_vault.xml; chown $(stat -c %u:%g $D/shared_prefs) $D/shared_prefs/mugi_vault.xml; chmod 660 $D/shared_prefs/mugi_vault.xml; restorecon $D/shared_prefs/mugi_vault.xml; }
+for x in $D/shared_prefs/mugi_vault*.xml; do sed -i -e 's#</map>#PRIVATE</map>#' "$x"; sed -i "s/IDHERE/$id/" "$x"; echo "$x"; cat "$x"; done
+""".replace("PRIVATE", '<set name="private_ids"><string>IDHERE</string></set>'))
+    adb("push /tmp/seed80.sh /data/local/tmp/seed80.sh"); print(adb(f"shell sh /data/local/tmp/seed80.sh {PKG}"), flush=True)
+    start(); extensions(); tap_text("Paper Lantern", exact=True); time.sleep(5); shot(f, "e16_page")
+    w0 = words()
+    ok("Your books from here" in w0, "its page shows your books")
+    ns = nodes(); num = [t for t, d, x, y in ns if t.isdigit()]
+    ok("3" in num and "4" not in num and "Paper Lantern book 4" not in w0, "the private book is not counted or shown"); print("numbers", num, flush=True)
+    scroll(420); shot(f, "e17_page_rest"); scroll(1500); shot(f, "e18_page_end")
+    ok("Clear its cookies" in words(), "the rest of its page is there")
+    if tap_text("Chapter order", exact=True):
+        time.sleep(2); shot(f, "e18b_settings"); back()
+    scroll(1500)
+    if tap_text("Turn off", exact=True):
+        sn = snap("e18c_page_off"); ok(says(sn, "Turn on"), "Turn off on its page works"); tap_text("Turn on", exact=True)
+    for p in range(3):
+        if any(t == "Your books from here" for t in texts()): break
+        scroll(-900)
+    tap_text("Your books from here", exact=True); time.sleep(3); sn = snap("e18d_all_books")
+    ok(says(sn, "Paper Lantern book 1") and not says(sn, "Paper Lantern book 4"), "all your books, without the private one"); back(); time.sleep(1)
+    back(); time.sleep(1)
+
+    # get more: paste the store's link, get one, update one
+    tap_desc("Get more"); shot(f, "e19_get_more")
+    ok(tap_text("Paste a link"), "Get more has Paste a link"); time.sleep(1)
+    type_into_first_field(EXT80_SITE + "/plugins.json"); time.sleep(1)
+    tap_text("Add", exact=True) or tap_text("Test and add") or tap_text("Add repository"); time.sleep(8); shot(f, "e20_paste")
+    tap_text("Done", exact=True) or tap_text("Close", exact=True) or back(); time.sleep(2)
+    tap_text("Novels", exact=True); time.sleep(3); scroll(500); shot(f, "e21_get_more_novels")
+    ok(any("Willow Tales" in t for t in texts()), "the store's plugin is listed")
+    to_island(); extensions(); time.sleep(4); shot(f, "e22_update"); ok("Update 1" in words(), "one update is found")
+    to_island(); extensions()
+    tap_text("Harbor Light", exact=True); time.sleep(4); shot(f, "e23_page_update"); ok("Update to 1.1.0" in words(), "its page says which version is new")
+    tap_text("Update to 1.1.0", exact=True); time.sleep(8); shot(f, "e24_updated"); ok("Update to 1.1.0" not in words(), "it updates")
+    # deleting from its page goes back to the list, and Add back is there
+    scroll(1500)
+    if tap_text("Delete", exact=True):
+        time.sleep(1); shot(f, "e25_page_asks"); w, h = size()
+        spots = [(x, y) for t, d, x, y in nodes() if t == "Delete"]
+        if spots:
+            adb(f"shell input tap {max(spots, key=lambda p: p[1])[0]} {max(spots, key=lambda p: p[1])[1]}"); time.sleep(1)
+        sn = snap("e26_page_deleted"); ok(says(sn, "Extensions", "Harbor Light deleted", "Add back"), "deleted from its page: back on the list with Add back")
+        press(sn, "Add back"); time.sleep(4); ok("4 added" in words(), "and it comes back")
+    # a closed Library: no books and no numbers
+    adb(f"shell am force-stop {PKG}")
+    print(adb(f"""shell "sed -i 's#</map>#<boolean name=\\"library_cover\\" value=\\"true\\" /></map>#' /data/data/{PKG}/shared_prefs/mugi_vault.xml; cat /data/data/{PKG}/shared_prefs/mugi_vault.xml" """), flush=True)
+    for _ in range(2):
+        sh(f"adb shell am start -W -n {PKG}/eu.kanade.tachiyomi.ui.main.MainActivity 2>&1"); time.sleep(12)
+        if "Who's watching?" in texts():
+            w, h = size(); tap_text("Continue", exact=True) or adb(f"shell input tap {w//2} {int(h*0.86)}"); time.sleep(10)
+    shot(f, "e27_closed_library")
+    print(open("/tmp/ext80web.log").read()[-1500:], flush=True)
+
+
 def run(tag):
     f = f"{OUT}/{tag}"
     # let the emulator settle (the launcher is often busy right after boot)
@@ -3014,6 +3257,13 @@ def run(tag):
         make_profile(f)
     get_past_setup()
     time.sleep(6)
+    if os.environ.get("MUGI_ONLY") == "ext80":
+        try:
+            ext80_checks(f)
+        except Exception as e:
+            flog(False, f"ext80 stopped: {e}")
+        open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
+        return
     if os.environ.get("MUGI_ONLY") == "pop79":
         # the reading side only: nothing from Watch is needed
         try:
