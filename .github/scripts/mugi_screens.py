@@ -312,15 +312,22 @@ def pick_storage_folder(f):
 def past_read_setup(f):
     # the reader's first-run setup (theme, storage folder, permissions): tap through it once
     folder_done = False
+    # beta 80: the new setup; everything in it can be skipped, the test only wants the folder
+    if "Set up reading" in texts():
+        shot(f, "29_read_setup")
+        if tap_text("Pick a folder", exact=True):
+            pick_storage_folder(f); time.sleep(3)
+        tap_text("Skip", exact=True); time.sleep(3)
+        return
     for i in range(24):
         ns = nodes()
-        texts = " ".join((t + " " + d) for t, d, _, _ in ns)
-        if "Welcome" not in texts and "storage" not in texts.lower() and "Next" not in texts and "Get started" not in texts and "USE THIS FOLDER" not in texts.upper() and "ALLOW" not in texts.upper() and "Files in" not in texts:
+        seen_now = " ".join((t + " " + d) for t, d, _, _ in ns)
+        if "Welcome" not in seen_now and "storage" not in seen_now.lower() and "Next" not in seen_now and "Get started" not in seen_now and "USE THIS FOLDER" not in seen_now.upper() and "ALLOW" not in seen_now.upper() and "Files in" not in seen_now:
             return
         if i == 0:
             shot(f, "29_read_setup")
         # the folder picker won't use its top level: make a folder, then use it
-        if "Can't use this folder" in texts or "CREATE NEW FOLDER" in texts.upper():
+        if "Can't use this folder" in seen_now or "CREATE NEW FOLDER" in seen_now.upper():
             if tap_text("CREATE NEW FOLDER", exact=True) or tap_text("Create new folder", exact=True):
                 time.sleep(2)
                 adb("shell input text MugiRead"); time.sleep(1)
@@ -2542,7 +2549,7 @@ def new79_checks(f, enter_only=False):
     island("Worlds"); time.sleep(3); shot(f, "n00_worlds")
     def inside():
         h = size()[1]
-        return any((t == "Updates" or (d or "").startswith("Updates")) and y > h * 0.75 for t, d, _, y in nodes()) or any(k in " ".join(texts()) for k in ("Get started", "Welcome", "Next", "Select a folder")) or "storage" in " ".join(texts()).lower()
+        return any((t == "Updates" or (d or "").startswith("Updates")) and y > h * 0.75 for t, d, _, y in nodes()) or any(k in " ".join(texts()) for k in ("Get started", "Welcome", "Next", "Select a folder", "Set up reading")) or "storage" in " ".join(texts()).lower()
     # straight into the reading side: the emulator lets root start it
     print(adb("root"), flush=True); time.sleep(5); adb("wait-for-device")
     for k in range(3):
@@ -3239,6 +3246,183 @@ for x in $D/shared_prefs/mugi_vault*.xml; do sed -i -e 's#</map>#PRIVATE</map>#'
     print(open("/tmp/ext80web.log").read()[-1500:], flush=True)
 
 
+# ---- beta 80, part D: first-time setup, AniList tab, Add to Library (MUGI_ONLY=set80) -------------
+def _al_question():
+    f = "id idMal format countryOfOrigin status chapters volumes averageScore description(asHtml:false) title{english romaji native} synonyms genres coverImage{extraLarge large} staff(perPage:3){edges{role node{name{full}}}}"
+    page = lambda s: "Page(page:1,perPage:20){pageInfo{hasNextPage} media(type:MANGA,isAdult:false,sort:[%s],format_in:[NOVEL]){...F}}" % s
+    return "query{r0:%s r1:%s r2:%s} fragment F on Media{%s}" % (page("TRENDING_DESC"), page("POPULARITY_DESC"), page("SCORE_DESC"), f)
+
+
+def _al_made_up():
+    """AniList's answer with invented books, for when it doesn't talk to this machine. Overlord is there for the made-up sources."""
+    import json as J, mugi_fake_sites as sites
+    def book(i, t):
+        return {"id": 900000 + i, "idMal": None, "format": "NOVEL", "countryOfOrigin": "JP", "status": ["RELEASING", "FINISHED"][i % 2], "chapters": 100 + i if i % 2 else None, "volumes": 10 + i if i % 2 else None,
+            "averageScore": 95 - i % 20, "description": "When the harbor bell rings a ninth time, a clock mender finds a door that was never on the map.", "title": {"english": t, "romaji": None, "native": None}, "synonyms": [t + " (another name)"],
+            "genres": ["Fantasy", "Mystery"], "coverImage": {"extraLarge": f"http://10.0.2.2:8761/cover/{sites.slug(t)}.png", "large": None}, "staff": {"edges": [{"role": "Story", "node": {"name": {"full": "Mara Quill"}}}]}}
+    t = sites.titles("a")
+    return J.dumps({"data": {f"r{n}": {"pageInfo": {"hasNextPage": True}, "media": [book(n * 100 + i, x) for i, x in enumerate(t[n * 11:n * 11 + 20] if n else [t[0]] + t[2:20])]} for n in range(3)}})
+
+
+def set80_checks(f):
+    import json as J, mugi_fake_sites as sites, urllib.request
+    words = lambda: " | ".join((t + " " + d).strip() for t, d, _, _ in nodes() if t or d)
+    def ok(cond, what):
+        flog(cond, f"set80: {what}")
+        if not cond:
+            print("on screen:", words()[:900], flush=True)
+    # does AniList answer here, and does it take the one big question?
+    try:
+        r = urllib.request.urlopen(urllib.request.Request("https://graphql.anilist.co", J.dumps({"query": _al_question()}).encode(), {"Content-Type": "application/json", "User-Agent": "MugiVerse test"}), timeout=30).read().decode()
+        print("AniList:", len(r), [m["title"] for m in J.loads(r)["data"]["r0"]["media"]][:3], flush=True)
+    except Exception as e:
+        print("AniList:", e, getattr(e, "read", lambda: b"")()[:400], flush=True)
+    sites.start()
+    def open_reading(stop=False):
+        if stop:
+            adb(f"shell am force-stop {PKG}"); time.sleep(1)
+        for _ in range(3):
+            sh(f"adb shell am start -W -n {PKG}/eu.kanade.tachiyomi.ui.main.MainActivity 2>&1"); time.sleep(12)
+            if "Who's watching?" in texts():
+                w, h = size(); tap_text("Continue", exact=True) or adb(f"shell input tap {w//2} {int(h*0.86)}"); time.sleep(12)
+            if on_island() or "Set up reading" in texts():
+                return
+    adb("root"); time.sleep(5); adb("wait-for-device")
+    open_reading(); shot(f, "d01_welcome")
+    ok("Set up reading" in texts() and "Skip" in texts() and "Pick a folder" in texts(), "the new setup opens first")
+    back(); time.sleep(1); ok("Set up reading" in texts(), "Back stays on the first step")
+    if tap_text("Pick a folder", exact=True):
+        time.sleep(3); pick_storage_folder(f); time.sleep(3)
+        if "Set up reading" not in texts():
+            open_reading()
+        shot(f, "d02_folder"); ok("Set up reading" in texts() and "Without one" not in words(), "a folder can be picked and shows")
+    plug = "/tmp/plug"; os.makedirs(plug, exist_ok=True)
+    for n, text in sites.files().items():
+        open(f"{plug}/{n}", "w").write(text)
+    adb(f"push {plug} /data/local/tmp/")
+    for root in ("/sdcard/MugiRead", "/sdcard/Documents", "/sdcard/Documents/MugiRead"):
+        adb(f"shell mkdir -p {root}/lnreader_plugins"); adb(f"push {plug}/. {root}/lnreader_plugins/")
+    adb(f"shell 'D=/data/data/{PKG}/files; mkdir -p $D/lnreader_plugins; cp /data/local/tmp/plug/* $D/lnreader_plugins/; chown -R $(stat -c %U:%G $D) $D/lnreader_plugins; restorecon -R $D/lnreader_plugins'")
+    open_reading(stop=True); ok("Set up reading" in texts(), "closing the app in the middle: the setup is there again")
+    tap_text("Start", exact=True); time.sleep(5); shot(f, "d03_sources")
+    ok("Pick your sources" in texts() and "Add a store" in texts() and "AniList" in texts(), "step 2: sources")
+    ok("Harbor Novels" in texts(), "step 2 shows the ones you have")
+    tap_text("Add a store", exact=True); time.sleep(3); shot(f, "d04_add_store"); back(); time.sleep(1)
+    if "Pick your sources" not in texts():
+        tap_text("Start", exact=True); time.sleep(2)
+    tap_text("Continue", exact=True); time.sleep(2); shot(f, "d05_reading")
+    ok("How do you read?" in texts() and "Direction" in texts(), "step 3: reading")
+    tap_text("Up and down", exact=True); time.sleep(1); shot(f, "d06_reading_down"); ok("Direction" not in texts(), "up and down has no direction")
+    tap_text("Side to side", exact=True); time.sleep(1); tap_text("Comics", exact=True); time.sleep(1); tap_text("Small", exact=True); time.sleep(1); shot(f, "d07_reading_picked")
+    tap_text("Manga", exact=True); tap_text("Normal", exact=True); time.sleep(1)
+    tap_text("Continue", exact=True); time.sleep(2); shot(f, "d08_shelves")
+    ok("Make 4 shelves" in texts(), "step 4: only the four sorted shelves are checked")
+    hold_desc("Smart Categories", 80); time.sleep(1); shot(f, "d09_shelves_off"); ok("Done" in texts() and "Light Novels" not in texts(), "turned off: only your own, none checked")
+    hold_desc("Smart Categories", 80); time.sleep(1)
+    tap_text("New shelf", exact=True); time.sleep(2); adb("shell input text 'Rainy%sdays'"); time.sleep(1); shot(f, "d10_new_shelf"); tap_text("Add", exact=True); time.sleep(2)
+    if "Rainy days" not in texts():
+        adb("shell input keyevent 66"); time.sleep(1)
+    shot(f, "d11_new_shelf_added"); ok("Make 5 shelves" in texts() and "Rainy days" in texts(), "a shelf of your own")
+    tap_text("Make 5 shelves", exact=True); time.sleep(6); shot(f, "d12_library")
+    w, h = size()
+    ok(on_island(), "the setup ends in the app")
+    ok(any(t in ("Library is empty", "Your library is empty") or "Light Novels" in t or "Manga" in t for t in texts()) and "Trending now" not in texts(), "it opens on Library")
+    seed_books(); seed_more_books(); seed_novel()
+    open_reading(stop=True); ok("Set up reading" not in texts(), "the setup doesn't come back"); shot(f, "d13_open_again")
+    # ---- AniList ----
+    def tap_top(label):
+        for t, d, x, y in nodes():
+            if label in (t, d) and y < h * 0.3:
+                adb(f"shell input tap {x} {y}"); time.sleep(3); return True
+        return False
+    island("Home"); time.sleep(4)
+    if "Harbor Novels" not in words():
+        tap_text("Manga", exact=True); time.sleep(5)
+    shot(f, "d14_home"); xs = {t: x for t, d, x, y in nodes() if y < h * 0.3 and t in ("Home", "AniList", "Harbor Novels", "Lantern Reads", "Quill House")}
+    print("tabs", xs, flush=True)
+    ok("AniList" in xs and "Home" in xs and xs["Home"] < xs["AniList"] < min([x for t, x in xs.items() if t not in ("Home", "AniList")] or [w]), "AniList's tab is right after Home")
+    tap_top("AniList"); time.sleep(14); shot(f, "d15_anilist_real"); real = "Trending now" in texts() and "didn't answer" not in words()
+    print("the app got AniList's own books:", real, flush=True)
+    if not real:
+        open("/tmp/al.json", "w").write(_al_made_up()); adb("push /tmp/al.json /data/local/tmp/al.json")
+        adb(f"shell 'D=/data/data/{PKG}/files; cp /data/local/tmp/al.json $D/mugi_anilist_novels.json; chown $(stat -c %U:%G $D) $D/mugi_anilist_novels.json; restorecon $D/mugi_anilist_novels.json'")
+        open_reading(stop=True); island("Home"); time.sleep(4); tap_top("AniList"); time.sleep(16); shot(f, "d15_anilist")
+    ok("Trending now" in texts() and "Find novels" in texts(), "AniList shows its rows")
+    scroll(1100); time.sleep(5); shot(f, "d16_anilist_more"); ok("All time popular" in texts() or "Top rated" in texts(), "more rows")
+    ok(tap_text("All time popular", exact=True), "the arrow opens"); time.sleep(6)
+    for _ in range(3):
+        scroll(2000)
+    time.sleep(5); shot(f, "d17_popular_all"); back(); time.sleep(2)
+    for _ in range(3):
+        scroll(-2500)
+    # find where to read a book the made-up sources have
+    def visible_book():
+        for t, d, x, y in nodes():
+            if t == "Overlord" and y > h * 0.2:
+                return x, y
+    spot = None
+    for _ in range(5):
+        spot = visible_book()
+        if spot:
+            break
+        scroll(900); time.sleep(3)
+    if not spot:
+        for t, d, x, y in nodes():
+            if (d or "").startswith("Search AniList") or d == "Search AniList":
+                adb(f"shell input tap {x} {y}"); time.sleep(2); break
+        adb("shell input text Overlord"); adb("shell input keyevent 66"); time.sleep(9); shot(f, "d18_search"); spot = visible_book()
+    if spot:
+        adb(f"shell input tap {spot[0]} {spot[1]}"); time.sleep(3); shot(f, "d19_sheet_looking"); time.sleep(14); shot(f, "d20_sheet")
+        ok("AniList has no chapters. Read it from:" in texts() and "Found" in texts(), "tapping a book finds it in your sources")
+        tap_text("Book details", exact=True); time.sleep(2); shot(f, "d21_details"); ok("Open on AniList" in texts(), "book details"); tap_text("Back", exact=True); time.sleep(1)
+        tap_text("Search by another name", exact=True); time.sleep(2); shot(f, "d22_names"); tap_text("Back", exact=True); time.sleep(1)
+        read = next((t for t in texts() if t.startswith("Read on ")), None); ok(bool(read), "one button to read it")
+        if read:
+            tap_text(read, exact=True); time.sleep(8); shot(f, "d23_book"); ok("made-up book" in words(), "it opens the book in the source")
+            # ---- Add to Library ----
+            tap_text("Library", exact=True); time.sleep(4); shot(f, "d24_add_to_library")
+            ok("Add to Library" in texts() and "Save" in texts() and "Light Novels" in texts(), "saving shows the shelves first")
+            print("picked line:", [t for t in texts() if "picked" in t.lower()], flush=True)
+            if "Picked for you" not in texts():
+                tap_text("Light Novels", exact=True); time.sleep(1)
+            shot(f, "d25_shelf_checked"); tap_text("Save", exact=True); time.sleep(5); shot(f, "d26_saved")
+            to_island(); island("Home"); time.sleep(2); tap_top("AniList"); time.sleep(8); shot(f, "d27_in_library_mark")
+    else:
+        ok(False, "Overlord found on AniList's tab")
+    # ---- Edit Home ----
+    to_island(); island("Home"); time.sleep(2)
+    for t, d, x, y in nodes():
+        if (d or "").startswith("More") and y < h * 0.25:
+            adb(f"shell input tap {x} {y}"); time.sleep(2); break
+    ok(tap_text("Edit Home", exact=True), "Edit Home is there"); time.sleep(3); shot(f, "d28_edit_home")
+    ok("AniList tab" in texts(), "the tab has its switch in Edit Home")
+    adb(f"shell input swipe {w//2} {int(h*0.8)} {w//2} {int(h*0.45)} 500"); time.sleep(2); shot(f, "d29_edit_rows")
+    def switch_of(label):
+        for t, d, x, y in nodes():
+            if t == label:
+                adb(f"shell input tap {int(w*0.86)} {y + int(h*0.008)}"); time.sleep(2); return True
+        return False
+    ok(switch_of("Trending now"), "AniList's rows are in Edit Home"); shot(f, "d30_row_on"); tap_text("Done", exact=True); time.sleep(3)
+    tap_top("Home"); time.sleep(4)
+    seen = ""
+    for k in range(5):
+        seen += words(); 
+        if "Trending now" in seen:
+            break
+        scroll(1300); time.sleep(3)
+    shot(f, "d31_row_on_home"); ok("Trending now" in seen, "a row of AniList on Home")
+    for _ in range(4):
+        scroll(-2500)
+    for t, d, x, y in nodes():
+        if (d or "").startswith("More") and y < h * 0.25:
+            adb(f"shell input tap {x} {y}"); time.sleep(2); break
+    tap_text("Edit Home", exact=True); time.sleep(3); switch_of("AniList tab"); tap_text("Done", exact=True); time.sleep(3); shot(f, "d32_tab_off")
+    ok(not any(t == "AniList" and y < h * 0.3 for t, d, _, y in nodes()), "the tab can be turned off")
+    open_reading(stop=True); shot(f, "d33_restart"); ok(on_island() and "Trending now" not in texts(), "the app still opens on Library")
+    island("Home"); time.sleep(4); ok(not any(t == "AniList" and y < h * 0.3 for t, d, _, y in nodes()), "it stays off")
+    adb("shell svc wifi disable"); adb("shell svc data disable"); adb("shell svc wifi enable"); adb("shell svc data enable")
+
+
 def run(tag):
     f = f"{OUT}/{tag}"
     # let the emulator settle (the launcher is often busy right after boot)
@@ -3257,6 +3441,13 @@ def run(tag):
         make_profile(f)
     get_past_setup()
     time.sleep(6)
+    if os.environ.get("MUGI_ONLY") == "set80":
+        try:
+            set80_checks(f)
+        except Exception as e:
+            import traceback; traceback.print_exc(); flog(False, f"set80 stopped: {e}")
+        open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
+        return
     if os.environ.get("MUGI_ONLY") == "ext80":
         try:
             ext80_checks(f)
