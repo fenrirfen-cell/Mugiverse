@@ -2637,7 +2637,7 @@ def new79_checks(f, enter_only=False):
     back(); to_island(); island("Home")
     if tap_text("Manga", exact=True):
         time.sleep(5); shot(f, "n22_home_novels")
-    for row, name in (("Choose rows", "n23_choose_rows"), ("Sources", "n24_sources"), ("Extensions", "n25_extensions"), ("Migrate", "n26_migrate")):
+    for row, name in (("Edit Home", "n23_edit_home"), ("Sources", "n24_sources"), ("Extensions", "n25_extensions"), ("Migrate", "n26_migrate")):
         # Home while on Home opens the search, so come from another page
         to_island(); island("Updates"); time.sleep(1); island("Home")
         time.sleep(3)
@@ -3144,17 +3144,20 @@ def ext80_checks(f):
 
     # every slide has to hold, also the first one on a card: 30 of them, a picture of each that doesn't
     import random
-    random.seed(80); held = []; names = ["Harbor Light", "Moon Shelf", "Paper Lantern", "Quiet Pages"]
+    random.seed(80); held = []; opened = None; names = ["Harbor Light", "Moon Shelf", "Paper Lantern", "Quiet Pages"]
     for k in range(30):
         name, left = random.choice(names), random.random() < 0.5
         before = [t for t in ("Delete", "Turn off") if t in words()]
         slide(name, left); sn = snap("z_slide"); here = [t for t, _, _ in sn if t in ("Delete", "Turn off")]
-        good = here == ["Delete" if left else "Turn off"]
+        want = "Delete" if left else "Turn off"
+        # sliding an open card the other way only closes it
+        good = here == ([] if opened and opened[0] == name and opened[1] != want and before else [want])
+        opened = (name, here[0]) if here else None
         held.append(good)
         print("slide", k, name, "left" if left else "right", "open before", before, "now", here, "OK" if good else "MISS", flush=True)
         if not good:
             sh(f"cp {f}/z_slide.png {f}/z_miss_{k:02d}.png")
-        if k % 5 == 4: back(); time.sleep(1)
+        if k % 5 == 4: back(); time.sleep(1); opened = None
         if "Harbor Light" not in texts(): extensions()
     ok(all(held), f"{sum(held)} of {len(held)} slides hold, one open at a time"); back(); time.sleep(1)
     if "Extensions" not in texts(): extensions()
