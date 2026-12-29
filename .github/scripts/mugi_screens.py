@@ -2803,7 +2803,26 @@ def new81_checks(f):
         for _ in range(9): scroll(1500)
         time.sleep(3); shot(f, "h9_library_end")
         sh(f"adb shell screenrecord --time-limit 9 --bit-rate 8000000 /sdcard/up.mp4 >/dev/null 2>&1 &", timeout=5); time.sleep(1)
-        ok(up_button(), "the up button in the Library"); time.sleep(8); adb(f"pull /sdcard/up.mp4 {f}/up.mp4"); shot(f, "h9_library_up"); return
+        ok(up_button(), "the up button in the Library"); time.sleep(8); adb(f"pull /sdcard/up.mp4 {f}/up.mp4"); shot(f, "h9_library_up")
+        # pull down: a source, then Home
+        w, h = size(); island("Home"); time.sleep(5); left()
+        for name, where in (("h10_pull_home", None), ("h11_pull_source", "Lantern Reads")):
+            if where: tap_text(where, exact=True); time.sleep(9)
+            before = len(sites.ASKED) if hasattr(sites, "ASKED") else 0
+            sh(f"adb shell screenrecord --time-limit 8 --bit-rate 8000000 /sdcard/{name}.mp4 >/dev/null 2>&1 &", timeout=5); time.sleep(1)
+            adb(f"shell input swipe {w//2} {int(h*0.35)} {w//2} {int(h*0.8)} 700"); time.sleep(9); adb(f"pull /sdcard/{name}.mp4 {f}/{name}.mp4"); shot(f, name)
+            print(name, words()[:200], "asked", (len(sites.ASKED) - before) if hasattr(sites, "ASKED") else "?", flush=True)
+        # the glass slider
+        island("Settings"); time.sleep(4); shot(f, "h12_settings")
+        if not tap_text("Appearance & layout", exact=True): scroll(700); tap_text("Appearance & layout", exact=True)
+        time.sleep(4); 
+        if "Island glass" not in words(): scroll(900); time.sleep(1)
+        shot(f, "h13_appearance"); ok(tap_text("Island glass", exact=True), "Island glass is in the settings"); time.sleep(4); shot(f, "h14_glass_clear"); ok("Clear" in words() and "Done" in words(), "the slider opens on Clear")
+        ys = [y for t, d, x, y in nodes() if t == "Crystal clear"]
+        y = (ys[-1] if ys else int(h*0.8)) - 60
+        for part, pic in ((0.95, "crystal"), (0.42, "frosted"), (0.05, "dark")):
+            adb(f"shell input tap {int(w*part)} {y}"); time.sleep(2); shot(f, f"h15_{pic}"); print(pic, words()[:200], flush=True)
+        ok("Dark" in words(), "it moves"); return
     ok("Make it yours" in words(), "Home starts empty for new people")
     if tap_text("Popular", exact=True):
         time.sleep(9); shot(f, "e02_quick_row"); ok("This is your row" in words(), "one tap shows the row first")
