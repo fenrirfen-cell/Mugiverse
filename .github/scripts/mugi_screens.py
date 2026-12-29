@@ -2820,7 +2820,8 @@ def new81_checks(f):
         if cards:
             adb(f"shell input tap {cards[0][0]} {cards[0][1] - 80}"); time.sleep(3); shot(f, "e24_why_card"); ok("Pick up again" in words() and "Slow" in words(), "tapping says why first")
             tap_text("Open book", exact=True); time.sleep(6); shot(f, "e25_book")
-            ok(top_menu() and "Jump to" in words(), "the new book menu"); shot(f, "e26_book_menu"); ok("Pick up again" in words(), "a dropped book can be picked up from its menu"); tap_text("Pick up again", exact=True); time.sleep(2); back(); time.sleep(2)
+            top_menu(); time.sleep(3)
+            ok("Jump to" in words(), "the new book menu"); shot(f, "e26_book_menu"); ok("Pick up again" in words(), "a dropped book can be picked up from its menu"); tap_text("Pick up again", exact=True); time.sleep(2); back(); time.sleep(2)
             shot(f, "e27_dropped_empty"); ok("Nothing dropped" in words(), "it leaves the Dropped shelf"); back()
     restart(); island("Home"); time.sleep(6); shot(f, "e28_home_after_restart"); ok("Just updated" in words() or "Popular" in words(), "your rows are kept")
     ok(top_menu() and tap_text("Edit Home", exact=True), "Edit Home opens"); time.sleep(3); shot(f, "e29_edit_home")
@@ -2874,6 +2875,8 @@ def src80_checks(f):
     restart(); island("Home"); time.sleep(4)
     if "Harbor Novels" not in words():
         tap_text("Manga", exact=True); time.sleep(3)
+    # new people start with an empty Home now: switch to the mixed one
+    top_menu(); tap_text("Edit Home", exact=True); time.sleep(3); tap_text("Together", exact=True); time.sleep(1); tap_text("Done", exact=True); time.sleep(4)
     time.sleep(12); shot(f, "s01_home_mixed")
     ok("Harbor Novels" in words(), "the made-up sources are installed")
     ok("Popular now" in words() and "From 3 sources" in words(), "Home is mixed for new people")
