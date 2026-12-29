@@ -2841,11 +2841,23 @@ def logo82_checks(f):
     if not new79_checks(f, enter_only=True):
         return
     island("Home"); time.sleep(3)
-    def away():
-        adb("shell input keyevent KEYCODE_HOME"); time.sleep(4); adb(f"shell am kill {PKG}"); time.sleep(3)
-        flog(not adb(f"shell pidof {PKG}").strip(), "logo82: Android closed the app")
+    def go_on():
+        if "Who's watching?" in texts():
+            w, h = size(); tap_text("Continue", exact=True) or adb(f"shell input tap {w//2} {int(h*0.86)}"); time.sleep(12)
+    def away(kill=True):
+        adb("shell input keyevent KEYCODE_HOME"); time.sleep(4)
+        if kill:
+            adb(f"shell am kill {PKG}"); time.sleep(3)
+            flog(not adb(f"shell pidof {PKG}").strip(), "logo82: Android closed the app")
         sh(f"adb shell monkey -p {PKG} -c android.intent.category.LAUNCHER 1 2>&1"); time.sleep(16)
-        shot(f, f"l_back_{len(FEATURE_LOG)}")
+        go_on(); shot(f, f"l_back_{len(FEATURE_LOG)}"); print("back at", [t for t in texts() if t][:14], flush=True)
+    def world(name):
+        if not tap_text(name, exact=True):
+            return False
+        time.sleep(2)
+        if "Where to?" in texts():
+            tap_text("Open", exact=True)
+        return True
     def film(name, go):
         sh(f"adb shell screenrecord --time-limit 9 --bit-rate 6000000 /sdcard/{name}.mp4 >/dev/null 2>&1 &", timeout=5); time.sleep(1.5)
         ok = go(); time.sleep(10)
@@ -2854,10 +2866,20 @@ def logo82_checks(f):
         flog(ok, f"logo82: {name}"); shot(f, name + "_end"); print(name, [t for t in texts() if t][:14], flush=True)
     away()
     film("l1_read_to_worlds", lambda: island("Worlds"))
-    film("l2_open_a_world", lambda: tap_text("Watch", exact=True) or tap_text("Cinema") or tap_text("Movies"))
+    film("l2_open_a_world", lambda: world("Watch"))
     away()
     film("l3_after_cinema_worlds", lambda: island("Worlds"))
-    film("l4_to_read", lambda: tap_text("Read", exact=True) or tap_text("Library", exact=True))
+    film("l4_to_read", lambda: world("Read"))
+    # Android throws a screen away the moment you leave it, like after a long time in the background
+    adb("shell settings put global always_finish_activities 1")
+    try:
+        away(kill=False)
+        film("l5_worlds_after_long", lambda: island("Worlds"))
+        film("l6_other_world_after_long", lambda: world("Watch"))
+        film("l7_worlds_again", lambda: island("Worlds"))
+        film("l8_read_after_long", lambda: world("Read"))
+    finally:
+        adb("shell settings put global always_finish_activities 0")
 
 
 def src80_checks(f):
