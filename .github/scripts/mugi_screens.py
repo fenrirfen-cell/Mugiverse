@@ -3395,7 +3395,15 @@ def set80_checks(f):
             if "Picked for you" not in texts():
                 tap_text("Light Novels", exact=True); time.sleep(1)
             shot(f, "d25_shelf_checked"); tap_text("Save", exact=True); time.sleep(5); shot(f, "d26_saved")
-            to_island(); island("Home"); time.sleep(2); tap_top("AniList"); time.sleep(8); shot(f, "d27_in_library_mark")
+            to_island(); island("Library"); time.sleep(5); shot(f, "d26b_library"); ok("Light Novels" in words() and "overlord" in words().lower(), "the book is on its shelf")
+            island("Home"); time.sleep(2); tap_top("AniList"); time.sleep(8)
+            for t, d, x, y in nodes():
+                if d == "Search AniList" and y < h * 0.3:
+                    adb(f"shell input tap {x} {y}"); time.sleep(2); break
+            adb("shell input text Overlord"); adb("shell input keyevent 66"); time.sleep(10); shot(f, "d27_in_library_mark"); at = visible_book()
+            if at:
+                adb(f"shell input tap {at[0]} {at[1]}"); time.sleep(6); shot(f, "d27b_opens_yours")
+            ok(bool(at) and "made-up book" in words() and "AniList has no chapters. Read it from:" not in texts(), "a book in your Library opens right away")
     else:
         ok(False, "Overlord found on AniList's tab")
     # ---- Edit Home ----
