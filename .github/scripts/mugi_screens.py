@@ -2895,8 +2895,9 @@ def ext80_checks(f):
         if d == "Switch to novels":
             adb(f"shell input tap {x} {y}"); break
     time.sleep(15); shot(f, "e01_home_novels")
-    ok(any("Paper Lantern" in t for t in texts()), "the test plugins are in the app")
-    if not any("Paper Lantern" in t for t in texts()):
+    scroll(1500); time.sleep(3); scroll(1500); time.sleep(3); shot(f, "e01b_home_novels_down"); scroll(-3000); scroll(-3000)
+    ok(any("Harbor Light" in t for t in texts()), "the test plugins are in the app")
+    if not any("Harbor Light" in t for t in texts()):
         print(adb("shell logcat -d | grep -iE 'JsPlugin|lnreader' | tail -40"), flush=True)
         print(adb(f"shell find /sdcard/Documents /data/data/{PKG}/files -maxdepth 5 -type d"), flush=True)
         return  # nothing below means anything without them
@@ -2916,8 +2917,9 @@ def ext80_checks(f):
     ok("Moon Shelf is off" in words() and "1 off" in words(), "it is off, and the line on top says so")
     tap_text("Undo", exact=True); time.sleep(1); ok("1 off" not in words(), "Undo turns it on again")
     slide("Moon Shelf", False); tap_text("Turn off", exact=True); time.sleep(6)
-    to_island(); island("Home"); time.sleep(4); shot(f, "e07_home_without")
-    ok(not any("Moon Shelf" in t for t in texts()), "off is gone from Home")
+    to_island(); island("Updates"); time.sleep(1); island("Home"); time.sleep(4); shot(f, "e07_home_without")
+    seen = texts(); scroll(1500); seen += texts(); scroll(-3000)
+    ok(any("Harbor Light" in t for t in seen) and not any("Moon Shelf" in t for t in seen), "off is gone from Home")
     extensions(); tap_text("Turn on", exact=True); time.sleep(2); shot(f, "e08_on_again"); ok("1 off" not in words(), "Turn on works")
 
     # delete and add back
