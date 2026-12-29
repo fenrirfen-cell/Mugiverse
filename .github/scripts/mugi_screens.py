@@ -51,6 +51,7 @@ def read_screen():
         adb("shell rm -f /sdcard/ui.xml")
         said = adb("shell uiautomator dump /sdcard/ui.xml 2>&1") or ""
         if "dumped" in said:
+            adb("pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1")
             return
         print("no picture of the words:", said.strip()[:90], flush=True); time.sleep(1)
 
