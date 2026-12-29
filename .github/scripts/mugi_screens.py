@@ -2770,7 +2770,12 @@ def src80_checks(f):
     back(); time.sleep(2)
     if tab("Harbor Novels"):
         time.sleep(12); shot(f, "s07_source_rows")
-        ok("Trending" in words() and "Latest updates" in words() and "Filter" not in words(), "a source shows its site's own rows, without the old buttons")
+        first = words()
+        if "Trending" not in first:  # further down on a short screen (Fold)
+            scroll(1500); time.sleep(3); first += " | " + words()
+            for _ in range(3): scroll(-2500)
+            time.sleep(1)
+        ok("Trending" in first and "Latest updates" in first and "Filter" not in first, "a source shows its site's own rows, without the old buttons")
         ok(tap_text("Latest updates", exact=True), "Latest updates opens"); time.sleep(6); shot(f, "s08_latest_by_day")
         ok("Today" in words(), "updates are listed by day")
         hold_desc("Show covers", 80); time.sleep(3); shot(f, "s09_latest_covers"); hold_desc("Show a list", 80); back(); time.sleep(2)
@@ -3395,7 +3400,8 @@ def set80_checks(f):
             if "Picked for you" not in texts():
                 tap_text("Light Novels", exact=True); time.sleep(1)
             shot(f, "d25_shelf_checked"); tap_text("Save", exact=True); time.sleep(5); shot(f, "d26_saved")
-            to_island(); island("Library"); time.sleep(5); shot(f, "d26b_library"); ok("Light Novels" in words() and "overlord" in words().lower(), "the book is on its shelf")
+            to_island(); island("Library"); time.sleep(5); shot(f, "d26b_library"); ok("Open Light Novels" in texts(), "an empty shelf says where your books are")
+            tap_text("Open Light Novels", exact=True); time.sleep(3); shot(f, "d26c_its_shelf"); ok("overlord" in words().lower(), "the book is on its shelf")
             island("Home"); time.sleep(2); tap_top("AniList"); time.sleep(8)
             for t, d, x, y in nodes():
                 if d == "Search AniList" and y < h * 0.3:
