@@ -1,0 +1,24 @@
+PASS new80: beta 79's cover came along, Library shows only words
+PASS new80: the bar can be used while the Library is closed
+PASS new80: Home is open while the Library is closed
+PASS new80: New is closed
+PASS new80: History is closed
+PASS new80: Calendar is closed
+PASS new80: Settings doesn't say how much you read
+PASS new80: Download queue is closed
+PASS new80: Reading statistics is closed
+PASS new80: Read privacy is closed
+PASS new80: one tap opens the Library
+PASS new80: opening one opened History too
+PASS new80: Keep closed is in the menu
+PASS new80: the sheet says what will happen
+PASS new80: saving keeps this visit open
+PASS new80: Close now is in the menu
+PASS new80: Close now closes it
+PASS new80: the Library stays open, without Continue Reading
+PASS new80: a tap brings the PIN keys
+PASS new80: five wrong PINs have to wait
+PASS new80: closing the app gives no new tries
+PASS new80: the right PIN opens it
+PASS new80: turning it off asks for the PIN
+PASS new80: off stays off after a restart
