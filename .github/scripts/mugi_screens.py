@@ -2777,7 +2777,25 @@ def new81_checks(f):
             sh(f"adb shell screenrecord --time-limit 7 --bit-rate 8000000 /sdcard/t{n}.mp4 >/dev/null 2>&1 &", timeout=5); time.sleep(1.5)
             adb(f"shell input swipe {int(w*0.9)} {int(h*0.153)} {int(w*0.15)} {int(h*0.153)} {ms}"); time.sleep(8)
             adb(f"pull /sdcard/t{n}.mp4 {f}/t{n}.mp4"); shot(f, f"t{n}_{ms}"); print("after", ms, tabs(), flush=True)
-        flog(True, "tab83: filmed"); return
+        flog(True, "tab83: filmed")
+        # the header goes away while you scroll down and comes back at the top (a source, then Home)
+        def top_words():
+            h = size()[1]; return [t for t, d, x, y in nodes() if t and y < h * 0.2]
+        def up_button():
+            for t, d, x, y in nodes():
+                if "top" in (d or "").lower() and y > size()[1] * 0.5:
+                    adb(f"shell input tap {x} {y}"); time.sleep(4); return True
+            return False
+        left()
+        if tap_text("Lantern Reads", exact=True):
+            time.sleep(10); shot(f, "h1_source_top"); scroll(700); time.sleep(2); shot(f, "h2_source_down"); print("top now", top_words(), flush=True)
+            ok("Lantern Reads" not in top_words(), "in a source the header is away after scrolling down")
+            scroll(1200); scroll(1200); scroll(1200); time.sleep(2); shot(f, "h3_source_far"); ok(up_button(), "the up button is there"); shot(f, "h4_source_back")
+            ok("Lantern Reads" in top_words(), "it comes back with the up button")
+            scroll(700); scroll(-2500); scroll(-2500); time.sleep(2); shot(f, "h5_source_by_hand"); ok("Lantern Reads" in top_words(), "and by hand at the top"); home_tab()
+        top_menu(); tap_text("Edit Home", exact=True); time.sleep(3); tap_text("Together", exact=True); time.sleep(1); tap_text("Done", exact=True); time.sleep(14)
+        shot(f, "h6_home_top"); scroll(700); time.sleep(2); shot(f, "h7_home_down"); ok("Novels" not in top_words(), "on Home the header is away after scrolling down")
+        scroll(-2500); scroll(-2500); time.sleep(2); shot(f, "h8_home_back"); ok("Novels" in top_words(), "on Home it comes back at the top"); return
     ok("Make it yours" in words(), "Home starts empty for new people")
     if tap_text("Popular", exact=True):
         time.sleep(9); shot(f, "e02_quick_row"); ok("This is your row" in words(), "one tap shows the row first")
