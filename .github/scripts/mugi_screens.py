@@ -2841,8 +2841,17 @@ def ext80_checks(f):
     ok = lambda good, what: flog(good, "ext80: " + what)
     words = lambda: " | ".join((t + " " + d).strip() for t, d, _, _ in nodes() if t or d)
     phone = ext80_serve()
-    for root in ("/sdcard/Documents/MugiRead", "/sdcard/MugiRead", "/sdcard/Tsundoku"):
-        adb(f'shell mkdir -p "{root}"'); adb(f'push "{phone}" "{root}/"')
+    # every profile but the first has a folder of its own, in the app's folder or in its private one
+    found = adb(f"shell find /sdcard /data/data/{PKG}/files -maxdepth 6 -name 'lnreader_plugins*' -type d").split() + [
+        p + "/lnreader_plugins" for p in adb("shell ls -d /sdcard/Documents/MugiRead/profiles/*").split() if p.startswith("/sdcard")]
+    print("plugin folders", found, flush=True)
+    for folder in sorted(set(found + ["/sdcard/Documents/MugiRead/lnreader_plugins"])):
+        adb(f'shell mkdir -p "{folder}"')
+        for name in os.listdir(phone):
+            adb(f'push "{phone}/{name}" "{folder}/{name}"')
+        if folder.startswith("/data/"):
+            print(adb(f"shell 'chown -R $(stat -c %u:%g /data/data/{PKG}/files) {folder}; restorecon -R {folder}'"), flush=True)
+        print(adb(f'shell ls -la "{folder}"'), flush=True)
 
     def start():
         adb(f"shell am force-stop {PKG}")
@@ -2887,6 +2896,10 @@ def ext80_checks(f):
             adb(f"shell input tap {x} {y}"); break
     time.sleep(15); shot(f, "e01_home_novels")
     ok(any("Paper Lantern" in t for t in texts()), "the test plugins are in the app")
+    if not any("Paper Lantern" in t for t in texts()):
+        print(adb("shell logcat -d | grep -iE 'JsPlugin|lnreader' | tail -40"), flush=True)
+        print(adb(f"shell find /sdcard/Documents /data/data/{PKG}/files -maxdepth 5 -type d"), flush=True)
+        return  # nothing below means anything without them
 
     ok(extensions(), "Extensions opens from Home's menu"); shot(f, "e02_tip_left")
     ok("Slide left to delete" in words(), "the first tip shows")
@@ -2924,7 +2937,8 @@ def ext80_checks(f):
     adb(f"shell am force-stop {PKG}")
     open("/tmp/seed80.sh", "w").write(r"""
 D=/data/data/$1
-m=$D/databases/tachiyomi.db
+ls $D/databases
+m=$(for d in $D/databases/*.db; do [ -n "$(sqlite3 "$d" "select _id from mangas where title='Paper Lantern book 4' limit 1" 2>/dev/null)" ] && echo "$d"; done | head -1); echo "db $m"
 sqlite3 "$m" "update mangas set favorite=1, date_added=1700000000000 where title in ('Paper Lantern book 1','Paper Lantern book 2','Paper Lantern book 3','Paper Lantern book 4');"
 id=$(sqlite3 "$m" "select _id from mangas where title='Paper Lantern book 4' limit 1"); echo "private $id"
 for x in $D/shared_prefs/mugi_vault*.xml; do sed -i -e 's#</map>#PRIVATE</map>#' "$x"; sed -i "s/IDHERE/$id/" "$x"; echo "$x"; done
