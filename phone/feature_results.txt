@@ -1,0 +1,34 @@
+PASS ext80: the test plugins are in the app
+PASS ext80: Extensions opens from Home's menu
+PASS ext80: the first tip shows
+PASS ext80: the second tip shows
+PASS ext80: the tip is gone and four are added
+PASS ext80: the tip shows only once
+FAIL ext80: 26 of 30 slides hold, one open at a time
+PASS ext80: slid right shows Turn off
+PASS ext80: it is off, and the line on top says so
+PASS ext80: Undo turns it on again
+PASS ext80: Turn off can be tapped again
+PASS ext80: off is gone from Home
+PASS ext80: the top line is there when the page opens
+PASS ext80: Turn on works
+PASS ext80: slid left shows Delete
+PASS ext80: Delete removes it at once
+PASS ext80: Add back can be tapped
+PASS ext80: Add back brings it back
+PASS ext80: the three dots open
+PASS ext80: from the sheet it asks first
+PASS ext80: Keep it keeps it
+PASS ext80: holding picks several
+PASS ext80: its page shows your books
+PASS ext80: the private book is not counted or shown
+PASS ext80: the rest of its page is there
+PASS ext80: Turn off on its page works
+PASS ext80: all your books, without the private one
+PASS ext80: Get more has Paste a link
+PASS ext80: the store's plugin is listed
+PASS ext80: one update is found
+PASS ext80: its page says which version is new
+PASS ext80: it updates
+PASS ext80: deleted from its page: back on the list with Add back
+PASS ext80: and it comes back
