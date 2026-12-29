@@ -1,0 +1,10 @@
+PASS logo82: Android closed the app
+PASS logo82: l1_read_to_worlds
+PASS logo82: l2_open_a_world
+PASS logo82: Android closed the app
+PASS logo82: l3_after_cinema_worlds
+PASS logo82: l4_to_read
+PASS logo82: l5_worlds_after_long
+PASS logo82: l6_other_world_after_long
+PASS logo82: l7_worlds_again
+PASS logo82: l8_read_after_long
