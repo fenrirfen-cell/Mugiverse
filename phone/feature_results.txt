@@ -1,0 +1,17 @@
+PASS new79: n02_library_more opened
+PASS new79: n04_home_more opened
+PASS new79: book opened from the source tab
+PASS new79: Save privately is in the hold menu
+PASS new79: stays on the book page after saving privately
+PASS new79: the private book opens without unlocking
+PASS new79: the private book is not in the regular Library
+PASS new79: the regular book is in the Library
+PASS new79: a closed private book looks never saved
+PASS new79: holding Library shows the last private books
+PASS new79: n16_updates_more opened
+PASS new79: the private book is not in History
+PASS new79: the closed Library shows only words
+PASS new79: a book with a backup shows Auto
+PASS new79: the PIN page only says Enter your PIN
+PASS new79: the Private Library shows only private books
+PASS new79: closing hides the private books again
