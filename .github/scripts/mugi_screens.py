@@ -2713,6 +2713,8 @@ def src80_checks(f):
         adb(f"shell am force-stop {PKG}"); time.sleep(1)
         for _ in range(2):
             sh(f"adb shell am start -W -n {PKG}/eu.kanade.tachiyomi.ui.main.MainActivity 2>&1"); time.sleep(12)
+            if "Who's watching?" in texts():
+                w, h = size(); tap_text("Continue", exact=True) or adb(f"shell input tap {w//2} {int(h*0.86)}"); time.sleep(12)
             if on_island():
                 return
     def top_menu():
