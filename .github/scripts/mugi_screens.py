@@ -2751,6 +2751,8 @@ def new81_checks(f):
     os.makedirs("/tmp/plug", exist_ok=True)
     for n, text in sites.files().items():
         open(f"/tmp/plug/{n}", "w").write(text)
+    for root in ("/sdcard/MugiRead", "/sdcard/Tsundoku", "/sdcard/Documents", "/sdcard/Documents/MugiRead"):
+        adb(f"shell mkdir -p {root}/lnreader_plugins"); adb(f"push /tmp/plug/. {root}/lnreader_plugins/")
     adb("push /tmp/plug /data/local/tmp/")
     print(adb(f"shell 'D=/data/data/{PKG}/files; mkdir -p $D/lnreader_plugins; cp /data/local/tmp/plug/* $D/lnreader_plugins/; chown -R $(stat -c %U:%G $D) $D/lnreader_plugins; restorecon -R $D/lnreader_plugins'"), flush=True)
     restart(); island("Home"); time.sleep(4)
