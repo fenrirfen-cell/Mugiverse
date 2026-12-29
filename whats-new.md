@@ -2,7 +2,7 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build. Keep it to at most 4 short points (only the first 4 are shown).
 
-- Home and every source have a new look: the first book is big with its story, and each row says where it's from
-- Moving your source tabs is smooth, and they line up when you let go
-- Adding a row to Home stays steady from the first step to the last
-- Switching worlds doesn't show the logo anymore
+- Covers in your Library now wear a tag: Caught up, Finished, new chapters or On a break
+- The same tags show in every plugin and source, also when you saved the book from another one
+- "Finished" only shows when the story has really ended. If you read everything so far, it says Caught up
+- Home and every source have a new look, tabs move smoothly, and switching worlds doesn't show the logo

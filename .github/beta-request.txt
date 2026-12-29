@@ -140,3 +140,4 @@ Watch Party in the player: one slim bar that hides with the controls, timing pan
 80: Reading side: mixed Home, rows from each source's own site, AniList tab, first-time setup, new Extensions pages, closed Library with one tap or a PIN, faster covers and searches (2026-12-29)
 81: Drop a book and say why, Take a break, marks on covers, your own Home rows, lists that slide, stories on cards, broken sources wait at the end, faster checks, new book menu (2026-12-29)
 82: New look for rows on Home and in every source, smooth tab moving, steady Add to Home sheet, no logo when switching worlds (2026-12-29)
+83: Tags on covers in the Library, plugins and lists (Caught up, Finished, new, On a break), Finished only when the story ended (2026-12-29)
