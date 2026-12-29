@@ -161,10 +161,12 @@ fun FenrirSplash() {
             com.nuvio.app.mugi.MugiLocalProfiles.available &&
                 (welcome || com.nuvio.app.mugi.MugiLocalProfiles.consumeSkipChooser?.invoke() != true)
         }
-        var choosing by remember { mutableStateOf(false) }
+        // coming from another world: never the opening; a profile with a PIN still asks for it, right away
+        val switching = remember { MugiQuietStart.requested }
+        var choosing by remember { mutableStateOf(switching && withChooser) }
         val introDone: () -> Unit = { if (withChooser) { choosing = true } else { ending = true } }
         LaunchedEffect(Unit) {
-            delay(6000)
+            if (!switching) delay(6000)
             if (!choosing) introDone()
         }
         Box(
@@ -177,7 +179,7 @@ fun FenrirSplash() {
                 com.nuvio.app.mugi.MugiWelcome(onDone = { welcome = false })
             } else if (choosing) {
                 com.nuvio.app.mugi.MugiProfileChooser(onContinue = { com.nuvio.app.mugi.MugiLocalProfiles.unlocked = true; ending = true })
-            } else {
+            } else if (!switching) {
                 com.nuvio.app.mugi.MugiVerseIntro(
                     onFinished = introDone,
                     reduceMotion = com.nuvio.app.mugi.MugiStyle.reduceMotion(),

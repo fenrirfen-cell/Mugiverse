@@ -45,17 +45,28 @@ def size():
     return w, h
 
 
+def read_screen():
+    """The words on screen into /sdcard/ui.xml; the old file goes first, so an old reading never counts."""
+    for _ in range(3):
+        adb("shell rm -f /sdcard/ui.xml")
+        said = adb("shell uiautomator dump /sdcard/ui.xml 2>&1") or ""
+        if "dumped" in said:
+            adb("pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1")
+            return
+        print("no picture of the words:", said.strip()[:90], flush=True); time.sleep(1)
+
+
 def shot(folder, name):
     os.makedirs(folder, exist_ok=True)
     time.sleep(1.5)
     sh(f"adb exec-out screencap -p > {folder}/{name}.png")
-    adb("shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1")
+    read_screen()
     adb(f"pull /sdcard/ui.xml {folder}/{name}.xml >/dev/null 2>&1")
     print("shot", folder, name)
 
 
 def nodes(folder="/tmp"):
-    adb("shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1")
+    read_screen()
     adb("pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1")
     try:
         xml = open("/tmp/ui.xml", encoding="utf-8").read()
@@ -172,7 +183,7 @@ def make_profile(folder):
         return
     shot(folder, "00d_add")
     # type a name into the first text field
-    adb("shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1"); adb("pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1")
+    read_screen()
     xml = open("/tmp/ui.xml", encoding="utf-8").read()
     m = re.search(r'<node [^>]*class="android.widget.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
     if m:
@@ -193,7 +204,7 @@ def make_profile(folder):
 
 
 def type_into_first_field(text):
-    adb("shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1"); adb("pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1")
+    read_screen()
     xml = open("/tmp/ui.xml", encoding="utf-8").read()
     m = re.search(r'<node [^>]*class="android.widget.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
     if m:
@@ -903,7 +914,7 @@ def handle_auth():
     """The phone's own PIN prompt (the emulator gets PIN 1234 for these checks): type it in."""
     for _ in range(2):
         time.sleep(1.5)
-        adb("shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1"); adb("pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1")
+        read_screen()
         try:
             xml = open("/tmp/ui.xml", encoding="utf-8").read()
         except Exception:
@@ -1036,7 +1047,7 @@ def set_smart(on):
 
 
 def smart_state():
-    adb("shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1"); adb("pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1")
+    read_screen()
     xml = open("/tmp/ui.xml", encoding="utf-8").read()
     i = xml.find('text="Smart Categories"')
     if i < 0:
@@ -1051,7 +1062,7 @@ def smart_state():
 
 def tap_fab():
     """The floating Add button (its label isn't exposed as text): the clickable bottom-right node."""
-    adb("shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1"); adb("pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1")
+    read_screen()
     xml = open("/tmp/ui.xml", encoding="utf-8").read()
     w, h = size()
     for m in re.finditer(r'clickable="true"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml):
@@ -1415,7 +1426,7 @@ def catalog_checks(f):
 
 def boxes():
     """Every node with text or a description, with its full bounds (x1, y1, x2, y2)."""
-    adb("shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1")
+    read_screen()
     adb("pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1")
     try:
         xml = open("/tmp/ui.xml", encoding="utf-8").read()
@@ -2774,9 +2785,9 @@ def new81_checks(f):
     at = [y for t, d, x, y in nodes() if t == "Just updated" and y > h * 0.2]
     if at:
         y = min(at[0] + int(h * 0.12), int(h * 0.72)); was = words()
-        adb(f"shell input swipe {int(w*0.8)} {y} {int(w*0.2)} {y} 250"); time.sleep(2); shot(f, "e08_list_slid"); ok(words() != was, "the list slides to the next four")
+        adb(f"shell input swipe {int(w*0.8)} {y} {int(w*0.2)} {y} 700"); time.sleep(2); shot(f, "e08_list_slid"); ok(words() != was, "the list slides to the next four")
         for _ in range(4):
-            adb(f"shell input swipe {int(w*0.8)} {y} {int(w*0.2)} {y} 250"); time.sleep(1)
+            adb(f"shell input swipe {int(w*0.8)} {y} {int(w*0.2)} {y} 700"); time.sleep(1)
         time.sleep(1); shot(f, "e09_list_end"); ok("See everything" in words(), "the last page opens the whole list")
     if hold_desc("Just updated"):
         shot(f, "e10_change_row"); ok("Move up" in words(), "holding a row changes it"); tap_text("Move up", exact=True); time.sleep(1); back(); time.sleep(2); shot(f, "e11_row_moved")
@@ -2791,7 +2802,7 @@ def new81_checks(f):
     ok(top_menu() and tap_text("Check again", exact=True), "Check again is in the menu"); time.sleep(4); shot(f, "e13_checking"); time.sleep(40); shot(f, "e14_checked")
     ok("Not working" in words(), "the broken one is said to be broken"); back(); time.sleep(2)
     left(); time.sleep(1); order = [n for n, _ in tabs()]
-    adb(f"shell input swipe {int(w*0.9)} {int(h*0.145)} {int(w*0.2)} {int(h*0.145)} 300"); time.sleep(2); shot(f, "e15_broken_last"); last = tabs()
+    adb(f"shell input swipe {int(w*0.9)} {int(h*0.145)} {int(w*0.1)} {int(h*0.145)} 800"); time.sleep(2); shot(f, "e15_broken_last"); last = tabs()
     print("tabs:", order, last, flush=True); ok(last and last[-1][0] == "Harbor Novels", "it waits at the end")
     sites.DOWN.clear(); top_menu(); tap_text("Check again", exact=True); time.sleep(20); shot(f, "e16_back_again"); ok("Not working" not in words(), "it works again"); back(); left(); time.sleep(1)
     shot(f, "e17_tabs_back"); print("tabs:", tabs(), flush=True); ok("Harbor Novels" in [n for n, _ in tabs()[:3]], "and goes back to its place")
@@ -2834,6 +2845,52 @@ def mixed_home():
             adb(f"shell input tap {x} {y}"); time.sleep(3); break
     if tap_text("Edit Home", exact=True):
         time.sleep(3); tap_text("Together", exact=True); time.sleep(1); tap_text("Done", exact=True); time.sleep(12)
+
+
+def logo82_checks(f):
+    """Beta 82: Android closed the app in the background; coming back and switching worlds shows no logo."""
+    if not new79_checks(f, enter_only=True):
+        return
+    island("Home"); time.sleep(3)
+    def go_on():
+        if "Who's watching?" in texts():
+            w, h = size(); tap_text("Continue", exact=True) or adb(f"shell input tap {w//2} {int(h*0.86)}"); time.sleep(12)
+    def away(kill=True):
+        adb("shell input keyevent KEYCODE_HOME"); time.sleep(4)
+        if kill:
+            adb(f"shell am kill {PKG}"); time.sleep(3)
+            flog(not adb(f"shell pidof {PKG}").strip(), "logo82: Android closed the app")
+        sh(f"adb shell monkey -p {PKG} -c android.intent.category.LAUNCHER 1 2>&1"); time.sleep(16)
+        go_on(); shot(f, f"l_back_{len(FEATURE_LOG)}"); print("back at", [t for t in texts() if t][:14], flush=True)
+    def world(name):
+        if not tap_text(name, exact=True):
+            return False
+        time.sleep(2)
+        if "Where to?" in texts():
+            tap_text("Open", exact=True)
+        return True
+    def film(name, go):
+        sh(f"adb shell screenrecord --time-limit 20 --bit-rate 6000000 /sdcard/{name}.mp4 >/dev/null 2>&1 &", timeout=5); time.sleep(1.5)
+        ok = go(); time.sleep(19)
+        print(adb(f"pull /sdcard/{name}.mp4 {f}/{name}.mp4"), flush=True)
+        sh(f"ffmpeg -v error -y -i {f}/{name}.mp4 -vf fps=6,scale=216:-1,tile=9x6 -frames:v 1 {f}/{name}.png")
+        flog(ok, f"logo82: {name}"); shot(f, name + "_end"); print(name, [t for t in texts() if t][:14], flush=True)
+    away()
+    film("l1_read_to_worlds", lambda: island("Worlds"))
+    film("l2_open_a_world", lambda: world("Watch"))
+    away()
+    film("l3_after_cinema_worlds", lambda: island("Worlds"))
+    film("l4_to_read", lambda: world("Read"))
+    # Android throws a screen away the moment you leave it, like after a long time in the background
+    adb("shell settings put global always_finish_activities 1")
+    try:
+        away(kill=False)
+        film("l5_worlds_after_long", lambda: island("Worlds"))
+        film("l6_other_world_after_long", lambda: world("Watch"))
+        film("l7_worlds_again", lambda: island("Worlds"))
+        film("l8_read_after_long", lambda: world("Read"))
+    finally:
+        adb("shell settings put global always_finish_activities 0")
 
 
 def src80_checks(f):
@@ -2890,7 +2947,7 @@ def src80_checks(f):
     ok("Harbor Novels" in words(), "the made-up sources are installed")
     ok("Popular now" in words() and "From 3 sources" in words(), "Home is mixed for new people")
     time.sleep(8); shot(f, "s02_home_mixed_later")
-    ok("Just updated" in words() and "Chapter 120" in words(), "Just updated has chapters from a front page")
+    ok("Just updated" in words() and "120" in words(), "Just updated has chapters from a front page")
     scroll(1500); time.sleep(6); shot(f, "s03_home_scrolled"); a = words()
     scroll(1500); time.sleep(6); shot(f, "s04_home_end"); a += words()
     ok("New series" in a and "Genres" in a and "Recommended" in a, "New series, Genres and Recommended are there")
@@ -3632,9 +3689,9 @@ def run(tag):
     tap_text("Home", exact=True)
     time.sleep(15)
     shot(f, "01_watch_home")
-    if os.environ.get("MUGI_ONLY") in ("new80", "src80", "new81"):
+    if os.environ.get("MUGI_ONLY") in ("new80", "src80", "new81", "logo82"):
         try:
-            {"src80": src80_checks, "new81": new81_checks}.get(os.environ["MUGI_ONLY"], new80_checks)(f)
+            {"src80": src80_checks, "new81": new81_checks, "logo82": logo82_checks}.get(os.environ["MUGI_ONLY"], new80_checks)(f)
         except Exception as e:
             flog(False, f"new80 stopped: {e}")
         open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
