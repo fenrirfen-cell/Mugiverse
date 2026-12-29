@@ -2770,6 +2770,14 @@ def new81_checks(f):
     if "Harbor Novels" not in words():
         tap_text("Manga", exact=True); time.sleep(4)
     shot(f, "e01_home_empty")
+    if os.environ.get("MUGI_ONLY") == "tab83":
+        # only: how far the tabs go when you slide them
+        for n, ms in enumerate((300, 600, 900, 900, 1500)):
+            w, h = size(); left(); print("before", tabs(), flush=True)
+            sh(f"adb shell screenrecord --time-limit 7 --bit-rate 8000000 /sdcard/t{n}.mp4 >/dev/null 2>&1 &", timeout=5); time.sleep(1.5)
+            adb(f"shell input swipe {int(w*0.9)} {int(h*0.153)} {int(w*0.15)} {int(h*0.153)} {ms}"); time.sleep(8)
+            adb(f"pull /sdcard/t{n}.mp4 {f}/t{n}.mp4"); shot(f, f"t{n}_{ms}"); print("after", ms, tabs(), flush=True)
+        flog(True, "tab83: filmed"); return
     ok("Make it yours" in words(), "Home starts empty for new people")
     if tap_text("Popular", exact=True):
         time.sleep(9); shot(f, "e02_quick_row"); ok("This is your row" in words(), "one tap shows the row first")
@@ -3708,9 +3716,9 @@ def run(tag):
     tap_text("Home", exact=True)
     time.sleep(15)
     shot(f, "01_watch_home")
-    if os.environ.get("MUGI_ONLY") in ("new80", "src80", "new81", "logo82"):
+    if os.environ.get("MUGI_ONLY") in ("new80", "src80", "new81", "logo82", "tab83"):
         try:
-            {"src80": src80_checks, "new81": new81_checks, "logo82": logo82_checks}.get(os.environ["MUGI_ONLY"], new80_checks)(f)
+            {"src80": src80_checks, "new81": new81_checks, "logo82": logo82_checks, "tab83": new81_checks}.get(os.environ["MUGI_ONLY"], new80_checks)(f)
         except Exception as e:
             flog(False, f"new80 stopped: {e}")
         open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
