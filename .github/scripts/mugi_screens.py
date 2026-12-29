@@ -2726,6 +2726,15 @@ def src80_checks(f):
         for _ in range(3):
             scroll(-2500)
         time.sleep(1)
+    def tab(name):
+        """Tap a source's tab, sliding the tabs along when it isn't in view."""
+        w, h = size()
+        for _ in range(4):
+            for t, d, x, y in nodes():
+                if t == name and y < h * 0.3 and x < w * 0.97:
+                    adb(f"shell input tap {x} {y}"); time.sleep(2); return True
+            adb(f"shell input swipe {int(w*0.85)} {int(h*0.145)} {int(w*0.45)} {int(h*0.145)} 400"); time.sleep(1)
+        return False
     sites.start()
     os.makedirs("/tmp/plug", exist_ok=True)
     for n, text in sites.files().items():
@@ -2752,24 +2761,27 @@ def src80_checks(f):
     time.sleep(4); shot(f, "s06_popular_all_far")
     ok("From 3 sources" in words() and "Didn't load" not in words(), "more pages come by themselves")
     back(); time.sleep(2)
-    if tap_text("Harbor Novels"):
+    if tab("Harbor Novels"):
         time.sleep(12); shot(f, "s07_source_rows")
         ok("Trending" in words() and "Latest updates" in words() and "Filter" not in words(), "a source shows its site's own rows, without the old buttons")
         ok(tap_text("Latest updates", exact=True), "Latest updates opens"); time.sleep(6); shot(f, "s08_latest_by_day")
         ok("Today" in words(), "updates are listed by day")
         hold_desc("Show covers", 80); time.sleep(3); shot(f, "s09_latest_covers"); hold_desc("Show a list", 80); back(); time.sleep(2)
         scroll(1700); time.sleep(5); shot(f, "s10_source_scrolled"); up()
-        if tap_text("Overlord"):
+        if tap_text("Amber Ferry"):
             time.sleep(7); shot(f, "s11_book")
             ok("made-up book" in words(), "a book from a row opens"); back(); time.sleep(2)
         ok(top_menu() and "Filter" in words(), "Filter is in the menu"); shot(f, "s12_menu"); tap_text("Filter", exact=True); time.sleep(3); shot(f, "s13_filter"); back(); time.sleep(1)
-    if tap_text("Quill House"):
+    if tab("Quill House"):
         time.sleep(12); shot(f, "s14_unreadable_source"); scroll(1200); time.sleep(5); shot(f, "s15_unreadable_scrolled")
         ok("Genres" in words() or "Finished" in words(), "a page that can't be read gets genres"); tap_text("Romance", exact=True); time.sleep(5); shot(f, "s16_genre"); up()
-    if tap_text("Lantern Reads"):
+    if tab("Lantern Reads"):
         time.sleep(10); shot(f, "s17_two_rows_filled")
     # move a tab: hold and drag
-    hold_desc("Home", 80); island("Home"); time.sleep(3)
+    w, h = size(); adb(f"shell input swipe {int(w*0.4)} {int(h*0.145)} {int(w*0.95)} {int(h*0.145)} 300"); time.sleep(1)
+    for t, d, x, y in nodes():
+        if d == "Home" and y < h * 0.3:
+            adb(f"shell input tap {x} {y}"); time.sleep(3); break
     def tabs():
         return [n for x, n in sorted((x, t) for t, d, x, y in nodes() if t in ("Harbor Novels", "Quill House", "Lantern Reads") and y < size()[1] * 0.3)]
     was = tabs(); at = [(x, y) for t, d, x, y in nodes() if was and t == was[0] and y < size()[1] * 0.3]

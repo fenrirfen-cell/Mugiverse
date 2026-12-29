@@ -1,7 +1,7 @@
 """Three made-up novel sites for the test phone (http://10.0.2.2:PORT), each with its own plugin: rows on the front page,
 a page that can't be read, and one with only two rows. Books, covers and words are invented; three well-known names are
 there so AniList has something to answer."""
-import json, struct, threading, zlib
+import functools, json, struct, threading, zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 WORDS_A = "Iron Quiet Second Paper Winter Hollow Amber Silent Broken Velvet Northern Hidden Copper Last Glass".split()
@@ -19,10 +19,11 @@ def slug(t):
     return "".join(c if c.isalnum() else "-" for c in t.lower().replace("'", ""))
 
 
+@functools.lru_cache(None)
 def cover(name):
     h = zlib.crc32(name.encode()); c1 = [(h >> s) & 255 for s in (0, 8, 16)]; c2 = [255 - c for c in c1]
-    w, hh = 200, 286
-    raw = b"".join(b"\0" + bytes(sum(([int(a + (b - a) * y / hh) if (x - 100) ** 2 + (y - 90) ** 2 > 2200 else 235 for a, b in zip(c1, c2)] for x in range(w)), [])) for y in range(hh))
+    w, hh = 120, 172
+    raw = b"".join(b"\0" + bytes(sum(([int(a + (b - a) * y / hh) if (x - 60) ** 2 + (y - 54) ** 2 > 800 else 235 for a, b in zip(c1, c2)] for x in range(w)), [])) for y in range(hh))
     chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, hh, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b"")
 
