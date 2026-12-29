@@ -138,3 +138,4 @@ Watch Party in the player: one slim bar that hides with the controls, timing pan
 77: Hide repeat rows with Undo, More lists removed, new betas show in Alerts, update download fixes (2026-12-27)
 79: New look for the whole reading side, private saving from the book page, new Movies/TV/Anime/Drama top, return to top; includes 78 (2026-12-28)
 80: Reading side: mixed Home, rows from each source's own site, AniList tab, first-time setup, new Extensions pages, closed Library with one tap or a PIN, faster covers and searches (2026-12-29)
+81: Drop a book and say why, Take a break, marks on covers, your own Home rows, lists that slide, stories on cards, broken sources wait at the end, faster checks, new book menu (2026-12-29)

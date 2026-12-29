@@ -47,12 +47,19 @@ def front(site):
 ASKED = []
 
 
+DOWN = set()
+
+
 def server(site, port):
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
             pass
 
         def do_GET(self):
+            if site in DOWN:
+                self.close_connection = True
+                self.connection.close()
+                return
             path = self.path.split("?")[0]; ASKED.append((site, self.path)); kind, code = "text/html", 200
             if path == "/":
                 body = front(site).encode()
