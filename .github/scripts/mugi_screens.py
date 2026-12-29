@@ -2933,12 +2933,22 @@ def ext80_checks(f):
     ok("Got it" not in w0 and "4 added" in w0, "the tip is gone and four are added")
     back(); extensions(); ok("Slide left to delete" not in words(), "the tip shows only once")
 
-    # every slide has to hold, also the first one on a card
-    held = []
-    for k, (name, left) in enumerate([("Moon Shelf", False), ("Quiet Pages", True), ("Paper Lantern", False), ("Harbor Light", True), ("Moon Shelf", True), ("Quiet Pages", False)]):
-        slide(name, left); w0 = words(); held.append(("Delete" if left else "Turn off") in w0 and not ("Delete" in w0 and "Turn off" in w0))
-        if k == 2: back(); time.sleep(1)
-    print("held", held, flush=True); ok(all(held), "six slides in a row hold, one open at a time"); back(); time.sleep(1)
+    # every slide has to hold, also the first one on a card: 30 of them, a picture of each that doesn't
+    import random
+    random.seed(80); held = []; names = ["Harbor Light", "Moon Shelf", "Paper Lantern", "Quiet Pages"]
+    for k in range(30):
+        name, left = random.choice(names), random.random() < 0.5
+        before = [t for t in ("Delete", "Turn off") if t in words()]
+        slide(name, left); sn = snap("z_slide"); here = [t for t, _, _ in sn if t in ("Delete", "Turn off")]
+        good = here == ["Delete" if left else "Turn off"]
+        held.append(good)
+        print("slide", k, name, "left" if left else "right", "open before", before, "now", here, "OK" if good else "MISS", flush=True)
+        if not good:
+            sh(f"cp {f}/z_slide.png {f}/z_miss_{k:02d}.png")
+        if k % 5 == 4: back(); time.sleep(1)
+        if "Harbor Light" not in texts(): extensions()
+    ok(all(held), f"{sum(held)} of {len(held)} slides hold, one open at a time"); back(); time.sleep(1)
+    if "Extensions" not in texts(): extensions()
 
     # turn off, undo, off again, on again
     slide("Moon Shelf", False); sn = snap("e05_slid_right"); ok(says(sn, "Turn off"), "slid right shows Turn off")
@@ -2985,6 +2995,7 @@ for x in $D/shared_prefs/mugi_vault*.xml; do sed -i -e 's#</map>#PRIVATE</map>#'
     ok("Clear its cookies" in words(), "the rest of its page is there")
     if tap_text("Chapter order", exact=True):
         time.sleep(2); shot(f, "e18b_settings"); back()
+    scroll(1500)
     if tap_text("Turn off", exact=True):
         sn = snap("e18c_page_off"); ok(says(sn, "Turn on"), "Turn off on its page works"); tap_text("Turn on", exact=True)
     for p in range(3):
