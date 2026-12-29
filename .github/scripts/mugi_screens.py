@@ -45,23 +45,27 @@ def size():
     return w, h
 
 
+def read_screen():
+    """The words on screen into /sdcard/ui.xml; the old file goes first, so an old reading never counts."""
+    for _ in range(3):
+        adb("shell rm -f /sdcard/ui.xml")
+        said = adb("shell uiautomator dump /sdcard/ui.xml 2>&1") or ""
+        if "dumped" in said:
+            return
+        print("no picture of the words:", said.strip()[:90], flush=True); time.sleep(1)
+
+
 def shot(folder, name):
     os.makedirs(folder, exist_ok=True)
     time.sleep(1.5)
     sh(f"adb exec-out screencap -p > {folder}/{name}.png")
-    for _ in range(3):
-        said = adb("shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml 2>&1")
-        if "dumped" in (said or ""): break
-        print("no picture of the words:", (said or "").strip()[:90], flush=True); time.sleep(1)
+    read_screen()
     adb(f"pull /sdcard/ui.xml {folder}/{name}.xml >/dev/null 2>&1")
     print("shot", folder, name)
 
 
 def nodes(folder="/tmp"):
-    for _ in range(3):
-        said = adb("shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml 2>&1")
-        if "dumped" in (said or ""): break
-        print("no picture of the words:", (said or "").strip()[:90], flush=True); time.sleep(1)
+    read_screen()
     adb("pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1")
     try:
         xml = open("/tmp/ui.xml", encoding="utf-8").read()
@@ -178,10 +182,7 @@ def make_profile(folder):
         return
     shot(folder, "00d_add")
     # type a name into the first text field
-    for _ in range(3):
-        said = adb("shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml 2>&1")
-        if "dumped" in (said or ""): break
-        print("no picture of the words:", (said or "").strip()[:90], flush=True); time.sleep(1); adb("pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1")
+    read_screen()
     xml = open("/tmp/ui.xml", encoding="utf-8").read()
     m = re.search(r'<node [^>]*class="android.widget.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
     if m:
@@ -202,10 +203,7 @@ def make_profile(folder):
 
 
 def type_into_first_field(text):
-    for _ in range(3):
-        said = adb("shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml 2>&1")
-        if "dumped" in (said or ""): break
-        print("no picture of the words:", (said or "").strip()[:90], flush=True); time.sleep(1); adb("pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1")
+    read_screen()
     xml = open("/tmp/ui.xml", encoding="utf-8").read()
     m = re.search(r'<node [^>]*class="android.widget.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
     if m:
@@ -915,10 +913,7 @@ def handle_auth():
     """The phone's own PIN prompt (the emulator gets PIN 1234 for these checks): type it in."""
     for _ in range(2):
         time.sleep(1.5)
-        for _ in range(3):
-        said = adb("shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml 2>&1")
-        if "dumped" in (said or ""): break
-        print("no picture of the words:", (said or "").strip()[:90], flush=True); time.sleep(1); adb("pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1")
+        read_screen()
         try:
             xml = open("/tmp/ui.xml", encoding="utf-8").read()
         except Exception:
@@ -1051,10 +1046,7 @@ def set_smart(on):
 
 
 def smart_state():
-    for _ in range(3):
-        said = adb("shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml 2>&1")
-        if "dumped" in (said or ""): break
-        print("no picture of the words:", (said or "").strip()[:90], flush=True); time.sleep(1); adb("pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1")
+    read_screen()
     xml = open("/tmp/ui.xml", encoding="utf-8").read()
     i = xml.find('text="Smart Categories"')
     if i < 0:
@@ -1069,10 +1061,7 @@ def smart_state():
 
 def tap_fab():
     """The floating Add button (its label isn't exposed as text): the clickable bottom-right node."""
-    for _ in range(3):
-        said = adb("shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml 2>&1")
-        if "dumped" in (said or ""): break
-        print("no picture of the words:", (said or "").strip()[:90], flush=True); time.sleep(1); adb("pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1")
+    read_screen()
     xml = open("/tmp/ui.xml", encoding="utf-8").read()
     w, h = size()
     for m in re.finditer(r'clickable="true"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml):
@@ -1436,10 +1425,7 @@ def catalog_checks(f):
 
 def boxes():
     """Every node with text or a description, with its full bounds (x1, y1, x2, y2)."""
-    for _ in range(3):
-        said = adb("shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml 2>&1")
-        if "dumped" in (said or ""): break
-        print("no picture of the words:", (said or "").strip()[:90], flush=True); time.sleep(1)
+    read_screen()
     adb("pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1")
     try:
         xml = open("/tmp/ui.xml", encoding="utf-8").read()
@@ -2883,8 +2869,8 @@ def logo82_checks(f):
             tap_text("Open", exact=True)
         return True
     def film(name, go):
-        sh(f"adb shell screenrecord --time-limit 28 --bit-rate 6000000 /sdcard/{name}.mp4 >/dev/null 2>&1 &", timeout=5); time.sleep(1.5)
-        ok = go(); time.sleep(16)
+        sh(f"adb shell screenrecord --time-limit 20 --bit-rate 6000000 /sdcard/{name}.mp4 >/dev/null 2>&1 &", timeout=5); time.sleep(1.5)
+        ok = go(); time.sleep(19)
         print(adb(f"pull /sdcard/{name}.mp4 {f}/{name}.mp4"), flush=True)
         sh(f"ffmpeg -v error -y -i {f}/{name}.mp4 -vf fps=6,scale=216:-1,tile=9x6 -frames:v 1 {f}/{name}.png")
         flog(ok, f"logo82: {name}"); shot(f, name + "_end"); print(name, [t for t in texts() if t][:14], flush=True)
