@@ -2698,6 +2698,102 @@ done
         flog(not any("Beta Harbor" in t for t in texts()), "new79: closing hides the private books again")
 
 
+def new80_checks(f):
+    """Beta 80, part A: smaller tabs, Welcome back only on Library, Keep closed with one tap and with a PIN."""
+    if not new79_checks(f, enter_only=True):
+        return
+    def words():
+        return " | ".join(t for t in texts() if t)
+    def ok(cond, what):
+        flog(cond, f"new80: {what}")
+        if not cond:
+            print("on screen:", words()[:500], flush=True)
+    def restart():
+        adb(f"shell am force-stop {PKG}"); time.sleep(1)
+        for _ in range(2):
+            sh(f"adb shell am start -W -n {PKG}/eu.kanade.tachiyomi.ui.main.MainActivity 2>&1"); time.sleep(12)
+            if "Who's watching?" in texts():
+                w, h = size(); tap_text("Continue", exact=True) or adb(f"shell input tap {w//2} {int(h*0.86)}"); time.sleep(12)
+            if on_island():
+                return
+    def top_menu():
+        for t, d, x, y in nodes():
+            if (d or "").startswith("More") and y < size()[1] * 0.25:
+                adb(f"shell input tap {x} {y}"); time.sleep(2); return True
+        return False
+    def middle():
+        w, h = size(); adb(f"shell input tap {w//2} {int(h*0.45)}"); time.sleep(3)
+    def pin(digits):
+        for k in digits:
+            tap_text(k, exact=True)
+        time.sleep(2)
+    # a book in the Library, with something in History
+    island("Home"); time.sleep(5); shot(f, "e01_home_tabs")
+    if tap_text("Local source"):
+        time.sleep(7)
+    shot(f, "e02_source_tab")
+    if tap_text("Alpha Voyage"):
+        time.sleep(4); tap_text("Library", exact=True); time.sleep(4)
+        if tap_text("Start Ch. 1"):
+            time.sleep(7); tap_text("GOT IT", exact=True); w, h = size()
+            adb(f"shell input swipe {int(w*0.85)} {h//2} {int(w*0.2)} {h//2} 200"); time.sleep(2); leave_reader(); time.sleep(2)
+    to_island()
+    # beta 79's one-tap cover and a PIN, set from outside: they have to come along
+    adb(f"shell am force-stop {PKG}")
+    open("/tmp/seed80.sh", "w").write(r"""
+for x in /data/data/$1/shared_prefs/mugi_vault*.xml; do
+  sed -i -e '/"library_cover"/d' -e '/"closed_/d' -e '/"verify_method"/d' -e '/"app_pin_/d' -e 's#</map>#<boolean name="library_cover" value="true" /><string name="verify_method">APP_PIN</string><string name="app_pin_salt">PINSALT</string><string name="app_pin_hash">PINHASH</string><int name="app_pin_len" value="4" /></map>#' "$x"; echo "cover on in $x"
+done
+""".replace("PINSALT", __import__("base64").b64encode(b"0123456789abcdef").decode())
+        .replace("PINHASH", __import__("base64").b64encode(__import__("hashlib").pbkdf2_hmac("sha256", b"1234", b"0123456789abcdef", 120000)).decode()))
+    adb("push /tmp/seed80.sh /data/local/tmp/seed80.sh"); print(adb(f"shell sh /data/local/tmp/seed80.sh {PKG}"), flush=True)
+    restart(); shot(f, "e03_welcome_back")
+    ok("Welcome back" in words() and "Alpha" not in words(), "beta 79's cover came along, Library shows only words")
+    ok(on_island(), "the bar can be used while the Library is closed")
+    island("Home"); time.sleep(5); shot(f, "e04_home_while_closed")
+    ok("Local source" in words() and "Welcome back" not in words(), "Home is open while the Library is closed")
+    island("Updates"); time.sleep(3); shot(f, "e05_updates_closed")
+    ok("Updates are closed" in words() and "Alpha" not in words(), "New is closed")
+    tap_text("History", exact=True); time.sleep(3); shot(f, "e06_history_closed")
+    ok("History is closed" in words() and "Alpha" not in words(), "History is closed")
+    tap_text("Calendar", exact=True); time.sleep(3); shot(f, "e07_calendar_closed")
+    ok("Calendar is closed" in words(), "Calendar is closed")
+    island("Settings"); time.sleep(3); shot(f, "e08_settings_while_closed")
+    ok("this week" not in words(), "Settings doesn't say how much you read")
+    for group, row in (("Data & App", "Download queue"), ("Library & Reader", "Reading statistics"), ("Privacy & Security", "Read privacy")):
+        to_island(); island("Settings"); time.sleep(1)
+        if tap_text(group, exact=True):
+            time.sleep(2); tap_text(row, exact=True); time.sleep(3); shot(f, "e09_" + row.split()[0].lower())
+            ok("This page is closed" in words(), f"{row} is closed"); back(); time.sleep(1); back()
+    to_island(); island("Library"); time.sleep(3); middle(); shot(f, "e10_opened")
+    ok("Alpha Voyage" in words() and "Welcome back" not in words(), "one tap opens the Library")
+    island("Updates"); time.sleep(2); tap_text("History", exact=True); time.sleep(3)
+    ok("Alpha Voyage" in words(), "opening one opened History too")
+    # only Updates, with the PIN, from the menu
+    ok(top_menu() and tap_text("Keep closed", exact=True), "Keep closed is in the menu"); time.sleep(3); shot(f, "e11_sheet")
+    tap_text("Only Updates", exact=True); tap_text("PIN", exact=True); time.sleep(1); shot(f, "e12_sheet_pin")
+    ok("ask for your PIN" in words(), "the sheet says what will happen"); tap_text("Save", exact=True); time.sleep(3)
+    ok("Alpha Voyage" in words(), "saving keeps this visit open")
+    top_menu(); ok(tap_text("Close now", exact=True), "Close now is in the menu"); time.sleep(3); shot(f, "e13_history_pin")
+    ok("History is closed" in words() and "PIN" in words() and "Alpha" not in words(), "Close now closes it")
+    island("Library"); time.sleep(4); shot(f, "e14_library_open_no_continue")
+    ok("Alpha Voyage" in words() and "Continue Reading" not in words(), "the Library stays open, without Continue Reading")
+    island("Updates"); time.sleep(3); middle(); shot(f, "e15_pin_keys")
+    ok("Enter your PIN" in words(), "a tap brings the PIN keys")
+    for _ in range(5):
+        pin("9999")
+    shot(f, "e16_wrong_pins"); ok("Too many tries" in words(), "five wrong PINs have to wait")
+    restart(); island("Updates"); time.sleep(3); middle(); pin("1234"); shot(f, "e17_after_restart")
+    ok("Too many tries" in words(), "closing the app gives no new tries")
+    time.sleep(33); pin("1234"); time.sleep(4); shot(f, "e18_right_pin")
+    ok("Enter your PIN" not in words() and "are closed" not in words(), "the right PIN opens it")
+    # turning it off asks for the PIN
+    top_menu(); tap_text("Keep closed", exact=True); time.sleep(3); tap_text("Off", exact=True); tap_text("Save", exact=True); time.sleep(3); shot(f, "e19_off_asks")
+    ok("Enter your PIN" in words(), "turning it off asks for the PIN"); pin("1234"); time.sleep(3)
+    restart(); island("Updates"); time.sleep(3)
+    ok("are closed" not in words(), "off stays off after a restart")
+
+
 def pop79_checks(f):
     """Every pop-up, sheet and settings page of the reading side."""
     if not new79_checks(f, enter_only=True):
@@ -2832,6 +2928,13 @@ def run(tag):
     tap_text("Home", exact=True)
     time.sleep(15)
     shot(f, "01_watch_home")
+    if os.environ.get("MUGI_ONLY") == "new80":
+        try:
+            new80_checks(f)
+        except Exception as e:
+            flog(False, f"new80 stopped: {e}")
+        open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
+        return
     if os.environ.get("MUGI_ONLY") == "new79":
         try:
             new79_checks(f)
