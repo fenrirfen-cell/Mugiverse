@@ -2698,6 +2698,95 @@ done
         flog(not any("Beta Harbor" in t for t in texts()), "new79: closing hides the private books again")
 
 
+def src80_checks(f):
+    """Beta 80, part B: mixed Home, source pages from the sites' own rows, the page behind the arrow, Edit Home, moving tabs."""
+    import mugi_fake_sites as sites
+    if not new79_checks(f, enter_only=True):
+        return
+    def words():
+        return " | ".join(t for t in texts() if t)
+    def ok(cond, what):
+        flog(cond, f"src80: {what}")
+        if not cond:
+            print("on screen:", words()[:700], flush=True)
+    def restart():
+        adb(f"shell am force-stop {PKG}"); time.sleep(1)
+        for _ in range(2):
+            sh(f"adb shell am start -W -n {PKG}/eu.kanade.tachiyomi.ui.main.MainActivity 2>&1"); time.sleep(12)
+            if on_island():
+                return
+    def top_menu():
+        for t, d, x, y in nodes():
+            if (d or "").startswith("More") and y < size()[1] * 0.25:
+                adb(f"shell input tap {x} {y}"); time.sleep(2); return True
+        return False
+    def up():
+        for _ in range(3):
+            scroll(-2500)
+        time.sleep(1)
+    sites.start()
+    os.makedirs("/tmp/plug", exist_ok=True)
+    for n, text in sites.files().items():
+        open(f"/tmp/plug/{n}", "w").write(text)
+    for root in ("/sdcard/MugiRead", "/sdcard/Tsundoku", "/sdcard/Documents", "/sdcard/Documents/MugiRead"):
+        adb(f"shell mkdir -p {root}/lnreader_plugins"); adb(f"push /tmp/plug/. {root}/lnreader_plugins/")
+    adb("push /tmp/plug /data/local/tmp/")
+    print(adb(f"shell 'D=/data/data/{PKG}/files; mkdir -p $D/lnreader_plugins; cp /data/local/tmp/plug/* $D/lnreader_plugins/; chown -R $(stat -c %U:%G $D) $D/lnreader_plugins; restorecon -R $D/lnreader_plugins; ls -l $D/lnreader_plugins'"), flush=True)
+    restart(); island("Home"); time.sleep(4)
+    if "Harbor Novels" not in words():
+        tap_text("Manga", exact=True); time.sleep(3)
+    time.sleep(12); shot(f, "s01_home_mixed")
+    ok("Harbor Novels" in words(), "the made-up sources are installed")
+    ok("Popular now" in words() and "From 3 sources" in words(), "Home is mixed for new people")
+    time.sleep(8); shot(f, "s02_home_mixed_later")
+    ok("Just updated" in words() and "Chapter 120" in words(), "Just updated has chapters from a front page")
+    scroll(1500); time.sleep(6); shot(f, "s03_home_scrolled"); a = words()
+    scroll(1500); time.sleep(6); shot(f, "s04_home_end"); a += words()
+    ok("New series" in a and "Genres" in a and "Recommended" in a, "New series, Genres and Recommended are there")
+    up()
+    ok(tap_text("Popular now", exact=True), "the arrow opens"); time.sleep(8); shot(f, "s05_popular_all")
+    for _ in range(4):
+        scroll(2000)
+    time.sleep(4); shot(f, "s06_popular_all_far")
+    ok("From 3 sources" in words() and "Didn't load" not in words(), "more pages come by themselves")
+    back(); time.sleep(2)
+    if tap_text("Harbor Novels"):
+        time.sleep(12); shot(f, "s07_source_rows")
+        ok("Trending" in words() and "Latest updates" in words() and "Filter" not in words(), "a source shows its site's own rows, without the old buttons")
+        ok(tap_text("Latest updates", exact=True), "Latest updates opens"); time.sleep(6); shot(f, "s08_latest_by_day")
+        ok("Today" in words(), "updates are listed by day")
+        hold_desc("Show covers", 80); time.sleep(3); shot(f, "s09_latest_covers"); hold_desc("Show a list", 80); back(); time.sleep(2)
+        scroll(1700); time.sleep(5); shot(f, "s10_source_scrolled"); up()
+        if tap_text("Overlord"):
+            time.sleep(7); shot(f, "s11_book")
+            ok("made-up book" in words(), "a book from a row opens"); back(); time.sleep(2)
+        ok(top_menu() and "Filter" in words(), "Filter is in the menu"); shot(f, "s12_menu"); tap_text("Filter", exact=True); time.sleep(3); shot(f, "s13_filter"); back(); time.sleep(1)
+    if tap_text("Quill House"):
+        time.sleep(12); shot(f, "s14_unreadable_source"); scroll(1200); time.sleep(5); shot(f, "s15_unreadable_scrolled")
+        ok("Genres" in words() or "Finished" in words(), "a page that can't be read gets genres"); tap_text("Romance", exact=True); time.sleep(5); shot(f, "s16_genre"); up()
+    if tap_text("Lantern Reads"):
+        time.sleep(10); shot(f, "s17_two_rows_filled")
+    # move a tab: hold and drag
+    hold_desc("Home", 80); island("Home"); time.sleep(3)
+    def tabs():
+        return [n for x, n in sorted((x, t) for t, d, x, y in nodes() if t in ("Harbor Novels", "Quill House", "Lantern Reads") and y < size()[1] * 0.3)]
+    was = tabs(); at = [(x, y) for t, d, x, y in nodes() if was and t == was[0] and y < size()[1] * 0.3]
+    if at:
+        x, y = at[0]; adb(f"shell input draganddrop {x} {y} {x + int(size()[0] * 0.42)} {y} 2500"); time.sleep(2); shot(f, "s18_tab_moved")
+    print("tabs:", was, "->", tabs(), flush=True)
+    ok(bool(was) and tabs() != was, "a tab can be dragged")
+    ok(top_menu() and tap_text("Edit Home", exact=True), "Edit Home is in the menu"); time.sleep(3); shot(f, "s19_edit_home")
+    tap_text("By source", exact=True); time.sleep(2); shot(f, "s20_edit_by_source"); tap_text("Done", exact=True); time.sleep(5); shot(f, "s21_home_by_source")
+    ok("See all" in words() and "Popular now" not in words(), "By source has a row for each")
+    top_menu(); tap_text("Edit Home", exact=True); time.sleep(2); tap_text("Together", exact=True); tap_text("Done", exact=True); time.sleep(3)
+    # no internet: last time's books are there
+    adb("shell svc wifi disable"); adb("shell svc data disable"); time.sleep(2); restart(); island("Home"); time.sleep(5)
+    shot(f, "s22_home_offline"); ok("Popular now" in words() and "Nothing loaded" not in words(), "Home opens with last time's books without internet")
+    adb("shell svc wifi enable"); adb("shell svc data enable")
+    from collections import Counter
+    print("asked:", Counter((s, p.split("/")[1] + "/" + (p.split("/")[2] if p.count("/") > 1 else "")) for s, p in sites.ASKED if not p.startswith("/cover")).most_common(60), flush=True)
+
+
 def new80_checks(f):
     """Beta 80, part A: smaller tabs, Welcome back only on Library, Keep closed with one tap and with a PIN."""
     if not new79_checks(f, enter_only=True):
@@ -2931,9 +3020,9 @@ def run(tag):
     tap_text("Home", exact=True)
     time.sleep(15)
     shot(f, "01_watch_home")
-    if os.environ.get("MUGI_ONLY") == "new80":
+    if os.environ.get("MUGI_ONLY") in ("new80", "src80"):
         try:
-            new80_checks(f)
+            (src80_checks if os.environ["MUGI_ONLY"] == "src80" else new80_checks)(f)
         except Exception as e:
             flog(False, f"new80 stopped: {e}")
         open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
