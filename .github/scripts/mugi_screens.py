@@ -2822,9 +2822,11 @@ def new81_checks(f):
     for name, pic in (("Harbor Novels", "e17d_marks_in_source"), ("Lantern Reads", "e17e_marks_other_source")):
         if tap_text(name, exact=True):
             time.sleep(9); shot(f, pic); scroll(900); time.sleep(3); shot(f, pic + "_down"); print(pic, words()[:500], flush=True); scroll(-2500); time.sleep(1); home_tab()
-    island("Library"); time.sleep(6); tap_text("No thanks", exact=True); time.sleep(2); shot(f, "e17f_library_tags"); w83 = words(); print("library:", w83[:600], flush=True)
-    if "Finished" not in w83 or "Caught up" not in w83:
-        scroll(900); time.sleep(2); shot(f, "e17g_library_tags_down"); w83 += words()
+    island("Library"); time.sleep(6); tap_text("No thanks", exact=True); time.sleep(2); w83 = words()
+    scroll(1100); time.sleep(3); shot(f, "e17g_library_tags_down"); w83 += words(); print("library:", w83[:900], flush=True)
+    island("Home"); time.sleep(4); tap_text("AniList", exact=True); time.sleep(5); left()
+    for n in range(2):
+        w, h = size(); adb(f"shell input swipe {int(w*0.9)} {int(h*0.153)} {int(w*0.15)} {int(h*0.153)} 900"); time.sleep(3); shot(f, f"e17h_slide_{n}"); print("slid", n, tabs(), flush=True)
     ok("Finished" in w83 and "Caught up" in w83 and "Chapter 1 of 1" in w83, "the Library has the tags on the covers")
     open("/tmp/m83b.sh", "w").write('sqlite3 /data/data/$1/databases/tachiyomi.db "update mangas set favorite=0 where title in (\'Hidden Kite\',\'Copper Clock\',\'Last Parade\');"\n')
     adb(f"shell am force-stop {PKG}"); adb("push /tmp/m83b.sh /data/local/tmp/m83b.sh"); adb(f"shell sh /data/local/tmp/m83b.sh {PKG}"); restart()
