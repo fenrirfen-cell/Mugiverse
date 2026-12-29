@@ -2801,10 +2801,11 @@ def new81_checks(f):
     adb("push /tmp/save81.sh /data/local/tmp/save81.sh"); print(adb(f"shell sh /data/local/tmp/save81.sh {PKG}"), flush=True)
     restart(); island("Home"); time.sleep(8); shot(f, "e17b_marks")
     island("Library"); time.sleep(5); shot(f, "e18_library")
-    books = [(t, x, y) for t, d, x, y in nodes() if t and size()[1] * 0.35 < y < size()[1] * 0.72 and len(t) > 5 and not re.search(r"\d+ of|Chapter|Resume|Continue|books?$", t)]
+    books = [(t, x, y) for t, d, x, y in nodes() if t and size()[1] * 0.35 < y < size()[1] * 0.72 and 5 < len(t) < 24 and t != "Set up folders" and "Library" not in t and "Novels" not in t and not re.search(r"\d+ of|Chapter|Resume|Continue|books?$", t)]
     print("books:", books[:8], flush=True)
+    tap_text("No thanks", exact=True); time.sleep(2)
     if books:
-        name, x, y = books[-1]
+        name, x, y = books[0]
         adb(f"shell input swipe {x} {y - 60} {x} {y - 60} 900"); time.sleep(3); shot(f, "e19_held")
         ok("Take a break" in words() and "Select" in words(), "holding brings the book forward")
         if tap_text("Drop", exact=True):
