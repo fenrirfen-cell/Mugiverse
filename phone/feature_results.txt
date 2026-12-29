@@ -1,0 +1,16 @@
+PASS src80: the made-up sources are installed
+PASS src80: Home is mixed for new people
+PASS src80: Just updated has chapters from a front page
+PASS src80: New series, Genres and Recommended are there
+PASS src80: the arrow opens
+PASS src80: more pages come by themselves
+PASS src80: a source shows its site's own rows, without the old buttons
+PASS src80: Latest updates opens
+PASS src80: updates are listed by day
+PASS src80: a book from a row opens
+PASS src80: Filter is in the menu
+PASS src80: a page that can't be read gets genres
+PASS src80: a tab can be dragged
+PASS src80: Edit Home is in the menu
+PASS src80: By source has a row for each
+PASS src80: Home opens with last time's books without internet
