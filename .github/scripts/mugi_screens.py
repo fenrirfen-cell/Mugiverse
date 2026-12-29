@@ -2795,7 +2795,15 @@ def new81_checks(f):
             scroll(700); scroll(-2500); scroll(-2500); time.sleep(2); shot(f, "h5_source_by_hand"); ok("Lantern Reads" in top_words(), "and by hand at the top"); home_tab()
         top_menu(); tap_text("Edit Home", exact=True); time.sleep(3); tap_text("Together", exact=True); time.sleep(1); tap_text("Done", exact=True); time.sleep(14)
         shot(f, "h6_home_top"); scroll(700); time.sleep(2); shot(f, "h7_home_down"); ok("Novels" not in top_words(), "on Home the header is away after scrolling down")
-        scroll(-2500); scroll(-2500); time.sleep(2); shot(f, "h8_home_back"); ok("Novels" in top_words(), "on Home it comes back at the top"); return
+        scroll(-2500); scroll(-2500); time.sleep(2); shot(f, "h8_home_back"); ok("Novels" in top_words(), "on Home it comes back at the top")
+        # a long Library: its end, and the way up
+        open("/tmp/m84.sh", "w").write('sqlite3 /data/data/$1/databases/tachiyomi.db "update mangas set favorite=1, date_added=1700000000000 where _id in (select _id from mangas limit 40);"\n')
+        adb(f"shell am force-stop {PKG}"); adb("push /tmp/m84.sh /data/local/tmp/m84.sh"); print(adb(f"shell sh /data/local/tmp/m84.sh {PKG}"), flush=True); restart()
+        island("Library"); time.sleep(6); tap_text("No thanks", exact=True); time.sleep(2); shot(f, "h9_library")
+        for _ in range(9): scroll(1500)
+        time.sleep(3); shot(f, "h9_library_end")
+        sh(f"adb shell screenrecord --time-limit 9 --bit-rate 8000000 /sdcard/up.mp4 >/dev/null 2>&1 &", timeout=5); time.sleep(1)
+        ok(up_button(), "the up button in the Library"); time.sleep(8); adb(f"pull /sdcard/up.mp4 {f}/up.mp4"); shot(f, "h9_library_up"); return
     ok("Make it yours" in words(), "Home starts empty for new people")
     if tap_text("Popular", exact=True):
         time.sleep(9); shot(f, "e02_quick_row"); ok("This is your row" in words(), "one tap shows the row first")
