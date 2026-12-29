@@ -92,6 +92,8 @@ internal class ReadModeController(
     }
 
     private fun bringWatchToFront(activity: Activity) {
+        // every way back: when Android closed the app meanwhile, that side starts from zero and must not play the opening
+        com.nuvio.app.readmode.MugiQuietStart.requested = true
         val intent = Intent()
             .setComponent(watchComponent())
             .putExtra(EXTRA_OPEN_WATCH, true)

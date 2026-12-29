@@ -2836,6 +2836,30 @@ def mixed_home():
         time.sleep(3); tap_text("Together", exact=True); time.sleep(1); tap_text("Done", exact=True); time.sleep(12)
 
 
+def logo82_checks(f):
+    """Beta 82: Android closed the app in the background; coming back and switching worlds shows no logo."""
+    if not new79_checks(f, enter_only=True):
+        return
+    island("Home"); time.sleep(3)
+    def away():
+        adb("shell input keyevent KEYCODE_HOME"); time.sleep(4); adb(f"shell am kill {PKG}"); time.sleep(3)
+        flog(not adb(f"shell pidof {PKG}").strip(), "logo82: Android closed the app")
+        sh(f"adb shell monkey -p {PKG} -c android.intent.category.LAUNCHER 1 2>&1"); time.sleep(16)
+        shot(f, f"l_back_{len(FEATURE_LOG)}")
+    def film(name, go):
+        sh(f"adb shell screenrecord --time-limit 9 --bit-rate 6000000 /sdcard/{name}.mp4 >/dev/null 2>&1 &", timeout=5); time.sleep(1.5)
+        ok = go(); time.sleep(10)
+        adb(f"pull /sdcard/{name}.mp4 /tmp/{name}.mp4")
+        sh(f"ffmpeg -v error -y -i /tmp/{name}.mp4 -vf fps=6,scale=216:-1,tile=9x6 -frames:v 1 {f}/{name}.png")
+        flog(ok, f"logo82: {name}"); shot(f, name + "_end"); print(name, [t for t in texts() if t][:14], flush=True)
+    away()
+    film("l1_read_to_worlds", lambda: island("Worlds"))
+    film("l2_open_a_world", lambda: tap_text("Watch", exact=True) or tap_text("Cinema") or tap_text("Movies"))
+    away()
+    film("l3_after_cinema_worlds", lambda: island("Worlds"))
+    film("l4_to_read", lambda: tap_text("Read", exact=True) or tap_text("Library", exact=True))
+
+
 def src80_checks(f):
     """Beta 80, part B: mixed Home, source pages from the sites' own rows, the page behind the arrow, Edit Home, moving tabs."""
     import mugi_fake_sites as sites
@@ -3632,9 +3656,9 @@ def run(tag):
     tap_text("Home", exact=True)
     time.sleep(15)
     shot(f, "01_watch_home")
-    if os.environ.get("MUGI_ONLY") in ("new80", "src80", "new81"):
+    if os.environ.get("MUGI_ONLY") in ("new80", "src80", "new81", "logo82"):
         try:
-            {"src80": src80_checks, "new81": new81_checks}.get(os.environ["MUGI_ONLY"], new80_checks)(f)
+            {"src80": src80_checks, "new81": new81_checks, "logo82": logo82_checks}.get(os.environ["MUGI_ONLY"], new80_checks)(f)
         except Exception as e:
             flog(False, f"new80 stopped: {e}")
         open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
