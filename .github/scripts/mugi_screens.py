@@ -2774,9 +2774,9 @@ def new81_checks(f):
     at = [y for t, d, x, y in nodes() if t == "Just updated" and y > h * 0.2]
     if at:
         y = min(at[0] + int(h * 0.12), int(h * 0.72)); was = words()
-        adb(f"shell input swipe {int(w*0.8)} {y} {int(w*0.2)} {y} 250"); time.sleep(2); shot(f, "e08_list_slid"); ok(words() != was, "the list slides to the next four")
+        adb(f"shell input swipe {int(w*0.8)} {y} {int(w*0.2)} {y} 700"); time.sleep(2); shot(f, "e08_list_slid"); ok(words() != was, "the list slides to the next four")
         for _ in range(4):
-            adb(f"shell input swipe {int(w*0.8)} {y} {int(w*0.2)} {y} 250"); time.sleep(1)
+            adb(f"shell input swipe {int(w*0.8)} {y} {int(w*0.2)} {y} 700"); time.sleep(1)
         time.sleep(1); shot(f, "e09_list_end"); ok("See everything" in words(), "the last page opens the whole list")
     if hold_desc("Just updated"):
         shot(f, "e10_change_row"); ok("Move up" in words(), "holding a row changes it"); tap_text("Move up", exact=True); time.sleep(1); back(); time.sleep(2); shot(f, "e11_row_moved")
@@ -2791,7 +2791,7 @@ def new81_checks(f):
     ok(top_menu() and tap_text("Check again", exact=True), "Check again is in the menu"); time.sleep(4); shot(f, "e13_checking"); time.sleep(40); shot(f, "e14_checked")
     ok("Not working" in words(), "the broken one is said to be broken"); back(); time.sleep(2)
     left(); time.sleep(1); order = [n for n, _ in tabs()]
-    adb(f"shell input swipe {int(w*0.9)} {int(h*0.145)} {int(w*0.2)} {int(h*0.145)} 300"); time.sleep(2); shot(f, "e15_broken_last"); last = tabs()
+    adb(f"shell input swipe {int(w*0.9)} {int(h*0.145)} {int(w*0.1)} {int(h*0.145)} 800"); time.sleep(2); shot(f, "e15_broken_last"); last = tabs()
     print("tabs:", order, last, flush=True); ok(last and last[-1][0] == "Harbor Novels", "it waits at the end")
     sites.DOWN.clear(); top_menu(); tap_text("Check again", exact=True); time.sleep(20); shot(f, "e16_back_again"); ok("Not working" not in words(), "it works again"); back(); left(); time.sleep(1)
     shot(f, "e17_tabs_back"); print("tabs:", tabs(), flush=True); ok("Harbor Novels" in [n for n, _ in tabs()[:3]], "and goes back to its place")
@@ -2861,8 +2861,8 @@ def logo82_checks(f):
     def film(name, go):
         sh(f"adb shell screenrecord --time-limit 9 --bit-rate 6000000 /sdcard/{name}.mp4 >/dev/null 2>&1 &", timeout=5); time.sleep(1.5)
         ok = go(); time.sleep(10)
-        adb(f"pull /sdcard/{name}.mp4 /tmp/{name}.mp4")
-        sh(f"ffmpeg -v error -y -i /tmp/{name}.mp4 -vf fps=6,scale=216:-1,tile=9x6 -frames:v 1 {f}/{name}.png")
+        print(adb(f"pull /sdcard/{name}.mp4 {f}/{name}.mp4"), flush=True)
+        sh(f"ffmpeg -v error -y -i {f}/{name}.mp4 -vf fps=6,scale=216:-1,tile=9x6 -frames:v 1 {f}/{name}.png")
         flog(ok, f"logo82: {name}"); shot(f, name + "_end"); print(name, [t for t in texts() if t][:14], flush=True)
     away()
     film("l1_read_to_worlds", lambda: island("Worlds"))
