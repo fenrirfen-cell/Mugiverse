@@ -2741,7 +2741,10 @@ def new80_checks(f):
     # beta 79's one-tap cover and a PIN, set from outside: they have to come along
     adb(f"shell am force-stop {PKG}")
     open("/tmp/seed80.sh", "w").write(r"""
-for x in /data/data/$1/shared_prefs/mugi_vault*.xml; do
+P=/data/data/$1/shared_prefs
+[ -f $P/mugi_vault.xml ] || { echo "<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map></map>" > $P/mugi_vault.xml; chown $(stat -c %U:%G $P) $P/mugi_vault.xml; chmod 660 $P/mugi_vault.xml; restorecon $P/mugi_vault.xml; }
+for x in $P/mugi_vault*.xml; do
+  sed -i -e 's#<map */>#<map></map>#' "$x"
   sed -i -e '/"library_cover"/d' -e '/"closed_/d' -e '/"verify_method"/d' -e '/"app_pin_/d' -e 's#</map>#<boolean name="library_cover" value="true" /><string name="verify_method">APP_PIN</string><string name="app_pin_salt">PINSALT</string><string name="app_pin_hash">PINHASH</string><int name="app_pin_len" value="4" /></map>#' "$x"; echo "cover on in $x"
 done
 """.replace("PINSALT", __import__("base64").b64encode(b"0123456789abcdef").decode())
