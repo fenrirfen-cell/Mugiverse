@@ -1,0 +1,34 @@
+PASS set80: the new setup opens first
+PASS set80: Back stays on the first step
+PASS set80: a folder can be picked and shows
+PASS set80: closing the app in the middle: the setup is there again
+PASS set80: step 2: sources
+PASS set80: step 2 shows the ones you have
+PASS set80: step 3: reading
+PASS set80: up and down has no direction
+PASS set80: step 4: only the four sorted shelves are checked
+PASS set80: turned off: only your own, none checked
+PASS set80: a shelf of your own
+PASS set80: the setup ends in the app
+PASS set80: it opens on Library
+PASS set80: the setup doesn't come back
+PASS set80: AniList's tab is right after Home
+PASS set80: AniList shows its rows
+PASS set80: more rows
+PASS set80: the arrow opens
+PASS set80: the manga side has its own rows, with manhwa
+PASS set80: tapping a book finds it in your sources
+PASS set80: book details
+PASS set80: one button to read it
+PASS set80: it opens the book in the source
+PASS set80: saving shows the shelves first
+PASS set80: an empty shelf says where your books are
+PASS set80: the book is on its shelf
+PASS set80: a book in your Library opens right away
+PASS set80: Edit Home is there
+PASS set80: the tab has its switch in Edit Home
+PASS set80: AniList's rows are in Edit Home
+PASS set80: a row of AniList on Home
+PASS set80: the tab can be turned off
+PASS set80: the app still opens on Library
+PASS set80: it stays off
