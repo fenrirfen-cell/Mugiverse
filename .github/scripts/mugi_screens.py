@@ -2827,6 +2827,15 @@ def new81_checks(f):
     ok(top_menu() and tap_text("Edit Home", exact=True), "Edit Home opens"); time.sleep(3); shot(f, "e29_edit_home")
 
 
+def mixed_home():
+    """New people start with an empty Home (beta 81); these older checks are about the mixed one."""
+    for t, d, x, y in nodes():
+        if (d or "").startswith("More") and y < size()[1] * 0.25:
+            adb(f"shell input tap {x} {y}"); time.sleep(3); break
+    if tap_text("Edit Home", exact=True):
+        time.sleep(3); tap_text("Together", exact=True); time.sleep(1); tap_text("Done", exact=True); time.sleep(12)
+
+
 def src80_checks(f):
     """Beta 80, part B: mixed Home, source pages from the sites' own rows, the page behind the arrow, Edit Home, moving tabs."""
     import mugi_fake_sites as sites
@@ -3254,7 +3263,7 @@ def ext80_checks(f):
     for t, d, x, y in nodes():
         if d == "Switch to novels":
             adb(f"shell input tap {x} {y}"); break
-    time.sleep(15); shot(f, "e01_home_novels")
+    time.sleep(15); mixed_home(); shot(f, "e01_home_novels")
     scroll(1500); time.sleep(3); scroll(1500); time.sleep(3); shot(f, "e01b_home_novels_down"); scroll(-3000); scroll(-3000)
     ok(any("Harbor Light" in t for t in texts()), "the test plugins are in the app")
     if not any("Harbor Light" in t for t in texts()):
@@ -3549,6 +3558,7 @@ def set80_checks(f):
             if t == label:
                 adb(f"shell input tap {int(w*0.86)} {y + int(h*0.008)}"); time.sleep(2); return True
         return False
+    tap_text("Together", exact=True); time.sleep(2)
     ok(switch_of("Trending now"), "AniList's rows are in Edit Home"); shot(f, "d30_row_on"); tap_text("Done", exact=True); time.sleep(3)
     tap_top("Home"); time.sleep(4)
     seen = ""
