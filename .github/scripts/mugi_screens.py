@@ -2842,10 +2842,10 @@ def ext80_checks(f):
     words = lambda: " | ".join((t + " " + d).strip() for t, d, _, _ in nodes() if t or d)
     phone = ext80_serve()
     # every profile but the first has a folder of its own, in the app's folder or in its private one
-    found = adb(f"shell find /sdcard /data/data/{PKG}/files -maxdepth 6 -name 'lnreader_plugins*' -type d").split() + [
+    found = adb(f"shell find /sdcard/ /data/data/{PKG}/files -maxdepth 6 -name 'lnreader_plugins*' -type d").split() + [
         p + "/lnreader_plugins" for p in adb("shell ls -d /sdcard/Documents/MugiRead/profiles/*").split() if p.startswith("/sdcard")]
     print("plugin folders", found, flush=True)
-    for folder in sorted(set(found + ["/sdcard/Documents/MugiRead/lnreader_plugins"])):
+    for folder in sorted(set(found + ["/sdcard/Documents/lnreader_plugins"])):
         adb(f'shell mkdir -p "{folder}"')
         for name in os.listdir(phone):
             adb(f'push "{phone}/{name}" "{folder}/{name}"')
