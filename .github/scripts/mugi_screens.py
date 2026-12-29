@@ -2705,6 +2705,124 @@ done
         flog(not any("Beta Harbor" in t for t in texts()), "new79: closing hides the private books again")
 
 
+def new81_checks(f):
+    """Beta 81: your own Home, the sliding list, moving tabs, broken ones last, the check, the book menu, dropping."""
+    import mugi_fake_sites as sites
+    if not new79_checks(f, enter_only=True):
+        return
+    def words():
+        return " | ".join(t for t in texts() if t)
+    def ok(cond, what):
+        flog(cond, f"new81: {what}")
+        if not cond:
+            print("on screen:", words()[:700], flush=True)
+    def restart():
+        adb(f"shell am force-stop {PKG}"); time.sleep(1)
+        for _ in range(2):
+            sh(f"adb shell am start -W -n {PKG}/eu.kanade.tachiyomi.ui.main.MainActivity 2>&1"); time.sleep(12)
+            if "Who's watching?" in texts():
+                w, h = size(); tap_text("Continue", exact=True) or adb(f"shell input tap {w//2} {int(h*0.86)}"); time.sleep(12)
+            if on_island():
+                return
+    def top_menu():
+        for t, d, x, y in nodes():
+            if (d or "").startswith("More") and y < size()[1] * 0.25:
+                adb(f"shell input tap {x} {y}"); time.sleep(2); return True
+        return False
+    NAMES = ("AniList", "Harbor Novels", "Quill House", "Lantern Reads")
+    def tabs():
+        w, h = size()
+        seen = {}
+        for t, d, x, y in nodes():
+            n = (t or d or "").split(",")[0]
+            if n in NAMES and y < h * 0.3:
+                seen.setdefault(n, (x, y))
+        return sorted(seen.items(), key=lambda kv: kv[1][0])
+    def left():
+        w, h = size()
+        for _ in range(3):
+            adb(f"shell input swipe {int(w*0.45)} {int(h*0.145)} {int(w*0.97)} {int(h*0.145)} 250"); time.sleep(0.6)
+        time.sleep(1)
+    def home_tab():
+        for t, d, x, y in nodes():
+            if d == "Home" and y < size()[1] * 0.3:
+                adb(f"shell input tap {x} {y}"); time.sleep(3); return
+    sites.start()
+    os.makedirs("/tmp/plug", exist_ok=True)
+    for n, text in sites.files().items():
+        open(f"/tmp/plug/{n}", "w").write(text)
+    adb("push /tmp/plug /data/local/tmp/")
+    print(adb(f"shell 'D=/data/data/{PKG}/files; mkdir -p $D/lnreader_plugins; cp /data/local/tmp/plug/* $D/lnreader_plugins/; chown -R $(stat -c %U:%G $D) $D/lnreader_plugins; restorecon -R $D/lnreader_plugins'"), flush=True)
+    restart(); island("Home"); time.sleep(4)
+    if "Harbor Novels" not in words():
+        tap_text("Manga", exact=True); time.sleep(4)
+    shot(f, "e01_home_empty")
+    ok("Make it yours" in words(), "Home starts empty for new people")
+    if tap_text("Popular", exact=True):
+        time.sleep(9); shot(f, "e02_quick_row"); ok("This is your row" in words(), "one tap shows the row first")
+        ok(tap_text("Add to Home", exact=True), "it can be added"); time.sleep(6)
+    shot(f, "e03_home_one_row"); ok("Popular" in words() and "All my sources" in words(), "the row is on Home")
+    ok("made-up book" in words(), "the card has its story without opening the book")
+    if tap_text("Add another row", exact=True):
+        time.sleep(3); shot(f, "e04_what"); tap_text("Just updated", exact=True); time.sleep(4); shot(f, "e05_where")
+        tap_text("Harbor Novels", exact=True); time.sleep(8); shot(f, "e06_preview_list"); tap_text("Add to Home", exact=True); time.sleep(8)
+    shot(f, "e07_home_two_rows"); ok("Just updated" in words(), "a second row")
+    # the list slides
+    w, h = size()
+    at = [y for t, d, x, y in nodes() if t == "Just updated" and y > h * 0.2]
+    if at:
+        y = min(at[0] + int(h * 0.12), int(h * 0.72)); was = words()
+        adb(f"shell input swipe {int(w*0.8)} {y} {int(w*0.2)} {y} 250"); time.sleep(2); shot(f, "e08_list_slid"); ok(words() != was, "the list slides to the next four")
+        for _ in range(4):
+            adb(f"shell input swipe {int(w*0.8)} {y} {int(w*0.2)} {y} 250"); time.sleep(1)
+        time.sleep(1); shot(f, "e09_list_end"); ok("See everything" in words(), "the last page opens the whole list")
+    if hold_desc("Just updated"):
+        shot(f, "e10_change_row"); ok("Move up" in words(), "holding a row changes it"); tap_text("Move up", exact=True); time.sleep(1); back(); time.sleep(2); shot(f, "e11_row_moved")
+    # a tab before AniList
+    left(); t0 = tabs(); print("tabs:", t0, flush=True)
+    if len(t0) > 1:
+        (n1, (x1, y1)), (n0, (x0, y0)) = t0[1], t0[0]
+        adb(f"shell input draganddrop {x1} {y1} {max(4, x0 - 60)} {y1} 2600"); time.sleep(3); shot(f, "e12_tab_before_anilist")
+        t1 = tabs(); print("tabs after:", t1, flush=True); ok(t1 and t1[0][0] == n1 and t1[0][1][0] > w * 0.12, "a tab goes before AniList and is whole")
+    # one stops answering
+    sites.DOWN.add("a")
+    ok(top_menu() and tap_text("Check again", exact=True), "Check again is in the menu"); time.sleep(4); shot(f, "e13_checking"); time.sleep(40); shot(f, "e14_checked")
+    ok("Not working" in words(), "the broken one is said to be broken"); back(); time.sleep(2)
+    left(); time.sleep(1); order = [n for n, _ in tabs()]
+    adb(f"shell input swipe {int(w*0.9)} {int(h*0.145)} {int(w*0.2)} {int(h*0.145)} 300"); time.sleep(2); shot(f, "e15_broken_last"); last = tabs()
+    print("tabs:", order, last, flush=True); ok(last and last[-1][0] == "Harbor Novels", "it waits at the end")
+    sites.DOWN.clear(); top_menu(); tap_text("Check again", exact=True); time.sleep(20); shot(f, "e16_back_again"); ok("Not working" not in words(), "it works again"); back(); left(); time.sleep(1)
+    shot(f, "e17_tabs_back"); print("tabs:", tabs(), flush=True); ok("Harbor Novels" in [n for n, _ in tabs()[:3]], "and goes back to its place")
+    # Library: hold, drop, why
+    adb(f"shell am force-stop {PKG}")
+    open("/tmp/save81.sh", "w").write("""sqlite3 /data/data/$1/databases/tachiyomi.db "update mangas set favorite=1, date_added=1700000000000 where _id in (select _id from mangas where title not like 'Delta%' and title not like 'Alpha%' and title not like 'Beta%' and title not like 'Gamma%' limit 6);"\n""")
+    adb("push /tmp/save81.sh /data/local/tmp/save81.sh"); print(adb(f"shell sh /data/local/tmp/save81.sh {PKG}"), flush=True)
+    restart(); island("Home"); time.sleep(8); shot(f, "e17b_marks")
+    island("Library"); time.sleep(5); shot(f, "e18_library")
+    books = [(t, x, y) for t, d, x, y in nodes() if t and size()[1] * 0.35 < y < size()[1] * 0.72 and len(t) > 5 and not re.search(r"\d+ of|Chapter|Resume|Continue|books?$", t)]
+    print("books:", books[:8], flush=True)
+    if books:
+        name, x, y = books[-1]
+        adb(f"shell input swipe {x} {y - 60} {x} {y - 60} 900"); time.sleep(3); shot(f, "e19_held")
+        ok("Take a break" in words() and "Select" in words(), "holding brings the book forward")
+        if tap_text("Drop", exact=True):
+            time.sleep(3); shot(f, "e20_why"); ok("What made you stop?" in words(), "it asks why"); tap_text("Slow", exact=True); tap_text("All reasons and your own", exact=True); time.sleep(2); shot(f, "e21_all_reasons"); tap_text("Confusing", exact=True)
+            if "Done" not in texts(): scroll(600)
+            tap_text("Done", exact=True); time.sleep(3); shot(f, "e22_library_after")
+        for t, d, x, y in nodes():
+            if "Offline, Expected soon" in (d or ""):
+                adb(f"shell input tap {x} {y}"); time.sleep(2); break
+        ok(tap_text("Dropped", exact=True), "Dropped is in the Library's menu"); time.sleep(4); shot(f, "e23_dropped"); ok("1 book" in words() and "Slow 1" in words(), "the Dropped shelf has it, by reason")
+        cards = [(x, y) for t, d, x, y in nodes() if t == name]
+        if cards:
+            adb(f"shell input tap {cards[0][0]} {cards[0][1] - 80}"); time.sleep(3); shot(f, "e24_why_card"); ok("Pick up again" in words() and "Slow" in words(), "tapping says why first")
+            tap_text("Open book", exact=True); time.sleep(6); shot(f, "e25_book")
+            ok(top_menu() and "Jump to" in words(), "the new book menu"); shot(f, "e26_book_menu"); ok("Pick up again" in words(), "a dropped book can be picked up from its menu"); tap_text("Pick up again", exact=True); time.sleep(2); back(); time.sleep(2)
+            shot(f, "e27_dropped_empty"); ok("Nothing dropped" in words(), "it leaves the Dropped shelf"); back()
+    restart(); island("Home"); time.sleep(6); shot(f, "e28_home_after_restart"); ok("Just updated" in words() or "Popular" in words(), "your rows are kept")
+    ok(top_menu() and tap_text("Edit Home", exact=True), "Edit Home opens"); time.sleep(3); shot(f, "e29_edit_home")
+
+
 def src80_checks(f):
     """Beta 80, part B: mixed Home, source pages from the sites' own rows, the page behind the arrow, Edit Home, moving tabs."""
     import mugi_fake_sites as sites
@@ -3498,9 +3616,9 @@ def run(tag):
     tap_text("Home", exact=True)
     time.sleep(15)
     shot(f, "01_watch_home")
-    if os.environ.get("MUGI_ONLY") in ("new80", "src80"):
+    if os.environ.get("MUGI_ONLY") in ("new80", "src80", "new81"):
         try:
-            (src80_checks if os.environ["MUGI_ONLY"] == "src80" else new80_checks)(f)
+            {"src80": src80_checks, "new81": new81_checks}.get(os.environ["MUGI_ONLY"], new80_checks)(f)
         except Exception as e:
             flog(False, f"new80 stopped: {e}")
         open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
