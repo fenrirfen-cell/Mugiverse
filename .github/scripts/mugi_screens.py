@@ -2874,6 +2874,47 @@ def new81_checks(f):
             adb(f"shell am force-stop {PKG}"); print(adb(f"shell sh /data/local/tmp/look.sh {PKG} {name}"), flush=True); restart(); lib(9); shot(f, f"b_{name.lower()}")
             if name == "PAPER": tap_text("Title A–Z", exact=True) or tap_text("Date added", exact=True); time.sleep(3); shot(f, "b_paper_sort"); back(); time.sleep(2); lib(3); island("Library"); time.sleep(3); shot(f, "b_paper_dial"); island("Library")
         return
+    if os.environ.get("MUGI_ONLY") == "style87":
+        w, h = size()
+        top_menu(); tap_text("Edit Home", exact=True); time.sleep(3); tap_text("Together", exact=True); time.sleep(1); tap_text("Done", exact=True)
+        for k in range(10):
+            time.sleep(6); n = (adb(f"shell sqlite3 /data/data/{PKG}/databases/tachiyomi.db 'select count(*) from mangas'") or "").strip(); print("books on the phone:", n, flush=True)
+            if n.isdigit() and int(n) >= 9: break
+            if k == 4: left(); tap_text("Lantern Reads", exact=True)
+        adb(f"shell am force-stop {PKG}")
+        now = int(time.time() * 1000); day = 86400000
+        q = "update mangas set favorite=1, date_added=1700000000000+_id, genre='Fantasy, Drama' where _id in (select _id from mangas limit 14); update mangas set genre='Action, Martial Arts, Comedy' where _id % 3 = 0;"
+        q += "insert into categories(name,sort,flags) values ('Novels',0,0),('Manga',1,0),('Webtoon',2,0),('Light Novel',3,0);"
+        q += "insert into mangas_categories(manga_id,category_id) select _id, (select _id from categories where name='Manga') from mangas where favorite=1 limit 9;"
+        q += "insert into mangas_categories(manga_id,category_id) select _id, (select _id from categories where name='Novels') from mangas where favorite=1 and _id not in (select manga_id from mangas_categories) limit 3;"
+        q += "insert into mangas_categories(manga_id,category_id) select _id, (select _id from categories where name='Webtoon') from mangas where favorite=1 and _id not in (select manga_id from mangas_categories);"
+        q += (f"insert into chapters(manga_id,url,name,read,bookmark,last_page_read,chapter_number,source_order,date_fetch,date_upload) "
+              f"with recursive c(n) as (select 1 union all select n+1 from c where n<41) select m._id,'/m87/'||m._id||'/'||c.n,'Chapter '||c.n,c.n<=(m._id * 7) % 42,0,0,c.n,c.n,case when m._id % 2=0 and c.n>38 then {now} else 1700000000000 end,case when m._id % 2=0 and c.n>38 then {now} else 1700000000000 end from mangas m, c where m.favorite=1;")
+        q += f"insert into history(chapter_id,last_read,time_read) select _id, {now} - {day} - (manga_id % 9) * {day}, 900000 from chapters where url like '/m87/%' and read=1 and chapter_number=(manga_id * 7) % 42;"
+        open("/tmp/m87.sh", "w").write(f'sqlite3 /data/data/$1/databases/tachiyomi.db "{q}"\n')
+        open("/tmp/look.sh", "w").write('F=/data/data/$1/shared_prefs/mugi_read_bar.xml\nif [ ! -f $F ]; then echo "<?xml version=\'1.0\' encoding=\'utf-8\' standalone=\'yes\' ?><map></map>" > $F; fi\nsed -i -e "s#<map */>#<map></map>#" -e "s#<string name=.look.>[A-Z]*</string>##" -e "s#</map>#<string name=\\"look\\">$2</string></map>#" $F\nchown $(stat -c %u:%g /data/data/$1/shared_prefs) $F\nchmod 660 $F\ncat $F\n')
+        for n in ("m87", "look"): adb(f"push /tmp/{n}.sh /data/local/tmp/{n}.sh")
+        print("seed", adb(f"shell sh /data/local/tmp/m87.sh {PKG}"), flush=True); restart()
+        def lib(wait=8):
+            island("Library"); time.sleep(wait)
+            for t in ("No thanks", "Not now"): tap_text(t, exact=True)
+            time.sleep(1); tap_text("Manga", exact=True); time.sleep(3)
+        adb(f"shell settings put global stay_on_while_plugged_in 3"); lib(10); shot(f, "c01_card")
+        def style(name, pic):
+            ok(tap_text("Continue Reading style", exact=True) or any((d or "") == "Continue Reading style" and adb(f"shell input tap {x} {y}") is not None for t, d, x, y in nodes()), "the style button is there"); time.sleep(3)
+            if name == "3D": shot(f, "c02_sheet"); ok("Spines" in words() and "Done" in words(), "five styles to pick from")
+            ok(tap_text(name, exact=True), f"{name} can be picked"); time.sleep(3)
+            if name == "Poster": shot(f, "c02b_sheet_poster")
+            tap_text("Done", exact=True); time.sleep(4); shot(f, pic); print(name, words()[:300], flush=True)
+        def swipe(y, ms=600): adb(f"shell input swipe {int(w*0.75)} {int(h*y)} {int(w*0.25)} {int(h*y)} {ms}"); time.sleep(4)
+        style("3D", "c03_3d"); ok("You're on" in words() and "Preview" in words(), "the info card is under the covers"); swipe(0.33); shot(f, "c04_3d_next"); swipe(0.33); shot(f, "c04b_3d_third")
+        style("Poster", "c05_poster"); swipe(0.33); shot(f, "c06_poster_next")
+        style("List", "c07_list"); ok("Continue Reading" in words(), "the list is there")
+        style("Spines", "c08_spines"); adb(f"shell input tap {int(w*0.88)} {int(h*0.35)}"); time.sleep(3); shot(f, "c09_spine_out"); swipe(0.33); shot(f, "c09b_spine_swiped")
+        style("Card", "c10_card")
+        for name, st in (("PAPER", "Spines"), ("SAKURA", "Poster"), ("MIST", "List")):
+            style(st, "c11_x"); adb(f"shell am force-stop {PKG}"); adb(f"shell sh /data/local/tmp/look.sh {PKG} {name}"); restart(); lib(9); shot(f, f"c12_{name.lower()}_{st.lower()}")
+        return
     if os.environ.get("MUGI_ONLY") == "top84":
         # only: the header, with slow drags that stay on the screen (fast ones get lost on this phone)
         def drag(a, b, ms=1200):
@@ -3894,9 +3935,9 @@ def run(tag):
     tap_text("Home", exact=True)
     time.sleep(15)
     shot(f, "01_watch_home")
-    if os.environ.get("MUGI_ONLY") in ("new80", "src80", "new81", "logo82", "tab83", "top84", "set86", "glass87"):
+    if os.environ.get("MUGI_ONLY") in ("new80", "src80", "new81", "logo82", "tab83", "top84", "set86", "glass87", "style87"):
         try:
-            {"src80": src80_checks, "new81": new81_checks, "logo82": logo82_checks, "tab83": new81_checks, "top84": new81_checks, "set86": new81_checks, "glass87": new81_checks}.get(os.environ["MUGI_ONLY"], new80_checks)(f)
+            {"src80": src80_checks, "new81": new81_checks, "logo82": logo82_checks, "tab83": new81_checks, "top84": new81_checks, "set86": new81_checks, "glass87": new81_checks, "style87": new81_checks}.get(os.environ["MUGI_ONLY"], new80_checks)(f)
         except Exception as e:
             flog(False, f"new80 stopped: {e}")
         open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
