@@ -2825,7 +2825,7 @@ def new81_checks(f):
         for group, page, pic in (("Privacy & Security", "App lock & security", "s23_security"), ("Sources & Tracking", "Browse & extensions", "s24_browse"), ("Data & App", "Manga downloads", "s25_downloads"), ("Data & App", "Storage & backup", "s26_data"), ("Data & App", "Advanced", "s27_advanced")):
             here("Settings"); go(group, page); time.sleep(2); shot(f, pic); down(); shot(f, pic + "_down")
         here("Home"); time.sleep(6); shot(f, "s28_home_color"); island("Library"); time.sleep(5); tap_text("No thanks", exact=True); time.sleep(1); shot(f, "s29_library_color"); return
-    if os.environ.get("MUGI_ONLY") == "glass87":
+    if os.environ.get("MUGI_ONLY") in ("glass87", "set87"):
         w, h = size()
         top_menu(); tap_text("Edit Home", exact=True); time.sleep(3); tap_text("Together", exact=True); time.sleep(1); tap_text("Done", exact=True)
         for k in range(10):
@@ -2851,6 +2851,7 @@ def new81_checks(f):
             for t in ("No thanks", "Not now"): tap_text(t, exact=True)
             time.sleep(1); tap_text("Manga", exact=True); time.sleep(3)
         lib(10); shot(f, "a01_library"); print("library", words()[:600], flush=True)
+        if os.environ.get("MUGI_ONLY") == "set87": set87_checks(f, ok, words, lib, restart); return
         ok("All manga" in words(), "the shelf has its name row"); ok("Continue Reading" in words() and "Continue" in texts(), "Continue Reading is there"); ok("catch up" in words() or "caught up" in words().lower(), "it says how long to catch up"); ok("new" in words(), "new chapters are on the covers")
         y = [y for t, d, x, y in nodes() if t == "Continue"]; y = (y[0] - int(h*0.05)) if y else int(h*0.32)
         adb(f"shell input swipe {int(w*0.8)} {y} {int(w*0.2)} {y} 500"); time.sleep(4); shot(f, "a02_next_book")
@@ -2967,16 +2968,20 @@ def new81_checks(f):
             if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(6)
             ok(tap_text("Read", exact=True), "Read"); time.sleep(12); shot(f, "h07_read"); back(); time.sleep(2); back(); time.sleep(2)
             # your own Home, up and down: the page must not fall off the screen
-            adb(f"shell am force-stop {PKG}"); restart(); island("Home"); time.sleep(6); top_menu(); tap_text("Edit Home", exact=True); time.sleep(3); tap_text("Your own", exact=True); time.sleep(1); tap_text("Done", exact=True); time.sleep(5); shot(f, "h08_home_own")
+            adb(f"shell am force-stop {PKG}"); restart(); island("Home"); time.sleep(6); top_menu(); tap_text("Edit Home", exact=True); time.sleep(3); tap_text("Your own", exact=True); time.sleep(1); tap_text("Off", exact=True); time.sleep(1); tap_text("Done", exact=True); time.sleep(5); shot(f, "h08_home_own")
             up()
             if tap_text("Popular", exact=True): time.sleep(8); tap_text("Add to Home", exact=True); time.sleep(6)
             for k in range(3):
                 if tap_text("Add another row", exact=True): time.sleep(3); tap_text("Just updated", exact=True); time.sleep(3); tap_text(("Harbor Novels", "Quill House", "Lantern Reads")[k], exact=True); time.sleep(7); tap_text("Add to Home", exact=True); time.sleep(6); up()
             shot(f, "h09_home_rows"); sh("adb shell screenrecord --time-limit 40 --bit-rate 4000000 /sdcard/home87.mp4 >/dev/null 2>&1 &", timeout=5); time.sleep(1)
-            for _ in range(3): up(2); down(3)
+            for _ in range(2): up(1); down(1); time.sleep(2)
             time.sleep(12); adb(f"pull /sdcard/home87.mp4 {f}/home87.mp4"); shot(f, "h10_home_top"); ok("Popular" in texts(), "the first row is there at the top")
             adb(f"shell am force-stop {PKG}"); adb(f"shell sh /data/local/tmp/look.sh {PKG} PAPER"); restart(); island("Home"); time.sleep(8); top_tap("Lantern Reads"); time.sleep(12); shot(f, "g16_paper")
             tap_text("All", exact=True); time.sleep(8); shot(f, "g17_paper_all")
+            back(); time.sleep(2); island("Settings"); time.sleep(5); shot(f, "i01_paper_settings"); island("Library"); time.sleep(6); shot(f, "i02_paper_library")
+            adb(f"shell am force-stop {PKG}"); adb(f"shell sh /data/local/tmp/look.sh {PKG} BOOK"); restart(); island("Settings"); time.sleep(7); shot(f, "i03_settings"); ok("Your books" in texts() or "Library & Reader" in texts(), "Settings opens")
+            tap_text("Library & Reader", exact=True); time.sleep(4); tap_text("Appearance & layout", exact=True); time.sleep(5); shot(f, "i04_themes"); ok("Sakura" in texts(), "the themes are there"); back(); time.sleep(2); back(); time.sleep(2)
+            island("Library"); time.sleep(6); shot(f, "i05_library"); island("Home"); time.sleep(8); top_tap("Lantern Reads"); time.sleep(8); shot(f, "i06_source_after")
         if os.environ.get("MUGI_ONLY") in ("plug87", "last87"): plugins(lib); return
         style("3D", "c03_3d"); ok("You're on" in words() and "Preview" in words(), "the info card is under the covers"); swipe(0.33); shot(f, "c04_3d_next"); swipe(0.33); shot(f, "c04b_3d_third")
         style("Poster", "c05_poster"); swipe(0.33); shot(f, "c06_poster_next")
@@ -3153,6 +3158,53 @@ def new81_checks(f):
             shot(f, "e27_dropped_empty"); ok("Nothing dropped" in words(), "it leaves the Dropped shelf"); back()
     restart(); island("Home"); time.sleep(6); shot(f, "e28_home_after_restart"); ok("Just updated" in words() or "Popular" in words(), "your rows are kept")
     ok(top_menu() and tap_text("Edit Home", exact=True), "Edit Home opens"); time.sleep(3); shot(f, "e29_edit_home")
+
+
+def set87_checks(f, ok, words, lib, restart):
+    """Beta 87: Settings in the glass look, the pages in it, and the seven themes."""
+    w, h = size()
+    def down(n=1):
+        for _ in range(n): adb(f"shell input swipe {w//2} {int(h*0.75)} {w//2} {int(h*0.30)} 900"); time.sleep(2.5)
+    def go(*names):
+        for n in names:
+            for _ in range(5):
+                if tap_text(n, exact=True): break
+                down()
+            time.sleep(4)
+    def here():
+        for _ in range(5):
+            if on_island(): break
+            back(); time.sleep(2)
+        if not on_island(): restart()
+        island("Settings"); time.sleep(3)
+        for _ in range(2): adb(f"shell input swipe {w//2} {int(h*0.35)} {w//2} {int(h*0.8)} 300"); time.sleep(1.5)
+    here(); shot(f, "t01_settings"); ok("Library & Reader" in words() and "Smart Categories" in words(), "Settings has its rows")
+    tap_text("Smart Categories", exact=True); time.sleep(2); shot(f, "t02_tile"); tap_text("Smart Categories", exact=True); down(2); shot(f, "t03_settings_down")
+    here(); go("Library & Reader"); shot(f, "t04_library_reader")
+    go("Appearance & layout"); shot(f, "t05_themes"); ok(all(n in texts() for n in ("My book", "My picture", "One color", "Paper", "Mist", "Sakura", "Sunset")), "seven themes")
+    down(); shot(f, "t06_appearance_down"); go("Date format"); shot(f, "t07_dialog"); back(); time.sleep(2)
+    def themes(): here(); go("Library & Reader", "Appearance & layout")
+    # a photo on the phone, picked the way you would
+    open("/tmp/photo.png", "wb").write(_png(900, 1600, (40, 120, 170), (240, 170, 90)))
+    adb("shell mkdir -p /sdcard/Pictures"); adb("push /tmp/photo.png /sdcard/Pictures/photo.png")
+    adb("shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/photo.png"); time.sleep(3)
+    themes(); tap_text("My picture", exact=True); time.sleep(6); shot(f, "t08_photo_picker"); print("picker", [n for n in nodes() if n[0] or n[1]][:40], flush=True)
+    got = [(x, y) for t, d, x, y in nodes() if (d or "").startswith(("Photo taken", "Media taken", "Photo"))and y > h * 0.2]
+    adb(f"shell input tap {got[0][0]} {got[0][1]}" if got else f"shell input tap {w//6} {int(h*0.62)}"); time.sleep(5)
+    for t in ("Done", "Add", "Add (1)"): tap_text(t, exact=True)
+    time.sleep(4); shot(f, "t09_my_picture"); ok("Choose another picture" in words(), "my own picture is on")
+    if PKG not in (adb("shell dumpsys activity activities | grep -m1 -i resumedactivity") or ""): back(); time.sleep(3)
+    here(); shot(f, "t10_my_picture_settings")
+    themes(); ok(tap_text("One color", exact=True), "one color"); time.sleep(3); shot(f, "t11_one_color"); ok("Catppuccin" in words() or "Strawberry Daiquiri" in words(), "the colors are in it"); here(); shot(f, "t12_one_color_settings")
+    for name in ("Paper", "Mist", "Sakura", "Sunset"):
+        themes(); ok(tap_text(name, exact=True), f"{name} can be picked"); time.sleep(3); shot(f, f"u_{name.lower()}_themes"); here(); shot(f, f"u_{name.lower()}_settings")
+        go("Library & Reader"); shot(f, f"u_{name.lower()}_group")
+    pages = (("Library & Reader", "Manga reader"), ("Library & Reader", "Novel reader"), ("Library & Reader", "Library"), ("Library & Reader", "Categories"), ("Library & Reader", "Reading statistics"), ("Sources & Tracking", "Browse & extensions"), ("Notifications",), ("Data & App", "Storage & backup"), ("Data & App", "Storage cleanup"), ("Reading Atlas",))
+    for look in ("sunset", "book"):
+        if look == "book": themes(); tap_text("My book", exact=True); time.sleep(2)
+        for path in pages:
+            here(); go(*path); time.sleep(2); shot(f, f"v_{look}_" + path[-1].lower().replace(" & ", "_").replace(" ", "_"))
+    here(); down(); lib(4); shot(f, "w_library_after"); ok("Continue Reading" in words(), "the Library is as it was")
 
 
 def mixed_home():
@@ -4006,9 +4058,9 @@ def run(tag):
     tap_text("Home", exact=True)
     time.sleep(15)
     shot(f, "01_watch_home")
-    if os.environ.get("MUGI_ONLY") in ("new80", "src80", "new81", "logo82", "tab83", "top84", "set86", "glass87", "style87", "plug87", "last87"):
+    if os.environ.get("MUGI_ONLY") in ("new80", "src80", "new81", "logo82", "tab83", "top84", "set86", "glass87", "style87", "plug87", "last87", "set87"):
         try:
-            {"src80": src80_checks, "new81": new81_checks, "logo82": logo82_checks, "tab83": new81_checks, "top84": new81_checks, "set86": new81_checks, "glass87": new81_checks, "style87": new81_checks, "plug87": new81_checks, "last87": new81_checks}.get(os.environ["MUGI_ONLY"], new80_checks)(f)
+            {"src80": src80_checks, "new81": new81_checks, "logo82": logo82_checks, "tab83": new81_checks, "top84": new81_checks, "set86": new81_checks, "glass87": new81_checks, "style87": new81_checks, "plug87": new81_checks, "last87": new81_checks, "set87": new81_checks}.get(os.environ["MUGI_ONLY"], new80_checks)(f)
         except Exception as e:
             flog(False, f"new80 stopped: {e}")
         open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
