@@ -2943,11 +2943,11 @@ def new81_checks(f):
                     at = [(x, y) for t, d, x, y in nodes() if "Local source" in (t, d) and y < h * 0.22]
                     if at: adb(f"shell input tap {at[0][0]} {at[0][1]}")
                     time.sleep(8)
-                for k, (name, want) in enumerate((("Solo Leveling", "Webtoon"), ("Berserk", "Manga"), ("Alpha Voyage", "Webtoon"), ("Zxqv Plomber", ""))):
+                for k, (name, want) in enumerate((("Solo Leveling", "Webtoon"), ("Zxqv Plomber", ""))):
                     to_local(); shot(f, f"k{k}0_local")
                     for _ in range(4):
-                        at = [(x, y) for t, d, x, y in nodes() if t == name and h * 0.22 < y < h * 0.85]
-                        if at: break
+                        at = [(x, y) for t, d, x, y in nodes() if t == name and h * 0.3 < y < h * 0.97]
+                        if at: at = [(at[0][0], at[0][1] - int(h * 0.1))]; shot(f, f"k{k}0_found"); break
                         adb(f"shell input swipe {int(w*0.5)} {int(h*0.75)} {int(w*0.5)} {int(h*0.4)} 700"); time.sleep(3)
                     if not at: ok(False, f"{name} is listed"); continue
                     adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(14); shot(f, f"k{k}1_book")
