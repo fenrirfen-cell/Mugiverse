@@ -2806,7 +2806,7 @@ def new81_checks(f):
         open("/tmp/m86.sh", "w").write(f'sqlite3 /data/data/$1/databases/tachiyomi.db "{q}"\n')
         adb("push /tmp/m86.sh /data/local/tmp/m86.sh"); print("seed", adb(f"shell sh /data/local/tmp/m86.sh {PKG}"), adb(f"shell sqlite3 /data/data/{PKG}/databases/tachiyomi.db 'select count(*) from history'"), flush=True); restart()
         island("Home"); time.sleep(10); shot(f, "s01_home_keep"); ok("Keep reading" in words() and "Continue" in words(), "Home has the book you're in"); print("home", words()[:400], flush=True)
-        ok(top_menu() and tap_text("Edit Home", exact=True), "Edit Home opens"); time.sleep(3); shot(f, "s02_edit_home"); ok(tap_text("Week in covers", exact=True), "you can choose the card"); time.sleep(1); tap_text("Done", exact=True); time.sleep(5); shot(f, "s03_home_week"); ok("Keep reading" not in words(), "the other card is there")
+        ok(top_menu() and tap_text("Edit Home", exact=True), "Edit Home opens"); time.sleep(3); shot(f, "s02_edit_home"); ok(tap_text("Your week", exact=True), "you can choose the card"); time.sleep(1); tap_text("Done", exact=True); time.sleep(5); shot(f, "s03_home_week"); ok("Keep reading" not in words(), "the other card is there")
         top_menu(); tap_text("Edit Home", exact=True); time.sleep(3); tap_text("Keep reading", exact=True); time.sleep(1); tap_text("Done", exact=True); time.sleep(3)
         island("Settings"); time.sleep(5); shot(f, "s04_settings"); ok("See all your statistics" in words(), "your reading is on top of Settings")
         ok(tap_text("See all your statistics", exact=True), "it opens Statistics"); time.sleep(6); shot(f, "s05_stats"); ok("read this week" in words(), "Statistics starts with the week")
