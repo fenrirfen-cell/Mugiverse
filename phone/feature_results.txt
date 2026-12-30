@@ -1,0 +1,24 @@
+PASS new81: Home starts empty for new people
+PASS new81: one tap shows the row first
+PASS new81: it can be added
+PASS new81: the row is on Home
+PASS new81: the card has its story without opening the book
+PASS new81: a second row
+PASS new81: the list slides to the next four
+FAIL new81: the last page opens the whole list
+PASS new81: holding a row changes it
+PASS new81: a tab goes before AniList and is whole
+PASS new81: Check again is in the menu
+PASS new81: the broken one is said to be broken
+FAIL new81: it waits at the end
+PASS new81: it works again
+PASS new81: and goes back to its place
+PASS new81: the small books in a list say Finished and Caught up
+PASS new81: the Library has the tags on the covers
+PASS new81: the Library says Reading and Not started
+PASS new81: holding brings the book forward
+PASS new81: it asks why
+PASS new81: Dropped is in the Library's menu
+PASS new81: the Dropped shelf has it, by reason
+PASS new81: your rows are kept
+PASS new81: Edit Home opens
