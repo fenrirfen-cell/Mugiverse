@@ -2812,6 +2812,11 @@ def new81_checks(f):
             sh(f"adb shell screenrecord --time-limit 8 --bit-rate 8000000 /sdcard/{name}.mp4 >/dev/null 2>&1 &", timeout=5); time.sleep(1)
             adb(f"shell input swipe {w//2} {int(h*0.35)} {w//2} {int(h*0.8)} 700"); time.sleep(9); adb(f"pull /sdcard/{name}.mp4 {f}/{name}.mp4"); shot(f, name)
             print(name, words()[:200], "asked", (len(sites.ASKED) - before) if hasattr(sites, "ASKED") else "?", flush=True)
+        # tapping a tab further along: the row stays, and the picked tab is in view
+        adb(f"shell input swipe {int(w*0.9)} {int(h*0.153)} {int(w*0.1)} {int(h*0.153)} 1200"); time.sleep(3); print("slid", tabs(), flush=True); shot(f, "h11b_slid")
+        if tap_text("Quill House", exact=True):
+            time.sleep(6); t9 = tabs(); print("after the tap", t9, flush=True); shot(f, "h11c_tapped"); ok(any(n == "Quill House" and y > h * 0.13 for n, (x, y) in t9), "the tab you tapped stays in view")
+        left(); home_tab()
         # the glass slider
         island("Settings"); time.sleep(4); shot(f, "h12_settings")
         if not tap_text("Appearance & layout", exact=True): scroll(700); tap_text("Appearance & layout", exact=True)
