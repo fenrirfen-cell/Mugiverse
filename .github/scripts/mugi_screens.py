@@ -2903,7 +2903,10 @@ def new81_checks(f):
         def style(name, pic):
             ok(tap_text("Continue Reading style", exact=True) or any((d or "") == "Continue Reading style" and adb(f"shell input tap {x} {y}") is not None for t, d, x, y in nodes()), "the style button is there"); time.sleep(3)
             if name == "3D": shot(f, "c02_sheet"); ok("Spines" in words() and "Done" in words(), "five styles to pick from")
-            ok(tap_text(name, exact=True), f"{name} can be picked"); time.sleep(3)
+            at = [(x, y) for t, d, x, y in nodes() if t == name and y > h * 0.6]
+            ok(bool(at), f"{name} can be picked")
+            if at: adb(f"shell input tap {at[-1][0]} {at[-1][1] - int(h * 0.06)}")
+            time.sleep(3)
             if name == "Poster": shot(f, "c02b_sheet_poster")
             tap_text("Done", exact=True); time.sleep(4); shot(f, pic); print(name, words()[:300], flush=True)
         def swipe(y, ms=600): adb(f"shell input swipe {int(w*0.75)} {int(h*y)} {int(w*0.25)} {int(h*y)} {ms}"); time.sleep(4)
@@ -2914,6 +2917,19 @@ def new81_checks(f):
         style("Card", "c10_card")
         for name, st in (("PAPER", "Spines"), ("SAKURA", "Poster"), ("MIST", "List")):
             style(st, "c11_x"); adb(f"shell am force-stop {PKG}"); adb(f"shell sh /data/local/tmp/look.sh {PKG} {name}"); restart(); lib(9); shot(f, f"c12_{name.lower()}_{st.lower()}")
+        # a source's page and AniList in glass
+        def plug(name, pic, light=False):
+            island("Home"); time.sleep(6); tap_text(name, exact=True); time.sleep(16); shot(f, pic)
+        adb(f"shell am force-stop {PKG}"); adb(f"shell sh /data/local/tmp/look.sh {PKG} BOOK"); restart()
+        island("Home"); time.sleep(12); shot(f, "g00_home"); plug("Lantern Reads", "g01_source")
+        ok("All" in texts(), "a source's page shows its rows")
+        def up(n=1):
+            for _ in range(n): adb(f"shell input swipe {int(w*0.5)} {int(h*0.75)} {int(w*0.5)} {int(h*0.3)} 700"); time.sleep(3)
+        swipe(0.27); shot(f, "g02_next_card"); up(); shot(f, "g03_down"); up(2); shot(f, "g04_more"); swipe(0.45); shot(f, "g05_covers_next")
+        for _ in range(4): adb(f"shell input swipe {int(w*0.5)} {int(h*0.35)} {int(w*0.5)} {int(h*0.8)} 500"); time.sleep(1)
+        time.sleep(3); swipe(0.155, 400); shot(f, "g06_tabs_next"); print("tabs", [(t, x) for t, d, x, y in nodes() if y < h * 0.22], flush=True)
+        plug("AniList", "g07_anilist"); up(); shot(f, "g08_anilist_down")
+        adb(f"shell am force-stop {PKG}"); adb(f"shell sh /data/local/tmp/look.sh {PKG} PAPER"); restart(); plug("Lantern Reads", "g09_paper")
         return
     if os.environ.get("MUGI_ONLY") == "top84":
         # only: the header, with slow drags that stay on the screen (fast ones get lost on this phone)
