@@ -1,0 +1,19 @@
+PASS new81: the shelf has its name row
+PASS new81: Continue Reading is there
+PASS new81: it says how long to catch up
+PASS new81: new chapters are on the covers
+PASS new81: the Show menu opens
+PASS new81: it has the filters
+PASS new81: more filters
+PASS new81: the rest is there
+PASS new81: the Sort menu opens
+PASS new81: four sorts, Genre and More
+PASS new81: genres
+PASS new81: your genres are there
+PASS new81: picking one goes back
+PASS new81: more sorts
+PASS new81: all twelve and the switches
+PASS new81: the dial is open
+PASS new81: the book's card has its buttons
+PASS new81: and stays
+PASS new81: the preview opens
