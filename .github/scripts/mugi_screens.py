@@ -2855,7 +2855,7 @@ def new81_checks(f):
         y = [y for t, d, x, y in nodes() if t == "Continue"]; y = (y[0] - int(h*0.05)) if y else int(h*0.32)
         adb(f"shell input swipe {int(w*0.8)} {y} {int(w*0.2)} {y} 500"); time.sleep(4); shot(f, "a02_next_book")
         adb(f"shell input swipe {w//2} {int(h*0.72)} {w//2} {int(h*0.45)} 900"); time.sleep(3); shot(f, "a03_scrolled")
-        adb(f"shell input swipe {w//2} {int(h*0.72)} {w//2} {int(h*0.25)} 900"); time.sleep(3); shot(f, "a03b_far"); adb(f"shell input swipe {w//2} {int(h*0.3)} {w//2} {int(h*0.9)} 400"); adb(f"shell input swipe {w//2} {int(h*0.3)} {w//2} {int(h*0.9)} 400"); time.sleep(4); shot(f, "a03c_back_up")
+        adb(f"shell input swipe {w//2} {int(h*0.72)} {w//2} {int(h*0.25)} 900"); time.sleep(3); shot(f, "a03b_far"); [(adb(f"shell input swipe {w//2} {int(h*0.32)} {w//2} {int(h*0.80)} 1300"), time.sleep(2)) for _ in range(3)]; time.sleep(4); shot(f, "a03c_back_up")
         ok(tap_text("All manga", exact=True), "the Show menu opens"); time.sleep(3); shot(f, "a04_show"); ok("Rediscover" in words() or "For You" in words(), "it has the filters"); ok(tap_text("More filters", exact=True), "more filters"); time.sleep(2); shot(f, "a05_show_more"); ok("Dropped" in words(), "the rest is there"); back(); time.sleep(2); 
         if "More filters" in words(): back(); time.sleep(2)
         ok(tap_text("Date added", exact=True) or tap_text("Title A–Z", exact=True) or tap_text("Last read", exact=True), "the Sort menu opens"); time.sleep(3); shot(f, "a06_sort"); ok("Sort books" in words() and "Genre" in words(), "four sorts, Genre and More")
@@ -2872,7 +2872,7 @@ def new81_checks(f):
         island("Home"); time.sleep(6); shot(f, "a14_home"); island("Settings"); time.sleep(4); shot(f, "a15_settings")
         for name in ("COLOR", "PAPER", "MIST", "SAKURA", "SUNSET"):
             adb(f"shell am force-stop {PKG}"); print(adb(f"shell sh /data/local/tmp/look.sh {PKG} {name}"), flush=True); restart(); lib(9); shot(f, f"b_{name.lower()}")
-            if name == "PAPER": tap_text("Date added", exact=True); time.sleep(3); shot(f, "b_paper_sort"); back(); time.sleep(1); island("Library"); time.sleep(3); shot(f, "b_paper_dial"); island("Library")
+            if name == "PAPER": tap_text("Title A–Z", exact=True) or tap_text("Date added", exact=True); time.sleep(3); shot(f, "b_paper_sort"); back(); time.sleep(2); lib(3); island("Library"); time.sleep(3); shot(f, "b_paper_dial"); island("Library")
         return
     if os.environ.get("MUGI_ONLY") == "top84":
         # only: the header, with slow drags that stay on the screen (fast ones get lost on this phone)
