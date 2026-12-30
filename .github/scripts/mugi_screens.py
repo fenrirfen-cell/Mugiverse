@@ -2874,7 +2874,7 @@ def new81_checks(f):
             adb(f"shell am force-stop {PKG}"); print(adb(f"shell sh /data/local/tmp/look.sh {PKG} {name}"), flush=True); restart(); lib(9); shot(f, f"b_{name.lower()}")
             if name == "PAPER": tap_text("Title A–Z", exact=True) or tap_text("Date added", exact=True); time.sleep(3); shot(f, "b_paper_sort"); back(); time.sleep(2); lib(3); island("Library"); time.sleep(3); shot(f, "b_paper_dial"); island("Library")
         return
-    if os.environ.get("MUGI_ONLY") == "style87":
+    if os.environ.get("MUGI_ONLY") in ("style87", "plug87"):
         w, h = size()
         top_menu(); tap_text("Edit Home", exact=True); time.sleep(3); tap_text("Together", exact=True); time.sleep(1); tap_text("Done", exact=True)
         for k in range(10):
@@ -2910,6 +2910,48 @@ def new81_checks(f):
             if name == "Poster": shot(f, "c02b_sheet_poster")
             tap_text("Done", exact=True); time.sleep(4); shot(f, pic); print(name, words()[:300], flush=True)
         def swipe(y, ms=600): adb(f"shell input swipe {int(w*0.75)} {int(h*y)} {int(w*0.25)} {int(h*y)} {ms}"); time.sleep(4)
+        def plugins(lib):
+            """3D by hand, a source's page, moving plugins, a row's whole list."""
+            def top_tap(name):
+                at = [(x, y) for t, d, x, y in nodes() if t == name and h * 0.12 < y < h * 0.22]
+                if at: adb(f"shell input tap {at[0][0]} {at[0][1]}")
+                return bool(at)
+            def row(): return [(d, x) for t, d, x, y in nodes() if h * 0.12 < y < h * 0.22 and d and 0 < x < w]
+            def up(n=1):
+                for _ in range(n): adb(f"shell input swipe {int(w*0.5)} {int(h*0.75)} {int(w*0.5)} {int(h*0.3)} 700"); time.sleep(3)
+            def down(n=4):
+                for _ in range(n): adb(f"shell input swipe {int(w*0.5)} {int(h*0.35)} {int(w*0.5)} {int(h*0.8)} 500"); time.sleep(1)
+                time.sleep(2)
+            island("Library"); time.sleep(6); style("3D", "g00_3d"); swipe(0.33); shot(f, "g00b_3d_next"); swipe(0.33); shot(f, "g00c_3d_third"); ok("1 / " not in words(), "the 3D covers turn")
+            island("Home"); time.sleep(10); print("row", row(), flush=True); ok(top_tap("Lantern Reads"), "the source is in the row"); time.sleep(14); shot(f, "g01_source"); ok("All" in texts(), "a source's page shows its rows")
+            swipe(0.27); shot(f, "g02_next_card"); up(); shot(f, "g03_down"); up(2); shot(f, "g04_more"); down(6)
+            # hold a plugin at the right edge for four seconds, then at the left one
+            y = int(h * 0.165)
+            def me(n): adb(f"shell input motionevent {n}")
+            def hold(name, stops, pics):
+                at = [x for d, x in row() if d.startswith(name)]
+                if not at: ok(False, f"{name} is in the row"); return
+                me(f"DOWN {at[0]} {y}"); time.sleep(1.2); was = at[0]
+                for (to, wait), pic in zip(stops, pics):
+                    for k in range(1, 7): me(f"MOVE {was + (int(w*to) - was) * k // 6} {y}")
+                    was = int(w * to); time.sleep(wait); shot(f, pic); print(pic, row(), flush=True)
+                me(f"UP {was} {y}"); time.sleep(3)
+            swipe(0.165, 400); time.sleep(2); shot(f, "g06_row_next"); print("next", row(), flush=True)
+            adb(f"shell input swipe {int(w*0.2)} {y} {int(w*0.9)} {y} 400"); time.sleep(3); first = row(); print("first", first, flush=True)
+            hold("AniList", [(0.97, 4)], ["g07_hold_right"]); shot(f, "g07b_let_go"); now = row(); print("after", now, flush=True); ok(any(d.startswith("AniList") for d, x in now), "it's in sight after you let go")
+            hold("AniList", [(0.02, 4)], ["g08_hold_left"]); shot(f, "g08b_let_go"); now = row(); print("after", now, flush=True); ok(any(d.startswith("AniList") for d, x in now) and any(d == first[1][0] for d, x in now), "and back at the start")
+            if top_tap("AniList"): time.sleep(16); shot(f, "g09_anilist"); up(); shot(f, "g10_anilist_down"); down()
+            top_tap("Lantern Reads"); time.sleep(8); ok(tap_text("All", exact=True), "All opens the list"); time.sleep(12); shot(f, "g11_all_cards")
+            def desc(start):
+                at = [(x, y2) for t, d, x, y2 in nodes() if (d or "").startswith(start)]
+                if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(5)
+                return bool(at)
+            ok(desc("Cards."), "the look button"); shot(f, "g12_all_covers"); desc("Covers."); shot(f, "g13_all_list"); up(); shot(f, "g13b_all_list_down"); desc("List."); down(2)
+            ok(desc("Search this list"), "search"); shot(f, "g14_all_search"); tags = [t for t, d, x, y2 in nodes() if t and h * 0.15 < y2 < h * 0.5]; print("tags", tags, flush=True)
+            adb("shell input text harb"); time.sleep(3); back(); time.sleep(1); shot(f, "g15_all_typed"); desc("Close search"); time.sleep(1); back(); time.sleep(3)
+            adb(f"shell am force-stop {PKG}"); adb(f"shell sh /data/local/tmp/look.sh {PKG} PAPER"); restart(); island("Home"); time.sleep(8); top_tap("Lantern Reads"); time.sleep(12); shot(f, "g16_paper")
+            tap_text("All", exact=True); time.sleep(8); shot(f, "g17_paper_all")
+        if os.environ.get("MUGI_ONLY") == "plug87": plugins(lib); return
         style("3D", "c03_3d"); ok("You're on" in words() and "Preview" in words(), "the info card is under the covers"); swipe(0.33); shot(f, "c04_3d_next"); swipe(0.33); shot(f, "c04b_3d_third")
         style("Poster", "c05_poster"); swipe(0.33); shot(f, "c06_poster_next")
         style("List", "c07_list"); ok("Continue Reading" in words(), "the list is there")
@@ -2917,20 +2959,7 @@ def new81_checks(f):
         style("Card", "c10_card")
         for name, st in (("PAPER", "Spines"), ("SAKURA", "Poster"), ("MIST", "List")):
             style(st, "c11_x"); adb(f"shell am force-stop {PKG}"); adb(f"shell sh /data/local/tmp/look.sh {PKG} {name}"); restart(); lib(9); shot(f, f"c12_{name.lower()}_{st.lower()}")
-        # a source's page and AniList in glass
-        def plug(name, pic, light=False):
-            island("Home"); time.sleep(6); tap_text(name, exact=True); time.sleep(16); shot(f, pic)
-        adb(f"shell am force-stop {PKG}"); adb(f"shell sh /data/local/tmp/look.sh {PKG} BOOK"); restart()
-        island("Home"); time.sleep(12); shot(f, "g00_home"); plug("Lantern Reads", "g01_source")
-        ok("All" in texts(), "a source's page shows its rows")
-        def up(n=1):
-            for _ in range(n): adb(f"shell input swipe {int(w*0.5)} {int(h*0.75)} {int(w*0.5)} {int(h*0.3)} 700"); time.sleep(3)
-        swipe(0.27); shot(f, "g02_next_card"); up(); shot(f, "g03_down"); up(2); shot(f, "g04_more"); swipe(0.45); shot(f, "g05_covers_next")
-        for _ in range(4): adb(f"shell input swipe {int(w*0.5)} {int(h*0.35)} {int(w*0.5)} {int(h*0.8)} 500"); time.sleep(1)
-        time.sleep(3); swipe(0.155, 400); shot(f, "g06_tabs_next"); print("tabs", [(t, x) for t, d, x, y in nodes() if y < h * 0.22], flush=True)
-        plug("AniList", "g07_anilist"); up(); shot(f, "g08_anilist_down")
-        adb(f"shell am force-stop {PKG}"); adb(f"shell sh /data/local/tmp/look.sh {PKG} PAPER"); restart(); plug("Lantern Reads", "g09_paper")
-        return
+        plugins(lib); return
     if os.environ.get("MUGI_ONLY") == "top84":
         # only: the header, with slow drags that stay on the screen (fast ones get lost on this phone)
         def drag(a, b, ms=1200):
@@ -3951,9 +3980,9 @@ def run(tag):
     tap_text("Home", exact=True)
     time.sleep(15)
     shot(f, "01_watch_home")
-    if os.environ.get("MUGI_ONLY") in ("new80", "src80", "new81", "logo82", "tab83", "top84", "set86", "glass87", "style87"):
+    if os.environ.get("MUGI_ONLY") in ("new80", "src80", "new81", "logo82", "tab83", "top84", "set86", "glass87", "style87", "plug87"):
         try:
-            {"src80": src80_checks, "new81": new81_checks, "logo82": logo82_checks, "tab83": new81_checks, "top84": new81_checks, "set86": new81_checks, "glass87": new81_checks, "style87": new81_checks}.get(os.environ["MUGI_ONLY"], new80_checks)(f)
+            {"src80": src80_checks, "new81": new81_checks, "logo82": logo82_checks, "tab83": new81_checks, "top84": new81_checks, "set86": new81_checks, "glass87": new81_checks, "style87": new81_checks, "plug87": new81_checks}.get(os.environ["MUGI_ONLY"], new80_checks)(f)
         except Exception as e:
             flog(False, f"new80 stopped: {e}")
         open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
