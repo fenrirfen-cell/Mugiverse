@@ -5,4 +5,4 @@ Short notes for the next build, shown in the app after updating. Edit these befo
 - A new glass look for the Library, plugin pages, Search and Settings, in the colors of the book you're reading
 - Seven themes: your book, your own picture, one color, Paper, Mist, Sakura or Sunset. Settings, Library & Reader, Appearance & layout
 - Continue Reading has five styles. Change it with the button next to the heading
-- Fixed: moving plugins, Home dropping off the screen, search that never finished, and new books now find their shelf by themselves
+- Fixed: moving plugins, Home dropping off the screen, search that never finished. New books now go to the right shelf by themselves when you add them
