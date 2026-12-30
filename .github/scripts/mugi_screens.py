@@ -2818,7 +2818,7 @@ def new81_checks(f):
             time.sleep(6); t9 = tabs(); print("after the tap", t9, flush=True); shot(f, "h11c_tapped"); ok(any(n == "Quill House" and y > h * 0.13 for n, (x, y) in t9), "the tab you tapped stays in view")
         left(); home_tab()
         # the glass slider
-        island("Settings"); time.sleep(4); shot(f, "h12_settings")
+        island("Settings"); time.sleep(4); shot(f, "h12_settings"); tap_text("Library & Reader", exact=True); time.sleep(3)
         if not tap_text("Appearance & layout", exact=True): scroll(700); tap_text("Appearance & layout", exact=True)
         time.sleep(4); 
         if "Island glass" not in words(): scroll(900); time.sleep(1)
