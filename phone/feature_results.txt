@@ -1,0 +1,20 @@
+PASS new81: the style button is there
+PASS new81: five styles to pick from
+PASS new81: 3D can be picked
+FAIL new81: the 3D covers turn
+PASS new81: the source is in the row
+PASS new81: a source's page shows its rows
+PASS new81: All opens the list
+PASS new81: the look button
+PASS new81: search
+PASS new81: Search opens from a source
+PASS new81: it finds books and offers Read
+PASS new81: Search all sources
+PASS new81: no pins: a way on, not a blank page
+PASS new81: the search over all sources finishes
+PASS new81: filters
+PASS new81: the filter sheet
+PASS new81: Read
+FAIL new81: the first row is there at the top
+PASS new81: Settings opens
+PASS new81: the themes are there
