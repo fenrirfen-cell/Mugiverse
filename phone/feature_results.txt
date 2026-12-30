@@ -1,0 +1,15 @@
+PASS new81: Home has the book you're in
+PASS new81: Edit Home opens
+PASS new81: you can choose the card
+PASS new81: the other card is there
+PASS new81: your reading is on top of Settings
+PASS new81: it opens Statistics
+PASS new81: Statistics starts with the week
+PASS new81: the manga reader's page
+PASS new81: another way can be picked
+PASS new81: long strip
+PASS new81: the settings go with it
+PASS new81: a page of its own
+PASS new81: novels have a sample
+PASS new81: colors, without buttons that do nothing
+PASS new81: a color can be picked
