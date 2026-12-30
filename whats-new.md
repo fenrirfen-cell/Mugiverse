@@ -2,7 +2,7 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build. Keep it to at most 4 short points (only the first 4 are shown).
 
-- Every cover has a tag now, also Reading and Not started, in the bottom left corner. Colored ones are worth a look, the rest is quiet glass
-- The bottom bar is clear glass. Choose how clear in Settings, Library & Reader, Appearance & layout
-- The top of Home, AniList and every source goes away while you scroll down. Pull down to refresh them
-- Fixed: the tab row stays where it is when you tap a source, and no more empty screen at the end of the Library
+- Statistics, all new: your week, a calendar, most-read books, genres and milestones. Find it on top of Settings
+- Home can show the book you're in or your week in covers. Choose it in Edit Home
+- Every settings page has a new look. The manga reader shows how each way of reading moves, the novel reader shows your text
+- Themes work again: pick your color in Settings, Library & Reader, Appearance & layout

@@ -2770,6 +2770,61 @@ def new81_checks(f):
     if "Harbor Novels" not in words():
         tap_text("Manga", exact=True); time.sleep(4)
     shot(f, "e01_home_empty")
+    if os.environ.get("MUGI_ONLY") == "set86":
+        w, h = size()
+        def go(*names):
+            for n in names:
+                for _ in range(4):
+                    if tap_text(n, exact=True): break
+                    adb(f"shell input swipe {w//2} {int(h*0.72)} {w//2} {int(h*0.40)} 700"); time.sleep(2)
+                time.sleep(3)
+        def down(n=1):
+            for _ in range(n): adb(f"shell input swipe {w//2} {int(h*0.75)} {w//2} {int(h*0.27)} 900"); time.sleep(2.5)
+        # a source's books on the phone first, then a few weeks of made-up reading
+        # "Together" puts books of every source on Home, which also puts them in the phone's own list
+        top_menu(); tap_text("Edit Home", exact=True); time.sleep(3); tap_text("Together", exact=True); time.sleep(1); tap_text("Done", exact=True)
+        def count(): return (adb(f"shell sqlite3 /data/data/{PKG}/databases/tachiyomi.db 'select count(*) from mangas'") or "").strip()
+        for k in range(10):
+            time.sleep(6); n = count(); print("books on the phone:", n, flush=True)
+            if n.isdigit() and int(n) >= 9: break
+            if k == 4: left(); tap_text("Lantern Reads", exact=True)
+        shot(f, "e02_together")
+        adb(f"shell am force-stop {PKG}")
+        def here(page):
+            """Never lost: back to a page of the island, whatever went wrong before."""
+            for _ in range(4):
+                if on_island(): break
+                if PKG not in (adb("shell dumpsys activity activities | grep -m1 -i resumedactivity") or ""): break
+                back(); time.sleep(2)
+            if not on_island(): restart()
+            island(page); time.sleep(4); adb(f"shell input swipe {w//2} {int(h*0.35)} {w//2} {int(h*0.8)} 300"); time.sleep(2)
+        now = int(time.time() * 1000); day = 86400000
+        q = "update mangas set favorite=1, date_added=1700000000000 where _id in (select _id from mangas limit 9);"
+        q += ("insert into chapters(manga_id,url,name,read,bookmark,last_page_read,chapter_number,source_order,date_fetch,date_upload) "
+              "with recursive c(n) as (select 1 union all select n+1 from c where n<12) select m._id,'/m86/'||m._id||'/'||c.n,'Chapter '||c.n,c.n<=8,0,0,c.n,c.n,1700000000000,1700000000000 from mangas m, c where m.favorite=1;")
+        q += (f"insert into history(chapter_id,last_read,time_read) select _id, {now} - 3600000 - (abs(random()) % 26) * {day}/2 - (abs(random()) % 5) * 1500000, (6 + abs(random()) % 40) * 60000 from chapters where url like '/m86/%' and read=1;")
+        open("/tmp/m86.sh", "w").write(f'sqlite3 /data/data/$1/databases/tachiyomi.db "{q}"\n')
+        adb("push /tmp/m86.sh /data/local/tmp/m86.sh"); print("seed", adb(f"shell sh /data/local/tmp/m86.sh {PKG}"), adb(f"shell sqlite3 /data/data/{PKG}/databases/tachiyomi.db 'select count(*) from history'"), flush=True); restart()
+        island("Home"); time.sleep(10); shot(f, "s01_home_keep"); ok("Keep reading" in words() and "Continue" in words(), "Home has the book you're in"); print("home", words()[:400], flush=True)
+        ok(top_menu() and tap_text("Edit Home", exact=True), "Edit Home opens"); time.sleep(3); shot(f, "s02_edit_home"); ok(tap_text("Your week", exact=True), "you can choose the card"); time.sleep(1); tap_text("Done", exact=True); time.sleep(5); shot(f, "s03_home_week"); ok("Keep reading" not in words(), "the other card is there")
+        top_menu(); tap_text("Edit Home", exact=True); time.sleep(3); tap_text("Keep reading", exact=True); time.sleep(1); tap_text("Done", exact=True); time.sleep(3)
+        island("Settings"); time.sleep(5); shot(f, "s04_settings"); ok("See all your statistics" in words(), "your reading is on top of Settings")
+        ok(tap_text("See all your statistics", exact=True), "it opens Statistics"); time.sleep(6); shot(f, "s05_stats"); ok("read this week" in words(), "Statistics starts with the week")
+        tap_text("Month", exact=True); time.sleep(2); shot(f, "s05b_month"); tap_text("Year", exact=True); time.sleep(2); shot(f, "s05c_year"); tap_text("Week", exact=True); time.sleep(1)
+        for k in range(5): down(); shot(f, f"s06_stats_{k}"); print("stats", k, words()[:300], flush=True)
+        here("Settings")
+        go("Library & Reader"); shot(f, "s07_group"); go("Manga reader"); time.sleep(2); shot(f, "s08_manga"); ok("How you read" in words() and "Every way of reading" in words() or "For this way of reading" in words(), "the manga reader's page")
+        ok(tap_text("Vertical", exact=True), "another way can be picked"); time.sleep(2); shot(f, "s09_manga_vertical"); adb(f"shell input swipe {int(w*0.8)} {int(h*0.5)} {int(w*0.2)} {int(h*0.5)} 500"); time.sleep(1)
+        ok(tap_text("Long strip", exact=True), "long strip"); time.sleep(3); shot(f, "s10_manga_strip"); ok("Side padding" in words() or "All long strip settings" in words(), "the settings go with it")
+        down(2); shot(f, "s11_manga_down"); go("Screen"); shot(f, "s12_manga_screen"); ok("Fullscreen" in words(), "a page of its own"); back(); time.sleep(2)
+        here("Settings"); go("Library & Reader", "Novel reader"); time.sleep(2); shot(f, "s13_novel"); ok("The lantern swayed once" in words(), "novels have a sample"); tap_text("Sepia", exact=True); time.sleep(2); shot(f, "s14_novel_sepia"); down(); shot(f, "s15_novel_down"); down(); shot(f, "s15b_novel_down")
+        go("Read aloud"); shot(f, "s16_aloud"); here("Settings")
+        go("Library & Reader", "Appearance & layout"); time.sleep(2); shot(f, "s17_colors"); ok("Your color" in words() and "Light" not in texts(), "colors, without buttons that do nothing")
+        ok(tap_text("Green Apple", exact=True) or tap_text("Catppuccin", exact=True), "a color can be picked"); time.sleep(3); shot(f, "s18_color_picked"); down(); shot(f, "s19_colors_down"); go("Date format"); shot(f, "s20_dialog"); back(); here("Settings")
+        go("Library & Reader", "Library"); time.sleep(2); shot(f, "s21_library"); down(); shot(f, "s22_library_down")
+        for group, page, pic in (("Privacy & Security", "App lock & security", "s23_security"), ("Sources & Tracking", "Browse & extensions", "s24_browse"), ("Data & App", "Manga downloads", "s25_downloads"), ("Data & App", "Storage & backup", "s26_data"), ("Data & App", "Advanced", "s27_advanced")):
+            here("Settings"); go(group, page); time.sleep(2); shot(f, pic); down(); shot(f, pic + "_down")
+        here("Home"); time.sleep(6); shot(f, "s28_home_color"); island("Library"); time.sleep(5); tap_text("No thanks", exact=True); time.sleep(1); shot(f, "s29_library_color"); return
     if os.environ.get("MUGI_ONLY") == "top84":
         # only: the header, with slow drags that stay on the screen (fast ones get lost on this phone)
         def drag(a, b, ms=1200):
@@ -3790,9 +3845,9 @@ def run(tag):
     tap_text("Home", exact=True)
     time.sleep(15)
     shot(f, "01_watch_home")
-    if os.environ.get("MUGI_ONLY") in ("new80", "src80", "new81", "logo82", "tab83", "top84"):
+    if os.environ.get("MUGI_ONLY") in ("new80", "src80", "new81", "logo82", "tab83", "top84", "set86"):
         try:
-            {"src80": src80_checks, "new81": new81_checks, "logo82": logo82_checks, "tab83": new81_checks, "top84": new81_checks}.get(os.environ["MUGI_ONLY"], new80_checks)(f)
+            {"src80": src80_checks, "new81": new81_checks, "logo82": logo82_checks, "tab83": new81_checks, "top84": new81_checks, "set86": new81_checks}.get(os.environ["MUGI_ONLY"], new80_checks)(f)
         except Exception as e:
             flog(False, f"new80 stopped: {e}")
         open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
