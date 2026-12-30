@@ -1,0 +1,20 @@
+PASS new81: the style button is there
+PASS new81: five styles to pick from
+PASS new81: 3D can be picked
+PASS new81: the info card is under the covers
+PASS new81: the style button is there
+PASS new81: Poster can be picked
+PASS new81: the style button is there
+PASS new81: List can be picked
+PASS new81: the list is there
+PASS new81: the style button is there
+PASS new81: Spines can be picked
+PASS new81: the style button is there
+PASS new81: Card can be picked
+PASS new81: the style button is there
+PASS new81: Spines can be picked
+PASS new81: the style button is there
+PASS new81: Poster can be picked
+PASS new81: the style button is there
+PASS new81: List can be picked
+FAIL new81: a source's page shows its rows
