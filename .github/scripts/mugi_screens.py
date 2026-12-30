@@ -2873,6 +2873,10 @@ def new81_checks(f):
     rows = [("Hidden Kite", 2, 1), ("Copper Clock", 1, 1), ("Last Parade", 1, 0)]
     q = "".join(f"update mangas set favorite=1, status={st}, date_added=1700000000000 where _id=(select min(_id) from mangas where title='{t}');"
                 f"insert into chapters(manga_id,url,name,read,bookmark,last_page_read,chapter_number,source_order,date_fetch,date_upload) select min(_id),'/m83/'||_id,'Chapter 1',{r},0,0,1,0,1700000000000,1700000000000 from mangas where title='{t}';" for t, st, r in rows)
+    # beta 85: books you're in the middle of (one of two chapters read)
+    for n, r in ((1, 1), (2, 0)):
+        q += (f"insert into chapters(manga_id,url,name,read,bookmark,last_page_read,chapter_number,source_order,date_fetch,date_upload) select _id,'/m85/'||_id||'/{n}','Chapter {n}',{r},0,0,{n},{n},1700000000000,1700000000000 "
+              f"from mangas where favorite=1 and _id%2=0 and title not in ('Hidden Kite','Copper Clock','Last Parade');")
     open("/tmp/m83.sh", "w").write(f'sqlite3 /data/data/$1/databases/tachiyomi.db "{q}"\n')
     adb(f"shell am force-stop {PKG}"); adb("push /tmp/m83.sh /data/local/tmp/m83.sh"); print(adb(f"shell sh /data/local/tmp/m83.sh {PKG}"), flush=True)
     restart(); island("Home"); time.sleep(9); shot(f, "e17c_marks_in_list")
@@ -2886,6 +2890,7 @@ def new81_checks(f):
     for n in range(2):
         w, h = size(); adb(f"shell input swipe {int(w*0.9)} {int(h*0.153)} {int(w*0.15)} {int(h*0.153)} 900"); time.sleep(3); shot(f, f"e17h_slide_{n}"); print("slid", n, tabs(), flush=True)
     ok("Finished" in w83 and "Caught up" in w83 and "Chapter 1 of 1" in w83, "the Library has the tags on the covers")
+    ok("Reading" in w83 and "Not started" in w83, "the Library says Reading and Not started")
     open("/tmp/m83b.sh", "w").write('sqlite3 /data/data/$1/databases/tachiyomi.db "update mangas set favorite=0 where title in (\'Hidden Kite\',\'Copper Clock\',\'Last Parade\');"\n')
     adb(f"shell am force-stop {PKG}"); adb("push /tmp/m83b.sh /data/local/tmp/m83b.sh"); adb(f"shell sh /data/local/tmp/m83b.sh {PKG}"); restart()
     island("Library"); time.sleep(5); shot(f, "e18_library")
