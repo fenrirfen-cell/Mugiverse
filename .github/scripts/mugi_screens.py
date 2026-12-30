@@ -2925,6 +2925,8 @@ def new81_checks(f):
             island("Library"); time.sleep(6); style("3D", "g00_3d"); swipe(0.33); shot(f, "g00b_3d_next"); swipe(0.33); shot(f, "g00c_3d_third"); ok("1 / " not in words(), "the 3D covers turn")
             island("Home"); time.sleep(10); print("row", row(), flush=True); ok(top_tap("Lantern Reads"), "the source is in the row"); time.sleep(14); shot(f, "g01_source"); ok("All" in texts(), "a source's page shows its rows")
             swipe(0.27); shot(f, "g02_next_card"); up(); shot(f, "g03_down"); up(2); shot(f, "g04_more"); down(6)
+            shot(f, "g05_back_up"); ok("Trending" in texts(), "back at the top")
+            adb(f"shell am force-stop {PKG}"); restart(); island("Home"); time.sleep(8); top_tap("Lantern Reads"); time.sleep(4); shot(f, "g05b_second_time"); ok("Latest updates" in texts(), "its rows are there again right away"); time.sleep(8)
             # hold a plugin at the right edge for four seconds, then at the left one
             y = int(h * 0.165)
             def me(n): adb(f"shell input motionevent {n}")
@@ -2936,8 +2938,8 @@ def new81_checks(f):
                     for k in range(1, 7): me(f"MOVE {was + (int(w*to) - was) * k // 6} {y}")
                     was = int(w * to); time.sleep(wait); shot(f, pic); print(pic, row(), flush=True)
                 me(f"UP {was} {y}"); time.sleep(3)
-            swipe(0.165, 400); time.sleep(2); shot(f, "g06_row_next"); print("next", row(), flush=True)
-            adb(f"shell input swipe {int(w*0.2)} {y} {int(w*0.9)} {y} 400"); time.sleep(3); first = row(); print("first", first, flush=True)
+            adb(f"shell input swipe {int(w*0.85)} {y} {int(w*0.2)} {y} 900"); time.sleep(3); shot(f, "g06_row_next"); print("next", row(), flush=True)
+            adb(f"shell input swipe {int(w*0.2)} {y} {int(w*0.9)} {y} 900"); time.sleep(3); first = row(); print("first", first, flush=True)
             hold("AniList", [(0.97, 4)], ["g07_hold_right"]); shot(f, "g07b_let_go"); now = row(); print("after", now, flush=True); ok(any(d.startswith("AniList") for d, x in now), "it's in sight after you let go")
             hold("AniList", [(0.02, 4)], ["g08_hold_left"]); shot(f, "g08b_let_go"); now = row(); print("after", now, flush=True); ok(any(d.startswith("AniList") for d, x in now) and any(d == first[1][0] for d, x in now), "and back at the start")
             if top_tap("AniList"): time.sleep(16); shot(f, "g09_anilist"); up(); shot(f, "g10_anilist_down"); down()
@@ -2949,6 +2951,26 @@ def new81_checks(f):
             ok(desc("Cards."), "the look button"); shot(f, "g12_all_covers"); desc("Covers."); shot(f, "g13_all_list"); up(); shot(f, "g13b_all_list_down"); desc("List."); down(2)
             ok(desc("Search this list"), "search"); shot(f, "g14_all_search"); tags = [t for t, d, x, y2 in nodes() if t and h * 0.15 < y2 < h * 0.5]; print("tags", tags, flush=True)
             adb("shell input text harb"); time.sleep(3); back(); time.sleep(1); shot(f, "g15_all_typed"); desc("Close search"); time.sleep(1); back(); time.sleep(3)
+            # Search: one source, everywhere, filters
+            back(); time.sleep(2); adb(f"shell am force-stop {PKG}"); restart(); island("Home"); time.sleep(8); top_tap("Lantern Reads"); time.sleep(8)
+            ok(desc("Search Lantern Reads"), "Search opens from a source"); time.sleep(5); back(); time.sleep(2); shot(f, "h01_search_open")
+            field = [(x, y2) for t, d, x, y2 in nodes() if t == "Name or tag"]
+            if field: adb(f"shell input tap {field[0][0]} {field[0][1]}"); time.sleep(2)
+            adb("shell input text har"); time.sleep(1); adb("shell input keyevent 66"); time.sleep(9); shot(f, "h02_search_cards"); ok("Read" in texts() and any("books" in t for t in texts()), "it finds books and offers Read")
+            desc("Cards."); shot(f, "h03_search_covers"); desc("Covers."); shot(f, "h04_search_list"); desc("List.")
+            ok(tap_text("Search all sources", exact=True), "Search all sources"); time.sleep(14); shot(f, "h05_search_all"); ok("Looked in" not in words(), "the search over all sources finishes")
+            ok(desc("Filters"), "filters"); shot(f, "h06_filters"); ok("Only plugins with results" in texts(), "the filter sheet"); back(); time.sleep(2)
+            tap_text("All", exact=True); time.sleep(1); at = [(x, y2) for t, d, x, y2 in nodes() if t == "Lantern Reads" and h * 0.1 < y2 < h * 0.25]
+            if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(6)
+            ok(tap_text("Read", exact=True), "Read"); time.sleep(12); shot(f, "h07_read"); back(); time.sleep(2); back(); time.sleep(2)
+            # your own Home, up and down: the page must not fall off the screen
+            adb(f"shell am force-stop {PKG}"); restart(); island("Home"); time.sleep(6); top_menu(); tap_text("Edit Home", exact=True); time.sleep(3); tap_text("Your own", exact=True); time.sleep(1); tap_text("Done", exact=True); time.sleep(5); shot(f, "h08_home_own")
+            if tap_text("Popular", exact=True): time.sleep(8); tap_text("Add to Home", exact=True); time.sleep(6)
+            for k in range(3):
+                if tap_text("Add another row", exact=True): time.sleep(3); tap_text("Just updated", exact=True); time.sleep(3); tap_text(("Harbor Novels", "Quill House", "Lantern Reads")[k], exact=True); time.sleep(7); tap_text("Add to Home", exact=True); time.sleep(6); up()
+            shot(f, "h09_home_rows"); sh("adb shell screenrecord --time-limit 40 --bit-rate 4000000 /sdcard/home87.mp4 >/dev/null 2>&1 &", timeout=5); time.sleep(1)
+            for _ in range(3): up(2); down(3)
+            time.sleep(12); adb(f"pull /sdcard/home87.mp4 {f}/home87.mp4"); shot(f, "h10_home_top"); ok("Popular" in texts(), "the first row is there at the top")
             adb(f"shell am force-stop {PKG}"); adb(f"shell sh /data/local/tmp/look.sh {PKG} PAPER"); restart(); island("Home"); time.sleep(8); top_tap("Lantern Reads"); time.sleep(12); shot(f, "g16_paper")
             tap_text("All", exact=True); time.sleep(8); shot(f, "g17_paper_all")
         if os.environ.get("MUGI_ONLY") == "plug87": plugins(lib); return
