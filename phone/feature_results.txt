@@ -1,0 +1,13 @@
+PASS new81: the style button is there
+PASS new81: five styles to pick from
+PASS new81: 3D can be picked
+PASS new81: a slow slide turns the 3D covers
+PASS new81: the app is still open: your own Home, no card
+PASS new81: Popular
+PASS new81: the app is still open: one row
+PASS new81: the app is still open: row 2
+PASS new81: the app is still open: row 3
+PASS new81: Home is there after going back to the top
+PASS new81: Home is there after going back to the top
+PASS new81: Home is there after going back to the top
+PASS new81: the app is still open: scrolling
