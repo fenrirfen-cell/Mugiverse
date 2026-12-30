@@ -143,3 +143,4 @@ Watch Party in the player: one slim bar that hides with the controls, timing pan
 83: Tags on covers in the Library, plugins and lists (Caught up, Finished, new, On a break), Finished only when the story ended (2026-12-29)
 85: Beta 84 and 85 together: a tag on every cover, clear glass bottom bar with a slider, the header goes away while you scroll, pull down to refresh, tab row and Library end fixed (2026-12-29)
 86: Every settings page as cards, manga and novel reader pages, Statistics with a calendar, your reading on top of Home and Settings, theme colors (2026-12-30)
+87: the glass look, seven themes, five Continue Reading styles, and books that find their own shelf (Dec 30)
