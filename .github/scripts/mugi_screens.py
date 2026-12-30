@@ -2770,6 +2770,25 @@ def new81_checks(f):
     if "Harbor Novels" not in words():
         tap_text("Manga", exact=True); time.sleep(4)
     shot(f, "e01_home_empty")
+    if os.environ.get("MUGI_ONLY") == "top84":
+        # only: the header, with slow drags that stay on the screen (fast ones get lost on this phone)
+        def drag(a, b, ms=1200):
+            w, h = size(); adb(f"shell input swipe {int(w*0.5)} {int(h*a)} {int(w*0.5)} {int(h*b)} {ms}"); time.sleep(3)
+        def has_top():
+            return any((d or "").startswith("Search Lantern") for t, d, x, y in nodes())
+        left(); tap_text("Lantern Reads", exact=True); time.sleep(10)
+        sh("adb shell screenrecord --time-limit 60 --bit-rate 6000000 /sdcard/top84.mp4 >/dev/null 2>&1 &", timeout=5); time.sleep(1)
+        drag(0.75, 0.55); shot(f, "k1_down"); ok(not has_top(), "the header is away after a short drag")
+        drag(0.40, 0.75); shot(f, "k2_back"); ok(has_top(), "back with a drag at the very top")
+        for _ in range(4): drag(0.75, 0.25, 700)
+        shot(f, "k3_far"); up = [(x, y) for t, d, x, y in nodes() if "top" in (d or "").lower() and y > size()[1] * 0.5]; print("up", up, flush=True)
+        for _ in range(8): drag(0.35, 0.78, 500)
+        shot(f, "k4_back_far"); ok(has_top(), "back by hand from far down")
+        for _ in range(4): drag(0.75, 0.25, 700)
+        drag(0.75, 0.70, 400); up = [(x, y) for t, d, x, y in nodes() if "top" in (d or "").lower() and y > size()[1] * 0.5]; ok(bool(up), "the up button is there")
+        if up: adb(f"shell input tap {up[0][0]} {up[0][1]}"); time.sleep(5)
+        shot(f, "k5_up_button"); ok(has_top(), "back with the up button")
+        adb(f"pull /sdcard/top84.mp4 {f}/top84.mp4"); return
     if os.environ.get("MUGI_ONLY") == "tab83":
         # only: how far the tabs go when you slide them
         for n, ms in enumerate((300, 600, 900, 900, 1500)):
@@ -3766,9 +3785,9 @@ def run(tag):
     tap_text("Home", exact=True)
     time.sleep(15)
     shot(f, "01_watch_home")
-    if os.environ.get("MUGI_ONLY") in ("new80", "src80", "new81", "logo82", "tab83"):
+    if os.environ.get("MUGI_ONLY") in ("new80", "src80", "new81", "logo82", "tab83", "top84"):
         try:
-            {"src80": src80_checks, "new81": new81_checks, "logo82": logo82_checks, "tab83": new81_checks}.get(os.environ["MUGI_ONLY"], new80_checks)(f)
+            {"src80": src80_checks, "new81": new81_checks, "logo82": logo82_checks, "tab83": new81_checks, "top84": new81_checks}.get(os.environ["MUGI_ONLY"], new80_checks)(f)
         except Exception as e:
             flog(False, f"new80 stopped: {e}")
         open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
