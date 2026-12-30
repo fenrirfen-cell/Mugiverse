@@ -1,0 +1,11 @@
+PASS new81: Settings has its rows
+PASS new81: seven themes
+PASS new81: my own picture is on
+PASS new81: one color
+PASS new81: the colors are in it
+FAIL new81: Paper can be picked
+PASS new81: Mist can be picked
+FAIL new81: Sakura can be picked
+PASS new81: Sunset can be picked
+FAIL new79: island button Library found
+FAIL new81: the Library is as it was
