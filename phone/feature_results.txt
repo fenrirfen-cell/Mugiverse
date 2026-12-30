@@ -1,0 +1,12 @@
+PASS tab83: filmed
+FAIL new81: in a source the header is away after scrolling down
+FAIL new81: the up button is there
+PASS new81: it comes back with the up button
+PASS new81: and by hand at the top
+PASS new81: on Home the header is away after scrolling down
+FAIL new81: on Home it comes back at the top
+PASS new81: the up button in the Library
+FAIL new81: the tab you tapped stays in view
+PASS new81: Island glass is in the settings
+PASS new81: the slider opens on Clear
+PASS new81: it moves
