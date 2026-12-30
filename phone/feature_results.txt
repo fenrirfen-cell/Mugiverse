@@ -1,0 +1,5 @@
+FAIL new81: the header is away after a short drag
+PASS new81: back with a drag at the very top
+FAIL new81: back by hand from far down
+FAIL new81: the up button is there
+FAIL new81: back with the up button
