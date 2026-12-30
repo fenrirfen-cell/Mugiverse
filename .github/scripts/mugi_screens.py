@@ -2770,6 +2770,83 @@ def new81_checks(f):
     if "Harbor Novels" not in words():
         tap_text("Manga", exact=True); time.sleep(4)
     shot(f, "e01_home_empty")
+    if os.environ.get("MUGI_ONLY") == "top84":
+        # only: the header, with slow drags that stay on the screen (fast ones get lost on this phone)
+        def drag(a, b, ms=1200):
+            w, h = size(); adb(f"shell input swipe {int(w*0.5)} {int(h*a)} {int(w*0.5)} {int(h*b)} {ms}"); time.sleep(3)
+        def has_top():
+            return any((d or "").startswith("Search Lantern") for t, d, x, y in nodes())
+        left(); tap_text("Lantern Reads", exact=True); time.sleep(10)
+        sh("adb shell screenrecord --time-limit 60 --bit-rate 6000000 /sdcard/top84.mp4 >/dev/null 2>&1 &", timeout=5); time.sleep(1)
+        drag(0.75, 0.55); shot(f, "k1_down"); ok(not has_top(), "the header is away after a short drag")
+        drag(0.40, 0.75); shot(f, "k2_back"); ok(has_top(), "back with a drag at the very top")
+        for _ in range(4): drag(0.75, 0.25, 700)
+        shot(f, "k3_far"); up = [(x, y) for t, d, x, y in nodes() if "top" in (d or "").lower() and y > size()[1] * 0.5]; print("up", up, flush=True)
+        for _ in range(8): drag(0.35, 0.78, 500)
+        shot(f, "k4_back_far"); ok(has_top(), "back by hand from far down")
+        for _ in range(4): drag(0.75, 0.25, 700)
+        drag(0.75, 0.70, 400); up = [(x, y) for t, d, x, y in nodes() if "top" in (d or "").lower() and y > size()[1] * 0.5]; ok(bool(up), "the up button is there")
+        if up: adb(f"shell input tap {up[0][0]} {up[0][1]}"); time.sleep(5)
+        shot(f, "k5_up_button"); ok(has_top(), "back with the up button")
+        adb(f"pull /sdcard/top84.mp4 {f}/top84.mp4"); return
+    if os.environ.get("MUGI_ONLY") == "tab83":
+        # only: how far the tabs go when you slide them
+        for n, ms in enumerate((300, 600, 900, 900, 1500)):
+            w, h = size(); left(); print("before", tabs(), flush=True)
+            sh(f"adb shell screenrecord --time-limit 7 --bit-rate 8000000 /sdcard/t{n}.mp4 >/dev/null 2>&1 &", timeout=5); time.sleep(1.5)
+            adb(f"shell input swipe {int(w*0.9)} {int(h*0.153)} {int(w*0.15)} {int(h*0.153)} {ms}"); time.sleep(8)
+            adb(f"pull /sdcard/t{n}.mp4 {f}/t{n}.mp4"); shot(f, f"t{n}_{ms}"); print("after", ms, tabs(), flush=True)
+        flog(True, "tab83: filmed")
+        # the header goes away while you scroll down and comes back at the top (a source, then Home)
+        def top_words():
+            h = size()[1]; return [t for t, d, x, y in nodes() if t and y < h * 0.2]
+        def up_button():
+            for t, d, x, y in nodes():
+                if "top" in (d or "").lower() and y > size()[1] * 0.5:
+                    adb(f"shell input tap {x} {y}"); time.sleep(4); return True
+            return False
+        left()
+        if tap_text("Lantern Reads", exact=True):
+            time.sleep(10); shot(f, "h1_source_top"); scroll(700); time.sleep(2); shot(f, "h2_source_down"); print("top now", top_words(), flush=True)
+            ok("Lantern Reads" not in top_words(), "in a source the header is away after scrolling down")
+            scroll(1200); scroll(1200); scroll(1200); time.sleep(2); shot(f, "h3_source_far"); ok(up_button(), "the up button is there"); shot(f, "h4_source_back")
+            ok("Lantern Reads" in top_words(), "it comes back with the up button")
+            scroll(700); scroll(-2500); scroll(-2500); time.sleep(2); shot(f, "h5_source_by_hand"); ok("Lantern Reads" in top_words(), "and by hand at the top"); home_tab()
+        top_menu(); tap_text("Edit Home", exact=True); time.sleep(3); tap_text("Together", exact=True); time.sleep(1); tap_text("Done", exact=True); time.sleep(14)
+        shot(f, "h6_home_top"); scroll(700); time.sleep(2); shot(f, "h7_home_down"); ok("Novels" not in top_words(), "on Home the header is away after scrolling down")
+        scroll(-2500); scroll(-2500); time.sleep(2); shot(f, "h8_home_back"); ok("Novels" in top_words(), "on Home it comes back at the top")
+        # a long Library: its end, and the way up
+        open("/tmp/m84.sh", "w").write('sqlite3 /data/data/$1/databases/tachiyomi.db "update mangas set favorite=1, date_added=1700000000000 where _id in (select _id from mangas limit 40);"\n')
+        adb(f"shell am force-stop {PKG}"); adb("push /tmp/m84.sh /data/local/tmp/m84.sh"); print(adb(f"shell sh /data/local/tmp/m84.sh {PKG}"), flush=True); restart()
+        island("Library"); time.sleep(6); tap_text("No thanks", exact=True); time.sleep(2); shot(f, "h9_library")
+        for _ in range(9): scroll(1500)
+        time.sleep(3); shot(f, "h9_library_end")
+        sh(f"adb shell screenrecord --time-limit 9 --bit-rate 8000000 /sdcard/up.mp4 >/dev/null 2>&1 &", timeout=5); time.sleep(1)
+        ok(up_button(), "the up button in the Library"); time.sleep(8); adb(f"pull /sdcard/up.mp4 {f}/up.mp4"); shot(f, "h9_library_up")
+        # pull down: a source, then Home
+        w, h = size(); island("Home"); time.sleep(5); left()
+        for name, where in (("h10_pull_home", None), ("h11_pull_source", "Lantern Reads")):
+            if where: tap_text(where, exact=True); time.sleep(9)
+            before = len(sites.ASKED) if hasattr(sites, "ASKED") else 0
+            sh(f"adb shell screenrecord --time-limit 8 --bit-rate 8000000 /sdcard/{name}.mp4 >/dev/null 2>&1 &", timeout=5); time.sleep(1)
+            adb(f"shell input swipe {w//2} {int(h*0.35)} {w//2} {int(h*0.8)} 700"); time.sleep(9); adb(f"pull /sdcard/{name}.mp4 {f}/{name}.mp4"); shot(f, name)
+            print(name, words()[:200], "asked", (len(sites.ASKED) - before) if hasattr(sites, "ASKED") else "?", flush=True)
+        # tapping a tab further along: the row stays, and the picked tab is in view
+        adb(f"shell input swipe {int(w*0.9)} {int(h*0.153)} {int(w*0.1)} {int(h*0.153)} 1200"); time.sleep(3); print("slid", tabs(), flush=True); shot(f, "h11b_slid")
+        if tap_text("Quill House", exact=True):
+            time.sleep(6); t9 = tabs(); print("after the tap", t9, flush=True); shot(f, "h11c_tapped"); ok(any(n == "Quill House" and y > h * 0.13 for n, (x, y) in t9), "the tab you tapped stays in view")
+        left(); home_tab()
+        # the glass slider
+        island("Settings"); time.sleep(4); shot(f, "h12_settings"); tap_text("Library & Reader", exact=True); time.sleep(3)
+        if not tap_text("Appearance & layout", exact=True): scroll(700); tap_text("Appearance & layout", exact=True)
+        time.sleep(4); 
+        if "Island glass" not in words(): scroll(900); time.sleep(1)
+        shot(f, "h13_appearance"); ok(tap_text("Island glass", exact=True), "Island glass is in the settings"); time.sleep(4); shot(f, "h14_glass_clear"); ok("Clear" in words() and "Done" in words(), "the slider opens on Clear")
+        ys = [y for t, d, x, y in nodes() if t == "Crystal clear"]
+        y = (ys[-1] if ys else int(h*0.8)) - 60
+        for part, pic in ((0.95, "crystal"), (0.42, "frosted"), (0.05, "dark")):
+            adb(f"shell input tap {int(w*part)} {y}"); time.sleep(2); shot(f, f"h15_{pic}"); print(pic, words()[:200], flush=True)
+        ok("Dark" in words(), "it moves"); return
     ok("Make it yours" in words(), "Home starts empty for new people")
     if tap_text("Popular", exact=True):
         time.sleep(9); shot(f, "e02_quick_row"); ok("This is your row" in words(), "one tap shows the row first")
@@ -2815,6 +2892,10 @@ def new81_checks(f):
     rows = [("Hidden Kite", 2, 1), ("Copper Clock", 1, 1), ("Last Parade", 1, 0)]
     q = "".join(f"update mangas set favorite=1, status={st}, date_added=1700000000000 where _id=(select min(_id) from mangas where title='{t}');"
                 f"insert into chapters(manga_id,url,name,read,bookmark,last_page_read,chapter_number,source_order,date_fetch,date_upload) select min(_id),'/m83/'||_id,'Chapter 1',{r},0,0,1,0,1700000000000,1700000000000 from mangas where title='{t}';" for t, st, r in rows)
+    # beta 85: books you're in the middle of (one of two chapters read)
+    for n, r in ((1, 1), (2, 0)):
+        q += (f"insert into chapters(manga_id,url,name,read,bookmark,last_page_read,chapter_number,source_order,date_fetch,date_upload) select _id,'/m85/'||_id||'/{n}','Chapter {n}',{r},0,0,{n},{n},1700000000000,1700000000000 "
+              f"from mangas where favorite=1 and _id%2=0 and title not in ('Hidden Kite','Copper Clock','Last Parade');")
     open("/tmp/m83.sh", "w").write(f'sqlite3 /data/data/$1/databases/tachiyomi.db "{q}"\n')
     adb(f"shell am force-stop {PKG}"); adb("push /tmp/m83.sh /data/local/tmp/m83.sh"); print(adb(f"shell sh /data/local/tmp/m83.sh {PKG}"), flush=True)
     restart(); island("Home"); time.sleep(9); shot(f, "e17c_marks_in_list")
@@ -2828,6 +2909,7 @@ def new81_checks(f):
     for n in range(2):
         w, h = size(); adb(f"shell input swipe {int(w*0.9)} {int(h*0.153)} {int(w*0.15)} {int(h*0.153)} 900"); time.sleep(3); shot(f, f"e17h_slide_{n}"); print("slid", n, tabs(), flush=True)
     ok("Finished" in w83 and "Caught up" in w83 and "Chapter 1 of 1" in w83, "the Library has the tags on the covers")
+    ok("Reading" in w83 and "Not started" in w83, "the Library says Reading and Not started")
     open("/tmp/m83b.sh", "w").write('sqlite3 /data/data/$1/databases/tachiyomi.db "update mangas set favorite=0 where title in (\'Hidden Kite\',\'Copper Clock\',\'Last Parade\');"\n')
     adb(f"shell am force-stop {PKG}"); adb("push /tmp/m83b.sh /data/local/tmp/m83b.sh"); adb(f"shell sh /data/local/tmp/m83b.sh {PKG}"); restart()
     island("Library"); time.sleep(5); shot(f, "e18_library")
@@ -3708,9 +3790,9 @@ def run(tag):
     tap_text("Home", exact=True)
     time.sleep(15)
     shot(f, "01_watch_home")
-    if os.environ.get("MUGI_ONLY") in ("new80", "src80", "new81", "logo82"):
+    if os.environ.get("MUGI_ONLY") in ("new80", "src80", "new81", "logo82", "tab83", "top84"):
         try:
-            {"src80": src80_checks, "new81": new81_checks, "logo82": logo82_checks}.get(os.environ["MUGI_ONLY"], new80_checks)(f)
+            {"src80": src80_checks, "new81": new81_checks, "logo82": logo82_checks, "tab83": new81_checks, "top84": new81_checks}.get(os.environ["MUGI_ONLY"], new80_checks)(f)
         except Exception as e:
             flog(False, f"new80 stopped: {e}")
         open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
