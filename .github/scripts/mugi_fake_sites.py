@@ -1,6 +1,8 @@
 """Three made-up novel sites for the test phone (http://10.0.2.2:PORT), each with its own plugin: rows on the front page,
 a page that can't be read, and one with only two rows. Books, covers and words are invented; three well-known names are
 there so AniList has something to answer."""
+import time
+import os
 import functools, json, struct, threading, zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -56,6 +58,9 @@ def server(site, port):
             pass
 
         def do_GET(self):
+            # a site that takes its time, and when each question came: are a page's rows asked for together?
+            if "/api/" in self.path and os.environ.get("MUGI_ONLY", "").startswith("home90"):
+                print("ASK", round(time.time() - T0, 2), port, self.path, flush=True); time.sleep(2)
             if site in DOWN:
                 self.close_connection = True
                 self.connection.close()
@@ -85,6 +90,7 @@ def server(site, port):
     threading.Thread(target=s.serve_forever, daemon=True).start()
 
 
+T0 = time.time()
 SITES = [("a", "Harbor Novels", 8761), ("b", "Quill House", 8762), ("c", "Lantern Reads", 8763)]
 
 
