@@ -1,0 +1,19 @@
+PASS new81: More for Home
+PASS new81: Download queue
+PASS new81: the app is still open: Downloads
+PASS new81: the app is still open: the bar
+PASS new81: the app is still open: Home
+PASS new81: picks for you on Home
+PASS new81: holding a name opens its menu
+PASS new81: holding a pick
+PASS new81: Change this page
+PASS new81: back closes it
+PASS new81: the app is still open: Change this page
+PASS new81: More for Home
+PASS new81: the app is still open: Friends
+PASS new81: a source's page
+PASS new81: the app is still open: a source
+PASS new81: More for Home
+PASS new81: More for Home
+PASS new81: More for Home
+PASS new81: the app is still open: the end
