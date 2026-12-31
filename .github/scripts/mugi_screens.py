@@ -2877,9 +2877,15 @@ def new81_checks(f):
             adb(f"shell am force-stop {PKG}"); print(adb(f"shell sh /data/local/tmp/look.sh {PKG} {name}"), flush=True); restart(); lib(9); shot(f, f"b_{name.lower()}")
             if name == "PAPER": tap_text("Title A–Z", exact=True) or tap_text("Date added", exact=True); time.sleep(3); shot(f, "b_paper_sort"); back(); time.sleep(2); lib(3); island("Library"); time.sleep(3); shot(f, "b_paper_dial"); island("Library")
         return
-    if os.environ.get("MUGI_ONLY") in ("style87", "plug87", "last87", "fin87", "sort87"):
+    if os.environ.get("MUGI_ONLY") in ("style87", "plug87", "last87", "fin87", "sort87", "home88"):
         w, h = size()
-        top_menu(); tap_text("Edit Home", exact=True); time.sleep(3); tap_text("Together", exact=True); time.sleep(1); tap_text("Done", exact=True)
+        def together(name="Together"):
+            top_menu(); tap_text("Change this page", exact=True); time.sleep(3)
+            for _ in range(5):
+                if "More for Home" in texts(): break
+                adb(f"shell input swipe {int(w*0.5)} {int(h*0.75)} {int(w*0.5)} {int(h*0.4)} 700"); time.sleep(2)
+            ok(tap_text("More for Home", exact=True), "More for Home"); time.sleep(3); tap_text(name, exact=True); time.sleep(1); tap_text("Done", exact=True); time.sleep(2); tap_text("Done", exact=True); time.sleep(2)
+        together()
         for k in range(10):
             time.sleep(6); n = (adb(f"shell sqlite3 /data/data/{PKG}/databases/tachiyomi.db 'select count(*) from mangas'") or "").strip(); print("books on the phone:", n, flush=True)
             if n.isdigit() and int(n) >= 9: break
@@ -2961,6 +2967,55 @@ def new81_checks(f):
                         if on_island(): break
                         back()
                 print("CRASH", adb("logcat -b crash -d")[-3000:], flush=True); return
+            if os.environ.get("MUGI_ONLY") == "home88":
+                adb("logcat -b crash -c"); island("Home"); time.sleep(25); shot(f, "m01_home"); print("home", words()[:600], flush=True); alive("Home")
+                ok("For you" in texts(), "picks for you on Home")
+                for k in range(6): slide(0.5, 0.75, 0.5, 0.3); shot(f, f"m02_down_{k}")
+                print("seen", words()[:600], flush=True); down(7)
+                at = [(x, y) for t, d, x, y in nodes() if t == "For you" and y < h * 0.8]
+                if at:
+                    adb(f"shell input swipe {at[0][0]} {at[0][1]} {at[0][0]} {at[0][1]} 900"); time.sleep(3); shot(f, "m03_row_menu"); ok("Hide this row" in texts() and "Move down" in texts(), "holding a name opens its menu")
+                    tap_text("How it looks", exact=True); time.sleep(2); shot(f, "m03b_looks"); back(); time.sleep(2)
+                    x, y = int(w * 0.35), at[0][1] + int(h * 0.09); adb(f"shell input swipe {x} {y} {x} {y} 900"); time.sleep(3); shot(f, "m04_hold_book"); ok("Not for me" in texts(), "holding a pick"); tap_text("Not for me", exact=True); time.sleep(3); shot(f, "m05_after_no")
+                    adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(9); shot(f, "m06_all_picks"); back(); time.sleep(3)
+                top_menu(); shot(f, "m07_menu"); ok(tap_text("Change this page", exact=True), "Change this page"); time.sleep(4); shot(f, "m08_change")
+                sw = [(x, y) for t, d, x, y in nodes() if x > w * 0.8 and h * 0.15 < y < h * 0.85]; print("switches", sw, flush=True)
+                if len(sw) > 1: adb(f"shell input tap {sw[1][0]} {sw[1][1]}"); time.sleep(2); shot(f, "m09_one_off")
+                for _ in range(3): slide(0.5, 0.75, 0.5, 0.35)
+                shot(f, "m10_themes"); back(); time.sleep(3); shot(f, "m11_undone"); alive("Change this page")
+                ok(top_tap("Lantern Reads"), "a source's page"); time.sleep(20); shot(f, "n01_source")
+                for k in range(6): slide(0.5, 0.75, 0.5, 0.3); shot(f, f"n02_down_{k}")
+                def genres(): return next(((x, y) for t, d, x, y in nodes() if (t or "").startswith("Genres")), None)
+                g = genres()
+                for _ in range(8):
+                    if g and h * 0.15 < g[1] < h * 0.6: break
+                    slide(0.5, 0.35, 0.5, 0.65); g = genres()
+                ok(bool(g), "Genres is on the page"); shot(f, "n03_genres")
+                if g:
+                    y = g[1] + int(h * 0.055)
+                    adb(f"shell input tap {int(w*0.62)} {y}"); time.sleep(6); shot(f, "n04_picked"); adb(f"shell input tap {int(w*0.85)} {y}"); time.sleep(6); shot(f, "n05_two")
+                    slide(0.8, y / h, 0.2, y / h); shot(f, "n06_next_four")
+                    at = [(x, y2) for t, d, x, y2 in nodes() if d == "Find a genre"]; ok(bool(at), "search in the title")
+                    if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(2); adb("shell input text a"); time.sleep(3); shot(f, "n07_find"); back(); time.sleep(1); back(); time.sleep(2)
+                down(8); swipe(0.33); swipe(0.33); shot(f, "n08_swiped"); top_menu(); tap_text("Change this page", exact=True); time.sleep(4); shot(f, "n09_change"); tap_text("Done", exact=True); time.sleep(2); alive("a source")
+                for name in ("Harbor Novels", "Quill House"):
+                    if top_tap(name): time.sleep(15); shot(f, f"n10_{name[:4]}"); slide(0.5, 0.75, 0.5, 0.3); shot(f, f"n11_{name[:4]}")
+                # the other parts
+                island("Library"); time.sleep(6); top_menu(); shot(f, "p01_library_menu"); ok(tap_text("Change this page", exact=True), "Change this page in the Library"); time.sleep(4); shot(f, "p02_library_change")
+                for k, n in enumerate(("Covers", "Theme")): tap_text(n, exact=True); time.sleep(3); shot(f, f"p03_library_{k}")
+                back(); time.sleep(3); shot(f, "p04_library_after"); island("Updates"); time.sleep(6); shot(f, "p05_updates"); top_menu(); shot(f, "p06_updates_menu")
+                if tap_text("Change this page", exact=True): time.sleep(4); shot(f, "p07_updates_change"); back(); time.sleep(2)
+                top_menu()
+                if tap_text("Downloads", exact=True): time.sleep(5); shot(f, "p08_downloads"); alive("Downloads"); back(); time.sleep(2)
+                else: back(); time.sleep(1)
+                island("Home"); time.sleep(5); at = [(x, y) for t, d, x, y in nodes() if d == "Friends"]
+                if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(8); shot(f, "p09_friends"); alive("Friends"); back(); time.sleep(3)
+                for name in ("PAPER", "SAKURA"):
+                    adb(f"shell am force-stop {PKG}"); adb(f"shell sh /data/local/tmp/look.sh {PKG} {name}"); restart(); island("Home"); time.sleep(14); shot(f, f"o01_{name.lower()}"); slide(0.5, 0.75, 0.5, 0.3); shot(f, f"o02_{name.lower()}")
+                island("Updates"); time.sleep(5); shot(f, "o02b_updates_light"); island("Home"); time.sleep(4)
+                top_menu(); tap_text("Change this page", exact=True); time.sleep(4); shot(f, "o03_change_light"); tap_text("Done", exact=True); time.sleep(2)
+                together("By source"); time.sleep(12); shot(f, "o04_by_source"); together("Your own"); time.sleep(4); shot(f, "o05_own"); alive("the end")
+                print("CRASH", adb("logcat -b crash -d")[-6000:], flush=True); return
             if os.environ.get("MUGI_ONLY") == "fin87":
                 adb("logcat -b crash -c"); island("Library"); time.sleep(6); style("3D", "j00_3d")
                 slide(0.7, 0.33, 0.25, 0.33); shot(f, "j01_3d_slid"); ok("2 / " in words() or "3 / " in words(), "a slow slide turns the 3D covers")
@@ -3037,7 +3092,7 @@ def new81_checks(f):
             adb(f"shell am force-stop {PKG}"); adb(f"shell sh /data/local/tmp/look.sh {PKG} BOOK"); restart(); island("Settings"); time.sleep(7); shot(f, "i03_settings"); ok("Your books" in texts() or "Library & Reader" in texts(), "Settings opens")
             tap_text("Library & Reader", exact=True); time.sleep(4); tap_text("Appearance & layout", exact=True); time.sleep(5); shot(f, "i04_themes"); ok("Sakura" in texts(), "the themes are there"); back(); time.sleep(2); back(); time.sleep(2)
             island("Library"); time.sleep(6); shot(f, "i05_library"); island("Home"); time.sleep(8); top_tap("Lantern Reads"); time.sleep(8); shot(f, "i06_source_after")
-        if os.environ.get("MUGI_ONLY") in ("plug87", "last87", "fin87", "sort87"): plugins(lib); return
+        if os.environ.get("MUGI_ONLY") in ("plug87", "last87", "fin87", "sort87", "home88"): plugins(lib); return
         style("3D", "c03_3d"); ok("You're on" in words() and "Preview" in words(), "the info card is under the covers"); swipe(0.33); shot(f, "c04_3d_next"); swipe(0.33); shot(f, "c04b_3d_third")
         style("Poster", "c05_poster"); swipe(0.33); shot(f, "c06_poster_next")
         style("List", "c07_list"); ok("Continue Reading" in words(), "the list is there")
@@ -4113,9 +4168,9 @@ def run(tag):
     tap_text("Home", exact=True)
     time.sleep(15)
     shot(f, "01_watch_home")
-    if os.environ.get("MUGI_ONLY") in ("new80", "src80", "new81", "logo82", "tab83", "top84", "set86", "glass87", "style87", "plug87", "last87", "fin87", "sort87", "set87"):
+    if os.environ.get("MUGI_ONLY") in ("new80", "src80", "new81", "logo82", "tab83", "top84", "set86", "glass87", "style87", "plug87", "last87", "fin87", "sort87", "home88", "set87"):
         try:
-            {"src80": src80_checks, "new81": new81_checks, "logo82": logo82_checks, "tab83": new81_checks, "top84": new81_checks, "set86": new81_checks, "glass87": new81_checks, "style87": new81_checks, "plug87": new81_checks, "last87": new81_checks, "fin87": new81_checks, "sort87": new81_checks, "set87": new81_checks}.get(os.environ["MUGI_ONLY"], new80_checks)(f)
+            {"src80": src80_checks, "new81": new81_checks, "logo82": logo82_checks, "tab83": new81_checks, "top84": new81_checks, "set86": new81_checks, "glass87": new81_checks, "style87": new81_checks, "plug87": new81_checks, "last87": new81_checks, "fin87": new81_checks, "sort87": new81_checks, "home88": new81_checks, "set87": new81_checks}.get(os.environ["MUGI_ONLY"], new80_checks)(f)
         except Exception as e:
             flog(False, f"new80 stopped: {e}")
         open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
