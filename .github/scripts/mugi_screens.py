@@ -3035,7 +3035,7 @@ def new81_checks(f):
                     if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(wait)
                     return bool(at)
                 def head(look, theme="BOOK"): adb(f"shell am force-stop {PKG}"); print("head", adb(f"shell sh /data/local/tmp/head.sh {PKG} {look}"), adb(f"shell sh /data/local/tmp/look.sh {PKG} {theme}")[:0], flush=True); restart(); time.sleep(6)
-                island("Home"); time.sleep(14); shot(f, "a0_glass_home"); alive("Home"); ok(there("Manga") and there("Novels"), "both words are there")
+                island("Home"); time.sleep(6); press("Novels", 10); shot(f, "a0_glass_home"); alive("Home"); ok(there("Manga") and there("Novels"), "both words are there")
                 ok(press("Lantern Reads", 12), "a plugin opens"); shot(f, "a1_glass_plugin"); ok(there("Manga") and there("Novels"), "both words with a plugin open")
                 ok(press("Manga", 10), "to Manga, with a plugin open"); shot(f, "a2_manga"); alive("the other side"); ok(press("Novels", 9), "back to Novels"); shot(f, "a3_back"); ok("Trending" in texts(), "the plugin that was open is open again")
                 top_menu(); shot(f, "a4_menu"); ok(tap_text("Change this page", exact=True), "Change this page"); time.sleep(4)
@@ -3053,7 +3053,9 @@ def new81_checks(f):
                 adb(f"shell input swipe {int(w*0.85)} {Y if at else int(h*0.17)} {int(w*0.3)} {Y if at else int(h*0.17)} 600"); time.sleep(3); shot(f, "b6_round_next")
                 head("BOOK"); shot(f, "c0_book_home"); press("Lantern Reads", 10); shot(f, "c1_book_plugin"); alive("Book colors")
                 for look, theme in (("ROUND", "SAKURA"), ("GLASS", "PAPER"), ("BOOK", "MIST"), ("GLASS", "COLOR")): head(look, theme); shot(f, f"d_{look.lower()}_{theme.lower()}"); alive(look + theme)
-                slide(0.5, 0.7, 0.5, 0.3); shot(f, "e0_scrolled"); slide(0.5, 0.4, 0.5, 0.6); shot(f, "e1_back_up"); press("AniList", 14); shot(f, "e2_anilist"); alive("AniList")
+                slide(0.5, 0.7, 0.5, 0.3); shot(f, "e0_scrolled")
+                for _ in range(4): slide(0.5, 0.35, 0.5, 0.75)
+                shot(f, "e1_back_up"); ok(there("Manga") and there("Novels"), "the top is back"); press("AniList", 14); shot(f, "e2_anilist"); alive("AniList")
                 print("CRASH", adb("logcat -b crash -d")[-6000:], flush=True); return
             if os.environ.get("MUGI_ONLY") == "home90":
                 adb("logcat -b crash -c")
