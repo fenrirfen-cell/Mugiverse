@@ -1,0 +1,20 @@
+PASS new81: More for Home
+PASS new81: the app is still open: Home
+PASS new81: both words are there
+PASS new81: a plugin opens
+PASS new81: both words with a plugin open
+PASS new81: to Manga, with a plugin open
+PASS new81: the app is still open: the other side
+PASS new81: back to Novels
+PASS new81: the plugin that was open is open again
+PASS new81: Change this page
+PASS new81: Round
+PASS new81: the app is still open: Round
+PASS new81: a circle can be moved
+PASS new81: the app is still open: Book colors
+PASS new81: the app is still open: ROUNDSAKURA
+PASS new81: the app is still open: GLASSPAPER
+PASS new81: the app is still open: BOOKMIST
+PASS new81: the app is still open: GLASSCOLOR
+PASS new81: the top is back
+PASS new81: the app is still open: AniList
