@@ -48,7 +48,7 @@ def section(name):
 # The workflow saves a phone that has done all that, and they start from it (MUGI_PHONE=ready). "phone" makes that phone.
 # Changed something in that beginning? Raise PHONE_VERSION, so the next run makes a new one.
 PHONE_VERSION = 1
-FROM_SAVED = ("new81", "tab83", "top84", "set86", "glass87", "set87", "style87", "plug87", "last87", "fin87", "sort87", "home88", "home89", "home90", "home91")
+FROM_SAVED = ("new81", "tab83", "top84", "set86", "glass87", "set87", "style87", "plug87", "last87", "fin87", "sort87", "home88", "home89", "home90", "home91", "home93")
 READY = os.environ.get("MUGI_PHONE") == "ready" and os.environ["MUGI_ONLY"] in FROM_SAVED
 
 
@@ -2935,7 +2935,7 @@ def new81_checks(f):
             adb(f"shell am force-stop {PKG}"); print(adb(f"shell sh /data/local/tmp/look.sh {PKG} {name}"), flush=True); restart(); lib(9); shot(f, f"b_{name.lower()}")
             if name == "PAPER": tap_text("Title A–Z", exact=True) or tap_text("Date added", exact=True); time.sleep(3); shot(f, "b_paper_sort"); back(); time.sleep(2); lib(3); island("Library"); time.sleep(3); shot(f, "b_paper_dial"); island("Library")
         return
-    if os.environ.get("MUGI_ONLY") in ("style87", "plug87", "last87", "fin87", "sort87", "home88", "home89", "home90", "home91"):
+    if os.environ.get("MUGI_ONLY") in ("style87", "plug87", "last87", "fin87", "sort87", "home88", "home89", "home90", "home91", "home93"):
         w, h = size()
         def together(name="Together"):
             top_menu(); tap_text("Change this page", exact=True); time.sleep(3)
@@ -3026,6 +3026,45 @@ def new81_checks(f):
                         if on_island(): break
                         back()
                 print("CRASH", adb("logcat -b crash -d")[-3000:], flush=True); return
+            if os.environ.get("MUGI_ONLY") == "home93":
+                adb("logcat -b crash -c")
+                def tap_desc(name):
+                    at = [(x, y) for t, d, x, y in nodes() if d == name and y < h * 0.88]
+                    if at: adb(f"shell input tap {at[0][0]} {at[0][1]}")
+                    return bool(at)
+                def find(name, n=9):
+                    for _ in range(n):
+                        if any(name in (t, d) and h * 0.1 < y < h * 0.84 for t, d, x, y in nodes()): return True
+                        slide(0.5, 0.75, 0.5, 0.4)
+                    return False
+                def clear(): return [t for t, d, x, y in nodes() if t and h * 0.1 < y < h * 0.85]
+                own = 'for F in /data/data/$1/shared_prefs/mugi_home*.xml; do sed -i -e "s#<map */>#<map></map>#" -e "/name=.own./d" -e "s#</map>#<boolean name=\\"own\\" value=\\"true\\" /></map>#" $F; done; rm -f /data/data/$1/shared_prefs/mugi_last_place*.xml\n'
+                open("/tmp/own.sh", "w").write(own); adb("push /tmp/own.sh /data/local/tmp/own.sh")
+                adb(f"shell am force-stop {PKG}"); adb(f"shell sh /data/local/tmp/own.sh {PKG}"); restart(); island("Home"); time.sleep(12)
+                def side(word):
+                    at = [(x, y) for t, d, x, y in nodes() if (d or t or "").startswith(word) and h * 0.05 < y < h * 0.2]
+                    if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(8)
+                def add(tracker, name, pic):
+                    find("Add a row"); tap_desc("Add a row"); time.sleep(14)
+                    if pic: shot(f, pic + "_circles")
+                    ok(tap_text(tracker, exact=True), f"{tracker} is there"); time.sleep(5)
+                    if pic: shot(f, pic + "_lists")
+                    at = [(x, y) for t, d, x, y in nodes() if t == name and y < h * 0.88]
+                    if at: adb(f"shell input tap {at[-1][0]} {at[-1][1]}")
+                    time.sleep(12); got = clear(); print("ROW", tracker, name, got, flush=True)
+                    ok(bool(at) and "Nothing here right now" not in got and any(any(k in t for k in ("1st", "2nd", "3rd", "%")) for t in got), f"{tracker}, {name}: books came"); shot(f, f"{pic or 'x'}_{tracker.lower()}_{name.split()[0].lower()}"); alive(f"{tracker} {name}")
+                side("Manga")
+                add("MyAnimeList", "Top rated", "a"); add("MangaUpdates", "Popular this week", ""); add("Kitsu", "Trending", ""); add("MyAnimeList", "Most read", ""); add("MangaUpdates", "Top rated", ""); add("Kitsu", "Most read", "")
+                at = [(x, y) for t, d, x, y in nodes() if t == "1st" or (t or "").endswith(" 1st")]
+                if at:
+                    adb(f"shell input tap {at[0][0]} {at[0][1] - int(h * 0.06)}"); time.sleep(8); shot(f, "b_book"); ok(any("has no chapters" in t for t in texts()), "a book asks your sources"); back(); time.sleep(3)
+                at = [(x, y) for t, d, x, y in nodes() if t == "All" and h * 0.1 < y < h * 0.8]
+                if at:
+                    adb(f"shell input tap {at[-1][0]} {at[-1][1]}"); time.sleep(8); slide(0.5, 0.75, 0.5, 0.2); slide(0.5, 0.75, 0.5, 0.2); time.sleep(5); shot(f, "c_all"); alive("the whole list"); back(); time.sleep(3)
+                for _ in range(8): slide(0.5, 0.35, 0.5, 0.8)
+                side("Novels"); add("MyAnimeList", "Top rated", "d"); add("MangaUpdates", "Popular this month", ""); add("Kitsu", "Top rated", ""); add("MyAnimeList", "Most read", "")
+                adb(f"shell am force-stop {PKG}"); adb(f"shell sh /data/local/tmp/look.sh {PKG} SAKURA"); restart(); time.sleep(8); find("MangaUpdates"); time.sleep(6); shot(f, "e_light"); alive("after a restart")
+                print("CRASH", adb("logcat -b crash -d")[-6000:], flush=True); return
             if os.environ.get("MUGI_ONLY") == "home91":
                 adb("logcat -b crash -c")
                 open("/tmp/head.sh", "w").write('for F in $(ls /data/data/$1/shared_prefs/mugi_head*.xml); do echo "<?xml version=\'1.0\' encoding=\'utf-8\' standalone=\'yes\' ?><map><string name=\\"look\\">$2</string></map>" > $F; chown $(stat -c %u:%g /data/data/$1/shared_prefs) $F; chmod 660 $F; done; ls /data/data/$1/shared_prefs | grep mugi_head\n'); adb("push /tmp/head.sh /data/local/tmp/head.sh")
@@ -3250,7 +3289,7 @@ def new81_checks(f):
             adb(f"shell am force-stop {PKG}"); adb(f"shell sh /data/local/tmp/look.sh {PKG} BOOK"); restart(); island("Settings"); time.sleep(7); shot(f, "i03_settings"); ok("Your books" in texts() or "Library & Reader" in texts(), "Settings opens")
             tap_text("Library & Reader", exact=True); time.sleep(4); tap_text("Appearance & layout", exact=True); time.sleep(5); shot(f, "i04_themes"); ok("Sakura" in texts(), "the themes are there"); back(); time.sleep(2); back(); time.sleep(2)
             island("Library"); time.sleep(6); shot(f, "i05_library"); island("Home"); time.sleep(8); top_tap("Lantern Reads"); time.sleep(8); shot(f, "i06_source_after")
-        if os.environ.get("MUGI_ONLY") in ("plug87", "last87", "fin87", "sort87", "home88", "home89", "home90", "home91"): plugins(lib); return
+        if os.environ.get("MUGI_ONLY") in ("plug87", "last87", "fin87", "sort87", "home88", "home89", "home90", "home91", "home93"): plugins(lib); return
         if section("3d"):
             style("3D", "c03_3d"); ok("You're on" in words() and "Preview" in words(), "the info card is under the covers"); swipe(0.33); shot(f, "c04_3d_next"); swipe(0.33); shot(f, "c04b_3d_third")
         if section("poster"):
