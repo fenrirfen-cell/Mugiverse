@@ -2968,6 +2968,19 @@ def new81_checks(f):
                         back()
                 print("CRASH", adb("logcat -b crash -d")[-3000:], flush=True); return
             if os.environ.get("MUGI_ONLY") == "home88":
+                # by place, not by name: the word reader of this phone gives up on some pages
+                def at(x, y, wait=4): adb(f"shell input tap {int(w*x)} {int(h*y)}"); time.sleep(wait)
+                def tab(n): at((0.14, 0.32, 0.5, 0.68, 0.86)[n], 0.905, 8)
+                def look(pic): shot(f, pic); print(pic, words()[:200], flush=True)
+                adb("logcat -b crash -c"); tab(2); look("q01_library"); at(0.91, 0.108); look("q02_library_menu"); print("CPU", adb(f"shell top -b -n 1 -m 5")[-600:], flush=True)
+                t = [(x, y) for t, d, x, y in nodes() if t == "Change this page"]; at(*((t[0][0] / w, t[0][1] / h) if t else (0.7, 0.2)), 5); look("q03_library_change")
+                for k, n in enumerate(("Covers", "Theme")): tap_text(n, exact=True); time.sleep(3); look(f"q04_library_{k}")
+                back(); time.sleep(3); look("q05_library_after"); tab(1); look("q06_updates"); at(0.91, 0.108); look("q07_updates_menu")
+                if tap_text("Change this page", exact=True): time.sleep(4); look("q08_updates_change"); back(); time.sleep(3)
+                at(0.91, 0.108)
+                if tap_text("Downloads", exact=True) or tap_text("Download queue", exact=True): time.sleep(5); look("q09_downloads"); alive("Downloads"); at(0.14, 0.905, 6); look("q10_from_downloads")
+                tab(0); at(0.79, 0.108, 9); look("q11_friends"); alive("Friends"); back(); time.sleep(3); look("q12_back_home")
+                print("CRASH", adb("logcat -b crash -d")[-6000:], flush=True); return
                 adb("logcat -b crash -c"); island("Home"); time.sleep(25); shot(f, "m01_home"); print("home", words()[:600], flush=True); alive("Home")
                 ok("For you" in texts(), "picks for you on Home")
                 def fresh(where="Home"): adb(f"shell am force-stop {PKG}"); restart(); island(where); time.sleep(12)
