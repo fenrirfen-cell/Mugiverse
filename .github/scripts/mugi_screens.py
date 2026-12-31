@@ -48,7 +48,7 @@ def section(name):
 # The workflow saves a phone that has done all that, and they start from it (MUGI_PHONE=ready). "phone" makes that phone.
 # Changed something in that beginning? Raise PHONE_VERSION, so the next run makes a new one.
 PHONE_VERSION = 1
-FROM_SAVED = ("new81", "tab83", "top84", "set86", "glass87", "set87", "style87", "plug87", "last87", "fin87", "sort87", "home88", "home89", "home90")
+FROM_SAVED = ("new81", "tab83", "top84", "set86", "glass87", "set87", "style87", "plug87", "last87", "fin87", "sort87", "home88", "home89", "home90", "home91")
 READY = os.environ.get("MUGI_PHONE") == "ready" and os.environ["MUGI_ONLY"] in FROM_SAVED
 
 
@@ -2935,7 +2935,7 @@ def new81_checks(f):
             adb(f"shell am force-stop {PKG}"); print(adb(f"shell sh /data/local/tmp/look.sh {PKG} {name}"), flush=True); restart(); lib(9); shot(f, f"b_{name.lower()}")
             if name == "PAPER": tap_text("Title A–Z", exact=True) or tap_text("Date added", exact=True); time.sleep(3); shot(f, "b_paper_sort"); back(); time.sleep(2); lib(3); island("Library"); time.sleep(3); shot(f, "b_paper_dial"); island("Library")
         return
-    if os.environ.get("MUGI_ONLY") in ("style87", "plug87", "last87", "fin87", "sort87", "home88", "home89", "home90"):
+    if os.environ.get("MUGI_ONLY") in ("style87", "plug87", "last87", "fin87", "sort87", "home88", "home89", "home90", "home91"):
         w, h = size()
         def together(name="Together"):
             top_menu(); tap_text("Change this page", exact=True); time.sleep(3)
@@ -3026,6 +3026,37 @@ def new81_checks(f):
                         if on_island(): break
                         back()
                 print("CRASH", adb("logcat -b crash -d")[-3000:], flush=True); return
+            if os.environ.get("MUGI_ONLY") == "home91":
+                adb("logcat -b crash -c")
+                open("/tmp/head.sh", "w").write('for F in $(ls /data/data/$1/shared_prefs/mugi_head*.xml); do echo "<?xml version=\'1.0\' encoding=\'utf-8\' standalone=\'yes\' ?><map><string name=\\"look\\">$2</string></map>" > $F; chown $(stat -c %u:%g /data/data/$1/shared_prefs) $F; chmod 660 $F; done; ls /data/data/$1/shared_prefs | grep mugi_head\n'); adb("push /tmp/head.sh /data/local/tmp/head.sh")
+                def there(name, top=0.05, low=0.3): return [(x, y) for t, d, x, y in nodes() if (d or t or "").startswith(name) and h * top < y < h * low]
+                def press(name, wait=6, low=0.3):
+                    at = there(name, low=low)
+                    if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(wait)
+                    return bool(at)
+                def head(look, theme="BOOK"): adb(f"shell am force-stop {PKG}"); print("head", adb(f"shell sh /data/local/tmp/head.sh {PKG} {look}"), adb(f"shell sh /data/local/tmp/look.sh {PKG} {theme}")[:0], flush=True); restart(); time.sleep(6)
+                island("Home"); time.sleep(6); press("Novels", 10); shot(f, "a0_glass_home"); alive("Home"); ok(there("Manga") and there("Novels"), "both words are there")
+                ok(press("Lantern Reads", 12), "a plugin opens"); shot(f, "a1_glass_plugin"); ok(there("Manga") and there("Novels"), "both words with a plugin open")
+                ok(press("Manga", 10), "to Manga, with a plugin open"); shot(f, "a2_manga"); alive("the other side"); ok(press("Novels", 9), "back to Novels"); shot(f, "a3_back"); ok("Trending" in texts(), "the plugin that was open is open again")
+                top_menu(); shot(f, "a4_menu"); ok(tap_text("Change this page", exact=True), "Change this page"); time.sleep(4)
+                for _ in range(8):
+                    if any(t == "Top of the page" and y < h * 0.4 for t, d, x, y in nodes()): break
+                    slide(0.5, 0.75, 0.5, 0.5)
+                time.sleep(3); shot(f, "b0_choose"); ok(tap_text("Plugins as circles", exact=True), "Round"); time.sleep(2); shot(f, "b1_round_picked"); tap_text("Done", exact=True); time.sleep(5); shot(f, "b2_round_plugin"); alive("Round")
+                press("Home", 8); shot(f, "b3_round_home")
+                at = there("Harbor Novels"); before = [d for t, d, x, y in sorted(nodes(), key=lambda n: n[2]) if h * 0.1 < y < h * 0.25 and d]
+                if at:
+                    X, Y = at[0]; adb(f"shell input motionevent DOWN {X} {Y}"); time.sleep(1.2)
+                    for k in range(1, 9): adb(f"shell input motionevent MOVE {X + int(w * 0.26 * k / 8)} {Y}")
+                    shot(f, "b4_dragging"); adb(f"shell input motionevent UP {X + int(w * 0.26)} {Y}"); time.sleep(3)
+                    after = [d for t, d, x, y in sorted(nodes(), key=lambda n: n[2]) if h * 0.1 < y < h * 0.25 and d]; print("order", before, after, flush=True); ok(before != after, "a circle can be moved"); shot(f, "b5_moved")
+                adb(f"shell input swipe {int(w*0.85)} {Y if at else int(h*0.17)} {int(w*0.3)} {Y if at else int(h*0.17)} 600"); time.sleep(3); shot(f, "b6_round_next")
+                head("BOOK"); shot(f, "c0_book_home"); press("Lantern Reads", 10); shot(f, "c1_book_plugin"); alive("Book colors")
+                for look, theme in (("ROUND", "SAKURA"), ("GLASS", "PAPER"), ("BOOK", "MIST"), ("GLASS", "COLOR")): head(look, theme); shot(f, f"d_{look.lower()}_{theme.lower()}"); alive(look + theme)
+                slide(0.5, 0.7, 0.5, 0.3); shot(f, "e0_scrolled")
+                for _ in range(4): slide(0.5, 0.35, 0.5, 0.75)
+                shot(f, "e1_back_up"); ok(there("Manga") and there("Novels"), "the top is back"); press("AniList", 14); shot(f, "e2_anilist"); alive("AniList")
+                print("CRASH", adb("logcat -b crash -d")[-6000:], flush=True); return
             if os.environ.get("MUGI_ONLY") == "home90":
                 adb("logcat -b crash -c")
                 def tap_desc(name):
@@ -3219,7 +3250,7 @@ def new81_checks(f):
             adb(f"shell am force-stop {PKG}"); adb(f"shell sh /data/local/tmp/look.sh {PKG} BOOK"); restart(); island("Settings"); time.sleep(7); shot(f, "i03_settings"); ok("Your books" in texts() or "Library & Reader" in texts(), "Settings opens")
             tap_text("Library & Reader", exact=True); time.sleep(4); tap_text("Appearance & layout", exact=True); time.sleep(5); shot(f, "i04_themes"); ok("Sakura" in texts(), "the themes are there"); back(); time.sleep(2); back(); time.sleep(2)
             island("Library"); time.sleep(6); shot(f, "i05_library"); island("Home"); time.sleep(8); top_tap("Lantern Reads"); time.sleep(8); shot(f, "i06_source_after")
-        if os.environ.get("MUGI_ONLY") in ("plug87", "last87", "fin87", "sort87", "home88", "home89", "home90"): plugins(lib); return
+        if os.environ.get("MUGI_ONLY") in ("plug87", "last87", "fin87", "sort87", "home88", "home89", "home90", "home91"): plugins(lib); return
         if section("3d"):
             style("3D", "c03_3d"); ok("You're on" in words() and "Preview" in words(), "the info card is under the covers"); swipe(0.33); shot(f, "c04_3d_next"); swipe(0.33); shot(f, "c04b_3d_third")
         if section("poster"):
