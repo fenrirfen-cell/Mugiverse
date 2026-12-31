@@ -2975,10 +2975,11 @@ def new81_checks(f):
                 adb("logcat -b crash -c"); tab(1)
                 for y in (0.29, 0.415, 0.54): at(0.9, y, 2)
                 tab(3); look("r01_settings")
-                for _ in range(5):
-                    if "Download queue" in texts(): break
-                    slide(0.5, 0.7, 0.5, 0.35)
-                ok(tap_text("Download queue", exact=True), "Download queue"); time.sleep(5); look("r02_downloads"); alive("Downloads")
+                for _ in range(3):
+                    if "Data & App" in texts(): break
+                    slide(0.5, 0.7, 0.5, 0.45)
+                tap_text("Data & App", exact=True); time.sleep(4); look("r01b_data")
+                ok(tap_text("Download queue", exact=True) or tap_text("Downloading now", exact=True) or tap_text("Queue", exact=True), "Download queue"); time.sleep(5); look("r02_downloads"); alive("Downloads")
                 grip = [(x, y) for t, d, x, y in nodes() if "move" in (d or "").lower() or "drag" in (d or "").lower()]; print("grips", grip, flush=True)
                 if len(grip) > 1: slide(grip[0][0] / w, grip[0][1] / h, grip[0][0] / w, grip[1][1] / h + 0.05); look("r03_dragged"); alive("dragging")
                 at(0.14, 0.905, 6); look("r04_home_from_downloads"); alive("the bar"); print("CRASH", adb("logcat -b crash -d")[-6000:], flush=True); return
