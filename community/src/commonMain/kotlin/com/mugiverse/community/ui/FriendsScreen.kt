@@ -183,19 +183,20 @@ internal fun FriendsHome(controller: CommunityController, me: Me, config: Commun
             delay(60_000)
         }
     }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val skin = LocalFriendsSkin.current
+    BoxWithConstraints(Modifier.fillMaxSize().then(skin?.page() ?: Modifier)) {
         val wide = maxWidth >= 840.dp
         val list: @Composable (Modifier) -> Unit = { modifier ->
             // owner Dec 20: the title sat under the status bar (clock, notifications); it starts below it now
             var barHeight by remember { mutableStateOf(0) }
             val above = with(androidx.compose.ui.platform.LocalDensity.current) { barHeight.toDp() }
-            ToTopHost(modifier.friendsPage(), if (bar != null) above + 12.dp else 28.dp) {
+            ToTopHost(if (skin != null) modifier else modifier.friendsPage(), if (bar != null) above + 12.dp else 28.dp) {
             Column(Modifier.fillMaxSize().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars)) {
                 Row(Modifier.fillMaxWidth().padding(start = if (bar == null) 4.dp else 17.dp, end = 14.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     // the Library's bar has the way back in it
-                    if (bar == null) IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = CommunityGlass.Text) }
+                    if (bar == null) IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = inkNow) }
                     Column(Modifier.weight(1f)) {
-                        Text("Friends", color = CommunityGlass.Text, fontSize = 27.sp, lineHeight = 31.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text("Friends", color = inkNow, fontSize = if (skin != null) 32.sp else 27.sp, lineHeight = if (skin != null) 37.sp else 31.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         Text(
                             when (tab) {
                                 FriendsTab.Chats -> if (unread.chats == 0) "No new messages" else if (unread.chats == 1) "1 new message" else "New messages in ${unread.chats} chats"
@@ -203,10 +204,12 @@ internal fun FriendsHome(controller: CommunityController, me: Me, config: Commun
                                 FriendsTab.Parties -> if (invites == 0) "Watch together" else if (invites == 1) "1 invite" else "$invites invites"
                                 FriendsTab.Settings -> "Yours to change"
                             },
-                            color = FriendsLook.Muted, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            color = softNow, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Box(Modifier.clip(CircleShape).background(FriendsLook.Accent).padding(2.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Your account") { open(Screen.Account) }) {
+                    if (skin != null) Box(Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Your account") { open(Screen.Account) }) {
+                        SkinFace(skin, me.avatar, 48.dp, online = false, ring = true)
+                    } else Box(Modifier.clip(CircleShape).background(FriendsLook.Accent).padding(2.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Your account") { open(Screen.Account) }) {
                         PresetAvatar(me.avatar, 40.dp)
                     }
                 }
@@ -217,7 +220,7 @@ internal fun FriendsHome(controller: CommunityController, me: Me, config: Commun
                     FriendsTab.Chats -> ChatsPane(controller, selected, room) { id -> if (wide) selected = id else open(Screen.Conversation(id)) }
                     FriendsTab.People -> PeoplePane(controller, open, me, room) { online = it }
                     FriendsTab.Parties -> PartiesPane(controller, open, onAddFriend = { tab = FriendsTab.People }, room = room) { invites = it }
-                    FriendsTab.Settings -> SettingsPane(controller, open, room)
+                    FriendsTab.Settings -> SettingsPane(controller, open, room, me)
                 }
             }
             if (bar != null) Box(Modifier.align(Alignment.BottomCenter).onSizeChanged { barHeight = it.height }) { bar() }
@@ -229,9 +232,9 @@ internal fun FriendsHome(controller: CommunityController, me: Me, config: Commun
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     val id = selected
                     if (id == null) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Choose a chat", color = CommunityGlass.TextMuted) }
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Choose a chat", color = skin?.soft ?: CommunityGlass.TextMuted) }
                     } else {
-                        ConversationScreen(controller, id, me, config, open, back = { selected = null })
+                        OwnColors { ConversationScreen(controller, id, me, config, open, back = { selected = null }) }
                     }
                 }
             }
@@ -248,6 +251,14 @@ internal fun HeaderIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, d
             .clickable(role = Role.Button, onClickLabel = description, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, contentDescription = description, tint = CommunityGlass.Text, modifier = Modifier.size(19.dp)) }
+}
+
+/** What a chat is, or that something new is in it. */
+private fun chatLine(c: ConversationSummary, fresh: Boolean) = buildString {
+    append(if (fresh) "New message" else kindLabel(c.kind))
+    if (!fresh) c.story?.let { append(" · ${formatLabel(it.format)}") }
+    if (c.muted) append(" · muted")
+    if (c.paused) append(" · paused for now")
 }
 
 @Composable
@@ -272,7 +283,32 @@ private fun ChatsPane(controller: CommunityController, selected: String?, room: 
             delay(20_000)
         }
     }
-    Column(Modifier.fillMaxSize()) {
+    val skin = LocalFriendsSkin.current
+    if (skin != null) {
+        // the faces above the chats; they also say who is here
+        var friends by remember { mutableStateOf(controller.chats.friends?.friends.orEmpty()) }
+        LaunchedEffect(Unit) { runCatching { controller.call { it.friends() } }.onSuccess { controller.chats.friends = it; friends = it.friends } }
+        val scope = rememberCoroutineScope()
+        Refreshable(controller, Modifier.fillMaxSize(), onRefresh = { reload() }) { LazyColumn(Modifier.fillMaxSize(), state = androidx.compose.foundation.lazy.rememberLazyListState().withToTop(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = room), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            error?.let { item(key = "error") { Text(it, color = warnNow, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 5.dp)) } }
+            item(key = "faces") { SkinFaces(skin, friends, { f -> scope.launch { openChatWith(controller, f.id, onOpen) { error = it } } }) { writing = true } }
+            item(key = "title") { FriendsPart("Your chats", "+ New chat") { writing = true } }
+            val list = chats
+            if (list != null && list.isEmpty()) item(key = "none") {
+                Text("No chats yet. Write to a friend, or start a group.", color = skin.soft, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 5.dp, vertical = 6.dp))
+            }
+            if (!list.isNullOrEmpty()) item(key = "chats") {
+                SkinPanel(skin) {
+                    list.forEach { c ->
+                        val fresh = c.unread && !c.muted
+                        val who = c.with.firstOrNull()?.id
+                        androidx.compose.runtime.key(c.id) { SkinChat(skin, controller, c, chatTitle(c), chatLine(c, fresh), fresh, c.id == selected, friends.any { it.id == who && it.activeRecently }) { onOpen(c.id) } }
+                    }
+                }
+            }
+            item(key = "start") { SkinPanel(skin) { SkinChoice(skin, Icons.Rounded.Groups, "Start a group or room", "Group, Story Room or Read Together", { creating = true }) } }
+        } }
+    } else Column(Modifier.fillMaxSize()) {
         error?.let { Notice(it, warning = true) }
         Refreshable(controller, Modifier.weight(1f), onRefresh = { reload() }) { LazyColumn(Modifier.fillMaxSize(), state = androidx.compose.foundation.lazy.rememberLazyListState().withToTop(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = room), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val list = chats
@@ -293,12 +329,7 @@ private fun ChatsPane(controller: CommunityController, selected: String?, room: 
                     }
                     CardWords(
                         chatTitle(c),
-                        buildString {
-                            append(if (fresh) "New message" else kindLabel(c.kind))
-                            if (!fresh) story?.let { append(" · ${formatLabel(it.format)}") }
-                            if (c.muted) append(" · muted")
-                            if (c.paused) append(" · paused for now")
-                        },
+                        chatLine(c, fresh),
                     )
                     if (fresh) Box(Modifier.padding(end = 10.dp).size(22.dp).background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(FriendsLook.Accent.copy(alpha = 0.5f), Color.Transparent))), contentAlignment = Alignment.Center) {
                         Box(Modifier.size(11.dp).clip(CircleShape).background(FriendsLook.Accent))
@@ -317,12 +348,12 @@ private fun ChatsPane(controller: CommunityController, selected: String?, room: 
             }
         } }
     }
-    if (writing) WriteToDialog(controller, onDismiss = { writing = false }) { writing = false; onOpen(it) }
-    if (creating) NewChatDialog(controller, preset = null, onDismiss = { creating = false }) { info ->
+    if (writing) OwnColors { WriteToDialog(controller, onDismiss = { writing = false }) { writing = false; onOpen(it) } }
+    if (creating) OwnColors { NewChatDialog(controller, preset = null, onDismiss = { creating = false }) { info ->
         creating = false
         controller.chats.update(info.id) { it.copy(info = info) }
         onOpen(info.id)
-    }
+    } }
 }
 
 @Composable
@@ -378,20 +409,15 @@ private fun PeoplePane(controller: CommunityController, open: (Screen) -> Unit, 
     var adding by rememberSaveable { mutableStateOf(false) }
     var showCode by rememberSaveable { mutableStateOf(false) }
     Refreshable(controller, Modifier.fillMaxSize(), onRefresh = { reload() }) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState().withToTop()).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = room), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        error?.let { Text(it, color = CommunityGlass.Warning, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 5.dp)) }
-        info?.let { Text(it, color = FriendsLook.AccentSoft, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 5.dp)) }
+        error?.let { Text(it, color = warnNow, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 5.dp)) }
+        info?.let { Text(it, color = noteNow, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 5.dp)) }
         val d = data
 
-        Column(Modifier.fillMaxWidth().heroCard()) {
-            val toggle: () -> Unit = { showCode = !showCode; if (!showCode) showQr = false }
-            Row(Modifier.fillMaxWidth().padding(start = 11.dp, end = 9.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                ColorTile(Icons.Rounded.QrCode2, Color(0xFF3A5FA3), 48.dp)
-                CardWords("My friend code", "So friends can add you")
-                WordPill(if (showCode) "Hide" else "Show", toggle)
-            }
+        val toggle: () -> Unit = { showCode = !showCode; if (!showCode) showQr = false }
+        val codeDetails: @Composable () -> Unit = {
             if (showCode && d != null) Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(d.code, color = CommunityGlass.Text, fontSize = 27.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, maxLines = 1)
-                Text("Give it only to people you know. It works only inside MugiVerse.", color = FriendsLook.Muted, fontSize = 14.sp)
+                Text(d.code, color = inkNow, fontSize = 27.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, maxLines = 1)
+                Text("Give it only to people you know. It works only inside MugiVerse.", color = softNow, fontSize = 14.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     MainButton(if (showQr) "Hide QR" else "Show QR", Modifier.weight(1f)) { showQr = !showQr }
                     SoftButton("New code", Modifier.weight(1f).heightIn(min = 48.dp)) {
@@ -409,43 +435,83 @@ private fun PeoplePane(controller: CommunityController, open: (Screen) -> Unit, 
                 if (showQr) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { FriendQrCode(d.code) }
             }
         }
+        val skin = LocalFriendsSkin.current
+        val hero = if (skin != null) d?.friends.orEmpty().firstOrNull { it.watching != null } else null
+
+        if (skin == null) Column(Modifier.fillMaxWidth().heroCard()) {
+            Row(Modifier.fillMaxWidth().padding(start = 11.dp, end = 9.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                ColorTile(Icons.Rounded.QrCode2, Color(0xFF3A5FA3), 48.dp)
+                CardWords("My friend code", "So friends can add you")
+                WordPill(if (showCode) "Hide" else "Show", toggle)
+            }
+            codeDetails()
+        }
+        if (skin != null && hero != null) FriendRow(controller, hero, open, onChanged = { scope.launch { reload() } }, onError = { error = it }) { more, message ->
+            SkinPictureCard(skin, controller, hero.watching?.mediaKey, null, tall = 190.dp, onClick = more) { on ->
+                Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+                    SkinFace(on, hero.avatar, 50.dp, online = true)
+                    Column(Modifier.weight(1f)) {
+                        Text("${hero.handle} is watching", color = on.ink, fontSize = 16.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(hero.watching?.title.orEmpty(), color = on.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    SkinRound(on, "Message ${hero.handle}", message)
+                }
+            }
+        }
 
         if (d != null && d.incoming.isNotEmpty()) {
-            FriendsPart(if (d.incoming.size == 1) "Friend request" else "Friend requests")
+            if (skin == null) FriendsPart(if (d.incoming.size == 1) "Friend request" else "Friend requests")
             d.incoming.forEach { r ->
-                TintCard(presetTint(r.from?.avatar ?: "avatar_01")) {
-                    PresetAvatar(r.from?.avatar ?: "avatar_01", 50.dp)
-                    CardWords(r.from?.handle ?: "member", "Wants to be friends")
+                PersonCard(r.from?.avatar ?: "avatar_01", r.from?.handle ?: "member", "Wants to be friends") {
                     MainButton("Accept", compact = true) { scope.launch { runCatching { controller.call { it.answerFriendRequest(r.id, true) } }.onFailure { error = it.message }; reload() } }
                     IconButton(onClick = { scope.launch { runCatching { controller.call { it.answerFriendRequest(r.id, false) } }; reload() } }) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Decline", tint = FriendsLook.Muted)
+                        Icon(Icons.Rounded.Close, contentDescription = "Decline", tint = softNow)
                     }
                 }
             }
         }
 
         FriendsPart("Your friends", if (adding) "Close" else "+ Add") { adding = !adding }
-        if (adding) Row(Modifier.fillMaxWidth().glassCard().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (adding) Row(Modifier.fillMaxWidth().panelNow(Modifier.glassCard()).padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = code, onValueChange = { code = it.take(40) }, singleLine = true, shape = CommunityGlass.Pill,
                 placeholder = { Text("Friend's code") }, colors = glassFieldColors(), modifier = Modifier.weight(1f),
-                trailingIcon = { IconButton(onClick = scan) { Icon(Icons.Rounded.QrCodeScanner, contentDescription = "Scan a QR code (asks for the camera)", tint = FriendsLook.AccentSoft) } },
+                trailingIcon = { IconButton(onClick = scan) { Icon(Icons.Rounded.QrCodeScanner, contentDescription = "Scan a QR code (asks for the camera)", tint = noteNow) } },
             )
             MainButton("Find", enabled = code.isNotBlank()) { lookup(code) }
         }
         d?.outgoing.orEmpty().forEach { r ->
-            TintCard(presetTint(r.to?.avatar ?: "avatar_01")) {
-                PresetAvatar(r.to?.avatar ?: "avatar_01", 50.dp)
-                CardWords(r.to?.handle ?: "member", "Request sent")
+            PersonCard(r.to?.avatar ?: "avatar_01", r.to?.handle ?: "member", "Request sent") {
                 SoftButton("Cancel") { scope.launch { runCatching { controller.call { it.cancelFriendRequest(r.id) } }; reload() } }
             }
         }
-        if (d != null && d.friends.isEmpty()) Text("No friends yet. Tap + Add and type their code.", color = FriendsLook.Muted, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 5.dp, vertical = 4.dp))
+        if (d != null && d.friends.isEmpty()) Text("No friends yet. Tap + Add and type their code.", color = softNow, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 5.dp, vertical = 4.dp))
         // online first, then by name
-        d?.friends.orEmpty().sortedWith(compareByDescending<Friend> { it.activeRecently }.thenBy { it.handle.lowercase() }).forEach { f ->
-            FriendRow(controller, f, open, onChanged = { scope.launch { reload() } }, onError = { error = it })
+        val sorted = d?.friends.orEmpty().sortedWith(compareByDescending<Friend> { it.activeRecently }.thenBy { it.handle.lowercase() })
+        if (skin == null) {
+            sorted.forEach { f -> FriendRow(controller, f, open, onChanged = { scope.launch { reload() } }, onError = { error = it }) }
+            if (d != null) InviteFriendCard(controller, me)
+        } else {
+            val rest = sorted.filter { it.id != hero?.id }
+            if (rest.isNotEmpty()) SkinPanel(skin) {
+                rest.forEach { f -> androidx.compose.runtime.key(f.id) {
+                    FriendRow(controller, f, open, onChanged = { scope.launch { reload() } }, onError = { error = it }) { more, message ->
+                        SkinLine(more) {
+                            SkinFace(skin, f.avatar, 50.dp, f.activeRecently || f.watching != null, ring = false)
+                            val lately = f.lately.takeIf { it.isNotEmpty() }?.joinToString(prefix = "Lately: ") { it.title }
+                            val state = f.watching?.let { "Watching ${it.title}" } ?: if (f.activeRecently) "Online" else "Not online"
+                            // the green dot says "online" already
+                            SkinWords(skin, f.handle, if (lately != null && f.activeRecently && f.watching == null) lately else state, extra = lately.takeIf { !f.activeRecently || f.watching != null })
+                            SkinRound(skin, "Message ${f.handle}", message)
+                        }
+                    }
+                } }
+            }
+            SkinPanel(skin) {
+                SkinChoice(skin, Icons.Rounded.QrCode2, "My friend code", "So friends can add you", toggle, end = { SkinKey(skin, if (showCode) "Hide" else "Show", toggle) }, below = codeDetails)
+                if (d != null) InviteFriendCard(controller, me)
+            }
         }
-        if (d != null) InviteFriendCard(controller, me)
     } }
 
     confirm?.let { (normalized, found) ->
@@ -483,6 +549,23 @@ private fun PeoplePane(controller: CommunityController, open: (Screen) -> Unit, 
             },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Close") } },
         )
+    }
+}
+
+/** Someone you aren't friends with yet, and what you can do about it. */
+@Composable
+private fun PersonCard(avatar: String, name: String, line: String, actions: @Composable () -> Unit) {
+    val skin = LocalFriendsSkin.current
+    if (skin != null) SkinPanel(skin) {
+        SkinLine(null) {
+            PresetAvatar(avatar, 50.dp)
+            SkinWords(skin, name, line)
+            actions()
+        }
+    } else TintCard(presetTint(avatar)) {
+        PresetAvatar(avatar, 50.dp)
+        CardWords(name, line)
+        actions()
     }
 }
 
@@ -547,7 +630,7 @@ private fun rememberTvLink(controller: CommunityController, onError: (String?) -
 
 /** Settings: everything that's yours to change (owner-approved mockup, Dec 24). */
 @Composable
-private fun SettingsPane(controller: CommunityController, open: (Screen) -> Unit, room: androidx.compose.ui.unit.Dp) {
+private fun SettingsPane(controller: CommunityController, open: (Screen) -> Unit, room: androidx.compose.ui.unit.Dp, me: Me) {
     var error by remember { mutableStateOf<String?>(null) }
     var info by remember { mutableStateOf<String?>(null) }
     var tvsOpen by rememberSaveable { mutableStateOf(false) }
@@ -557,14 +640,22 @@ private fun SettingsPane(controller: CommunityController, open: (Screen) -> Unit
     val scan = rememberQrScanner { scanned -> scanned?.trim()?.let { tv.preview(it) } }
     LaunchedEffect(Unit) { tv.reload() }
     Refreshable(controller, Modifier.fillMaxSize(), onRefresh = { tv.reload() }) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState().withToTop(careful = true)).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = room), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        error?.let { Text(it, color = CommunityGlass.Warning, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 5.dp)) }
-        info?.let { Text(it, color = FriendsLook.AccentSoft, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 5.dp)) }
-        ChoiceCard(Icons.Rounded.Person, Color(0xFF5B4A9A), "Your account", "Name and picture", { open(Screen.Account) })
-        ChoiceCard(Icons.Rounded.Shield, Color(0xFF2B6F7E), "Privacy", "Who sees what you do", { open(Screen.Privacy) })
-        ChoiceCard(Icons.Rounded.IosShare, Color(0xFF8A5B3C), "Send my extensions", "Share your list with a friend", { open(Screen.ShareExtensions) })
+        error?.let { Text(it, color = warnNow, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 5.dp)) }
+        info?.let { Text(it, color = noteNow, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 5.dp)) }
+        val skin = LocalFriendsSkin.current
+        if (skin != null) Column(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            SkinFace(skin, me.avatar, 84.dp, online = false, ring = true)
+            Text(me.handle, color = skin.ink, fontSize = 23.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+            Text("Name and picture", color = skin.soft, fontSize = 14.sp)
+            SkinKey(skin, "Your account") { open(Screen.Account) }
+        }
+        SettingsGroup {
+        if (skin == null) ChoiceCard(Icons.Rounded.Person, Color(0xFF5B4A9A), "Your account", "Name and picture", { open(Screen.Account) })
+        SettingChoice(Icons.Rounded.Shield, Color(0xFF2B6F7E), "Privacy", "Who sees what you do", { open(Screen.Privacy) })
+        SettingChoice(Icons.Rounded.IosShare, Color(0xFF8A5B3C), "Send my extensions", "Share your list with a friend", { open(Screen.ShareExtensions) })
         var pictureOpen by rememberSaveable { mutableStateOf(false) }
         var picture by remember { mutableStateOf(controller.partyPicture()) }
-        ChoiceCard(
+        SettingChoice(
             Icons.Rounded.HighQuality, Color(0xFF3E5FA8), "Watch Party picture", picture.title, { pictureOpen = !pictureOpen },
             below = if (!pictureOpen) null else ({
                 Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) {
@@ -574,23 +665,23 @@ private fun SettingsPane(controller: CommunityController, open: (Screen) -> Unit
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(c.title, color = CommunityGlass.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                                Text(c.text, color = FriendsLook.Muted, fontSize = 15.sp)
+                                Text(c.title, color = inkNow, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                                Text(c.text, color = softNow, fontSize = 15.sp)
                             }
-                            androidx.compose.material3.RadioButton(selected = c == picture, onClick = null, colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = FriendsLook.Accent, unselectedColor = Color(0xFF7D8CA6)))
+                            androidx.compose.material3.RadioButton(selected = c == picture, onClick = null, colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = skin?.ink ?: FriendsLook.Accent, unselectedColor = skin?.soft ?: Color(0xFF7D8CA6)))
                         }
                     }
                 }
             }),
         )
-        ChoiceCard(
+        SettingChoice(
             Icons.Rounded.Tv, Color(0xFF3F7D56), "Link a TV", if (tv.devices.isEmpty()) "Use Friends on your TV" else tv.devices.joinToString { it.label } + " linked", { tvsOpen = !tvsOpen },
             below = if (!tvsOpen) null else ({
                 Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     tv.devices.forEach { device ->
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0x38000000)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(device.label, color = CommunityGlass.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("Last used ${agoLabel(device.lastSeenAt)}", color = FriendsLook.Muted, fontSize = 14.sp, maxLines = 1)
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (skin?.light == true) Color(0x66FFFFFF) else Color(0x38000000)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(device.label, color = inkNow, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Last used ${agoLabel(device.lastSeenAt)}", color = softNow, fontSize = 14.sp, maxLines = 1)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 // "Send my extensions" to this TV: it shows them within a minute while MugiVerse TV is open.
                                 SoftButton("Send extensions") {
@@ -612,19 +703,33 @@ private fun SettingsPane(controller: CommunityController, open: (Screen) -> Unit
                             }
                         }
                     }
-                    Text("On the TV: MugiVerse TV → Social → Link this TV. Scan its QR or type the code.", color = FriendsLook.Muted, fontSize = 14.sp, lineHeight = 19.sp)
+                    Text("On the TV: MugiVerse TV → Social → Link this TV. Scan its QR or type the code.", color = softNow, fontSize = 14.sp, lineHeight = 19.sp)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = tvCode, onValueChange = { tvCode = it.take(20) }, singleLine = true, shape = CommunityGlass.Pill,
                             placeholder = { Text("TV code") }, colors = glassFieldColors(), modifier = Modifier.weight(1f),
-                            trailingIcon = { IconButton(onClick = scan) { Icon(Icons.Rounded.QrCodeScanner, contentDescription = "Scan the TV's QR code (asks for the camera)", tint = FriendsLook.AccentSoft) } },
+                            trailingIcon = { IconButton(onClick = scan) { Icon(Icons.Rounded.QrCodeScanner, contentDescription = "Scan the TV's QR code (asks for the camera)", tint = noteNow) } },
                         )
                         MainButton("Link", enabled = tvCode.isNotBlank()) { tv.preview(tvCode) }
                     }
                 }
             }),
         )
+        }
     } }
+}
+
+/** One panel for all of them in the glass look, cards of their own otherwise. */
+@Composable
+private fun SettingsGroup(content: @Composable () -> Unit) {
+    val skin = LocalFriendsSkin.current
+    if (skin != null) SkinPanel(skin, content) else Column(verticalArrangement = Arrangement.spacedBy(9.dp)) { content() }
+}
+
+@Composable
+private fun SettingChoice(icon: androidx.compose.ui.graphics.vector.ImageVector, color: Color, name: String, line: String?, onClick: () -> Unit, below: (@Composable () -> Unit)? = null) {
+    val skin = LocalFriendsSkin.current
+    if (skin != null) SkinChoice(skin, icon, name, line, onClick, below = below) else ChoiceCard(icon, color, name, line, onClick, below)
 }
 
 /** "+ New chat": who do you want to write to? */
@@ -670,7 +775,7 @@ private suspend fun openChatWith(controller: CommunityController, friend: String
 }
 
 @Composable
-private fun FriendRow(controller: CommunityController, f: Friend, open: (Screen) -> Unit, onChanged: () -> Unit, onError: (String) -> Unit) {
+private fun FriendRow(controller: CommunityController, f: Friend, open: (Screen) -> Unit, onChanged: () -> Unit, onError: (String) -> Unit, look: (@Composable (more: () -> Unit, message: () -> Unit) -> Unit)? = null) {
     var menu by remember { mutableStateOf(false) }
     var confirmBlock by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -678,7 +783,8 @@ private fun FriendRow(controller: CommunityController, f: Friend, open: (Screen)
     val online = f.activeRecently || watching != null
     // tap the card for the rest (mute, remove, block)
     Box {
-        TintCard(presetTint(f.avatar), onClick = { menu = true }) {
+        if (look != null) look({ menu = true }) { scope.launch { openChatWith(controller, f.id, { open(Screen.Conversation(it)) }, onError) } }
+        else TintCard(presetTint(f.avatar), onClick = { menu = true }) {
             PresetAvatar(f.avatar, 50.dp)
             CardWords(
                 f.handle, if (watching != null) "Watching ${watching.title}" else if (online) "Online" else "Not online",
@@ -1336,7 +1442,12 @@ private fun InviteFriendCard(controller: CommunityController, me: Me) {
     var qr by remember { mutableStateOf(false) }
     // owner Dec 20: one small row; tap it for the full invite options
     var expanded by rememberSaveable { mutableStateOf(false) }
+    val skin = LocalFriendsSkin.current
     if (!expanded) {
+        if (skin != null) {
+            SkinChoice(skin, Icons.Rounded.Share, "Invite a friend", "Send them MugiVerse", { expanded = true }, end = { SkinKey(skin, "Invite") { expanded = true } })
+            return
+        }
         Row(Modifier.fillMaxWidth().glassCard()) {
             SettingRow("Invite a friend", "Send them MugiVerse through any app", tile = { IconTile(Icons.Rounded.Share) }, onClick = { expanded = true }) {
                 MainButton("Invite", compact = true) { expanded = true }
@@ -1345,20 +1456,20 @@ private fun InviteFriendCard(controller: CommunityController, me: Me) {
         return
     }
     Column(
-        Modifier.fillMaxWidth().heroCard().padding(16.dp),
+        Modifier.fillMaxWidth().then(if (skin == null) Modifier.heroCard() else Modifier).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Invite a friend", color = CommunityGlass.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text("Invite a friend", color = inkNow, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             Text(
-                "Close", color = CommunityGlass.TextMuted, fontSize = 13.sp,
+                "Close", color = skin?.soft ?: CommunityGlass.TextMuted, fontSize = 13.sp,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { expanded = false; qr = false }.padding(6.dp),
             )
         }
         Text(
             if (owner) "Sends them the download link and a one-time invite code in one message."
             else "Send them the link to download MugiVerse. Invite codes come from the owner.",
-            color = CommunityGlass.TextMuted, fontSize = 13.sp,
+            color = skin?.soft ?: CommunityGlass.TextMuted, fontSize = 13.sp,
         )
         if (owner) GlassButton(if (busy) "Making a code…" else "Share invite", Modifier.fillMaxWidth(), enabled = !busy) {
             busy = true
@@ -1389,6 +1500,6 @@ private fun InviteFriendCard(controller: CommunityController, me: Me) {
             GlassPill(if (qr) "Hide QR code" else "Show QR code", qr) { qr = !qr }
         }
         if (qr) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { com.mugiverse.community.qr.TextQrCode(MUGIVERSE_SITE, 180.dp) }
-        note?.let { Text(it, color = CommunityGlass.TextMuted, fontSize = 12.sp) }
+        note?.let { Text(it, color = skin?.soft ?: CommunityGlass.TextMuted, fontSize = 12.sp) }
     }
 }

@@ -96,6 +96,8 @@ object FriendsBridge {
     var libraryBar: (@androidx.compose.runtime.Composable ((Boolean) -> Unit) -> Unit)? = null
     /** Only the Modern look has that bar. */
     var libraryBarOn: () -> Boolean = { false }
+    /** The Library's glass look (its colors and the page behind), for Friends opened from there. */
+    var libraryLook: FriendsLibraryLook? = null
 
     /** A book from a chat: your own Library search for it (your book opens directly when you have it). */
     var findBook: ((String) -> Unit)? = null
@@ -125,6 +127,28 @@ object FriendsBridge {
         if (pack.isNotBlank() && Regex("^[A-Za-z0-9_-]{16,12000}$").matches(pack)) pendingImport.value = pack to "a link"
         return true
     }
+}
+
+/** What Friends borrows from the Library's look; the app fills it in, since neither side can see the other's code. */
+interface FriendsLibraryLook {
+    /** Off while the Library itself doesn't use it. */
+    @Composable
+    fun on(): Boolean
+
+    /** The page's background. */
+    @Composable
+    fun page(): Modifier
+
+    val light: Boolean
+    val ink: androidx.compose.ui.graphics.Color
+    val soft: androidx.compose.ui.graphics.Color
+    val main: androidx.compose.ui.graphics.Color
+    val onMain: androidx.compose.ui.graphics.Color
+    val mark: androidx.compose.ui.graphics.Color
+    val line: androidx.compose.ui.graphics.Color
+
+    fun glass(shape: androidx.compose.ui.graphics.Shape): Modifier
+    fun key(shape: androidx.compose.ui.graphics.Shape): Modifier
 }
 
 data class FriendsBadge(val requests: Int = 0, val chats: Int = 0, val invites: Int = 0) {
