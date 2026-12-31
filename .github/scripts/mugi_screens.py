@@ -2972,6 +2972,16 @@ def new81_checks(f):
                 def at(x, y, wait=4): adb(f"shell input tap {int(w*x)} {int(h*y)}"); time.sleep(wait)
                 def tab(n): at((0.14, 0.32, 0.5, 0.68, 0.86)[n], 0.905, 8)
                 def look(pic): shot(f, pic); print(pic, words()[:200], flush=True)
+                adb("logcat -b crash -c"); tab(1)
+                for y in (0.29, 0.415, 0.54): at(0.9, y, 2)
+                tab(3); look("r01_settings")
+                for _ in range(5):
+                    if "Download queue" in texts(): break
+                    slide(0.5, 0.7, 0.5, 0.35)
+                ok(tap_text("Download queue", exact=True), "Download queue"); time.sleep(5); look("r02_downloads"); alive("Downloads")
+                grip = [(x, y) for t, d, x, y in nodes() if "move" in (d or "").lower() or "drag" in (d or "").lower()]; print("grips", grip, flush=True)
+                if len(grip) > 1: slide(grip[0][0] / w, grip[0][1] / h, grip[0][0] / w, grip[1][1] / h + 0.05); look("r03_dragged"); alive("dragging")
+                at(0.14, 0.905, 6); look("r04_home_from_downloads"); alive("the bar"); print("CRASH", adb("logcat -b crash -d")[-6000:], flush=True); return
                 adb("logcat -b crash -c"); tab(2); look("q01_library"); at(0.91, 0.108); look("q02_library_menu"); print("CPU", adb(f"shell top -b -n 1 -m 5")[-600:], flush=True)
                 t = [(x, y) for t, d, x, y in nodes() if t == "Change this page"]; at(*((t[0][0] / w, t[0][1] / h) if t else (0.7, 0.2)), 5); look("q03_library_change")
                 for k, n in enumerate(("Covers", "Theme")): tap_text(n, exact=True); time.sleep(3); look(f"q04_library_{k}")
