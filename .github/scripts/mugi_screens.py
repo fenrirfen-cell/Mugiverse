@@ -2807,7 +2807,8 @@ def new81_checks(f):
         for t, d, x, y in nodes():
             if d == "Home" and y < size()[1] * 0.3:
                 adb(f"shell input tap {x} {y}"); time.sleep(3); return
-    sites.start()
+    if not hasattr(sites, "running"):  # once: after a failed saved phone this comes here again
+        sites.start(); sites.running = True
     os.makedirs("/tmp/plug", exist_ok=True)
     for n, text in sites.files().items():
         open(f"/tmp/plug/{n}", "w").write(text)
