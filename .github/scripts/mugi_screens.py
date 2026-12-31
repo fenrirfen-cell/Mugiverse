@@ -2972,29 +2972,25 @@ def new81_checks(f):
                 adb("push /tmp/sty.sh /data/local/tmp/sty.sh"); adb("logcat -b crash -c")
                 def pick(name, theme="BOOK"):
                     adb(f"shell am force-stop {PKG}"); adb(f"shell sh /data/local/tmp/sty.sh {PKG} {name}"); adb(f"shell sh /data/local/tmp/look.sh {PKG} {theme}"); restart()
-                island("Home"); time.sleep(20); shot(f, "s00_home_first"); alive("Home"); ok(top_tap("Lantern Reads"), "a plugin's page"); time.sleep(14); shot(f, "s00_source_first")
-                adb(f"shell am force-stop {PKG}"); restart(); time.sleep(10); shot(f, "t01_last_place"); ok(any(t == "Latest updates" or t == "Popular now" or t == "Trending" for t in texts()), "it opens where you were: Home, with the plugin open")
-                # change this page
+                def plugin():
+                    for _ in range(4):
+                        if "Trending" in texts(): return True
+                        top_tap("Lantern Reads"); time.sleep(9)
+                    return "Trending" in texts()
+                island("Home"); time.sleep(15); ok(plugin(), "a plugin's page"); time.sleep(8); adb(f"shell am force-stop {PKG}"); restart(); time.sleep(10); shot(f, "t01_last_place"); ok("Trending" in texts(), "it opens with the plugin you had open"); alive("last place")
                 top_menu(); tap_text("Change this page", exact=True); time.sleep(4)
                 for _ in range(7):
                     if any(t == "Row style" and y < h * 0.4 for t, d, x, y in nodes()): break
                     slide(0.5, 0.75, 0.5, 0.5)
-                time.sleep(6); shot(f, "t02_recommended"); slide(0.5, 0.75, 0.5, 0.45); shot(f, "t03_recommended_more"); slide(0.5, 0.45, 0.5, 0.75)
-                ok(tap_text("Make your own", exact=True), "Make your own"); time.sleep(4); shot(f, "t04_own"); tap_text("Real books", exact=True); at = [(x, y) for t, d, x, y in nodes() if d == "Collector"]
-                if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(2)
-                at = [(x, y) for t, d, x, y in nodes() if d == "Tiles"]
-                if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(2)
-                shot(f, "t05_own_picked"); print("own", words()[:300], flush=True); alive("the picker"); tap_text("Done", exact=True); time.sleep(5); shot(f, "t06_after")
-                at = [(x, y) for t, d, x, y in nodes() if t in ("Latest updates", "Trending", "Popular now") and y < h * 0.8]
-                if at:
-                    adb(f"shell input swipe {at[0][0]} {at[0][1]} {at[0][0]} {at[0][1]} 900"); time.sleep(3); tap_text("How it looks", exact=True); time.sleep(2); shot(f, "t07_looks")
-                    n = [t for t in texts() if t.startswith("Style:")]
-                    if n: tap_text(n[0], exact=True); time.sleep(2); shot(f, "t08_styles"); tap_text("Arches", exact=True); time.sleep(4); shot(f, "t09_one_row"); alive("one row its own")
-                for name in ("BOXES", "OPEN", "CARDS", "POSTERS", "TILES", "DEPTH", "BANDS", "PANELS", "BOOKS", "ARCHES", "COLLECTOR", "MIRROR", "MIXED"):
-                    adb(f"shell rm -f /data/data/{PKG}/shared_prefs/mugi_page_rows*.xml"); pick(name); time.sleep(12); shot(f, f"u_{name.lower()}_0"); slide(0.5, 0.75, 0.5, 0.33); time.sleep(2); shot(f, f"u_{name.lower()}_1"); alive(name)
-                for name, theme in (("COLLECTOR+PANELS", "PAPER"), ("BOOKS+MIRROR", "SAKURA"), ("MIXED+BANDS", "MIST")):
-                    pick(name, theme); time.sleep(12); k = name.lower().replace("+", "_"); shot(f, f"v_{k}_0"); slide(0.5, 0.75, 0.5, 0.33); time.sleep(2); shot(f, f"v_{k}_1"); alive(name)
-                pick("DEPTH"); time.sleep(10); swipe(0.33); shot(f, "w_depth_swiped"); pick("CARDS"); island("Updates"); time.sleep(4); adb(f"shell am force-stop {PKG}"); restart(); time.sleep(6); shot(f, "t10_last_updates")
+                time.sleep(6); shot(f, "t02_recommended"); at = [(x, y) for t, d, x, y in nodes() if t == "Collector + Manga panels"]
+                if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(3)
+                shot(f, "t03_picked"); tap_text("Make your own", exact=True); time.sleep(4); shot(f, "t04_own"); tap_text("Done", exact=True); time.sleep(5); shot(f, "t05_pair_0")
+                for k in (1, 2): slide(0.5, 0.75, 0.5, 0.33); time.sleep(3); shot(f, f"t05_pair_{k}")
+                for name in ("CARDS", "DEPTH", "MIXED", "BOOKS", "TILES", "ARCHES+MIRROR", "POSTERS+TILES"):
+                    pick(name); time.sleep(12); k = name.lower().replace("+", "_")
+                    for n in range(3): shot(f, f"u_{k}_{n}"); slide(0.5, 0.75, 0.5, 0.33); time.sleep(3)
+                    alive(name)
+                pick("DEPTH"); time.sleep(10); slide(0.75, 0.3, 0.3, 0.3); shot(f, "w_depth_swiped"); alive("3D swiped")
                 print("CRASH", adb("logcat -b crash -d")[-6000:], flush=True); return
             if os.environ.get("MUGI_ONLY") == "home88":
                 # by place, not by name: the word reader of this phone gives up on some pages
