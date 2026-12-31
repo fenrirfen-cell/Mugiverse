@@ -1,0 +1,18 @@
+PASS new81: More for Home
+PASS new81: a novel plugin
+PASS new81: the app is still open: a novel plugin
+PASS new81: the line with the +
+PASS new81: + can be tapped
+PASS new81: six kinds
+PASS new81: Popular
+PASS new81: the line is under the new row
+PASS new81: the app is still open: a row added
+PASS new81: A genre
+PASS new81: which genre
+PASS new81: Fantasy
+PASS new81: the app is still open: a genre added
+PASS new81: Where it is from
+PASS new81: one plugin
+PASS new81: the app is still open: from one plugin
+PASS new81: back closes it
+PASS new81: the app is still open: the end
