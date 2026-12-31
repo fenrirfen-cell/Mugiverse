@@ -52,6 +52,11 @@ private val GlassLine = Color(0x47A0DCF0)
 /** The tabs: all the same width, the one you're on in a soft blue shape. */
 @Composable
 internal fun FriendsTabs(labels: List<String>, on: Int, badges: List<Int>, onSelect: (Int) -> Unit) {
+    val skin = LocalFriendsSkin.current
+    if (skin != null) {
+        SkinTabs(skin, labels, on, badges, onSelect)
+        return
+    }
     val pill = CommunityGlass.Pill
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).height(48.dp).clip(pill).background(Color(0x12FFFFFF)).border(1.dp, GlassLine, pill).padding(4.dp)) {
         labels.forEachIndexed { i, label ->
@@ -80,6 +85,11 @@ internal fun FriendsTabs(labels: List<String>, on: Int, badges: List<Int>, onSel
 /** "Your friends" with blue words at the end. */
 @Composable
 internal fun FriendsPart(text: String, action: String? = null, onAction: () -> Unit = {}) {
+    val skin = LocalFriendsSkin.current
+    if (skin != null) {
+        SkinPart(skin, text, action, onAction)
+        return
+    }
     Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = 5.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, color = CommunityGlass.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f).semantics { heading() })
         if (action != null) Box(Modifier.heightIn(min = 44.dp).clip(CommunityGlass.Pill).clickable(role = Role.Button, onClick = onAction).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {

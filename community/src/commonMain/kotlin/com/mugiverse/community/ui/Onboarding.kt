@@ -297,7 +297,13 @@ internal fun NumberField(label: String, value: String, maxDigits: Int, modifier:
 }
 
 @Composable
-internal fun glassFieldColors() = OutlinedTextFieldDefaults.colors(
+internal fun glassFieldColors() = LocalFriendsSkin.current?.let { skin ->
+    OutlinedTextFieldDefaults.colors(
+        focusedTextColor = skin.ink, unfocusedTextColor = skin.ink, focusedBorderColor = skin.ink, unfocusedBorderColor = skin.soft,
+        focusedLabelColor = skin.ink, unfocusedLabelColor = skin.soft, cursorColor = skin.ink,
+        focusedPlaceholderColor = skin.soft, unfocusedPlaceholderColor = skin.soft,
+    )
+} ?: OutlinedTextFieldDefaults.colors(
     focusedTextColor = CommunityGlass.Text,
     unfocusedTextColor = CommunityGlass.Text,
     focusedBorderColor = CommunityGlass.IceBlue,

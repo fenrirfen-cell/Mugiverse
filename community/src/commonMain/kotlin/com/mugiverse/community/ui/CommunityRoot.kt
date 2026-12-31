@@ -91,6 +91,8 @@ fun CommunityRoot(
     artwork: @Composable (String, Modifier) -> Unit = { _, _ -> },
     /** The Library's bar, when Friends was opened from there: shown on the first page, where it's the way back. */
     bar: (@Composable () -> Unit)? = null,
+    /** The Library's glass look for the first page, when Friends was opened from there. */
+    skin: FriendsSkin? = null,
 ) {
     val state by controller.state.collectAsState()
     val stack = remember(entry) {
@@ -141,7 +143,7 @@ fun CommunityRoot(
                     Box(if (ownsBars) Modifier.fillMaxSize() else Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) { when (top) {
                         // MugiVerse Friends (private-only): Friends replaces public Community.
                         Screen.Home -> saved.SaveableStateProvider("home") {
-                            if (s.config.privateOnly) FriendsHome(controller, s.me, s.config, open, back, bar) else HomeScreen(controller, s.me, s.config, open, back)
+                            if (s.config.privateOnly) CompositionLocalProvider(LocalFriendsSkin provides skin) { FriendsHome(controller, s.me, s.config, open, back, bar) } else HomeScreen(controller, s.me, s.config, open, back)
                         }
                         is Screen.Room -> RoomScreen(controller, top.room, s.me, s.config, open, back)
                         // Public story rooms are off: "Discuss with friends" opens sharing instead.

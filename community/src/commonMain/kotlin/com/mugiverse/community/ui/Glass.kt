@@ -80,6 +80,15 @@ fun Modifier.clearGlass(shape: Shape): Modifier = this.clip(shape).border(1.dp, 
 /** Ice-blue pill when selected (dark text), smoked when not. 48dp minimum touch target. */
 @Composable
 fun GlassPill(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val skin = LocalFriendsSkin.current
+    if (skin != null) {
+        Box(
+            modifier.heightIn(min = 40.dp).then(if (selected) Modifier.clip(CommunityGlass.Pill).background(skin.main) else skin.key(CommunityGlass.Pill))
+                .clickable(role = Role.Tab, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text(label, color = if (selected) skin.onMain else skin.ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) }
+        return
+    }
     val base = modifier.sizeIn(minHeight = 40.dp).clip(CommunityGlass.Pill)
     Box(
         (if (selected) base.background(CommunityGlass.IceBlue) else base.background(CommunityGlass.Smoke).border(1.dp, CommunityGlass.Rim, CommunityGlass.Pill))
@@ -93,6 +102,10 @@ fun GlassPill(label: String, selected: Boolean, modifier: Modifier = Modifier, o
 
 @Composable
 fun GlassButton(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, danger: Boolean = false, onClick: () -> Unit) {
+    if (LocalFriendsSkin.current != null && !danger) {
+        MainButton(label, modifier, enabled = enabled, onClick = onClick)
+        return
+    }
     val color = when {
         !enabled -> Color(0x337DD3FC)
         danger -> CommunityGlass.Danger
@@ -206,6 +219,15 @@ fun Modifier.dashedCard(): Modifier = this.clip(FriendsLook.Group).background(Co
 /** Main action: ice-blue gradient pill with dark text. */
 @Composable
 fun MainButton(label: String, modifier: Modifier = Modifier, compact: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+    val skin = LocalFriendsSkin.current
+    if (skin != null) {
+        Box(
+            modifier.heightIn(min = if (compact) 40.dp else 50.dp).clip(CommunityGlass.Pill).background(skin.main.copy(alpha = if (enabled) 1f else 0.45f))
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = if (compact) 17.dp else 20.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text(label, color = skin.onMain, fontWeight = FontWeight.Bold, fontSize = if (compact) 14.5.sp else 16.sp, maxLines = 1) }
+        return
+    }
     Box(
         modifier.heightIn(min = if (compact) 38.dp else 48.dp).clip(CommunityGlass.Pill)
             .background(if (enabled) FriendsLook.MainButton else Brush.linearGradient(listOf(Color(0x337DD3FC), Color(0x337DD3FC))))
@@ -220,6 +242,14 @@ fun MainButton(label: String, modifier: Modifier = Modifier, compact: Boolean = 
 /** Secondary action: a soft ice-blue pill. */
 @Composable
 fun SoftButton(label: String, modifier: Modifier = Modifier, danger: Boolean = false, onClick: () -> Unit) {
+    val skin = LocalFriendsSkin.current
+    if (skin != null) {
+        Box(
+            modifier.heightIn(min = 40.dp).then(skin.key(CommunityGlass.Pill)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text(label, color = if (!danger) skin.ink else if (skin.light) Color(0xFFA3162A) else CommunityGlass.Danger, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1) }
+        return
+    }
     val color = if (danger) CommunityGlass.Danger else FriendsLook.AccentSoft
     Box(
         modifier.heightIn(min = 38.dp).clip(CommunityGlass.Pill).background(color.copy(alpha = 0.12f))
