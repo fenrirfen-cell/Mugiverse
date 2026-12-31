@@ -24,6 +24,12 @@ WANTED = [x.strip() for x in _wanted.split(",") if x.strip()]
 PARTS = max(1, int(os.environ.get("MUGI_PARTS") or 1))
 PART = int(os.environ.get("MUGI_PART") or 1)
 _sections = []
+_order = []
+
+
+def share(*names):
+    """The order in which a check's sections are dealt out, longest first, so the phones finish at about the same time."""
+    _order[:] = [n for n in names if not WANTED or n in WANTED]
 
 
 def section(name):
@@ -32,7 +38,7 @@ def section(name):
     if WANTED and name not in WANTED:
         return False
     _sections.append(name)
-    mine = (len(_sections) - 1) % PARTS == PART - 1
+    mine = (_order.index(name) if name in _order else len(_sections) - 1) % PARTS == PART - 1
     print(f"section {name}: {'here' if mine else 'on another phone'}", flush=True)
     return mine
 
@@ -2569,24 +2575,14 @@ def to_island():
     return on_island()
 
 
-def enter_saved(f):
-    """The saved phone, just switched on: into the reading side. False when that doesn't work out."""
+def enter_saved():
+    """The saved phone, just switched on: test files again (a check can need more of them). new81_checks opens the app."""
     print(adb("root"), flush=True); time.sleep(4); adb("wait-for-device")
-    for k in range(3):
-        sh(f"adb shell am start -W -n {PKG}/eu.kanade.tachiyomi.ui.main.MainActivity 2>&1"); time.sleep(10)
-        for _ in range(4):
-            if on_island():
-                break
-            print("on screen:", [t or d for t, d, _, _ in nodes() if t or d][:20], flush=True)
-            if "Who's watching?" in texts():
-                w, h = size(); tap_text("Continue", exact=True) or adb(f"shell input tap {w//2} {int(h*0.86)}"); time.sleep(10)
-            elif not any(tap_text(l, exact=True) for l in ("Got it", "GOT IT", "Close", "Not now", "Wait")):
-                time.sleep(4)
-        shot(f, f"n00s_saved_{k}")
-        if on_island():
-            seed_books(); seed_more_books(); seed_novel()
-            return True
-    return False
+    seed_books(); seed_more_books(); seed_novel()
+
+
+class SavedPhoneFailed(Exception):
+    pass
 
 
 def new79_checks(f, enter_only=False):
@@ -2819,7 +2815,15 @@ def new81_checks(f):
         adb(f"shell mkdir -p {root}/lnreader_plugins"); adb(f"push /tmp/plug/. {root}/lnreader_plugins/")
     adb("push /tmp/plug /data/local/tmp/")
     print(adb(f"shell 'D=/data/data/{PKG}/files; mkdir -p $D/lnreader_plugins; cp /data/local/tmp/plug/* $D/lnreader_plugins/; chown -R $(stat -c %U:%G $D) $D/lnreader_plugins; restorecon -R $D/lnreader_plugins'"), flush=True)
-    restart(); island("Home"); time.sleep(4)
+    restart()
+    if READY and not on_island():
+        for _ in range(3):  # something is in front of it?
+            print("on screen:", words()[:300], flush=True)
+            any(tap_text(l, exact=True) for l in ("Got it", "GOT IT", "Close", "Not now", "Wait")); time.sleep(3)
+            if on_island(): break
+        else:
+            shot(f, "n00s_saved_failed"); raise SavedPhoneFailed()
+    island("Home"); time.sleep(4)
     if "Harbor Novels" not in words():
         tap_text("Manga", exact=True); time.sleep(4)
     shot(f, "e01_home_empty")
@@ -2881,9 +2885,10 @@ def new81_checks(f):
     if os.environ.get("MUGI_ONLY") in ("glass87", "set87"):
         w, h = size()
         top_menu(); tap_text("Edit Home", exact=True); time.sleep(3); tap_text("Together", exact=True); time.sleep(1); tap_text("Done", exact=True)
+        n = ""
         for k in range(10):
-            time.sleep(6); n = (adb(f"shell sqlite3 /data/data/{PKG}/databases/tachiyomi.db 'select count(*) from mangas'") or "").strip(); print("books on the phone:", n, flush=True)
-            if n.isdigit() and int(n) >= 9: break
+            time.sleep(6); before, n = n, (adb(f"shell \"sqlite3 /data/data/{PKG}/databases/tachiyomi.db 'select count(*) from mangas'\"") or "").strip(); print("books on the phone:", n, flush=True)
+            if n.isdigit() and int(n) >= 14 and n == before: break  # enough, and no more coming in
             if k == 4: left(); tap_text("Lantern Reads", exact=True)
         adb(f"shell am force-stop {PKG}")
         now = int(time.time() * 1000); day = 86400000
@@ -2938,9 +2943,10 @@ def new81_checks(f):
                 adb(f"shell input swipe {int(w*0.5)} {int(h*0.75)} {int(w*0.5)} {int(h*0.4)} 700"); time.sleep(2)
             ok(tap_text("More for Home", exact=True), "More for Home"); time.sleep(3); tap_text(name, exact=True); time.sleep(1); tap_text("Done", exact=True); time.sleep(2); tap_text("Done", exact=True); time.sleep(2)
         together()
+        n = ""
         for k in range(10):
-            time.sleep(6); n = (adb(f"shell sqlite3 /data/data/{PKG}/databases/tachiyomi.db 'select count(*) from mangas'") or "").strip(); print("books on the phone:", n, flush=True)
-            if n.isdigit() and int(n) >= 9: break
+            time.sleep(6); before, n = n, (adb(f"shell \"sqlite3 /data/data/{PKG}/databases/tachiyomi.db 'select count(*) from mangas'\"") or "").strip(); print("books on the phone:", n, flush=True)
+            if n.isdigit() and int(n) >= 14 and n == before: break  # enough, and no more coming in
             if k == 4: left(); tap_text("Lantern Reads", exact=True)
         adb(f"shell am force-stop {PKG}")
         now = int(time.time() * 1000); day = 86400000
@@ -3026,6 +3032,7 @@ def new81_checks(f):
                 def look(pic): shot(f, pic); print(pic, words()[:200], flush=True)
                 # each section opens its own pages, so phones can share them. Its names go after a colon: home88:downloads
                 def fresh(where="Home"): adb(f"shell am force-stop {PKG}"); restart(); island(where); time.sleep(12)
+                share("home", "pages", "light", "downloads", "plugins")
                 adb("logcat -b crash -c")
                 if section("downloads"):
                     tab(1)
@@ -3070,7 +3077,7 @@ def new81_checks(f):
                     for name in ("Harbor Novels", "AniList"):
                         if top_tap(name): time.sleep(15); shot(f, f"n10_{name[:4]}"); slide(0.5, 0.75, 0.5, 0.3); shot(f, f"n11_{name[:4]}"); slide(0.5, 0.35, 0.5, 0.8)
                 if section("light"):
-                    for name in ("PAPER", "SAKURA"):
+                    for name in ("SAKURA", "PAPER"):  # paper last: falling petals hide the words from what follows
                         adb(f"shell am force-stop {PKG}"); adb(f"shell sh /data/local/tmp/look.sh {PKG} {name}"); restart(); island("Home"); time.sleep(14); shot(f, f"o01_{name.lower()}"); slide(0.5, 0.75, 0.5, 0.3); shot(f, f"o02_{name.lower()}")
                     island("Updates"); time.sleep(5); shot(f, "o02b_updates_light"); island("Home"); time.sleep(4)
                     top_menu(); tap_text("Change this page", exact=True); time.sleep(4); shot(f, "o03_change_light"); tap_text("Done", exact=True); time.sleep(2)
@@ -4205,13 +4212,16 @@ def run(tag):
     time.sleep(10 if READY else 20)
     tap_text("Wait", exact=True)
     if READY:
-        if enter_saved(f):
-            try:
-                new81_checks(f)
-            except Exception as e:
-                import traceback; traceback.print_exc(); flog(False, f"{os.environ['MUGI_ONLY']} stopped: {e}")
-            save_results(f)
-            return
+        enter_saved()
+        try:
+            new81_checks(f)
+        except SavedPhoneFailed:
+            pass
+        except Exception as e:
+            import traceback; traceback.print_exc(); flog(False, f"{os.environ['MUGI_ONLY']} stopped: {e}")
+            save_results(f); return
+        else:
+            save_results(f); return
         print("the saved phone didn't open the reading side: starting over with an empty app", flush=True)
         READY = False
         adb(f"shell pm clear {PKG}"); adb(f"shell pm grant {PKG} android.permission.POST_NOTIFICATIONS")
