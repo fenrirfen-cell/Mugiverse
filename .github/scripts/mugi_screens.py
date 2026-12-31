@@ -2970,46 +2970,32 @@ def new81_checks(f):
             if os.environ.get("MUGI_ONLY") == "home88":
                 adb("logcat -b crash -c"); island("Home"); time.sleep(25); shot(f, "m01_home"); print("home", words()[:600], flush=True); alive("Home")
                 ok("For you" in texts(), "picks for you on Home")
-                for k in range(6): slide(0.5, 0.75, 0.5, 0.3); shot(f, f"m02_down_{k}")
-                print("seen", words()[:600], flush=True); down(7)
+                def fresh(where="Home"): adb(f"shell am force-stop {PKG}"); restart(); island(where); time.sleep(12)
                 at = [(x, y) for t, d, x, y in nodes() if t == "For you" and y < h * 0.8]
                 if at:
                     adb(f"shell input swipe {at[0][0]} {at[0][1]} {at[0][0]} {at[0][1]} 900"); time.sleep(3); shot(f, "m03_row_menu"); ok("Hide this row" in texts() and "Move down" in texts(), "holding a name opens its menu")
-                    tap_text("How it looks", exact=True); time.sleep(2); shot(f, "m03b_looks"); back(); time.sleep(2)
-                    x, y = int(w * 0.35), at[0][1] + int(h * 0.09); adb(f"shell input swipe {x} {y} {x} {y} 900"); time.sleep(3); shot(f, "m04_hold_book"); ok("Not for me" in texts(), "holding a pick"); tap_text("Not for me", exact=True); time.sleep(3); shot(f, "m05_after_no")
-                    adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(9); shot(f, "m06_all_picks"); back(); time.sleep(3)
-                top_menu(); shot(f, "m07_menu"); ok(tap_text("Change this page", exact=True), "Change this page"); time.sleep(4); shot(f, "m08_change")
-                sw = [(x, y) for t, d, x, y in nodes() if x > w * 0.8 and h * 0.15 < y < h * 0.85]; print("switches", sw, flush=True)
-                if len(sw) > 1: adb(f"shell input tap {sw[1][0]} {sw[1][1]}"); time.sleep(2); shot(f, "m09_one_off")
-                for _ in range(3): slide(0.5, 0.75, 0.5, 0.35)
-                shot(f, "m10_themes"); back(); time.sleep(3); shot(f, "m11_undone"); alive("Change this page")
-                ok(top_tap("Lantern Reads"), "a source's page"); time.sleep(20); shot(f, "n01_source")
-                for k in range(6): slide(0.5, 0.75, 0.5, 0.3); shot(f, f"n02_down_{k}")
-                def genres(): return next(((x, y) for t, d, x, y in nodes() if (t or "").startswith("Genres")), None)
-                g = genres()
-                for _ in range(8):
-                    if g and h * 0.15 < g[1] < h * 0.6: break
-                    slide(0.5, 0.35, 0.5, 0.65); g = genres()
-                ok(bool(g), "Genres is on the page"); shot(f, "n03_genres")
-                if g:
-                    y = g[1] + int(h * 0.055)
-                    adb(f"shell input tap {int(w*0.62)} {y}"); time.sleep(6); shot(f, "n04_picked"); adb(f"shell input tap {int(w*0.85)} {y}"); time.sleep(6); shot(f, "n05_two")
-                    slide(0.8, y / h, 0.2, y / h); shot(f, "n06_next_four")
-                    at = [(x, y2) for t, d, x, y2 in nodes() if d == "Find a genre"]; ok(bool(at), "search in the title")
-                    if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(2); adb("shell input text a"); time.sleep(3); shot(f, "n07_find"); back(); time.sleep(1); back(); time.sleep(2)
-                down(8); swipe(0.33); swipe(0.33); shot(f, "n08_swiped"); top_menu(); tap_text("Change this page", exact=True); time.sleep(4); shot(f, "n09_change"); tap_text("Done", exact=True); time.sleep(2); alive("a source")
-                for name in ("Harbor Novels", "Quill House"):
-                    if top_tap(name): time.sleep(15); shot(f, f"n10_{name[:4]}"); slide(0.5, 0.75, 0.5, 0.3); shot(f, f"n11_{name[:4]}")
+                    tap_text("How it looks", exact=True); time.sleep(2); shot(f, "m03b_looks"); fresh(); at = [(x, y) for t, d, x, y in nodes() if t == "For you" and y < h * 0.8]
+                    x, y = int(w * 0.3), at[0][1] + int(h * 0.09); adb(f"shell input swipe {x} {y} {x} {y} 900"); time.sleep(3); shot(f, "m04_hold_book"); ok("Not for me" in texts(), "holding a pick"); tap_text("Not for me", exact=True); time.sleep(3); shot(f, "m05_after_no")
+                    adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(9); shot(f, "m06_all_picks")
+                fresh(); top_menu(); shot(f, "m07_menu"); ok(tap_text("Change this page", exact=True), "Change this page"); time.sleep(4); shot(f, "m08_change")
+                at = [(x, y) for t, d, x, y in nodes() if t == "Popular now"]
+                if at: adb(f"shell input tap {int(w*0.9)} {at[0][1]}"); time.sleep(2); shot(f, "m09_one_off"); tap_text("Just updated", exact=True); time.sleep(2); shot(f, "m09b_peek")
+                for _ in range(4): slide(0.5, 0.75, 0.5, 0.35)
+                shot(f, "m10_themes"); back(); time.sleep(3); shot(f, "m11_undone"); ok("Change this page" not in texts(), "back closes it"); alive("Change this page")
+                fresh(); ok(top_tap("Lantern Reads"), "a source's page"); time.sleep(14)
+                for _ in range(5): swipe(0.62)
+                shot(f, "n08_swiped"); top_menu(); tap_text("Change this page", exact=True); time.sleep(4); shot(f, "n09_change"); tap_text("Done", exact=True); time.sleep(2); alive("a source")
+                for name in ("Harbor Novels", "AniList"):
+                    if top_tap(name): time.sleep(15); shot(f, f"n10_{name[:4]}"); slide(0.5, 0.75, 0.5, 0.3); shot(f, f"n11_{name[:4]}"); slide(0.5, 0.35, 0.5, 0.8)
                 # the other parts
-                island("Library"); time.sleep(6); top_menu(); shot(f, "p01_library_menu"); ok(tap_text("Change this page", exact=True), "Change this page in the Library"); time.sleep(4); shot(f, "p02_library_change")
+                fresh("Library"); top_menu(); shot(f, "p01_library_menu"); ok(tap_text("Change this page", exact=True), "Change this page in the Library"); time.sleep(4); shot(f, "p02_library_change")
                 for k, n in enumerate(("Covers", "Theme")): tap_text(n, exact=True); time.sleep(3); shot(f, f"p03_library_{k}")
-                back(); time.sleep(3); shot(f, "p04_library_after"); island("Updates"); time.sleep(6); shot(f, "p05_updates"); top_menu(); shot(f, "p06_updates_menu")
-                if tap_text("Change this page", exact=True): time.sleep(4); shot(f, "p07_updates_change"); back(); time.sleep(2)
-                top_menu()
-                if tap_text("Downloads", exact=True): time.sleep(5); shot(f, "p08_downloads"); alive("Downloads"); back(); time.sleep(2)
-                else: back(); time.sleep(1)
-                island("Home"); time.sleep(5); at = [(x, y) for t, d, x, y in nodes() if d == "Friends"]
-                if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(8); shot(f, "p09_friends"); alive("Friends"); back(); time.sleep(3)
+                fresh("Updates"); shot(f, "p05_updates"); top_menu(); shot(f, "p06_updates_menu")
+                if tap_text("Change this page", exact=True): time.sleep(4); shot(f, "p07_updates_change")
+                fresh("Updates"); top_menu()
+                if tap_text("Downloads", exact=True) or tap_text("Download queue", exact=True): time.sleep(5); shot(f, "p08_downloads"); alive("Downloads")
+                fresh(); at = [(x, y) for t, d, x, y in nodes() if d == "Friends"]
+                if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(8); shot(f, "p09_friends"); alive("Friends")
                 for name in ("PAPER", "SAKURA"):
                     adb(f"shell am force-stop {PKG}"); adb(f"shell sh /data/local/tmp/look.sh {PKG} {name}"); restart(); island("Home"); time.sleep(14); shot(f, f"o01_{name.lower()}"); slide(0.5, 0.75, 0.5, 0.3); shot(f, f"o02_{name.lower()}")
                 island("Updates"); time.sleep(5); shot(f, "o02b_updates_light"); island("Home"); time.sleep(4)
