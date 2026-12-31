@@ -258,6 +258,15 @@ jobs:
           echo "Signing key OK ($(wc -c < "$HOME/.android/debug.keystore") bytes)."
           echo "ANDROID_USER_HOME=$HOME/.android" >> "$GITHUB_ENV"
 
+      - name: Keep the test tools between builds
+        if: steps.go.outputs.build == 'true'
+        continue-on-error: true
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: robolectric-
+
       - name: Build MugiVerse
         if: steps.go.outputs.build == 'true'
         env:
@@ -271,8 +280,23 @@ jobs:
             # the release checks (lint) can't matter for a build that is never published
             ./gradlew :androidApp:assembleFullFast -x :androidApp:lintVitalFullFast --max-workers=4 --stacktrace
           else
-            # the second setting lets the reading side's tests run on the Release version made here (see the tests below)
-            ./gradlew :androidApp:assembleFullFast --max-workers=4 -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false --stacktrace
+            # The tests run in the same go, next to the rest of the build, so nothing is compiled twice; whether they
+            # passed is decided in "Run tests" below. The last setting lets the reading side's tests use the Release
+            # version made here. More work at once needs more memory: extra swap, so the machine doesn't stop halfway.
+            sudo fallocate -l 8G /mnt/more.swap && sudo chmod 600 /mnt/more.swap && sudo mkswap -q /mnt/more.swap && sudo swapon /mnt/more.swap || true
+            rm -rf composeApp/build/test-results tsundoku/embedded/build/test-results androidApp/build/outputs/apk
+            set +e
+            ./gradlew :androidApp:assembleFullFast :composeApp:testAndroidHostTest :tsundoku:embedded:testReleaseUnitTest \
+              --max-workers=4 -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false --stacktrace --continue 2>&1 | tee test-output.log
+            status=${PIPESTATUS[0]}
+            set -e
+            free -m
+            # anything else than the tests going wrong stops it here
+            other=$(sed -nE "s/.*Execution failed for task '([^']+)'.*/\1/p" test-output.log | grep -vE "Test[A-Za-z]*$" || true)
+            if [ -n "$other" ] || ! ls androidApp/build/outputs/apk/full/fast/*.apk >/dev/null 2>&1; then
+              echo "::error::The build failed: ${other:-no APK}"; exit 1
+            fi
+            echo "$status" > test-status.txt
           fi
 
       - name: Keep the APK with this run (installable even if publishing fails)
@@ -284,15 +308,6 @@ jobs:
           path: androidApp/build/outputs/apk/full/fast/*.apk
           retention-days: 7
 
-      - name: Keep the test tools between builds
-        if: steps.go.outputs.build == 'true'
-        continue-on-error: true
-        uses: actions/cache@v4
-        with:
-          path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
-          restore-keys: robolectric-
-
       - name: Run tests (a failing test stops the release)
         if: steps.go.outputs.build == 'true' && inputs.quick != true
         timeout-minutes: 25
@@ -300,13 +315,18 @@ jobs:
           # Maven Central sometimes answers "429 Too Many Requests" while the test tools download;
           # that isn't a failing test, so wait and try again (up to 3 times). Real test failures
           # stop the release straight away.
-          # the build's own helpers still hold most of the memory; without this the machine sometimes stops halfway
-          ./gradlew --stop || true; pkill -f KotlinCompileDaemon || true
+          # The first try already ran with the build above; only its result is looked at here.
           for attempt in 1 2 3; do
             set +e
+            if [ "$attempt" = 1 ] && [ -f test-status.txt ]; then
+              status=$(cat test-status.txt)
+            else
+            # the build's own helpers still hold most of the memory; without this the machine sometimes stops halfway
+            ./gradlew --stop || true; pkill -f KotlinCompileDaemon || true
             ./gradlew :composeApp:testAndroidHostTest :tsundoku:embedded:testReleaseUnitTest \
               --max-workers=4 -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false --stacktrace --continue 2>&1 | tee test-output.log
             status=${PIPESTATUS[0]}
+            fi
             set -e
             # how many tests really ran on each side (Watch app and Read side)
             for d in composeApp/build/test-results tsundoku/embedded/build/test-results; do
