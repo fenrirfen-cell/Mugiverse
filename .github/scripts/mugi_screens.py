@@ -2939,8 +2939,8 @@ def new81_checks(f):
         w, h = size()
         def together(name="Together"):
             top_menu(); tap_text("Change this page", exact=True); time.sleep(3)
-            for _ in range(5):
-                if "More for Home" in texts(): break
+            for _ in range(10):  # the more you've read, the longer this page; behind the bottom bar doesn't count
+                if any(t == "More for Home" and y < h * 0.82 for t, d, x, y in nodes()): break
                 adb(f"shell input swipe {int(w*0.5)} {int(h*0.75)} {int(w*0.5)} {int(h*0.4)} 700"); time.sleep(2)
             ok(tap_text("More for Home", exact=True), "More for Home"); time.sleep(3); tap_text(name, exact=True); time.sleep(1); tap_text("Done", exact=True); time.sleep(2); tap_text("Done", exact=True); time.sleep(2)
         together()
@@ -3058,7 +3058,7 @@ def new81_checks(f):
                     if tap_text("Downloads", exact=True) or tap_text("Download queue", exact=True): time.sleep(5); look("q09_downloads"); alive("Downloads"); at(0.14, 0.905, 6); look("q10_from_downloads")
                     tab(0); at(0.79, 0.108, 9); look("q11_friends"); alive("Friends"); back(); time.sleep(3); look("q12_back_home")
                 if section("home"):
-                    island("Home"); time.sleep(25); shot(f, "m01_home"); print("home", words()[:600], flush=True); alive("Home")
+                    fresh(); time.sleep(13); shot(f, "m01_home"); print("home", words()[:600], flush=True); alive("Home")
                     ok("For you" in texts(), "picks for you on Home")
                     at = [(x, y) for t, d, x, y in nodes() if t == "For you" and y < h * 0.8]
                     if at:
