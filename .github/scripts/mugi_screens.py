@@ -3037,19 +3037,13 @@ def new81_checks(f):
                         if any(name in (t, d) and h * 0.1 < y < h * 0.8 for t, d, x, y in nodes()): return True
                         slide(0.5, 0.75, 0.5, 0.4)
                     return False
+                # your own Home, set in its file: tapping Home twice opens the search
+                own = 'for F in /data/data/$1/shared_prefs/mugi_home*.xml; do sed -i -e "s#<map */>#<map></map>#" -e "/name=.own./d" -e "s#</map>#<boolean name=\\"own\\" value=\\"true\\" /></map>#" $F; done; rm -f /data/data/$1/shared_prefs/mugi_last_place*.xml; ls /data/data/$1/shared_prefs | grep mugi_home; cat /data/data/$1/shared_prefs/mugi_home*.xml | head -c 900\n'
+                open("/tmp/own.sh", "w").write(own); adb("push /tmp/own.sh /data/local/tmp/own.sh")
                 # a novel plugin's page for the first time
-                island("Home"); time.sleep(6); adb(f"shell am force-stop {PKG}"); adb(f"shell rm -f /data/data/{PKG}/shared_prefs/mugi_source_pages*.xml /data/data/{PKG}/shared_prefs/mugi_front_rows*.xml"); restart(); island("Home"); time.sleep(20)
-                print("ASK ---- open Quill House", flush=True)
-                adb(f"shell input swipe {int(w*0.85)} {int(h*0.165)} {int(w*0.3)} {int(h*0.165)} 700"); time.sleep(2)
-                for _ in range(3):
-                    if top_tap("Quill House"): time.sleep(5)
-                    if "Trending" in texts() or "Latest updates" in texts(): break
-                shot(f, "a0_plugin_5s"); time.sleep(5); shot(f, "a1_plugin_10s"); alive("a novel plugin")
-                # your own Home
-                for _ in range(3):
-                    if on_island(): island("Home"); time.sleep(3)
-                    if any("For you" == t for t in texts()): break
-                together("Your own"); time.sleep(6); shot(f, "b0_own"); ok(find("Add a row"), "the line with the +"); shot(f, "b1_line")
+                adb(f"shell am force-stop {PKG}"); adb(f"shell rm -f /data/data/{PKG}/shared_prefs/mugi_source_pages*.xml /data/data/{PKG}/shared_prefs/mugi_front_rows*.xml /data/data/{PKG}/shared_prefs/mugi_last_place*.xml"); restart(); island("Home"); time.sleep(20)
+                print("ASK ---- open Lantern Reads", flush=True); ok(top_tap("Lantern Reads"), "a novel plugin"); time.sleep(3); shot(f, "a0_plugin_3s"); time.sleep(6); shot(f, "a1_plugin_9s"); alive("a novel plugin")
+                adb(f"shell am force-stop {PKG}"); print("own", adb(f"shell sh /data/local/tmp/own.sh {PKG}"), flush=True); restart(); island("Home"); time.sleep(12); shot(f, "b0_own"); ok(find("Add a row"), "the line with the +"); shot(f, "b1_line")
                 ok(tap_desc("Add a row"), "+ can be tapped"); time.sleep(9); shot(f, "b2_round"); ok("Top rated" in texts() and "Finished" in texts(), "six kinds")
                 ok(tap_text("Popular", exact=True), "Popular"); time.sleep(8); shot(f, "b3_added"); ok("Add a row" in [d for t, d, x, y in nodes()] or find("Add a row"), "the line is under the new row"); alive("a row added")
                 find("Add a row"); tap_desc("Add a row"); time.sleep(4); ok(tap_text("A genre", exact=True), "A genre"); time.sleep(5); shot(f, "b4_genres"); ok("Which genre?" in texts(), "which genre")
