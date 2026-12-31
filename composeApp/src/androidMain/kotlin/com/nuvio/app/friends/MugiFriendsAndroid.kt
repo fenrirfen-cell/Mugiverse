@@ -678,6 +678,9 @@ fun FriendsScreenHost() {
             }
         }
     })
+    val look = FriendsBridge.libraryLook
+    // opened from movies and shows, Friends keeps its own look
+    val skin = if (fromLibrary && look != null && look.on()) remember(look) { LibrarySkin(look) } else null
     Box(Modifier.fillMaxSize()) {
         CommunityRoot(
             MugiFriendsAndroid.controller,
@@ -706,6 +709,7 @@ fun FriendsScreenHost() {
             },
             // from the Library's bar: that bar stays, with Friends lit
             bar = bar,
+            skin = skin,
             // the phone's Back inside Friends: out of a chat first, then out of Friends
             phoneBack = { enabled, onBack -> BackHandler(enabled = enabled, onBack = onBack) },
             artwork = { url, modifier ->
@@ -714,6 +718,21 @@ fun FriendsScreenHost() {
         )
         FriendsToast(Modifier.align(androidx.compose.ui.Alignment.TopCenter))
     }
+}
+
+/** The Library's look, handed on to Friends. */
+private class LibrarySkin(private val from: FriendsLibraryLook) : com.mugiverse.community.ui.FriendsSkin {
+    @Composable
+    override fun page(): Modifier = from.page()
+    override val light get() = from.light
+    override val ink get() = from.ink
+    override val soft get() = from.soft
+    override val main get() = from.main
+    override val onMain get() = from.onMain
+    override val mark get() = from.mark
+    override val line get() = from.line
+    override fun glass(shape: androidx.compose.ui.graphics.Shape) = from.glass(shape)
+    override fun key(shape: androidx.compose.ui.graphics.Shape) = from.key(shape)
 }
 
 /** The app's short messages, drawn above Friends (the app's own ones show underneath this layer). */

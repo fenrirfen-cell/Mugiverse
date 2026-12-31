@@ -4,10 +4,15 @@ import android.app.Activity
 import android.app.Application
 import android.content.Intent
 import android.os.Bundle
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import com.nuvio.app.friends.FriendsBridge
 import com.nuvio.app.friends.FriendsConfig
 import com.nuvio.app.friends.FriendsEntry
+import com.nuvio.app.friends.FriendsLibraryLook
 import eu.kanade.presentation.components.MugiFriendsBar
+import eu.kanade.presentation.components.MugiFriendsLook
 import eu.kanade.presentation.components.MugiReadPages
 import eu.kanade.tachiyomi.EmbeddedHost
 import eu.kanade.tachiyomi.animeext.AniyomiExtensions
@@ -84,6 +89,24 @@ internal object FriendsWiring {
                     com.nuvio.app.friends.MugiFriendsAndroid.activity()?.let { if (EmbeddedHost.worldsOn) modes.openWorlds(it) else modes.openWatch(it) }
                 },
             )
+        }
+
+        // and it lies on the same glass, over the same book or theme
+        FriendsBridge.libraryLook = object : FriendsLibraryLook {
+            @Composable
+            override fun on(): Boolean = MugiFriendsLook.on()
+
+            @Composable
+            override fun page(): Modifier = MugiFriendsLook.page()
+            override val light get() = MugiFriendsLook.light
+            override val ink get() = MugiFriendsLook.ink
+            override val soft get() = MugiFriendsLook.soft
+            override val main get() = MugiFriendsLook.main
+            override val onMain get() = MugiFriendsLook.onMain
+            override val mark get() = MugiFriendsLook.mark
+            override val line get() = MugiFriendsLook.line
+            override fun glass(shape: Shape): Modifier = MugiFriendsLook.glass(shape)
+            override fun key(shape: Shape): Modifier = MugiFriendsLook.key(shape)
         }
 
         // the book page's Friends button (never on Secret Library books; the Library checks that too)

@@ -63,11 +63,13 @@ internal fun ToTopHost(modifier: Modifier, bottom: Dp, content: @Composable BoxS
                 way != null, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottom),
                 enter = fadeIn() + scaleIn(initialScale = 0.8f), exit = fadeOut() + scaleOut(targetScale = 0.8f),
             ) {
+                val skin = LocalFriendsSkin.current
                 Box(
-                    Modifier.shadow(10.dp, CircleShape).size(48.dp).clip(CircleShape).background(Color(0xFF1A2742)).border(1.dp, FriendsLook.TileRim, CircleShape)
+                    Modifier.shadow(10.dp, CircleShape).size(48.dp).clip(CircleShape).background(if (skin == null) Color(0xFF1A2742) else if (skin.light) Color(0xFFFFFBF6) else Color(0xFF242427))
+                        .border(1.dp, skin?.line ?: FriendsLook.TileRim, CircleShape)
                         .clickable(role = Role.Button, onClickLabel = "Return to top") { way?.let { w -> scope.launch { w.go() } } },
                     contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Rounded.ArrowUpward, contentDescription = "Return to top", tint = FriendsLook.Accent, modifier = Modifier.size(24.dp)) }
+                ) { Icon(Icons.Rounded.ArrowUpward, contentDescription = "Return to top", tint = skin?.ink ?: FriendsLook.Accent, modifier = Modifier.size(24.dp)) }
             }
         }
     }

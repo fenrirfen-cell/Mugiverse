@@ -107,6 +107,11 @@ private fun FriendChoice(f: Friend, on: Boolean, onClick: () -> Unit) {
         Modifier.width(68.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Checkbox, onClick = onClick).semantics { selected = on }.padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        val skin = LocalFriendsSkin.current
+        if (skin != null) {
+            SkinPick(skin, f.handle, on, { SkinFace(skin, f.avatar, 60.dp, f.activeRecently, ring = on) }) { Icon(Icons.Rounded.Check, contentDescription = null, tint = skin.onMain, modifier = Modifier.size(14.dp)) }
+            return@Column
+        }
         Box {
             FriendAvatar(f.avatar, active = f.activeRecently, size = 56.dp, dimmed = !on)
             if (on) Box(
@@ -130,10 +135,11 @@ private fun FriendChoices(friends: List<Friend>, chosen: Set<String>, onChange: 
             Modifier.width(68.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClickLabel = "Add a friend", onClick = onAdd).padding(vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Box(Modifier.size(56.dp).clip(CircleShape).background(Color(0x147FDBFF)).border(1.5.dp, Color(0x807FDBFF), CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Add, contentDescription = null, tint = FriendsLook.AccentSoft)
+            val skin = LocalFriendsSkin.current
+            Box(if (skin != null) Modifier.size(60.dp).then(skin.key(CircleShape)) else Modifier.size(56.dp).clip(CircleShape).background(Color(0x147FDBFF)).border(1.5.dp, Color(0x807FDBFF), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Add, contentDescription = null, tint = skin?.ink ?: FriendsLook.AccentSoft)
             }
-            Text("Add", color = Color(0xFFA9BBD2), fontSize = 13.sp)
+            Text("Add", color = skin?.soft ?: Color(0xFFA9BBD2), fontSize = 13.sp)
         }
     }
 }
@@ -188,15 +194,15 @@ internal fun PartiesPane(controller: CommunityController, open: (Screen) -> Unit
         Modifier.fillMaxSize().verticalScroll(rememberScrollState().withToTop()).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = room).imePadding(),
         verticalArrangement = Arrangement.spacedBy(9.dp),
     ) {
-        error?.let { Text(it, color = CommunityGlass.Warning, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 6.dp)) }
+        error?.let { Text(it, color = warnNow, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 6.dp)) }
         invitations.forEach { inv ->
-            Column(Modifier.fillMaxWidth().heroCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("${inv.host?.handle ?: "A friend"} invited you", color = FriendsLook.Accent, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.fillMaxWidth().panelNow(Modifier.heroCard()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text("${inv.host?.handle ?: "A friend"} invited you", color = LocalFriendsSkin.current?.ink ?: FriendsLook.Accent, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
                     Poster(controller, inv.title, inv.mediaKey, 50.dp, 70.dp)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(inv.title, color = CommunityGlass.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(partyTime(inv.scheduledAt), color = Color(0xFFE3E9F1), fontSize = 15.sp)
+                        Text(inv.title, color = inkNow, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(partyTime(inv.scheduledAt), color = LocalFriendsSkin.current?.soft ?: Color(0xFFE3E9F1), fontSize = 15.sp)
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -212,7 +218,22 @@ internal fun PartiesPane(controller: CommunityController, open: (Screen) -> Unit
             }
         }
 
-        Column(Modifier.fillMaxWidth().heroCard().padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        val skin = LocalFriendsSkin.current
+        if (skin != null) {
+            // the picture is the one you watched last, which is also what the sheet starts with
+            var last by remember { mutableStateOf<PartyTitle?>(null) }
+            LaunchedEffect(Unit) { last = runCatching { controller.recentTitles() }.getOrNull()?.firstOrNull() }
+            SkinPictureCard(skin, controller, last?.mediaKey, last?.artworkUrl, tall = 430.dp) { on ->
+                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Start a party", color = on.ink, fontSize = 29.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
+                        Text(if (friends.isEmpty()) "Add a friend to watch with" else "Tap who you want to watch with", color = on.soft, fontSize = 15.sp)
+                    }
+                    FriendChoices(friends, chosen, { chosen = it }, onAddFriend)
+                    MainButton("Pick something to watch", Modifier.fillMaxWidth()) { starting = true }
+                }
+            }
+        } else Column(Modifier.fillMaxWidth().heroCard().padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("Start a party", color = CommunityGlass.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Text(if (friends.isEmpty()) "Add a friend to watch with" else "Tap who you want to watch with", color = Color(0xFFE3E9F1), fontSize = 15.sp)
@@ -224,12 +245,12 @@ internal fun PartiesPane(controller: CommunityController, open: (Screen) -> Unit
         if (parties.isNotEmpty()) {
             FriendsPart("Your parties")
             parties.forEach { p ->
-                Column(Modifier.fillMaxWidth().groupCard().padding(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(Modifier.fillMaxWidth().panelNow(Modifier.groupCard()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
                         Poster(controller, p.title, p.mediaKey, 48.dp, 68.dp)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(p.title, color = CommunityGlass.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(partyTime(p.scheduledAt) + if (p.youAreHost) ", you host" else "", color = Color(0xFFE3E9F1), fontSize = 15.sp)
+                            Text(p.title, color = inkNow, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(partyTime(p.scheduledAt) + if (p.youAreHost) ", you host" else "", color = LocalFriendsSkin.current?.soft ?: Color(0xFFE3E9F1), fontSize = 15.sp)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy((-9).dp)) { p.profiles.take(3).forEach { PresetAvatar(it.avatar, 28.dp) } }
                     }
@@ -241,8 +262,8 @@ internal fun PartiesPane(controller: CommunityController, open: (Screen) -> Unit
             }
         }
 
-        Column(Modifier.fillMaxWidth().glassCard()) {
-            Row(
+        Column(Modifier.fillMaxWidth().panelNow(Modifier.glassCard())) {
+            if (skin != null) SkinChoice(skin, Icons.Rounded.Key, "Join with a code", "A friend gives you the code", { codeOpen = !codeOpen }) else Row(
                 Modifier.fillMaxWidth().clickable(role = Role.Button) { codeOpen = !codeOpen }.heightIn(min = 52.dp).padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -253,15 +274,15 @@ internal fun PartiesPane(controller: CommunityController, open: (Screen) -> Unit
             if (codeOpen) Row(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = code, onValueChange = { code = it.uppercase().take(24) }, singleLine = true, shape = CommunityGlass.Pill,
-                    placeholder = { Text("Invitation code", color = FriendsLook.Muted) }, colors = glassFieldColors(), modifier = Modifier.weight(1f),
+                    placeholder = { Text("Invitation code", color = softNow) }, colors = glassFieldColors(), modifier = Modifier.weight(1f),
                 )
                 MainButton("Join", enabled = code.length >= 10) { act { open(Screen.Party(controller.call { it.joinParty(code.trim()) }.id)) } }
             }
         }
-        Text("Everyone uses their own source. Links, files and accounts are never shared.", color = FriendsLook.Muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 6.dp))
+        Text("Everyone uses their own source. Links, files and accounts are never shared.", color = softNow, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 6.dp))
     } }
-    if (starting) StartPartySheet(controller, friends, chosen, chatId = null, hosting = parties.firstOrNull { it.youAreHost }, onDismiss = { starting = false }) { starting = false; open(it) }
-    inviting?.let { p -> InviteToPartyDialog(controller, p, null, onDismiss = { inviting = null }) { inviting = null; scope.launch { reload() } } }
+    if (starting) OwnColors { StartPartySheet(controller, friends, chosen, chatId = null, hosting = parties.firstOrNull { it.youAreHost }, onDismiss = { starting = false }) { starting = false; open(it) } }
+    inviting?.let { p -> OwnColors { InviteToPartyDialog(controller, p, null, onDismiss = { inviting = null }) { inviting = null; scope.launch { reload() } } } }
 }
 
 // ------------------------------------------------------------------ start and invite
