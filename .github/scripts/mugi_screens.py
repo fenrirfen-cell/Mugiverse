@@ -16,6 +16,35 @@ PKG = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] else find_pkg()
 print("package", PKG)
 OUT = "screens"
 
+# ---- which part of a check this phone does -------------------------------------------------------
+# MUGI_ONLY is the check ("home88"), or some of its sections only ("home88:downloads,pages").
+# MUGI_PARTS phones can share one check: each takes every so-many-th section (MUGI_PART = 1, 2, 3).
+os.environ["MUGI_ONLY"], _, _wanted = os.environ.get("MUGI_ONLY", "").partition(":")
+WANTED = [x.strip() for x in _wanted.split(",") if x.strip()]
+PARTS = max(1, int(os.environ.get("MUGI_PARTS") or 1))
+PART = int(os.environ.get("MUGI_PART") or 1)
+_sections = []
+
+
+def section(name):
+    """Whether this phone does this section. A section has to work on its own: open the page it needs first, because the
+    section before it may be on another phone."""
+    if WANTED and name not in WANTED:
+        return False
+    _sections.append(name)
+    mine = (len(_sections) - 1) % PARTS == PART - 1
+    print(f"section {name}: {'here' if mine else 'on another phone'}", flush=True)
+    return mine
+
+
+# ---- the saved phone -----------------------------------------------------------------------------
+# These checks all begin the same way (welcome, profile, add-on, the reading side's setup, test books): about 15 minutes.
+# The workflow saves a phone that has done all that, and they start from it (MUGI_PHONE=ready). "phone" makes that phone.
+# Changed something in that beginning? Raise PHONE_VERSION, so the next run makes a new one.
+PHONE_VERSION = 1
+FROM_SAVED = ("new81", "tab83", "top84", "set86", "glass87", "set87", "style87", "plug87", "last87", "fin87", "sort87", "home88")
+READY = os.environ.get("MUGI_PHONE") == "ready" and os.environ["MUGI_ONLY"] in FROM_SAVED
+
 
 def sh(cmd, check=False, timeout=60):
     # every emulator command has a time limit: one stuck call (e.g. a layout dump on an odd
@@ -2540,7 +2569,29 @@ def to_island():
     return on_island()
 
 
+def enter_saved(f):
+    """The saved phone, just switched on: into the reading side. False when that doesn't work out."""
+    print(adb("root"), flush=True); time.sleep(4); adb("wait-for-device")
+    for k in range(3):
+        sh(f"adb shell am start -W -n {PKG}/eu.kanade.tachiyomi.ui.main.MainActivity 2>&1"); time.sleep(10)
+        for _ in range(4):
+            if on_island():
+                break
+            print("on screen:", [t or d for t, d, _, _ in nodes() if t or d][:20], flush=True)
+            if "Who's watching?" in texts():
+                w, h = size(); tap_text("Continue", exact=True) or adb(f"shell input tap {w//2} {int(h*0.86)}"); time.sleep(10)
+            elif not any(tap_text(l, exact=True) for l in ("Got it", "GOT IT", "Close", "Not now", "Wait")):
+                time.sleep(4)
+        shot(f, f"n00s_saved_{k}")
+        if on_island():
+            seed_books(); seed_more_books(); seed_novel()
+            return True
+    return False
+
+
 def new79_checks(f, enter_only=False):
+    if enter_only and READY:
+        return True  # run() already went in
     # the Library is a card behind Worlds
     # earlier steps can leave "Exit app?" or the profile page open
     for _ in range(6):
@@ -2874,6 +2925,7 @@ def new81_checks(f):
         island("Library"); time.sleep(3); shot(f, "a13_dial_closed")
         island("Home"); time.sleep(6); shot(f, "a14_home"); island("Settings"); time.sleep(4); shot(f, "a15_settings")
         for name in ("COLOR", "PAPER", "MIST", "SAKURA", "SUNSET"):
+            if not section(name.lower()): continue
             adb(f"shell am force-stop {PKG}"); print(adb(f"shell sh /data/local/tmp/look.sh {PKG} {name}"), flush=True); restart(); lib(9); shot(f, f"b_{name.lower()}")
             if name == "PAPER": tap_text("Title A–Z", exact=True) or tap_text("Date added", exact=True); time.sleep(3); shot(f, "b_paper_sort"); back(); time.sleep(2); lib(3); island("Library"); time.sleep(3); shot(f, "b_paper_dial"); island("Library")
         return
@@ -2972,59 +3024,57 @@ def new81_checks(f):
                 def at(x, y, wait=4): adb(f"shell input tap {int(w*x)} {int(h*y)}"); time.sleep(wait)
                 def tab(n): at((0.14, 0.32, 0.5, 0.68, 0.86)[n], 0.905, 8)
                 def look(pic): shot(f, pic); print(pic, words()[:200], flush=True)
-                adb("logcat -b crash -c"); tab(1)
-                for y in (0.29, 0.415, 0.54): at(0.9, y, 2)
-                tab(3); look("r01_settings")
-                for _ in range(3):
-                    if "Data & App" in texts(): break
-                    slide(0.5, 0.7, 0.5, 0.45)
-                tap_text("Data & App", exact=True); time.sleep(4); look("r01b_data")
-                ok(tap_text("Download queue", exact=True) or tap_text("Downloading now", exact=True) or tap_text("Queue", exact=True), "Download queue"); time.sleep(5); look("r02_downloads"); alive("Downloads")
-                grip = [(x, y) for t, d, x, y in nodes() if "move" in (d or "").lower() or "drag" in (d or "").lower()]; print("grips", grip, flush=True)
-                if len(grip) > 1: slide(grip[0][0] / w, grip[0][1] / h, grip[0][0] / w, grip[1][1] / h + 0.05); look("r03_dragged"); alive("dragging")
-                at(0.14, 0.905, 6); look("r04_home_from_downloads"); alive("the bar"); print("CRASH", adb("logcat -b crash -d")[-6000:], flush=True); return
-                adb("logcat -b crash -c"); tab(2); look("q01_library"); at(0.91, 0.108); look("q02_library_menu"); print("CPU", adb(f"shell top -b -n 1 -m 5")[-600:], flush=True)
-                t = [(x, y) for t, d, x, y in nodes() if t == "Change this page"]; at(*((t[0][0] / w, t[0][1] / h) if t else (0.7, 0.2)), 5); look("q03_library_change")
-                for k, n in enumerate(("Covers", "Theme")): tap_text(n, exact=True); time.sleep(3); look(f"q04_library_{k}")
-                back(); time.sleep(3); look("q05_library_after"); tab(1); look("q06_updates"); at(0.91, 0.108); look("q07_updates_menu")
-                if tap_text("Change this page", exact=True): time.sleep(4); look("q08_updates_change"); back(); time.sleep(3)
-                at(0.91, 0.108)
-                if tap_text("Downloads", exact=True) or tap_text("Download queue", exact=True): time.sleep(5); look("q09_downloads"); alive("Downloads"); at(0.14, 0.905, 6); look("q10_from_downloads")
-                tab(0); at(0.79, 0.108, 9); look("q11_friends"); alive("Friends"); back(); time.sleep(3); look("q12_back_home")
-                print("CRASH", adb("logcat -b crash -d")[-6000:], flush=True); return
-                adb("logcat -b crash -c"); island("Home"); time.sleep(25); shot(f, "m01_home"); print("home", words()[:600], flush=True); alive("Home")
-                ok("For you" in texts(), "picks for you on Home")
+                # each section opens its own pages, so phones can share them. Its names go after a colon: home88:downloads
                 def fresh(where="Home"): adb(f"shell am force-stop {PKG}"); restart(); island(where); time.sleep(12)
-                at = [(x, y) for t, d, x, y in nodes() if t == "For you" and y < h * 0.8]
-                if at:
-                    adb(f"shell input swipe {at[0][0]} {at[0][1]} {at[0][0]} {at[0][1]} 900"); time.sleep(3); shot(f, "m03_row_menu"); ok("Hide this row" in texts() and "Move down" in texts(), "holding a name opens its menu")
-                    tap_text("How it looks", exact=True); time.sleep(2); shot(f, "m03b_looks"); fresh(); at = [(x, y) for t, d, x, y in nodes() if t == "For you" and y < h * 0.8]
-                    x, y = int(w * 0.3), at[0][1] + int(h * 0.09); adb(f"shell input swipe {x} {y} {x} {y} 900"); time.sleep(3); shot(f, "m04_hold_book"); ok("Not for me" in texts(), "holding a pick"); tap_text("Not for me", exact=True); time.sleep(3); shot(f, "m05_after_no")
-                    adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(9); shot(f, "m06_all_picks")
-                fresh(); top_menu(); shot(f, "m07_menu"); ok(tap_text("Change this page", exact=True), "Change this page"); time.sleep(4); shot(f, "m08_change")
-                at = [(x, y) for t, d, x, y in nodes() if t == "Popular now"]
-                if at: adb(f"shell input tap {int(w*0.9)} {at[0][1]}"); time.sleep(2); shot(f, "m09_one_off"); tap_text("Just updated", exact=True); time.sleep(2); shot(f, "m09b_peek")
-                for _ in range(4): slide(0.5, 0.75, 0.5, 0.35)
-                shot(f, "m10_themes"); back(); time.sleep(3); shot(f, "m11_undone"); ok("Change this page" not in texts(), "back closes it"); alive("Change this page")
-                fresh(); ok(top_tap("Lantern Reads"), "a source's page"); time.sleep(14)
-                for _ in range(5): swipe(0.62)
-                shot(f, "n08_swiped"); top_menu(); tap_text("Change this page", exact=True); time.sleep(4); shot(f, "n09_change"); tap_text("Done", exact=True); time.sleep(2); alive("a source")
-                for name in ("Harbor Novels", "AniList"):
-                    if top_tap(name): time.sleep(15); shot(f, f"n10_{name[:4]}"); slide(0.5, 0.75, 0.5, 0.3); shot(f, f"n11_{name[:4]}"); slide(0.5, 0.35, 0.5, 0.8)
-                # the other parts
-                fresh("Library"); top_menu(); shot(f, "p01_library_menu"); ok(tap_text("Change this page", exact=True), "Change this page in the Library"); time.sleep(4); shot(f, "p02_library_change")
-                for k, n in enumerate(("Covers", "Theme")): tap_text(n, exact=True); time.sleep(3); shot(f, f"p03_library_{k}")
-                fresh("Updates"); shot(f, "p05_updates"); top_menu(); shot(f, "p06_updates_menu")
-                if tap_text("Change this page", exact=True): time.sleep(4); shot(f, "p07_updates_change")
-                fresh("Updates"); top_menu()
-                if tap_text("Downloads", exact=True) or tap_text("Download queue", exact=True): time.sleep(5); shot(f, "p08_downloads"); alive("Downloads")
-                fresh(); at = [(x, y) for t, d, x, y in nodes() if d == "Friends"]
-                if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(8); shot(f, "p09_friends"); alive("Friends")
-                for name in ("PAPER", "SAKURA"):
-                    adb(f"shell am force-stop {PKG}"); adb(f"shell sh /data/local/tmp/look.sh {PKG} {name}"); restart(); island("Home"); time.sleep(14); shot(f, f"o01_{name.lower()}"); slide(0.5, 0.75, 0.5, 0.3); shot(f, f"o02_{name.lower()}")
-                island("Updates"); time.sleep(5); shot(f, "o02b_updates_light"); island("Home"); time.sleep(4)
-                top_menu(); tap_text("Change this page", exact=True); time.sleep(4); shot(f, "o03_change_light"); tap_text("Done", exact=True); time.sleep(2)
-                together("By source"); time.sleep(12); shot(f, "o04_by_source"); together("Your own"); time.sleep(4); shot(f, "o05_own"); alive("the end")
+                adb("logcat -b crash -c")
+                if section("downloads"):
+                    tab(1)
+                    for y in (0.29, 0.415, 0.54): at(0.9, y, 2)
+                    tab(3); look("r01_settings")
+                    for _ in range(3):
+                        if "Data & App" in texts(): break
+                        slide(0.5, 0.7, 0.5, 0.45)
+                    tap_text("Data & App", exact=True); time.sleep(4); look("r01b_data")
+                    ok(tap_text("Download queue", exact=True) or tap_text("Downloading now", exact=True) or tap_text("Queue", exact=True), "Download queue"); time.sleep(5); look("r02_downloads"); alive("Downloads")
+                    grip = [(x, y) for t, d, x, y in nodes() if "move" in (d or "").lower() or "drag" in (d or "").lower()]; print("grips", grip, flush=True)
+                    if len(grip) > 1: slide(grip[0][0] / w, grip[0][1] / h, grip[0][0] / w, grip[1][1] / h + 0.05); look("r03_dragged"); alive("dragging")
+                    at(0.14, 0.905, 6); look("r04_home_from_downloads"); alive("the bar")
+                if section("pages"):
+                    fresh("Library")
+                    tab(2); look("q01_library"); at(0.91, 0.108); look("q02_library_menu"); print("CPU", adb(f"shell top -b -n 1 -m 5")[-600:], flush=True)
+                    t = [(x, y) for t, d, x, y in nodes() if t == "Change this page"]; at(*((t[0][0] / w, t[0][1] / h) if t else (0.7, 0.2)), 5); look("q03_library_change")
+                    for k, n in enumerate(("Covers", "Theme")): tap_text(n, exact=True); time.sleep(3); look(f"q04_library_{k}")
+                    back(); time.sleep(3); look("q05_library_after"); tab(1); look("q06_updates"); at(0.91, 0.108); look("q07_updates_menu")
+                    if tap_text("Change this page", exact=True): time.sleep(4); look("q08_updates_change"); back(); time.sleep(3)
+                    at(0.91, 0.108)
+                    if tap_text("Downloads", exact=True) or tap_text("Download queue", exact=True): time.sleep(5); look("q09_downloads"); alive("Downloads"); at(0.14, 0.905, 6); look("q10_from_downloads")
+                    tab(0); at(0.79, 0.108, 9); look("q11_friends"); alive("Friends"); back(); time.sleep(3); look("q12_back_home")
+                if section("home"):
+                    island("Home"); time.sleep(25); shot(f, "m01_home"); print("home", words()[:600], flush=True); alive("Home")
+                    ok("For you" in texts(), "picks for you on Home")
+                    at = [(x, y) for t, d, x, y in nodes() if t == "For you" and y < h * 0.8]
+                    if at:
+                        adb(f"shell input swipe {at[0][0]} {at[0][1]} {at[0][0]} {at[0][1]} 900"); time.sleep(3); shot(f, "m03_row_menu"); ok("Hide this row" in texts() and "Move down" in texts(), "holding a name opens its menu")
+                        tap_text("How it looks", exact=True); time.sleep(2); shot(f, "m03b_looks"); fresh(); at = [(x, y) for t, d, x, y in nodes() if t == "For you" and y < h * 0.8]
+                        x, y = int(w * 0.3), at[0][1] + int(h * 0.09); adb(f"shell input swipe {x} {y} {x} {y} 900"); time.sleep(3); shot(f, "m04_hold_book"); ok("Not for me" in texts(), "holding a pick"); tap_text("Not for me", exact=True); time.sleep(3); shot(f, "m05_after_no")
+                        adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(9); shot(f, "m06_all_picks")
+                    fresh(); top_menu(); shot(f, "m07_menu"); ok(tap_text("Change this page", exact=True), "Change this page"); time.sleep(4); shot(f, "m08_change")
+                    at = [(x, y) for t, d, x, y in nodes() if t == "Popular now"]
+                    if at: adb(f"shell input tap {int(w*0.9)} {at[0][1]}"); time.sleep(2); shot(f, "m09_one_off"); tap_text("Just updated", exact=True); time.sleep(2); shot(f, "m09b_peek")
+                    for _ in range(4): slide(0.5, 0.75, 0.5, 0.35)
+                    shot(f, "m10_themes"); back(); time.sleep(3); shot(f, "m11_undone"); ok("Change this page" not in texts(), "back closes it"); alive("Change this page")
+                if section("plugins"):
+                    fresh(); ok(top_tap("Lantern Reads"), "a source's page"); time.sleep(14)
+                    for _ in range(5): swipe(0.62)
+                    shot(f, "n08_swiped"); top_menu(); tap_text("Change this page", exact=True); time.sleep(4); shot(f, "n09_change"); tap_text("Done", exact=True); time.sleep(2); alive("a source")
+                    for name in ("Harbor Novels", "AniList"):
+                        if top_tap(name): time.sleep(15); shot(f, f"n10_{name[:4]}"); slide(0.5, 0.75, 0.5, 0.3); shot(f, f"n11_{name[:4]}"); slide(0.5, 0.35, 0.5, 0.8)
+                if section("light"):
+                    for name in ("PAPER", "SAKURA"):
+                        adb(f"shell am force-stop {PKG}"); adb(f"shell sh /data/local/tmp/look.sh {PKG} {name}"); restart(); island("Home"); time.sleep(14); shot(f, f"o01_{name.lower()}"); slide(0.5, 0.75, 0.5, 0.3); shot(f, f"o02_{name.lower()}")
+                    island("Updates"); time.sleep(5); shot(f, "o02b_updates_light"); island("Home"); time.sleep(4)
+                    top_menu(); tap_text("Change this page", exact=True); time.sleep(4); shot(f, "o03_change_light"); tap_text("Done", exact=True); time.sleep(2)
+                    together("By source"); time.sleep(12); shot(f, "o04_by_source"); together("Your own"); time.sleep(4); shot(f, "o05_own"); alive("the end")
                 print("CRASH", adb("logcat -b crash -d")[-6000:], flush=True); return
             if os.environ.get("MUGI_ONLY") == "fin87":
                 adb("logcat -b crash -c"); island("Library"); time.sleep(6); style("3D", "j00_3d")
@@ -3103,12 +3153,18 @@ def new81_checks(f):
             tap_text("Library & Reader", exact=True); time.sleep(4); tap_text("Appearance & layout", exact=True); time.sleep(5); shot(f, "i04_themes"); ok("Sakura" in texts(), "the themes are there"); back(); time.sleep(2); back(); time.sleep(2)
             island("Library"); time.sleep(6); shot(f, "i05_library"); island("Home"); time.sleep(8); top_tap("Lantern Reads"); time.sleep(8); shot(f, "i06_source_after")
         if os.environ.get("MUGI_ONLY") in ("plug87", "last87", "fin87", "sort87", "home88"): plugins(lib); return
-        style("3D", "c03_3d"); ok("You're on" in words() and "Preview" in words(), "the info card is under the covers"); swipe(0.33); shot(f, "c04_3d_next"); swipe(0.33); shot(f, "c04b_3d_third")
-        style("Poster", "c05_poster"); swipe(0.33); shot(f, "c06_poster_next")
-        style("List", "c07_list"); ok("Continue Reading" in words(), "the list is there")
-        style("Spines", "c08_spines"); adb(f"shell input tap {int(w*0.88)} {int(h*0.35)}"); time.sleep(3); shot(f, "c09_spine_out"); swipe(0.33); shot(f, "c09b_spine_swiped")
-        style("Card", "c10_card")
+        if section("3d"):
+            style("3D", "c03_3d"); ok("You're on" in words() and "Preview" in words(), "the info card is under the covers"); swipe(0.33); shot(f, "c04_3d_next"); swipe(0.33); shot(f, "c04b_3d_third")
+        if section("poster"):
+            style("Poster", "c05_poster"); swipe(0.33); shot(f, "c06_poster_next")
+        if section("list"):
+            style("List", "c07_list"); ok("Continue Reading" in words(), "the list is there")
+        if section("spines"):
+            style("Spines", "c08_spines"); adb(f"shell input tap {int(w*0.88)} {int(h*0.35)}"); time.sleep(3); shot(f, "c09_spine_out"); swipe(0.33); shot(f, "c09b_spine_swiped")
+        if section("card"):
+            style("Card", "c10_card")
         for name, st in (("PAPER", "Spines"), ("SAKURA", "Poster"), ("MIST", "List")):
+            if not section(name.lower()): continue
             style(st, "c11_x"); adb(f"shell am force-stop {PKG}"); adb(f"shell sh /data/local/tmp/look.sh {PKG} {name}"); restart(); lib(9); shot(f, f"c12_{name.lower()}_{st.lower()}")
         plugins(lib); return
     if os.environ.get("MUGI_ONLY") == "top84":
@@ -4126,11 +4182,40 @@ def set80_checks(f):
     adb("shell svc wifi disable"); adb("shell svc data disable"); adb("shell svc wifi enable"); adb("shell svc data enable")
 
 
+def make_phone(f):
+    """Everything the FROM_SAVED checks begin with, then the app is closed; the workflow saves the phone after this."""
+    if new79_checks(f, enter_only=True) and on_island():
+        time.sleep(5)
+        adb(f"shell am force-stop {PKG}"); time.sleep(3); adb("shell sync"); time.sleep(3)
+        open("/tmp/phone_made", "w").write(str(PHONE_VERSION)); print("the phone is ready to be saved", flush=True)
+    else:
+        print("the phone didn't get through its setup; it isn't saved", flush=True)
+
+
+def save_results(f):
+    # phones that share a check each have their own list; the workflow puts them together
+    name = "feature_results.txt" if PARTS == 1 else f"feature_results_{PART}.txt"
+    open(f"{f}/{name}", "w").write("\n".join(FEATURE_LOG) + "\n")
+
+
 def run(tag):
+    global READY
     f = f"{OUT}/{tag}"
     # let the emulator settle (the launcher is often busy right after boot)
-    time.sleep(20)
+    time.sleep(10 if READY else 20)
     tap_text("Wait", exact=True)
+    if READY:
+        if enter_saved(f):
+            try:
+                new81_checks(f)
+            except Exception as e:
+                import traceback; traceback.print_exc(); flog(False, f"{os.environ['MUGI_ONLY']} stopped: {e}")
+            save_results(f)
+            return
+        print("the saved phone didn't open the reading side: starting over with an empty app", flush=True)
+        READY = False
+        adb(f"shell pm clear {PKG}"); adb(f"shell pm grant {PKG} android.permission.POST_NOTIFICATIONS")
+        sh(f"rm -f {SEEDED}*")
     adb("shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS")
     adb(f"shell am force-stop {PKG}")
     adb(f"shell monkey -p {PKG} -c android.intent.category.LAUNCHER 1")
@@ -4178,12 +4263,15 @@ def run(tag):
     tap_text("Home", exact=True)
     time.sleep(15)
     shot(f, "01_watch_home")
-    if os.environ.get("MUGI_ONLY") in ("new80", "src80", "new81", "logo82", "tab83", "top84", "set86", "glass87", "style87", "plug87", "last87", "fin87", "sort87", "home88", "set87"):
+    if os.environ.get("MUGI_ONLY") == "phone":
+        make_phone(f)
+        return
+    if os.environ.get("MUGI_ONLY") in ("new80", "src80", "logo82") + FROM_SAVED:
         try:
-            {"src80": src80_checks, "new81": new81_checks, "logo82": logo82_checks, "tab83": new81_checks, "top84": new81_checks, "set86": new81_checks, "glass87": new81_checks, "style87": new81_checks, "plug87": new81_checks, "last87": new81_checks, "fin87": new81_checks, "sort87": new81_checks, "home88": new81_checks, "set87": new81_checks}.get(os.environ["MUGI_ONLY"], new80_checks)(f)
+            {"src80": src80_checks, "logo82": logo82_checks, "new80": new80_checks}.get(os.environ["MUGI_ONLY"], new81_checks)(f)
         except Exception as e:
-            flog(False, f"new80 stopped: {e}")
-        open(f"{f}/feature_results.txt", "w").write("\n".join(FEATURE_LOG) + "\n")
+            flog(False, f"{os.environ['MUGI_ONLY']} stopped: {e}")
+        save_results(f)
         return
     if os.environ.get("MUGI_ONLY") == "new79":
         try:

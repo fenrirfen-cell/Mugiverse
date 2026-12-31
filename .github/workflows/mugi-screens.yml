@@ -14,9 +14,18 @@ on:
         type: string
         default: ""
       only:
-        description: "Optional: run one short flow only (catalogs, visual, atlasx, reader, populated)"
+        description: "Optional: run one short flow only (catalogs, visual, atlasx, reader, populated, home88, style87...), or only some of its sections: home88:downloads,pages"
         type: string
         default: ""
+      parts:
+        description: "Share the check over this many phones at once (only checks that have sections: home88, style87)"
+        type: choice
+        options: ["1", "2", "3"]
+        default: "1"
+      new_phone:
+        description: "Set the phone up again instead of starting from the saved one (also saves it again)"
+        type: boolean
+        default: false
       sizes:
         description: "Screen sizes to look at"
         type: string
@@ -30,19 +39,159 @@ permissions:
   contents: write
   actions: read
 
+env:
+  ANDROID_AVD_HOME: /home/runner/.android/avd
+
 jobs:
-  screens:
-    # one emulator per size (changing the size on one emulator crashed it)
+  # A phone that's already set up (welcome, profile, add-on, the reading side, test books), kept for 30 days as an
+  # artifact so every branch can use it. Found: this takes a few seconds. Not found: it's made once, about 15 minutes.
+  phone:
     strategy:
       fail-fast: false
       matrix:
         size: ${{ fromJSON(inputs.sizes || '["phone","fold_cover","fold_inner","tablet"]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # without a saved phone the check still runs, it only takes longer
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: .github
+      - name: Look for a saved phone
+        id: saved
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          only="${{ inputs.only }}"; only="${only%%:*}"
+          read -r version uses <<< "$(python3 - "$only" <<'EOF'
+          import re, sys
+          s = open(".github/scripts/mugi_screens.py", encoding="utf-8").read()
+          names = re.findall(r'"(\w+)"', re.search(r"^FROM_SAVED = \((.*?)\)", s, re.M | re.S).group(1))
+          print(re.search(r"^PHONE_VERSION = (\d+)", s, re.M).group(1), "yes" if sys.argv[1] in names else "no")
+          EOF
+          )"
+          name="saved-phone-v$version-${{ matrix.size }}"
+          echo "name=$name" >> "$GITHUB_OUTPUT"; echo "uses=$uses" >> "$GITHUB_OUTPUT"
+          [ "$uses" = "yes" ] || { echo "This check sets up its own phone."; exit 0; }
+          # only from a finished save of this repository's own runs, never from somebody's pull request
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name&per_page=30" \
+            --jq "[.artifacts[] | select((.expired | not) and .workflow_run.head_repository_id == ${{ github.repository_id }} and .workflow_run.repository_id == ${{ github.repository_id }})] | sort_by(.created_at) | last | .workflow_run.id // empty")
+          echo "run=$id" >> "$GITHUB_OUTPUT"
+          echo "Saved phone $name: ${id:-none}"
+      - name: Get the APK from a build run
+        if: inputs.run_id != '' && steps.saved.outputs.uses == 'yes' && (steps.saved.outputs.run == '' || inputs.new_phone)
+        uses: actions/download-artifact@v4
+        with:
+          name: MugiVerse-apk
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          path: apk
+      - name: Get the APK
+        if: steps.saved.outputs.uses == 'yes' && (steps.saved.outputs.run == '' || inputs.new_phone)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -n "${{ inputs.run_id }}" ]; then cp "$(ls apk/*universal*.apk 2>/dev/null | head -n1 || true)" app.apk 2>/dev/null || cp "$(ls apk/*.apk | head -n1)" app.apk; exit 0; fi
+          TAG="${{ inputs.tag }}"
+          [ -z "$TAG" ] && TAG=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=1" --jq '.[0].tag_name')
+          echo "Using $TAG"
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p '*universal*.apk' -O app.apk || gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p '*.apk' -O app.apk
+      - name: Enable KVM
+        if: steps.saved.outputs.uses == 'yes' && (steps.saved.outputs.run == '' || inputs.new_phone)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Set up a phone
+        if: steps.saved.outputs.uses == 'yes' && (steps.saved.outputs.run == '' || inputs.new_phone)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_7
+          ram-size: 6144M
+          heap-size: 1024M
+          disable-animations: false
+          emulator-options: -no-window -gpu ${{ inputs.gpu || 'swangle_indirect' }} -no-snapshot -noaudio -no-boot-anim
+          script: |
+            for i in 1 2 3; do timeout 240 adb install -r -g app.apk && break; echo "install retry $i"; sleep 10; done
+            MUGI_ONLY=phone MUGI_SIZE=${{ matrix.size }} timeout 2000 python3 -u .github/scripts/mugi_screens.py || echo "screens script ended early"
+      - name: Pack it
+        id: pack
+        if: steps.saved.outputs.uses == 'yes' && (steps.saved.outputs.run == '' || inputs.new_phone)
+        run: |
+          [ -f /tmp/phone_made ] || { echo "::warning::The phone didn't get through its setup, so it isn't saved."; exit 0; }
+          # it has to be switched off completely first
+          for i in $(seq 60); do pgrep -f qemu-system >/dev/null || break; sleep 1; done
+          pgrep -f qemu-system >/dev/null && { echo "::warning::The phone didn't switch off, so it isn't saved."; exit 0; }
+          cd "$ANDROID_AVD_HOME"; ls -la . test.avd
+          rm -rf test.avd/*.lock test.avd/snapshots test.avd/cache.img* test.avd/tmpAdbCmds
+          tar --sparse -cf - test.ini test.avd | zstd -T0 -3 -q -o "$RUNNER_TEMP/phone.tar.zst"
+          ls -la "$RUNNER_TEMP/phone.tar.zst"; echo "made=true" >> "$GITHUB_OUTPUT"
+      - name: Save it
+        if: steps.pack.outputs.made == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.saved.outputs.name }}
+          path: ${{ runner.temp }}/phone.tar.zst
+          compression-level: 0
+          retention-days: 30
+
+  screens:
+    needs: phone
+    if: ${{ !cancelled() }}
+    # one emulator per size (changing the size on one emulator crashed it), or up to three that share the check
+    strategy:
+      fail-fast: false
+      matrix:
+        size: ${{ fromJSON(inputs.sizes || '["phone","fold_cover","fold_inner","tablet"]') }}
+        part: ${{ fromJSON(inputs.parts == '3' && '[1,2,3]' || inputs.parts == '2' && '[1,2]' || '[1]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 100
     steps:
       - uses: actions/checkout@v5
         with:
           sparse-checkout: .github
+      - name: Look for a saved phone
+        id: saved
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          only="${{ inputs.only }}"; only="${only%%:*}"
+          read -r version uses <<< "$(python3 - "$only" <<'EOF'
+          import re, sys
+          s = open(".github/scripts/mugi_screens.py", encoding="utf-8").read()
+          names = re.findall(r'"(\w+)"', re.search(r"^FROM_SAVED = \((.*?)\)", s, re.M | re.S).group(1))
+          print(re.search(r"^PHONE_VERSION = (\d+)", s, re.M).group(1), "yes" if sys.argv[1] in names else "no")
+          EOF
+          )"
+          name="saved-phone-v$version-${{ matrix.size }}"
+          echo "name=$name" >> "$GITHUB_OUTPUT"; echo "uses=$uses" >> "$GITHUB_OUTPUT"
+          [ "$uses" = "yes" ] || { echo "This check sets up its own phone."; exit 0; }
+          # only from a finished save of this repository's own runs, never from somebody's pull request
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name&per_page=30" \
+            --jq "[.artifacts[] | select((.expired | not) and .workflow_run.head_repository_id == ${{ github.repository_id }} and .workflow_run.repository_id == ${{ github.repository_id }})] | sort_by(.created_at) | last | .workflow_run.id // empty")
+          echo "run=$id" >> "$GITHUB_OUTPUT"
+          echo "Saved phone $name: ${id:-none}"
+      - name: Get the saved phone
+        if: steps.saved.outputs.run != ''
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ steps.saved.outputs.name }}
+          run-id: ${{ steps.saved.outputs.run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}
+      - name: Unpack it
+        id: unpack
+        run: |
+          [ -f "$RUNNER_TEMP/phone.tar.zst" ] || { echo "phone=new" >> "$GITHUB_OUTPUT"; exit 0; }
+          mkdir -p "$ANDROID_AVD_HOME"
+          if zstd -dc "$RUNNER_TEMP/phone.tar.zst" | tar --sparse -xf - -C "$ANDROID_AVD_HOME"; then echo "phone=ready" >> "$GITHUB_OUTPUT"
+          else rm -rf "$ANDROID_AVD_HOME"/test.*; echo "phone=new" >> "$GITHUB_OUTPUT"; fi
+          rm -f "$RUNNER_TEMP/phone.tar.zst"
       - name: Get the APK from a build run
         if: inputs.run_id != ''
         uses: actions/download-artifact@v4
@@ -75,12 +224,15 @@ jobs:
           ram-size: 6144M
           heap-size: 1024M
           disable-animations: false
+          # start from the unpacked phone when there is one
+          force-avd-creation: false
           emulator-options: -no-window -gpu ${{ inputs.gpu || 'swangle_indirect' }} -no-snapshot -noaudio -no-boot-anim
           script: |
-            for i in 1 2 3; do timeout 240 adb install -r -g app.apk && break; echo "install retry $i"; sleep 10; done
+            # an older app can't go over the saved phone's newer one: then that one goes away first, so it's never the wrong app that gets checked
+            for i in 1 2 3; do timeout 240 adb install -r -d -g app.apk && break; echo "install retry $i"; sleep 10; [ $i = 2 ] && for p in $(adb shell pm list packages -3 | sed 's/package://' | tr -d '\r'); do adb uninstall "$p"; done; done
             # crash diagnostics: device logcat on the host disk, host memory and emulator process every 15 s
             mkdir -p /tmp/diag; (adb logcat -v time -b main,crash,system > /tmp/diag/logcat.txt 2>&1 &) ; (while true; do date +%T; free -m | sed -n 2p; ps -o rss=,pcpu=,comm= -C qemu-system-x86_64-headless,qemu-system-x86_64 2>/dev/null; sleep 15; done > /tmp/diag/host.txt 2>&1 &)
-            MUGI_ONLY="${{ inputs.only }}" MUGI_SIZE=${{ matrix.size }} timeout 4200 python3 -u .github/scripts/mugi_screens.py || echo "screens script ended early"
+            MUGI_ONLY="${{ inputs.only }}" MUGI_SIZE=${{ matrix.size }} MUGI_PHONE=${{ steps.unpack.outputs.phone }} MUGI_PART=${{ matrix.part }} MUGI_PARTS=${{ inputs.parts || '1' }} timeout 4200 python3 -u .github/scripts/mugi_screens.py || echo "screens script ended early"
             echo "== host memory / emulator RSS (last 3 min)"; tail -36 /tmp/diag/host.txt || true
             echo "== device crash / kill lines"; grep -aE "FATAL EXCEPTION|AndroidRuntime|lowmemorykiller|Low on memory|ANR in|SIGSEGV|SIGABRT|OutOfMemory|has died|com.fenrirread" /tmp/diag/logcat.txt | tail -60 || true
             echo "== Atlas expansion navigation"; grep -a "MugiAtlasX" /tmp/diag/logcat.txt | tail -60 || true
@@ -91,7 +243,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screens-${{ matrix.size }}
+          name: screens-${{ matrix.size }}-${{ matrix.part }}
           path: screens
           if-no-files-found: ignore
 
@@ -108,6 +260,11 @@ jobs:
       - name: Save screenshots to the mugi-screens branch
         run: |
           cd screens
+          # phones that shared a check: one list of results
+          for d in */; do
+            ls "$d"feature_results_*.txt >/dev/null 2>&1 && { cat "$d"feature_results_*.txt > "$d"feature_results.txt; rm "$d"feature_results_*.txt; }
+            [ -f "${d}feature_results.txt" ] && { echo "== $d"; cat "${d}feature_results.txt"; }
+          done || true
           git init -q -b mugi-screens
           git config user.name "fenrir-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -117,5 +274,5 @@ jobs:
           TARGET=mugi-screens
           case "${GITHUB_REF_NAME}" in feature/*) TARGET="mugi-screens-${GITHUB_REF_NAME#feature/}";; esac
           # one branch per short flow, so parallel runs don't overwrite each other's screenshots
-          ONLY="${{ inputs.only }}"; [ -n "$ONLY" ] && TARGET="$TARGET-$ONLY"
+          ONLY="${{ inputs.only }}"; ONLY="${ONLY%%:*}"; [ -n "$ONLY" ] && TARGET="$TARGET-$ONLY"
           git push -f -q "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$TARGET"
