@@ -35,10 +35,16 @@ on:
         description: "Optional build number for the APK (empty = this run's number), e.g. to install over a higher test build"
         type: string
         default: ""
+      release_run:
+        description: "Release a finished full build without building again: its run id (the number in its web address). Publish off = only check and show what would be released"
+        type: string
+        default: ""
 
 permissions:
   contents: write
   issues: write
+  # to read the finished run that release_run names
+  actions: read
 
 concurrency:
   # feature branches build in their own queue: they never hold up or cancel the main builds
@@ -58,8 +64,10 @@ jobs:
       - name: Get Fenrir code
         uses: actions/checkout@v5
         with:
-          ref: ${{ env.BRANCH }}
-          fetch-depth: 0
+          # Feature branches never merge anything here, so they need no history (it took a minute), and they build exactly
+          # the commit the run was started for (release_run relies on that). The main line needs it all, to merge.
+          ref: ${{ startsWith(github.ref_name, 'feature/') && github.sha || env.BRANCH }}
+          fetch-depth: ${{ startsWith(github.ref_name, 'feature/') && 1 || 0 }}
           submodules: false
 
       - name: Get Read side (Tsundoku)
@@ -68,7 +76,7 @@ jobs:
       - name: Merge official Nuvio updates
         id: merge
         # feature branches never merge upstream or push to the shared Read-side branch (isolation)
-        if: ${{ !startsWith(github.ref_name, 'feature/') }}
+        if: ${{ !startsWith(github.ref_name, 'feature/') && inputs.release_run == '' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -99,7 +107,7 @@ jobs:
       - name: Merge official Tsundoku updates
         id: tsundoku
         # feature branches never merge upstream or push to the shared Read-side branch (isolation)
-        if: ${{ !startsWith(github.ref_name, 'feature/') }}
+        if: ${{ !startsWith(github.ref_name, 'feature/') && inputs.release_run == '' }}
         env:
           GH_TOKEN: ${{ github.token }}
           TSUNDOKU_PUSH_TOKEN: ${{ secrets.TSUNDOKU_PUSH_TOKEN }}
@@ -151,12 +159,48 @@ jobs:
       - name: Decide whether to build
         id: go
         run: |
-          if [ "${{ steps.merge.outputs.changed }}" = "true" ] || [ "${{ steps.tsundoku.outputs.changed }}" = "true" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "${{ github.event_name }}" = "push" ]; then
+          if [ -n "${{ inputs.release_run != '' && 'yes' || '' }}" ]; then
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "Releasing a finished build - nothing to build."
+          elif [ "${{ steps.merge.outputs.changed }}" = "true" ] || [ "${{ steps.tsundoku.outputs.changed }}" = "true" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "${{ github.event_name }}" = "push" ]; then
             echo "build=true" >> "$GITHUB_OUTPUT"
           else
             echo "build=false" >> "$GITHUB_OUTPUT"
             echo "Nothing new - skipping build."
           fi
+
+      # ---- release_run: publish what a finished full build made, without building again ----
+      - name: Check the finished build
+        id: done
+        if: inputs.release_run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.release_run }}
+        run: |
+          no() { echo "::error::Not released: $1"; exit 1; }
+          [[ "$RUN" =~ ^[0-9]+$ ]] || no "release_run must be a run id (only digits)."
+          HEAD=$(git rev-parse HEAD)
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" > /tmp/run.json || no "there is no run $RUN."
+          j() { jq -r "$1" /tmp/run.json; }
+          [ "$(j .path | cut -d@ -f1)" = ".github/workflows/fenrir-build.yml" ] || no "run $RUN isn't a MugiVerse build."
+          [ "$(j .head_repository.full_name)" = "$GITHUB_REPOSITORY" ] || no "run $RUN is from another copy of this repository."
+          [ "$(j .status)/$(j .conclusion)" = "completed/success" ] || no "run $RUN is $(j .status)/$(j .conclusion), not finished and passed."
+          # only feature branches build exactly their commit; the main line can merge official updates into a build
+          [[ "$(j .head_branch)" == feature/* ]] || no "run $RUN was not on a feature branch."
+          [ "$(j .head_sha)" = "$HEAD" ] || no "run $RUN built $(j .head_sha | cut -c1-9), but this branch is at ${HEAD:0:9}."
+          TESTS=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/jobs" --jq '[.jobs[].steps[] | select(.name | startswith("Run tests")) | .conclusion] | join(",")')
+          [ "$TESTS" = "success" ] || no "run $RUN didn't run its tests (${TESTS:-no test step}); a quick build can't be released."
+          echo "number=$(j .run_number)" >> "$GITHUB_OUTPUT"
+          echo "Run $RUN (build $(j .run_number)) passed all its tests on ${HEAD:0:9}."
+
+      - name: Get its APKs
+        if: inputs.release_run != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: MugiVerse-apk
+          run-id: ${{ inputs.release_run }}
+          github-token: ${{ github.token }}
+          path: androidApp/build/outputs/apk/full/fast
 
       - name: Modern glass parity (Cinema and Library use one material)
         if: steps.go.outputs.build == 'true'
@@ -222,7 +266,14 @@ jobs:
           FENRIR_BUILD_NUMBER: ${{ inputs.build_number }}
         run: |
           chmod +x gradlew
-          ./gradlew :androidApp:assembleFullFast --stacktrace
+          # 4 at once: the machine has 4 cores (gradle.properties says 2, for smaller computers)
+          if [ "${{ inputs.quick }}" = "true" ]; then
+            # the release checks (lint) can't matter for a build that is never published
+            ./gradlew :androidApp:assembleFullFast -x :androidApp:lintVitalFullFast --max-workers=4 --stacktrace
+          else
+            # the second setting lets the reading side's tests run on the Release version made here (see the tests below)
+            ./gradlew :androidApp:assembleFullFast --max-workers=4 -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false --stacktrace
+          fi
 
       - name: Keep the APK with this run (installable even if publishing fails)
         if: steps.go.outputs.build == 'true'
@@ -253,7 +304,8 @@ jobs:
           ./gradlew --stop || true; pkill -f KotlinCompileDaemon || true
           for attempt in 1 2 3; do
             set +e
-            ./gradlew :composeApp:testAndroidHostTest :tsundoku:embedded:testDebugUnitTest --stacktrace --continue 2>&1 | tee test-output.log
+            ./gradlew :composeApp:testAndroidHostTest :tsundoku:embedded:testReleaseUnitTest \
+              --max-workers=4 -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false --stacktrace --continue 2>&1 | tee test-output.log
             status=${PIPESTATUS[0]}
             set -e
             # how many tests really ran on each side (Watch app and Read side)
@@ -310,35 +362,55 @@ jobs:
           echo "== launcher resources"; "$AAPT2" dump resources "$APK" | grep -iA12 "mipmap/ic_launcher_fenrir " | head -60
 
       - name: Publish release
-        if: steps.go.outputs.build == 'true' && inputs.quick != true && (github.event_name != 'workflow_dispatch' || inputs.publish)
+        # with release_run it always comes here; publish off then only shows what would be released
+        if: (steps.go.outputs.build == 'true' && inputs.quick != true && (github.event_name != 'workflow_dispatch' || inputs.publish)) || steps.done.outputs.number != ''
         env:
           GH_TOKEN: ${{ github.token }}
+          # the build's own number: it is in the app too, and the updater compares it
+          NUMBER: ${{ steps.done.outputs.number || github.run_number }}
+          DRY: ${{ steps.done.outputs.number != '' && inputs.publish != true }}
         run: |
           VER=$(grep -m1 '^MARKETING_VERSION' iosApp/Configuration/Version.xcconfig | cut -d= -f2 | tr -d ' \r')
           [ -z "$VER" ] && VER=build
-          TAG="fenrir-${VER}-r${GITHUB_RUN_NUMBER}"
+          TAG="fenrir-${VER}-r${NUMBER}"
           APK=$(ls androidApp/build/outputs/apk/full/fast/*arm64-v8a*.apk 2>/dev/null | head -n1); [ -z "$APK" ] && APK=$(ls androidApp/build/outputs/apk/full/fast/*.apk | head -n1)
+          if [ -n "${{ steps.done.outputs.number }}" ]; then
+            AAPT2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -n1)
+            "$AAPT2" dump badging "$APK" | grep -m1 '^package' | tee /tmp/badging
+            grep -q "versionName='[^']*-r${NUMBER}'" /tmp/badging || { echo "::error::Not released: the APK isn't build ${NUMBER} (was build_number used?)."; exit 1; }
+            NEWEST=$(gh release list --limit 100 --json tagName --jq '.[].tagName' | sed -n 's/^fenrir-.*-r\([0-9]*\)$/\1/p' | sort -n | tail -n1)
+            [ "$NUMBER" -gt "${NEWEST:-0}" ] || { echo "::error::Not released: build ${NEWEST} is already out, and phones wouldn't take ${NUMBER} as newer."; exit 1; }
+          fi
           # 64-bit ARM first (named with its ABI so the in-app updater picks it), then the universal "just in case" APK
-          MAIN="MugiVerse-${VER}-r${GITHUB_RUN_NUMBER}-arm64-v8a.apk"
+          MAIN="MugiVerse-${VER}-r${NUMBER}-arm64-v8a.apk"
           cp "$APK" "$MAIN"
           FILES="$MAIN"
           ALL=$(ls androidApp/build/outputs/apk/full/fast/*universal*.apk 2>/dev/null | head -n1)
-          if [ -n "$ALL" ]; then cp "$ALL" "MugiVerse-${VER}-r${GITHUB_RUN_NUMBER}-universal.apk"; FILES="$FILES MugiVerse-${VER}-r${GITHUB_RUN_NUMBER}-universal.apk"; fi
-          NOTES="MugiVerse built from official Nuvio ${VER} and Tsundoku $(git -C tsundoku rev-parse --short HEAD). Commit: $(git rev-parse --short HEAD)"
+          if [ -n "$ALL" ]; then cp "$ALL" "MugiVerse-${VER}-r${NUMBER}-universal.apk"; FILES="$FILES MugiVerse-${VER}-r${NUMBER}-universal.apk"; fi
+          NOTES="MugiVerse built from official Nuvio ${VER} and Tsundoku $(git -C tsundoku rev-parse --short=9 HEAD). Commit: $(git rev-parse --short=9 HEAD)"
           # "What's new" (shown in the app after updating): whats-new.md, only when it changed since the last release.
           PREV=$(gh release list --limit 20 --json tagName --jq '.[].tagName' | grep '^fenrir-' | head -n1 || true)
+          # without the history here, the last release's files have to be fetched to compare with
+          [ -z "$PREV" ] || git rev-parse -q --verify "refs/tags/$PREV" >/dev/null || git fetch -q --depth 1 origin "refs/tags/$PREV:refs/tags/$PREV" 2>/dev/null || true
           if [ -f whats-new.md ] && { [ -z "$PREV" ] || ! git diff --quiet "$PREV" HEAD -- whats-new.md 2>/dev/null; }; then
             NOTES="$(printf "## What's new\n%s\n\n%s" "$(grep -E '^[-*] ' whats-new.md | head -4)" "$NOTES")"
           fi
           # Daily (scheduled) builds are always betas; by hand, the "beta" switch decides.
           BETA="${{ github.event_name == 'schedule' || github.event_name == 'push' || inputs.beta != false }}"
+          # a finished build is always released as a beta; "Promote Fenrir release" sends it to everyone
+          [ -z "${{ steps.done.outputs.number }}" ] || BETA=true
           if [ "$BETA" = "true" ]; then
             NOTES="$(printf '**Beta:** only phones with Settings → App updates → Get beta builds get this. Run "Promote Fenrir release" to send it to everyone.\n\n%s' "$NOTES")"
+            if [ "$DRY" = "true" ]; then
+              { echo "## Not published (publish was off). It would be:"; echo; echo "- tag: \`$TAG\`"; echo "- title: MugiVerse ${VER} (build ${NUMBER}) beta"; echo "- commit: $(git rev-parse HEAD)"
+                for x in $FILES; do echo "- file: $x ($(stat -c %s "$x") bytes)"; done; echo; echo "$NOTES"; } | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
             gh release create "$TAG" $FILES --prerelease \
-              --title "MugiVerse ${VER} (build ${GITHUB_RUN_NUMBER}) beta" --notes "$NOTES" --target "$(git rev-parse HEAD)"
+              --title "MugiVerse ${VER} (build ${NUMBER}) beta" --notes "$NOTES" --target "$(git rev-parse HEAD)"
           else
             gh release create "$TAG" $FILES --latest \
-              --title "MugiVerse ${VER} (build ${GITHUB_RUN_NUMBER})" --notes "$NOTES" --target "$(git rev-parse HEAD)"
+              --title "MugiVerse ${VER} (build ${NUMBER})" --notes "$NOTES" --target "$(git rev-parse HEAD)"
           fi
           # keep the 5 newest Fenrir releases, and always the one everyone is on (latest non-beta)
           STABLE=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name 2>/dev/null || true)
