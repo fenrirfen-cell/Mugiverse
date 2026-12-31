@@ -3034,7 +3034,7 @@ def new81_checks(f):
                     return bool(at)
                 def find(name, n=7):
                     for _ in range(n):
-                        if any(name in (t, d) and h * 0.1 < y < h * 0.8 for t, d, x, y in nodes()): return True
+                        if any(name in (t, d) and h * 0.1 < y < h * 0.84 for t, d, x, y in nodes()): return True
                         slide(0.5, 0.75, 0.5, 0.4)
                     return False
                 # your own Home, set in its file: tapping Home twice opens the search
@@ -3047,11 +3047,13 @@ def new81_checks(f):
                 ok(tap_desc("Add a row"), "+ can be tapped"); time.sleep(9); shot(f, "b2_round"); ok("Top rated" in texts() and "Finished" in texts(), "six kinds")
                 ok(tap_text("Popular", exact=True), "Popular"); time.sleep(8); shot(f, "b3_added"); ok("Add a row" in [d for t, d, x, y in nodes()] or find("Add a row"), "the line is under the new row"); alive("a row added")
                 find("Add a row"); tap_desc("Add a row"); time.sleep(4); ok(tap_text("A genre", exact=True), "A genre"); time.sleep(5); shot(f, "b4_genres"); ok("Which genre?" in texts(), "which genre")
-                ok(tap_text("Fantasy", exact=True), "Fantasy"); time.sleep(8); shot(f, "b5_genre_added"); alive("a genre added")
-                for _ in range(5):
+                g = [(x, y) for t, d, x, y in nodes() if t == "Fantasy" and y < h * 0.88]
+                if g: adb(f"shell input tap {g[-1][0]} {g[-1][1]}")
+                ok(bool(g), "Fantasy"); time.sleep(8); shot(f, "b5_genre_added"); alive("a genre added")
+                for _ in range(8):
                     at = [(x, y) for t, d, x, y in nodes() if t == "Popular" and h * 0.1 < y < h * 0.75]
                     if at: break
-                    slide(0.5, 0.4, 0.5, 0.7)
+                    slide(0.5, 0.4, 0.5, 0.6)
                 if at:
                     adb(f"shell input swipe {at[0][0]} {at[0][1]} {at[0][0]} {at[0][1]} 900"); time.sleep(3); shot(f, "b6_hold"); ok(tap_text("Where it is from", exact=True), "Where it is from"); time.sleep(3); shot(f, "b7_places")
                     ok(tap_text("Harbor Novels", exact=True), "one plugin"); time.sleep(8); shot(f, "b8_from_one"); alive("from one plugin")
