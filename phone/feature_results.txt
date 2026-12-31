@@ -1,0 +1,12 @@
+PASS new81: More for Home
+PASS new81: a plugin's page
+PASS new81: it opens with the plugin you had open
+PASS new81: the app is still open: last place
+PASS new81: the app is still open: CARDS
+PASS new81: the app is still open: DEPTH
+PASS new81: the app is still open: MIXED
+PASS new81: the app is still open: BOOKS
+PASS new81: the app is still open: TILES
+PASS new81: the app is still open: ARCHES+MIRROR
+PASS new81: the app is still open: POSTERS+TILES
+PASS new81: the app is still open: 3D swiped
