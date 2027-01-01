@@ -3054,9 +3054,14 @@ def new81_checks(f):
                     adb(f"shell am start -W -n {PKG}/eu.kanade.tachiyomi.ui.main.MainActivity -a eu.kanade.tachiyomi.SHOW_MANGA --el manga {i}"); time.sleep(wait)
                 def here(*n): return [x for x in n if any(x in (t or "") or x in (d or "") for t, d, _, _ in nodes())]
                 adb(f"shell am force-stop {PKG}")
-                ids = put("select _id from mangas where favorite=1 order by _id limit 3;").split(); print("books", ids, flush=True); B = ids[1]
-                put(f"update mangas set title='Fairy Tail', author='Hiro Mashima', artist='Hiro Mashima', status=2, initialized=1, last_update={now}, genre='Action, Adventure, Comedy, Drama, Ecchi, Fantasy', description='Cute girl wizard Lucy wants to join the Fairy Tail, a club for the most powerful wizards. But instead, her ambitions land her in the clutches of a gang of unsavory pirates led by a devious magician.', thumbnail_url='https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx30598-KTPZoZpPLDyL.jpg', cover_last_modified={now} where _id={B}; delete from chapters where manga_id={B};")
-                put(f"insert into chapters(manga_id,url,name,read,bookmark,last_page_read,chapter_number,source_order,date_fetch,date_upload) with recursive c(n) as (select 1 union all select n+1 from c where n<545) select {B},'/ft/'||c.n,'Chapter '||c.n,0,0,0,c.n,c.n,1700000000000,1700000000000 from c;")
+                ids = ["9002", "9001"]; B = ids[1]
+                def new(i, title, url, author, text, cover, status):
+                    print(put(f"insert into mangas(_id,source,url,title,author,artist,description,genre,status,thumbnail_url,favorite,last_update,initialized,viewer,chapter_flags,cover_last_modified,date_added) values ({i},0,'{url}','{title}','{author}','{author}','{text}','Action, Adventure, Comedy, Drama, Ecchi, Fantasy',{status},'{cover}',1,{now},1,0,0,{now},{now});"), flush=True)
+                new(B, "Fairy Tail", "Alpha Voyage", "Hiro Mashima", "Cute girl wizard Lucy wants to join the Fairy Tail, a club for the most powerful wizards. But instead, her ambitions land her in the clutches of a gang of unsavory pirates led by a devious magician.", "https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx30598-KTPZoZpPLDyL.jpg", 2)
+                new(ids[0], "Beta Harbor", "Beta Harbor", "Nobody", "A book that AniList does not know.", "", 1)
+                for b, n, u in ((B, 545, "Alpha Voyage/Chapter 1.cbz"), (ids[0], 3, "Beta Harbor/Chapter 1.cbz")):
+                    put(f"insert into chapters(manga_id,url,name,read,bookmark,last_page_read,chapter_number,source_order,date_fetch,date_upload) with recursive c(n) as (select 1 union all select n+1 from c where n<{n}) select {b},'{u}','Chapter '||c.n,0,0,0,c.n,{n}-c.n,1700000000000,1700000000000 from c;")
+                print("rows", put("select count(*) from chapters; select _id, title from mangas;"), flush=True)
                 watched(277); restart(); book(B, 26)
                 shot(f, "k1_book"); print("WORDS", texts(), flush=True); alive("the book page")
                 ok(len(here("Chapters", "Preview", "Library", "More", "Start Ch. 1")) == 5, "tabs and the bar are there"); ok(bool(here("Whole story")), "the whole story"); ok(bool(here("277 of 328 watched")), "how far in the anime"); ok(bool(here("Ep. 278")), "the next episode")
