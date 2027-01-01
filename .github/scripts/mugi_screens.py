@@ -48,7 +48,7 @@ def section(name):
 # The workflow saves a phone that has done all that, and they start from it (MUGI_PHONE=ready). "phone" makes that phone.
 # Changed something in that beginning? Raise PHONE_VERSION, so the next run makes a new one.
 PHONE_VERSION = 1
-FROM_SAVED = ("new81", "tab83", "top84", "set86", "glass87", "set87", "style87", "plug87", "last87", "fin87", "sort87", "home88", "home89", "home90", "home91", "home93", "open94", "speed95")
+FROM_SAVED = ("new81", "tab83", "top84", "set86", "glass87", "set87", "style87", "plug87", "last87", "fin87", "sort87", "home88", "home89", "home90", "home91", "home93", "open94", "speed95", "rows95")
 READY = os.environ.get("MUGI_PHONE") == "ready" and os.environ["MUGI_ONLY"] in FROM_SAVED
 
 
@@ -2812,7 +2812,7 @@ def new81_checks(f):
     os.makedirs("/tmp/plug", exist_ok=True)
     for n, text in sites.files().items():
         open(f"/tmp/plug/{n}", "w").write(text)
-    if os.environ.get("MUGI_ONLY") == "speed95":
+    if os.environ.get("MUGI_ONLY") in ("speed95", "rows95"):
         for n in os.listdir("/tmp/plug"): os.remove(f"/tmp/plug/{n}")
         import json, urllib.request
         def web(u): return urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=40).read().decode()
@@ -2952,7 +2952,7 @@ def new81_checks(f):
             adb(f"shell am force-stop {PKG}"); print(adb(f"shell sh /data/local/tmp/look.sh {PKG} {name}"), flush=True); restart(); lib(9); shot(f, f"b_{name.lower()}")
             if name == "PAPER": tap_text("Title A–Z", exact=True) or tap_text("Date added", exact=True); time.sleep(3); shot(f, "b_paper_sort"); back(); time.sleep(2); lib(3); island("Library"); time.sleep(3); shot(f, "b_paper_dial"); island("Library")
         return
-    if os.environ.get("MUGI_ONLY") in ("style87", "plug87", "last87", "fin87", "sort87", "home88", "home89", "home90", "home91", "home93", "open94", "speed95"):
+    if os.environ.get("MUGI_ONLY") in ("style87", "plug87", "last87", "fin87", "sort87", "home88", "home89", "home90", "home91", "home93", "open94", "speed95", "rows95"):
         w, h = size()
         def together(name="Together"):
             top_menu(); tap_text("Change this page", exact=True); time.sleep(3)
@@ -3043,6 +3043,68 @@ def new81_checks(f):
                         if on_island(): break
                         back()
                 print("CRASH", adb("logcat -b crash -d")[-3000:], flush=True); return
+            if os.environ.get("MUGI_ONLY") == "rows95":
+                # every row in one card, the redone looks, the new picker, Top in the bar
+                adb("logcat -b crash -c"); os.makedirs(f, exist_ok=True)
+                def press(name, wait=5, top=0.0, low=0.9):
+                    at = [(x, y) for t, d, x, y in nodes() if name in (t, d) and h * top < y < h * low]
+                    if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(wait)
+                    return bool(at)
+                def plugin(name):
+                    for _ in range(6):
+                        if press(name, 1, low=0.3): return True
+                        adb(f"shell input swipe {int(w*0.85)} {int(h*0.145)} {int(w*0.35)} {int(h*0.145)} 300"); time.sleep(1)
+                def picker():
+                    for _ in range(8): slide(0.5, 0.35, 0.5, 0.8)
+                    press("More", 3, low=0.3); ok(press("Change this page", 4), "Change this page")
+                    for _ in range(8):
+                        if any(t == "How rows look" and y < h * 0.85 for t, d, x, y in nodes()): break
+                        slide(0.5, 0.8, 0.5, 0.35)
+                    shot(f, "p0_editor"); ok(press("How rows look", 5), "the picker opens")
+                def strip(name):
+                    for _ in range(7):
+                        at = [(x, y) for t, d, x, y in nodes() if t == name and y > h * 0.6 and w * 0.08 < x < w * 0.95]
+                        if at: adb(f"shell input tap {at[0][0]} {at[0][1] - int(h * 0.05)}"); time.sleep(4); return True
+                        adb(f"shell input swipe {int(w*0.85)} {int(h*0.8)} {int(w*0.3)} {int(h*0.8)} 500"); time.sleep(1)
+                    return False
+                # are the rows of everyone's lists different from each other?
+                import json as js
+                def post(u, b):
+                    open("/tmp/b.json", "w").write(js.dumps(b)); return js.loads(sh(f"curl -s -m 40 -H 'Content-Type: application/json' -d @/tmp/b.json {u}", timeout=60) or "{}")
+                try:
+                    flat = lambda t: re.sub(r"[^a-z0-9]", "", (t or "").lower())
+                    al = post("https://graphql.anilist.co", {"query": "{Page(perPage:50){media(type:MANGA,isAdult:false,format_not_in:[NOVEL],sort:[TRENDING_DESC]){title{english romaji} synonyms}}}"})["data"]["Page"]["media"]
+                    mu = [r["record"]["title"] for r in post("https://api.mangaupdates.com/v1/series/search", {"orderby": "week_pos", "perpage": 50, "page": 1})["results"]]
+                    def both(n): return [t for t in mu[:n] if any(flat(t) in {flat(a) for a in [b["title"]["english"], b["title"]["romaji"]] + b["synonyms"]} for b in al[:n])]
+                    first = lambda b: b["title"]["english"] or b["title"]["romaji"]
+                    print("SAME24", len(both(24)), both(24), "by first name only", len([t for t in mu[:24] if flat(t) in {flat(first(b)) for b in al[:24]}]), flush=True); print("AL", [first(b) for b in al[:24]], "MU", mu[:24], flush=True)
+                except Exception as e: print("SAME?", e, flush=True)
+                island("Home"); time.sleep(6); tap_text("Novels", exact=True); time.sleep(25); shot(f, "a0_home")
+                names = [n for i, n in sites.real]; one = next((n for n in names if "ree" in n.lower()), names[0]); print("ONE", one, names, flush=True)
+                plugin(one); time.sleep(30); shot(f, "a1_page")
+                for k in range(2, 6):
+                    slide(0.5, 0.8, 0.5, 0.3); time.sleep(4); shot(f, f"a{k}_page")
+                time.sleep(2); slide(0.5, 0.5, 0.5, 0.55); time.sleep(2); ok(any("Top" in (t, d) for t, d, x, y in nodes()), "Home became Top"); shot(f, "a6_top")
+                ok(press("Top", 4, top=0.85, low=1), "Top"); shot(f, "a7_up"); ok(not any("Top" in (t, d) for t, d, x, y in nodes()), "and is Home again")
+                picker(); shot(f, "p1_sets")
+                for s_ in ("Bookshelf", "Manga page", "Showroom"): ok(strip(s_), s_); shot(f, "p2_" + s_.split()[0].lower())
+                press("One look", 3, top=0.5)
+                for s_ in ("Covers", "Cards", "Posters", "Tiles", "Real books", "3D", "Manga panels", "Big and small", "Collector", "Arches", "Mirror"): ok(strip(s_), s_); shot(f, "q_" + s_.replace(" ", "_").lower())
+                press("Row by row", 3, top=0.5); shot(f, "r1_row"); adb(f"shell input swipe {int(w*0.3)} {int(h*0.85)} {int(w*0.95)} {int(h*0.85)} 200"); strip("3D"); shot(f, "r2_row")
+                press("Ready-made", 3, top=0.5)
+                for _ in range(3): adb(f"shell input swipe {int(w*0.2)} {int(h*0.8)} {int(w*0.95)} {int(h*0.8)} 200")
+                strip("Bookshelf"); ok(press("Use this", 4), "Use this"); shot(f, "t0_editor"); press("Done", 5); time.sleep(6); shot(f, "t1_shelf")
+                for k in (2, 3): slide(0.5, 0.8, 0.5, 0.35); time.sleep(4); shot(f, f"t{k}_shelf")
+                alive("the shelf")
+                picker(); strip("Showroom"); press("Use this", 4); press("Done", 8); shot(f, "u1_showroom"); slide(0.5, 0.8, 0.5, 0.35); time.sleep(3); shot(f, "u2_showroom")
+                picker(); adb(f"shell input swipe {int(w*0.2)} {int(h*0.8)} {int(w*0.95)} {int(h*0.8)} 200"); strip("Clean"); press("Use this", 4); press("Done", 5)
+                adb(f"shell am force-stop {PKG}"); adb(f"shell sh /data/local/tmp/look.sh {PKG} PAPER"); restart(); island("Home"); time.sleep(6); tap_text("Novels", exact=True); time.sleep(4); plugin(one); time.sleep(25)
+                shot(f, "w1_paper")
+                for k in (2, 3, 4): slide(0.5, 0.8, 0.5, 0.35); time.sleep(4); shot(f, f"w{k}_paper")
+                picker(); strip("Bookshelf"); shot(f, "w5_picker"); press("One look", 3, top=0.5)
+                for s_ in ("Cards", "3D", "Collector", "Arches"): strip(s_); shot(f, "w6_" + s_.lower())
+                press("Close without changing", 3); press("Done", 4)
+                print("CRASH", adb("logcat -b crash -d")[-6000:], flush=True); return
             if os.environ.get("MUGI_ONLY") == "speed95":
                 def log(tag):
                     t = adb("logcat -d -v time -s MugiSpeed:I"); print(f"==== {tag}\n" + t, flush=True); adb("logcat -c")
@@ -3414,7 +3476,7 @@ def new81_checks(f):
             adb(f"shell am force-stop {PKG}"); adb(f"shell sh /data/local/tmp/look.sh {PKG} BOOK"); restart(); island("Settings"); time.sleep(7); shot(f, "i03_settings"); ok("Your books" in texts() or "Library & Reader" in texts(), "Settings opens")
             tap_text("Library & Reader", exact=True); time.sleep(4); tap_text("Appearance & layout", exact=True); time.sleep(5); shot(f, "i04_themes"); ok("Sakura" in texts(), "the themes are there"); back(); time.sleep(2); back(); time.sleep(2)
             island("Library"); time.sleep(6); shot(f, "i05_library"); island("Home"); time.sleep(8); top_tap("Lantern Reads"); time.sleep(8); shot(f, "i06_source_after")
-        if os.environ.get("MUGI_ONLY") in ("plug87", "last87", "fin87", "sort87", "home88", "home89", "home90", "home91", "home93", "open94", "speed95"): plugins(lib); return
+        if os.environ.get("MUGI_ONLY") in ("plug87", "last87", "fin87", "sort87", "home88", "home89", "home90", "home91", "home93", "open94", "speed95", "rows95"): plugins(lib); return
         if section("3d"):
             style("3D", "c03_3d"); ok("You're on" in words() and "Preview" in words(), "the info card is under the covers"); swipe(0.33); shot(f, "c04_3d_next"); swipe(0.33); shot(f, "c04b_3d_third")
         if section("poster"):
