@@ -1416,7 +1416,7 @@ internal fun MainAppContent(
         }
 
         // an episode picked on a book's page in Library
-        val askedToPlay by com.nuvio.app.features.anidrama.MugiAnimeLink.play.collectAsState()
+        val askedToPlay by com.nuvio.app.features.anidrama.MugiAnimeLink.play.collectAsStateWithLifecycle()
         LaunchedEffect(askedToPlay) {
             val item = askedToPlay ?: return@LaunchedEffect
             com.nuvio.app.features.anidrama.MugiAnimeLink.play.value = null

@@ -2,6 +2,7 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build. Keep it to at most 4 short points (only the first 4 are shown).
 
-- Rows from trackers on your own Home: MyAnimeList, MangaUpdates and Kitsu, for manga and novels, without signing in
-- Tap the + at the end of Home, pick a tracker, then the list you want
-- Tapping a book looks for it in your sources
+- A new book page in glass: your anime progress beside the cover, the whole story with its other books, and a bar that always has Continue, Library, Friends and More
+- Watched the anime? Go to shows the chapter where it stopped, and Find my spot finds it when you're in the middle of a season
+- Search shows the whole story under the book you looked for
+- Plugins have new rows under their own: because you read, popular today and popular this week. Home takes rows from MyAnimeList, MangaUpdates and Kitsu with +
