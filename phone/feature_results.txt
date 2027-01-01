@@ -1,0 +1,23 @@
+PASS new81: More for Home
+PASS new81: the app is still open: the book page
+PASS new81: tabs and the bar are there
+PASS new81: the whole story
+PASS new81: how far in the anime
+PASS new81: the next episode
+PASS new81: the arrow
+PASS new81: the seasons
+PASS new81: how many chapters
+PASS new81: where to start after the anime
+PASS new81: the line where the anime stopped
+PASS new81: opens at your chapter
+PASS new81: Continue
+PASS new81: the switch is there
+PASS new81: how far you read
+PASS new81: switch back
+PASS new81: the anime again
+PASS new81: the app is still open: Story
+PASS new81: the app is still open: Preview
+PASS new81: the app is still open: Reviews
+PASS new81: a book without an anime shows your reading
+PASS new81: nothing to switch to
+PASS new81: the app is still open: a book nobody knows
