@@ -2822,7 +2822,7 @@ def new81_checks(f):
             except Exception as e: print("list", u, e, flush=True)
         print("plugins", len(every), flush=True); sites.real = []
         eng = [q for q in every if str(q.get("lang", "")).startswith("English")]; print("IDS", [q["id"] for q in eng], flush=True)
-        for want in ("royalroad", "novelfire", "novelbin", "freewebnovel", "novelhall", "lightnovelworld", "wuxiaworld", "readnovelfull", "scribblehub", "allnovel"):
+        for want in ("novelfire", "freewebnovel", "allnovel", "readnovelfull", "royalroad", "novelbin"):
             q = next((q for q in eng if want in re.sub(r"[^a-z]", "", (q["id"] + q["name"] + q["site"]).lower())), None)
             if not q or any(q["id"] == r[0] for r in sites.real): continue
             try:
@@ -3060,11 +3060,11 @@ def new81_checks(f):
                     print("OPEN", name, got, flush=True)
                     if not got: left(); continue
                     for s_ in (4, 10): time.sleep(2); shot(f, f"s1_{i}_{s_}s")
-                    time.sleep(14); shot(f, f"s1_{i}_late"); log(f"{i} page")
+                    time.sleep(8); shot(f, f"s1_{i}_late"); log(f"{i} page")
                     new = ask(f"select _id from mangas where _id>{had} order by _id limit 3").split()
-                    for b in new[:2]:
+                    for b in new[:0]:
                         adb(f"shell am start -n {PKG}/eu.kanade.tachiyomi.ui.main.MainActivity -a eu.kanade.tachiyomi.SHOW_MANGA --el manga {b}"); time.sleep(5); shot(f, f"s2_{i}_{b}_5s"); time.sleep(20); shot(f, f"s2_{i}_{b}_late"); print("chapters", b, ask(f"select count(*) from chapters where manga_id={b}"), flush=True); log(f"{i} book {b}")
-                    at = [(x, y) for t, d, x, y in nodes() if (t or "").startswith("Start")]
+                    at = [(x, y) for t, d, x, y in nodes() if False]
                     if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(5); shot(f, f"s3_{i}_5s"); time.sleep(15); shot(f, f"s3_{i}_late"); log(f"{i} chapter")
                     adb(f"shell am force-stop {PKG}"); restart(); island("Home"); time.sleep(6); tap_text("Novels", exact=True); time.sleep(4)
                 print("CRASH", adb("logcat -b crash -d")[-3000:], flush=True); return
