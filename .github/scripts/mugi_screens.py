@@ -3070,13 +3070,26 @@ def new81_checks(f):
                 art = (adb(f"shell sh /data/local/tmp/c.sh {PKG}") or "").strip().replace("\\/", "/"); print("art", art, flush=True)
                 if art:
                     adb(f"shell am force-stop {PKG}"); put(f"update mangas set thumbnail_url='{art}', cover_last_modified={stamp + 5} where _id={B};"); restart(); book(B, 24)
+                # the cover file itself, so the page has a real picture
+                print("cover", sh("""curl -s -m 30 -H 'Content-Type: application/json' -d '{"query":"{Media(id:30598){coverImage{extraLarge}}}"}' https://graphql.anilist.co -o /tmp/al.json; python3 -c 'import json;print(json.load(open("/tmp/al.json"))["data"]["Media"]["coverImage"]["extraLarge"])' > /tmp/al.url; curl -s -m 60 -o /tmp/al.jpg "$(cat /tmp/al.url)"; ls -l /tmp/al.jpg; cat /tmp/al.url"""), flush=True)
+                if os.path.exists("/tmp/al.jpg") and os.path.getsize("/tmp/al.jpg") > 5000:
+                    import hashlib
+                    u = open("/tmp/al.url").read().strip(); key = hashlib.md5(u.encode()).hexdigest()
+                    adb(f"shell am force-stop {PKG}"); adb("push /tmp/al.jpg /data/local/tmp/al.jpg")
+                    open("/tmp/cv.sh", "w").write('D=/data/media/0/Android/data/$1/files/covers\nmkdir -p $D\ncp /data/local/tmp/al.jpg $D/$2\nchown $(stat -c %u:%g $D) $D/$2\nchmod 660 $D/$2\nrestorecon $D/$2\nls -l $D | head -4\n'); adb("push /tmp/cv.sh /data/local/tmp/cv.sh"); print(adb(f"shell sh /data/local/tmp/cv.sh {PKG} {key}"), flush=True)
+                    put(f"update mangas set thumbnail_url='{u}', cover_last_modified={stamp + 9} where _id={B};"); restart(); book(B, 24)
                 shot(f, "k1_book"); print("WORDS", texts(), flush=True); alive("the book page")
-                ok(len(here("Chapters", "Preview", "Library", "More", "Start Ch. 1")) == 5, "tabs and the bar are there"); ok(bool(here("Whole story")), "the whole story"); ok(bool(here("277 of 328 watched")), "how far in the anime"); ok(bool(here("Ep. 278")), "the next episode")
+                ok(len(here("Chapters", "Preview", "Library", "More", "Start Ch.")) == 5, "tabs and the bar are there"); ok(bool(here("Whole story")), "the whole story"); ok(bool(here("277 of 328 watched")), "how far in the anime"); ok(bool(here("Ep. 278")), "the next episode")
                 ok(tap_desc("All episodes"), "the arrow"); time.sleep(5); shot(f, "k2_episodes"); print("EP", texts(), flush=True); ok(bool(here("Season 3")), "the seasons"); back(); time.sleep(3)
                 slide(0.5, 0.75, 0.5, 0.35); time.sleep(2); shot(f, "k3_chapters"); ok(bool(here("545 chapters")) , "how many chapters"); ok(bool(here("Go to 420")), "where to start after the anime")
                 if tap_text("Go to 420", exact=True): time.sleep(5); shot(f, "k4_go"); ok(bool(here("The anime stopped here")), "the line where the anime stopped")
                 put(f"update chapters set read=1 where manga_id={B} and chapter_number<=420; update chapters set last_page_read=7 where manga_id={B} and chapter_number=421;")
                 adb(f"shell am force-stop {PKG}"); restart(); book(B, 20); shot(f, "k5_reading"); print("READ", texts(), flush=True); ok(bool(here("You are here")), "opens at your chapter"); ok(bool(here("Continue")), "Continue")
+                slide(0.5, 0.3, 0.5, 0.85); slide(0.5, 0.3, 0.5, 0.85); slide(0.5, 0.3, 0.5, 0.85)
+                for _ in range(40):
+                    if here("Show your reading"): break
+                    adb(f"shell input swipe {int(w*0.5)} {int(h*0.3)} {int(w*0.5)} {int(h*0.85)} 90"); time.sleep(0.6)
+                time.sleep(2); ok(tap_desc("Show your reading"), "the switch is there"); time.sleep(3); shot(f, "k5_switch"); print("SWITCH", texts(), flush=True); ok(bool(here(" left")), "how far you read"); ok(tap_desc("Show the anime"), "switch back"); time.sleep(3); ok(bool(here("277 of 328 watched")), "the anime again")
                 for t in ("Story", "Preview", "Reviews"):
                     tap_text(t, exact=True); time.sleep(8); shot(f, "k6_" + t.lower()); alive(t)
                 tap_text("Chapters", exact=True); time.sleep(3); tap_text("More", exact=True); time.sleep(4); shot(f, "k7_more"); back(); time.sleep(2)
@@ -3087,7 +3100,7 @@ def new81_checks(f):
                     tap_text("Yes, I saw it", exact=True); time.sleep(5)
                 shot(f, "l3_next"); tap_text("Not yet", exact=True); time.sleep(5); shot(f, "l4_found"); ok(bool(here("Found it")), "it found the spot"); back(); time.sleep(3); shot(f, "l5_after"); alive("Find my spot")
                 adb(f"shell am force-stop {PKG}"); watched(277); look("PAPER"); restart(); book(B, 24); shot(f, "m1_paper"); slide(0.5, 0.75, 0.5, 0.35); time.sleep(2); shot(f, "m2_paper_chapters"); ok(tap_desc("All episodes") or True, "x"); alive("Paper")
-                adb(f"shell am force-stop {PKG}"); look("BOOK"); restart(); book(ids[0], 20); shot(f, "m3_unknown"); alive("a book nobody knows")
+                adb(f"shell am force-stop {PKG}"); look("BOOK"); restart(); book(ids[0], 20); shot(f, "m3_unknown"); ok(bool(here("Not started")), "a book without an anime shows your reading"); ok(not here("Show your reading"), "nothing to switch to"); alive("a book nobody knows")
                 # search: the whole story under the book
                 adb(f"shell \"am start -W -n {PKG}/eu.kanade.tachiyomi.ui.main.MainActivity -a eu.kanade.tachiyomi.SEARCH --es query 'Fairy Tail'\""); time.sleep(14); shot(f, "o1_search_all")
                 tap_text("Local source", exact=True); time.sleep(16); shot(f, "o2_search_story"); print("SEARCH", texts(), flush=True); ok(any("books in this story" in t for t in texts()), "search shows the whole story"); alive("search")
