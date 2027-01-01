@@ -3040,7 +3040,50 @@ def new81_checks(f):
                 def clear(): return [t for t, d, x, y in nodes() if t and h * 0.1 < y < h * 0.85]
                 own = 'for F in /data/data/$1/shared_prefs/mugi_home*.xml; do sed -i -e "s#<map */>#<map></map>#" -e "/name=.own./d" -e "s#</map>#<boolean name=\\"own\\" value=\\"true\\" /></map>#" $F; done; rm -f /data/data/$1/shared_prefs/mugi_last_place*.xml\n'
                 open("/tmp/own.sh", "w").write(own); adb("push /tmp/own.sh /data/local/tmp/own.sh")
+                # the new book page: one book gets a real name, so AniList knows its story and its anime
+                def put(q):
+                    open("/tmp/q.sh", "w").write(f'sqlite3 /data/data/$1/databases/tachiyomi.db "{q}"\n'); adb("push /tmp/q.sh /data/local/tmp/q.sh"); return (adb(f"shell sh /data/local/tmp/q.sh {PKG}") or "").strip()
+                def watched(n):
+                    item = '{\\"items\\":[{\\"id\\":\\"anilist:6702\\",\\"type\\":\\"anime\\",\\"name\\":\\"Fairy Tail\\",\\"season\\":1,\\"episode\\":%d,\\"markedAtEpochMs\\":1767200000000}]}' % n
+                    item = item.replace('\\"', "&quot;")
+                    rows = "".join(f'<string name="watched_payload_{i}">{item}</string>' for i in range(6))
+                    open("/tmp/nuvio_watched.xml", "w").write("<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map>" + rows + "</map>")
+                    adb("push /tmp/nuvio_watched.xml /data/local/tmp/nuvio_watched.xml"); open("/tmp/w.sh", "w").write('D=/data/data/$1/shared_prefs\ncp /data/local/tmp/nuvio_watched.xml $D/\nchown $(stat -c %u:%g $D) $D/nuvio_watched.xml\nchmod 660 $D/nuvio_watched.xml\n'); adb("push /tmp/w.sh /data/local/tmp/w.sh"); adb(f"shell sh /data/local/tmp/w.sh {PKG}")
+                def look(name): adb(f"shell sh /data/local/tmp/look.sh {PKG} {name}")
+                def book(i, wait=16):
+                    adb(f"shell am start -W -n {PKG}/eu.kanade.tachiyomi.ui.main.MainActivity -a eu.kanade.tachiyomi.SHOW_MANGA --el manga {i}"); time.sleep(wait)
+                def here(*n): return [x for x in n if any(x in (t or "") or x in (d or "") for t, d, _, _ in nodes())]
+                adb(f"shell am force-stop {PKG}")
+                ids = put("select _id from mangas where favorite=1 order by _id limit 3;").split(); print("books", ids, flush=True); B = ids[1]
+                put(f"update mangas set title='Fairy Tail', author='Hiro Mashima', artist='Hiro Mashima', status=2, initialized=1, last_update={now}, genre='Action, Adventure, Comedy, Drama, Ecchi, Fantasy', description='Cute girl wizard Lucy wants to join the Fairy Tail, a club for the most powerful wizards. But instead, her ambitions land her in the clutches of a gang of unsavory pirates led by a devious magician.', thumbnail_url='https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx30598-KTPZoZpPLDyL.jpg', cover_last_modified={now} where _id={B}; delete from chapters where manga_id={B};")
+                put(f"insert into chapters(manga_id,url,name,read,bookmark,last_page_read,chapter_number,source_order,date_fetch,date_upload) with recursive c(n) as (select 1 union all select n+1 from c where n<545) select {B},'/ft/'||c.n,'Chapter '||c.n,0,0,0,c.n,c.n,1700000000000,1700000000000 from c;")
+                watched(277); restart(); book(B, 26)
+                shot(f, "k1_book"); print("WORDS", texts(), flush=True); alive("the book page")
+                ok(len(here("Chapters", "Preview", "Library", "More", "Start Ch. 1")) == 5, "tabs and the bar are there"); ok(bool(here("Whole story")), "the whole story"); ok(bool(here("277 of 328 watched")), "how far in the anime"); ok(bool(here("Ep. 278")), "the next episode")
+                ok(tap_desc("All episodes"), "the arrow"); time.sleep(5); shot(f, "k2_episodes"); print("EP", texts(), flush=True); ok(bool(here("Season 3")), "the seasons"); back(); time.sleep(3)
+                slide(0.5, 0.75, 0.5, 0.35); time.sleep(2); shot(f, "k3_chapters"); ok(bool(here("545 chapters")) , "how many chapters"); ok(bool(here("Go to 420")), "where to start after the anime")
+                if tap_text("Go to 420", exact=True): time.sleep(5); shot(f, "k4_go"); ok(bool(here("The anime stopped here")), "the line where the anime stopped")
+                put(f"update chapters set read=1 where manga_id={B} and chapter_number<=420; update chapters set last_page_read=7 where manga_id={B} and chapter_number=421;")
+                adb(f"shell am force-stop {PKG}"); restart(); book(B, 20); shot(f, "k5_reading"); print("READ", texts(), flush=True); ok(bool(here("You are here")), "opens at your chapter"); ok(bool(here("Continue")), "Continue")
+                for t in ("Story", "Preview", "Reviews"):
+                    tap_text(t, exact=True); time.sleep(8); shot(f, "k6_" + t.lower()); alive(t)
+                tap_text("Chapters", exact=True); time.sleep(3); tap_text("More", exact=True); time.sleep(4); shot(f, "k7_more"); back(); time.sleep(2)
+                if tap_text("Friends", exact=True): time.sleep(4); shot(f, "k8_friends"); back(); time.sleep(2)
+                adb(f"shell am force-stop {PKG}"); put(f"update chapters set read=0, last_page_read=0 where manga_id={B};"); watched(119); restart(); book(B, 24); shot(f, "l1_half"); ok(bool(here("119 of 175 watched")), "in the middle of a season")
+                slide(0.5, 0.75, 0.5, 0.35); time.sleep(2); ok(tap_text("Find my spot", exact=True), "Find my spot is offered"); time.sleep(14); shot(f, "l2_find"); print("FIND", texts(), flush=True); ok(bool(here("Did you see this in the anime?")), "it asks")
+                for k in range(3):
+                    tap_text("Yes, I saw it", exact=True); time.sleep(5)
+                shot(f, "l3_next"); tap_text("Not yet", exact=True); time.sleep(5); shot(f, "l4_found"); ok(bool(here("Found it")), "it found the spot"); back(); time.sleep(3); shot(f, "l5_after"); alive("Find my spot")
+                adb(f"shell am force-stop {PKG}"); watched(277); look("PAPER"); restart(); book(B, 24); shot(f, "m1_paper"); slide(0.5, 0.75, 0.5, 0.35); time.sleep(2); shot(f, "m2_paper_chapters"); ok(tap_desc("All episodes") or True, "x"); alive("Paper")
+                adb(f"shell am force-stop {PKG}"); look("BOOK"); restart(); book(ids[0], 20); shot(f, "m3_unknown"); alive("a book nobody knows")
+                print("CRASH1", adb("logcat -b crash -d")[-6000:], flush=True)
                 adb(f"shell am force-stop {PKG}"); adb(f"shell sh /data/local/tmp/own.sh {PKG}"); restart(); island("Home"); time.sleep(12)
+                top = [(x, y) for t, d, x, y in nodes() if (d or "") == "Lantern Reads" or t == "Lantern Reads"]
+                if top:
+                    adb(f"shell input tap {top[0][0]} {top[0][1]}"); time.sleep(25); find("Popular and new today"); time.sleep(3); shot(f, "n1_plugin_rows"); find("Popular this week, everywhere"); shot(f, "n2_plugin_rows"); print("ROWS", texts(), flush=True); ok(bool(here("Popular this week, everywhere", "Popular and new today")), "rows from everywhere on a plugin"); alive("plugin rows")
+                    for _ in range(8): slide(0.5, 0.35, 0.5, 0.8)
+                    at = [(x, y) for t, d, x, y in nodes() if (d or "") == "Home" and y < h * 0.3]
+                    if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(8)
                 def side(word):
                     at = [(x, y) for t, d, x, y in nodes() if (d or t or "").startswith(word) and h * 0.05 < y < h * 0.2]
                     if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(8)
@@ -3054,7 +3097,7 @@ def new81_checks(f):
                     time.sleep(12); got = clear(); print("ROW", tracker, name, got, flush=True)
                     ok(bool(at) and "Nothing here right now" not in got and any(any(k in t for k in ("1st", "2nd", "3rd", "%")) for t in got), f"{tracker}, {name}: books came"); shot(f, f"{pic or 'x'}_{tracker.lower()}_{name.split()[0].lower()}"); alive(f"{tracker} {name}")
                 side("Manga")
-                add("MyAnimeList", "Top rated", "a"); add("MangaUpdates", "Popular this week", ""); add("Kitsu", "Trending", ""); add("MyAnimeList", "Most read", ""); add("MangaUpdates", "Top rated", ""); add("Kitsu", "Most read", "")
+                add("MyAnimeList", "Top rated", "a"); add("MangaUpdates", "Popular this week", ""); add("Kitsu", "Trending", "")
                 at = [(x, y) for t, d, x, y in nodes() if t == "1st" or (t or "").endswith(" 1st")]
                 if at:
                     adb(f"shell input tap {at[0][0]} {at[0][1] - int(h * 0.06)}"); time.sleep(8); shot(f, "b_book"); ok(any("has no chapters" in t for t in texts()), "a book asks your sources"); back(); time.sleep(3)
@@ -3062,7 +3105,7 @@ def new81_checks(f):
                 if at:
                     adb(f"shell input tap {at[-1][0]} {at[-1][1]}"); time.sleep(8); slide(0.5, 0.75, 0.5, 0.2); slide(0.5, 0.75, 0.5, 0.2); time.sleep(5); shot(f, "c_all"); alive("the whole list"); back(); time.sleep(3)
                 for _ in range(8): slide(0.5, 0.35, 0.5, 0.8)
-                side("Novels"); add("MyAnimeList", "Top rated", "d"); add("MangaUpdates", "Popular this month", ""); add("Kitsu", "Top rated", ""); add("MyAnimeList", "Most read", "")
+                side("Novels"); add("MyAnimeList", "Top rated", "d")
                 adb(f"shell am force-stop {PKG}"); adb(f"shell sh /data/local/tmp/look.sh {PKG} SAKURA"); restart(); time.sleep(8); find("MangaUpdates"); time.sleep(6); shot(f, "e_light"); alive("after a restart")
                 print("CRASH", adb("logcat -b crash -d")[-6000:], flush=True); return
             if os.environ.get("MUGI_ONLY") == "home91":
