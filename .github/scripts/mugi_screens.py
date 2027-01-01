@@ -3062,10 +3062,12 @@ def new81_checks(f):
                         slide(0.5, 0.8, 0.5, 0.35)
                     shot(f, "p0_editor"); ok(press("How rows look", 5), "the picker opens")
                 def strip(name):
-                    for _ in range(7):
-                        at = [(x, y) for t, d, x, y in nodes() if t == name and y > h * 0.6 and w * 0.08 < x < w * 0.95]
-                        if at: adb(f"shell input tap {at[0][0]} {at[0][1] - int(h * 0.05)}"); time.sleep(4); return True
-                        adb(f"shell input swipe {int(w*0.85)} {int(h*0.8)} {int(w*0.3)} {int(h*0.8)} 500"); time.sleep(1)
+                    for _ in range(4): adb(f"shell input swipe {int(w*0.15)} {int(h*0.72)} {int(w*0.95)} {int(h*0.72)} 120")
+                    time.sleep(1)
+                    for _ in range(9):
+                        at = [(x, y) for t, d, x, y in nodes() if t == name and y > h * 0.55 and w * 0.08 < x < w * 0.95]
+                        if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(4); return True
+                        adb(f"shell input swipe {int(w*0.85)} {int(h*0.72)} {int(w*0.35)} {int(h*0.72)} 500"); time.sleep(1)
                     return False
                 # are the rows of everyone's lists different from each other?
                 import json as js
@@ -3085,8 +3087,13 @@ def new81_checks(f):
                 for k in range(2, 6):
                     slide(0.5, 0.8, 0.5, 0.3); time.sleep(4); shot(f, f"a{k}_page")
                 time.sleep(2); slide(0.5, 0.5, 0.5, 0.55); time.sleep(2); ok(any("Top" in (t, d) for t, d, x, y in nodes()), "Home became Top"); shot(f, "a6_top")
-                ok(press("Top", 4, top=0.85, low=1), "Top"); shot(f, "a7_up"); ok(not any("Top" in (t, d) for t, d, x, y in nodes()), "and is Home again")
-                picker(); shot(f, "p1_sets")
+                for k in range(12):
+                    if any(d == "Add a row" and y < h * 0.8 for t, d, x, y in nodes()): break
+                    slide(0.5, 0.8, 0.5, 0.25)
+                shot(f, "b1_end"); ok(press("Add a row", 7), "the + is on a plugin's page"); shot(f, "b2_add"); ok(press("MyAnimeList", 5), "trackers"); shot(f, "b3_lists")
+                ok(press("Most read", 10), "a list"); shot(f, "b4_added"); ok(press("Add a row", 6), "again"); ok(press("A genre", 6), "a genre"); shot(f, "b5_genre"); ok(press("Romance", 12) or press("Action", 12), "picked"); shot(f, "b6_added"); print("ADDED", texts(), flush=True)
+                slide(0.5, 0.5, 0.5, 0.55); time.sleep(2); ok(press("Top", 4, top=0.85, low=1), "Top"); shot(f, "a7_up"); ok(not any("Top" in (t, d) for t, d, x, y in nodes()), "and is Home again")
+                picker(); press("Ready-made", 3, top=0.5); shot(f, "p1_sets")
                 for s_ in ("Bookshelf", "Manga page", "Showroom"): ok(strip(s_), s_); shot(f, "p2_" + s_.split()[0].lower())
                 press("One look", 3, top=0.5)
                 for s_ in ("Covers", "Cards", "Posters", "Tiles", "Real books", "3D", "Manga panels", "Big and small", "Collector", "Arches", "Mirror"): ok(strip(s_), s_); shot(f, "q_" + s_.replace(" ", "_").lower())
@@ -3103,7 +3110,8 @@ def new81_checks(f):
                 for k in (2, 3, 4): slide(0.5, 0.8, 0.5, 0.35); time.sleep(4); shot(f, f"w{k}_paper")
                 picker(); strip("Bookshelf"); shot(f, "w5_picker"); press("One look", 3, top=0.5)
                 for s_ in ("Cards", "3D", "Collector", "Arches"): strip(s_); shot(f, "w6_" + s_.lower())
-                press("Close without changing", 3); press("Done", 4)
+                strip("Real books"); shot(f, "w7_books"); strip("Posters"); shot(f, "w7_posters"); press("Use this", 4); press("Done", 8); shot(f, "x1"); picker(); press("Ready-made", 3, top=0.5); strip("Bookshelf"); press("Use this", 4); press("Done", 8)
+                for k in range(1, 5): shot(f, f"y{k}_shelf"); slide(0.5, 0.8, 0.5, 0.35); time.sleep(4)
                 print("CRASH", adb("logcat -b crash -d")[-6000:], flush=True); return
             if os.environ.get("MUGI_ONLY") == "speed95":
                 def log(tag):
