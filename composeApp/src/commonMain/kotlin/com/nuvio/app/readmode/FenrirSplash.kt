@@ -139,8 +139,8 @@ fun FenrirSplash() {
             return
         }
     }
-    // MugiVerse: Three Tides (red, purple and gold sweeps meet in a compass star, then the logo),
-    // 3.33 s, once per start; tap to skip.
+    // MugiVerse: The cut (the icon is cut in two, he stands behind it, the name lands),
+    // 2.4 s, once per start; tap to skip.
     if (com.nuvio.app.mugi.MugiStyle.enabled.value) {
         val leave = remember { androidx.compose.animation.core.Animatable(1f) }
         var ending by remember { mutableStateOf(false) }
