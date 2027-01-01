@@ -1,0 +1,10 @@
+PASS new81: More for Home
+PASS new81: the + is on a plugin's page
+PASS new81: trackers
+PASS new81: a list
+PASS new81: Top
+PASS new81: and is Home again
+PASS new81: Change this page
+PASS new81: the picker opens
+FAIL new81: swiping reaches the last look
+PASS new81: Real books
