@@ -1,0 +1,266 @@
+==== home
+--------- beginning of main
+01-01 18:03:22.468 I/MugiSpeed( 3410): allnovel RUNTIME 4ms protobuf=false size=60806
+01-01 18:03:22.478 I/MugiSpeed( 3410): readnovelfull RUNTIME 4ms protobuf=false size=60806
+01-01 18:03:22.495 I/MugiSpeed( 3410): novelbin RUNTIME 15ms protobuf=false size=60806
+01-01 18:03:22.499 I/MugiSpeed( 3410): novelbin lane0 START 73ms code=9285
+01-01 18:03:22.500 I/MugiSpeed( 3410): allnovel lane0 START 69ms code=26747
+01-01 18:03:22.504 I/MugiSpeed( 3410): readnovelfull lane0 START 75ms code=26856
+01-01 18:03:22.507 I/MugiSpeed( 3410): FWN.com RUNTIME 4ms protobuf=false size=60806
+01-01 18:03:22.522 I/MugiSpeed( 3410): FWN.com lane0 START 62ms code=34623
+01-01 18:03:22.523 I/MugiSpeed( 3410): novelfire RUNTIME 8ms protobuf=false size=60806
+01-01 18:03:22.530 I/MugiSpeed( 3410): novelfire lane0 START 37ms code=27000
+01-01 18:03:23.037 I/MugiSpeed( 3410): novelbin FETCH head=534ms net=58 body=1ms 2KB code=200 waited=true hops=0 https://boxnovela.b-cdn.net/lists/web_popular.json
+01-01 18:03:23.044 I/MugiSpeed( 3410): novelbin lane0 CALL 545ms polls=0 size=1869 err=null plugin.popularNovels(1, { showLatestNovels: false, filters: plugin.fil
+01-01 18:03:23.371 I/MugiSpeed( 3410): FWN.com FETCH head=843ms net=383 body=1ms 113KB code=200 waited=true hops=0 https://freewebnovel.com/sort/most-popular
+01-01 18:03:23.427 I/MugiSpeed( 3410): FWN.com lane0 CALL 905ms polls=0 size=3043 err=null plugin.popularNovels(1, { showLatestNovels: false, filters: plugin.fil
+01-01 18:03:23.603 I/MugiSpeed( 3410): readnovelfull FETCH head=1096ms net=845 body=0ms 43KB code=200 waited=true hops=0 https://readnovelfull.com/novel-list/most-popular-novel?page=1
+01-01 18:03:23.694 I/MugiSpeed( 3410): allnovel FETCH head=1157ms net=683 body=32ms 66KB code=200 waited=true hops=0 https://novelfull.com/most-popular?page=1
+01-01 18:03:23.821 I/MugiSpeed( 3410): readnovelfull lane0 CALL 1316ms polls=0 size=3447 err=null plugin.popularNovels(1, { showLatestNovels: false, filters: plugin.fil
+01-01 18:03:23.835 I/MugiSpeed( 3410): allnovel lane0 CALL 1325ms polls=0 size=3235 err=null plugin.popularNovels(1, { showLatestNovels: false, filters: plugin.fil
+01-01 18:03:24.052 I/MugiSpeed( 3410): novelbin FETCH head=152ms net=149 body=0ms 4KB code=200 waited=true hops=0 https://boxnovela.b-cdn.net/lists/web_latest_1.json
+01-01 18:03:24.054 I/MugiSpeed( 3410): novelbin lane0 CALL 156ms polls=0 size=4393 err=null plugin.popularNovels(1, { showLatestNovels: true, filters: plugin.filt
+01-01 18:03:24.075 I/MugiSpeed( 3410): novelbin lane0 CALL 1ms polls=0 size=2092 err=null plugin.filters || {}
+01-01 18:03:24.246 I/MugiSpeed( 3410): FWN.com lane0 CALL 35ms polls=0 size=2748 err=null plugin.filters || {}
+01-01 18:03:24.314 I/MugiSpeed( 3410): royalroad RUNTIME 3ms protobuf=false size=60806
+01-01 18:03:24.316 I/MugiSpeed( 3410): royalroad lane0 START 12ms code=22258
+01-01 18:03:24.752 I/MugiSpeed( 3410): readnovelfull FETCH head=395ms net=391 body=0ms 45KB code=200 waited=true hops=0 https://readnovelfull.com/novel-list/latest-release-novel?page=1
+01-01 18:03:24.769 I/MugiSpeed( 3410): allnovel FETCH head=407ms net=383 body=2ms 67KB code=200 waited=true hops=0 https://novelfull.com/latest-release-novel?page=1
+01-01 18:03:24.783 I/MugiSpeed( 3410): readnovelfull lane0 CALL 454ms polls=0 size=3951 err=null plugin.popularNovels(1, { showLatestNovels: true, filters: plugin.filt
+01-01 18:03:24.785 I/MugiSpeed( 3410): allnovel lane0 CALL 428ms polls=0 size=3904 err=null plugin.popularNovels(1, { showLatestNovels: true, filters: plugin.filt
+01-01 18:03:24.792 I/MugiSpeed( 3410): allnovel lane0 CALL 1ms polls=0 size=1917 err=null plugin.filters || {}
+01-01 18:03:24.793 I/MugiSpeed( 3410): readnovelfull lane0 CALL 0ms polls=0 size=2027 err=null plugin.filters || {}
+01-01 18:03:25.106 I/MugiSpeed( 3410): royalroad FETCH head=646ms net=196 body=143ms 242KB code=200 waited=true hops=0 https://www.royalroad.com/fictions/search?page=1&minPages=0&maxPages=20000&minRating=0.0&maxRating=5.0&status=ALL&orderBy=relevance&dir=desc&type=ALL
+01-01 18:03:25.127 I/MugiSpeed( 3410): royalroad lane0 CALL 811ms polls=0 size=3594 err=null plugin.popularNovels(1, { showLatestNovels: false, filters: plugin.fil
+01-01 18:03:30.339 I/MugiSpeed( 3410): allnovel QUICK 306ms story=430 tags=0 https://novelfull.com/martial-peak.html
+01-01 18:03:30.340 I/MugiSpeed( 3410): allnovel QUICK 306ms story=701 tags=0 https://novelfull.com/red-heart-patrols-the-sky.html
+01-01 18:03:30.610 I/MugiSpeed( 3410): FWN.com QUICK 576ms story=281 tags=5 https://freewebnovel.com/novel/system-ascension
+01-01 18:03:30.611 I/MugiSpeed( 3410): allnovel QUICK 577ms story=819 tags=0 https://novelfull.com/quick-transmigration-cannon-fodders-record-of-counterattacks.html
+01-01 18:03:30.612 I/MugiSpeed( 3410): readnovelfull QUICK 578ms story=1177 tags=0 https://readnovelfull.com/warlock-apprentice-v1.html
+01-01 18:03:30.658 I/MugiSpeed( 3410): allnovel lane0 CALL 0ms polls=0 size=5 err=null typeof plugin.resolveUrl === 'function'
+01-01 18:03:30.671 I/MugiSpeed( 3410): FWN.com QUICK 637ms story=767 tags=7 https://freewebnovel.com/novel/weak-god-class-6
+01-01 18:03:30.682 I/MugiSpeed( 3410): readnovelfull lane0 CALL 3ms polls=0 size=5 err=null typeof plugin.resolveUrl === 'function'
+01-01 18:03:30.955 I/MugiSpeed( 3410): FWN.com QUICK 921ms story=662 tags=5 https://freewebnovel.com/novel/the-mech-touch
+01-01 18:03:30.955 I/MugiSpeed( 3410): readnovelfull QUICK 921ms story=339 tags=0 https://readnovelfull.com/facing-an-ancient-god-for-a-year.html
+01-01 18:03:30.992 I/MugiSpeed( 3410): readnovelfull FETCH head=296ms net=293 body=1ms 38KB code=200 waited=true hops=0 https://readnovelfull.com/warlock-apprentice-v1.html
+01-01 18:03:31.421 I/MugiSpeed( 3410): novelbin QUICK 1387ms story=null tags=0 https://novelbin.xyz/novel/pokemon-start-planning-shiny-metagross
+01-01 18:03:31.422 I/MugiSpeed( 3410): novelbin QUICK 1388ms story=null tags=0 https://novelbin.xyz/novel/spiteful-healer
+01-01 18:03:31.429 I/MugiSpeed( 3410): novelbin lane0 CALL 6ms polls=0 size=4 err=null typeof plugin.resolveUrl === 'function'
+01-01 18:03:31.433 I/MugiSpeed( 3410): novelbin lane0 CALL 3ms polls=0 size=46 err=null plugin.resolveUrl('__tsundoku_path_probe__')
+01-01 18:03:31.480 I/MugiSpeed( 3410): royalroad FETCH head=301ms net=282 body=38ms 243KB code=200 waited=true hops=0 https://www.royalroad.com/fictions/search?page=1&orderBy=last_update&orderBy=relevance&minPages=0&maxPages=20000&minRating=0.0&maxRating=5.0&status=ALL&dir=desc&type=ALL
+01-01 18:03:31.513 I/MugiSpeed( 3410): royalroad lane0 CALL 379ms polls=0 size=3603 err=null plugin.popularNovels(1, { showLatestNovels: true, filters: plugin.filt
+01-01 18:03:31.529 I/MugiSpeed( 3410): royalroad lane0 CALL 0ms polls=0 size=5048 err=null plugin.filters || {}
+01-01 18:03:31.776 I/MugiSpeed( 3410): novelbin FETCH head=323ms net=174 body=7ms 0KB code=200 waited=true hops=0 https://boxnovela.b-cdn.net/novel/pokemon-start-planning-shiny-metagross.json
+01-01 18:03:31.804 I/MugiSpeed( 3410): readnovelfull FETCH head=397ms net=396 body=380ms 948KB code=200 waited=true hops=0 https://readnovelfull.com/ajax/chapter-archive?novelId=904
+01-01 18:03:32.002 I/MugiSpeed( 3410): novelbin FETCH head=207ms net=203 body=16ms 105KB code=200 waited=true hops=0 https://boxnovela.b-cdn.net/chapters/9140666.json
+01-01 18:03:32.014 I/MugiSpeed( 3410): novelbin lane0 CALL 580ms polls=0 size=73416 err=null plugin.parseNovel('novel/pokemon-start-planning-shiny-metagross')
+01-01 18:03:32.151 I/MugiSpeed( 3410): readnovelfull lane0 CALL 1468ms polls=0 size=476350 err=null plugin.parseNovel('warlock-apprentice-v1.html')
+01-01 18:03:32.619 I/MugiSpeed( 3410): novelbin FETCH head=163ms net=158 body=1ms 3KB code=200 waited=true hops=0 https://boxnovela.b-cdn.net/novel/spiteful-healer.json
+01-01 18:03:32.851 I/MugiSpeed( 3410): novelbin FETCH head=223ms net=219 body=7ms 33KB code=200 waited=true hops=0 https://boxnovela.b-cdn.net/chapters/1807690.json
+01-01 18:03:32.856 I/MugiSpeed( 3410): novelbin lane0 CALL 403ms polls=0 size=33526 err=null plugin.parseNovel('novel/spiteful-healer')
+01-01 18:03:32.917 I/MugiSpeed( 3410): readnovelfull FETCH head=347ms net=300 body=1ms 38KB code=200 waited=true hops=0 https://readnovelfull.com/facing-an-ancient-god-for-a-year.html
+01-01 18:03:33.508 I/MugiSpeed( 3410): readnovelfull FETCH head=324ms net=321 body=257ms 880KB code=200 waited=true hops=0 https://readnovelfull.com/ajax/chapter-archive?novelId=2400
+01-01 18:03:33.669 I/MugiSpeed( 3410): readnovelfull lane0 CALL 1105ms polls=0 size=468218 err=null plugin.parseNovel('facing-an-ancient-god-for-a-year.html')
+01-01 18:03:36.976 I/MugiSpeed( 3410): novelfire lane0 CALL 14446ms polls=0 size=null err=PluginError: Could not reach the site: check your connection or open it in WebVi plugin.popularNovels(1, { showLatestNovels: false, filters: plugin.fil
+01-01 18:03:51.984 I/MugiSpeed( 3410): novelfire lane0 CALL 14004ms polls=0 size=null err=PluginError: Could not reach the site: check your connection or open it in WebVi plugin.popularNovels(1, { showLatestNovels: false, filters: plugin.fil
+
+==== FWN.com page
+--------- beginning of main
+01-01 18:04:07.491 I/MugiSpeed( 3410): novelfire lane0 CALL 14005ms polls=0 size=null err=PluginError: Could not reach the site: check your connection or open it in WebVi plugin.popularNovels(1, { showLatestNovels: false, filters: plugin.fil
+01-01 18:04:07.777 I/MugiSpeed( 3410): royalroad QUICK 8001ms story=null tags=null https://www.royalroad.com/fiction/201444
+01-01 18:04:07.778 I/MugiSpeed( 3410): royalroad lane0 CALL 0ms polls=0 size=5 err=null typeof plugin.resolveUrl === 'function'
+01-01 18:04:08.245 I/MugiSpeed( 3410): royalroad FETCH head=340ms net=179 body=124ms 109KB code=200 waited=true hops=1 https://www.royalroad.com/fiction/201444
+01-01 18:04:08.257 I/MugiSpeed( 3410): royalroad lane0 CALL 478ms polls=0 size=5781 err=null plugin.parseNovel('fiction/201444')
+01-01 18:04:22.504 I/MugiSpeed( 3410): novelfire lane0 CALL 14010ms polls=0 size=null err=PluginError: Could not reach the site: check your connection or open it in WebVi plugin.popularNovels(1, { showLatestNovels: false, filters: plugin.fil
+01-01 18:04:34.836 I/MugiSpeed( 3410): FWN.com QUICK 692ms story=892 tags=7 https://freewebnovel.com/novel/starting-a-harem-in-an-apocalypse
+01-01 18:04:34.836 I/MugiSpeed( 3410): FWN.com QUICK 692ms story=1173 tags=5 https://freewebnovel.com/novel/druid-in-marvels
+01-01 18:04:34.836 I/MugiSpeed( 3410): FWN.com QUICK 692ms story=1140 tags=8 https://freewebnovel.com/novel/ultimate-choice-system
+01-01 18:04:35.325 I/MugiSpeed( 3410): FWN.com QUICK 1180ms story=2575 tags=5 https://freewebnovel.com/novel/married-to-the-devils-heir
+01-01 18:04:35.409 I/MugiSpeed( 3410): FWN.com QUICK 1264ms story=732 tags=8 https://freewebnovel.com/novel/teen-wolf-dragon-among-wolves
+01-01 18:04:35.409 I/MugiSpeed( 3410): FWN.com QUICK 1264ms story=1257 tags=4 https://freewebnovel.com/novel/formless-ascension-my-affinity-is-limitless
+01-01 18:04:35.409 I/MugiSpeed( 3410): FWN.com QUICK 1264ms story=930 tags=5 https://freewebnovel.com/novel/apocalypse-my-trait-has-no-upper-limit
+01-01 18:04:36.098 I/MugiSpeed( 3410): FWN.com QUICK 1953ms story=765 tags=3 https://freewebnovel.com/novel/my-planet-is-infested-with-goblins
+01-01 18:04:38.012 I/MugiSpeed( 3410): novelfire lane0 CALL 14005ms polls=0 size=null err=PluginError: Could not reach the site: check your connection or open it in WebVi plugin.popularNovels(1, { showLatestNovels: false, filters: plugin.fil
+01-01 18:04:53.024 I/MugiSpeed( 3410): novelfire lane0 CALL 14005ms polls=0 size=null err=PluginError: Could not reach the site: check your connection or open it in WebVi plugin.popularNovels(1, { showLatestNovels: false, filters: plugin.fil
+
+==== allnovel page
+--------- beginning of main
+01-01 18:05:02.738 I/MugiSpeed( 4425): FWN.com RUNTIME 4ms protobuf=false size=60806
+01-01 18:05:02.743 I/MugiSpeed( 4425): FWN.com lane0 START 16ms code=34623
+01-01 18:05:03.563 I/MugiSpeed( 4425): FWN.com RUNTIME 14ms protobuf=false size=60806
+01-01 18:05:03.581 I/MugiSpeed( 4425): FWN.com lane1 START 45ms code=34623
+01-01 18:05:03.817 I/MugiSpeed( 4425): FWN.com FETCH head=993ms net=215 body=4ms 113KB code=200 waited=true hops=0 https://freewebnovel.com/sort/most-popular
+01-01 18:05:03.858 I/MugiSpeed( 4425): FWN.com FETCH head=266ms net=237 body=5ms 114KB code=200 waited=true hops=0 https://freewebnovel.com/sort/latest-release
+01-01 18:05:03.959 I/MugiSpeed( 4425): FWN.com lane0 CALL 1216ms polls=0 size=3043 err=null plugin.popularNovels(1, { showLatestNovels: false, filters: plugin.fil
+01-01 18:05:03.984 I/MugiSpeed( 4425): FWN.com lane1 CALL 403ms polls=0 size=3549 err=null plugin.popularNovels(1, { showLatestNovels: true, filters: plugin.filt
+01-01 18:05:08.154 I/MugiSpeed( 4425): FWN.com QUICK 656ms story=383 tags=2 https://freewebnovel.com/novel/tycoon-from-rags-to-riches
+01-01 18:05:08.154 I/MugiSpeed( 4425): FWN.com QUICK 656ms story=598 tags=5 https://freewebnovel.com/novel/pirate-hades-one-piece
+01-01 18:05:08.157 I/MugiSpeed( 4425): FWN.com QUICK 659ms story=773 tags=6 https://freewebnovel.com/novel/honkai-impact-become-their-hero
+01-01 18:05:08.256 I/MugiSpeed( 4425): FWN.com QUICK 759ms story=1503 tags=5 https://freewebnovel.com/novel/in-hentai-world-as-mira-tsubakiharas-relative
+01-01 18:05:09.046 I/MugiSpeed( 4425): FWN.com QUICK 1548ms story=829 tags=3 https://freewebnovel.com/novel/just-a-side-character-so-why-are-the-villainess-and-heroine-obsessed
+01-01 18:05:34.707 I/MugiSpeed( 4425): readnovelfull RUNTIME 36ms protobuf=false size=60806
+01-01 18:05:34.713 I/MugiSpeed( 4425): royalroad RUNTIME 31ms protobuf=false size=60806
+01-01 18:05:34.719 I/MugiSpeed( 4425): novelbin RUNTIME 64ms protobuf=false size=60806
+01-01 18:05:34.727 I/MugiSpeed( 4425): novelbin lane0 START 196ms code=9285
+01-01 18:05:34.730 I/MugiSpeed( 4425): royalroad lane0 START 206ms code=22258
+01-01 18:05:34.804 I/MugiSpeed( 4425): readnovelfull lane0 START 274ms code=26856
+01-01 18:05:34.978 I/MugiSpeed( 4425): novelbin FETCH head=2ms net=58 body=0ms 2KB code=200 waited=true hops=0 https://boxnovela.b-cdn.net/lists/web_popular.json
+01-01 18:05:34.979 I/MugiSpeed( 4425): allnovel RUNTIME 11ms protobuf=false size=60806
+01-01 18:05:35.110 I/MugiSpeed( 4425): novelbin lane0 CALL 381ms polls=0 size=1869 err=null plugin.popularNovels(1, { showLatestNovels: false, filters: plugin.fil
+01-01 18:05:35.118 I/MugiSpeed( 4425): allnovel RUNTIME 116ms protobuf=false size=60806
+01-01 18:05:35.147 I/MugiSpeed( 4425): allnovel lane1 START 148ms code=26747
+01-01 18:05:35.205 I/MugiSpeed( 4425): novelbin RUNTIME 89ms protobuf=false size=60806
+01-01 18:05:35.210 I/MugiSpeed( 4425): novelbin lane1 START 156ms code=9285
+01-01 18:05:35.328 I/MugiSpeed( 4425): novelbin FETCH head=29ms net=149 body=0ms 4KB code=200 waited=true hops=0 https://boxnovela.b-cdn.net/lists/web_latest_1.json
+01-01 18:05:35.345 I/MugiSpeed( 4425): novelbin lane1 CALL 130ms polls=0 size=4393 err=null plugin.popularNovels(1, { showLatestNovels: true, filters: plugin.filt
+01-01 18:05:35.363 I/MugiSpeed( 4425): royalroad RUNTIME 71ms protobuf=false size=60806
+01-01 18:05:35.387 I/MugiSpeed( 4425): readnovelfull RUNTIME 76ms protobuf=false size=60806
+01-01 18:05:35.402 I/MugiSpeed( 4425): allnovel lane0 START 737ms code=26747
+01-01 18:05:35.483 I/MugiSpeed( 4425): royalroad lane1 START 382ms code=22258
+01-01 18:05:35.684 I/MugiSpeed( 4425): readnovelfull lane1 START 634ms code=26856
+01-01 18:05:35.869 I/MugiSpeed( 4425): royalroad FETCH head=946ms net=217 body=104ms 242KB code=200 waited=true hops=0 https://www.royalroad.com/fictions/search?page=1&minPages=0&maxPages=20000&minRating=0.0&maxRating=5.0&status=ALL&orderBy=relevance&dir=desc&type=ALL
+01-01 18:05:35.962 I/MugiSpeed( 4425): royalroad lane0 CALL 1232ms polls=0 size=3594 err=null plugin.popularNovels(1, { showLatestNovels: false, filters: plugin.fil
+01-01 18:05:36.014 I/MugiSpeed( 4425): royalroad FETCH head=213ms net=204 body=143ms 247KB code=200 waited=true hops=0 https://www.royalroad.com/fictions/search?page=1&orderBy=last_update&orderBy=relevance&minPages=0&maxPages=20000&minRating=0.0&maxRating=5.0&status=ALL&dir=desc&type=ALL
+01-01 18:05:36.157 I/MugiSpeed( 4425): royalroad lane1 CALL 674ms polls=0 size=3642 err=null plugin.popularNovels(1, { showLatestNovels: true, filters: plugin.filt
+01-01 18:05:36.277 I/MugiSpeed( 4425): allnovel FETCH head=977ms net=593 body=1ms 67KB code=200 waited=true hops=0 https://novelfull.com/latest-release-novel?page=1
+01-01 18:05:36.310 I/MugiSpeed( 4425): allnovel QUICK 942ms story=819 tags=0 https://novelfull.com/quick-transmigration-cannon-fodders-record-of-counterattacks.html
+01-01 18:05:36.338 I/MugiSpeed( 4425): allnovel lane1 CALL 1188ms polls=0 size=3904 err=null plugin.popularNovels(1, { showLatestNovels: true, filters: plugin.filt
+01-01 18:05:36.468 I/MugiSpeed( 4425): readnovelfull FETCH head=772ms net=771 body=3ms 45KB code=200 waited=true hops=0 https://readnovelfull.com/novel-list/latest-release-novel?page=1
+01-01 18:05:36.512 I/MugiSpeed( 4425): allnovel FETCH head=863ms net=755 body=2ms 66KB code=200 waited=true hops=0 https://novelfull.com/most-popular?page=1
+01-01 18:05:36.521 I/MugiSpeed( 4425): readnovelfull lane1 CALL 837ms polls=0 size=3951 err=null plugin.popularNovels(1, { showLatestNovels: true, filters: plugin.filt
+01-01 18:05:36.526 I/MugiSpeed( 4425): readnovelfull FETCH head=1398ms net=818 body=15ms 43KB code=200 waited=true hops=0 https://readnovelfull.com/novel-list/most-popular-novel?page=1
+01-01 18:05:36.658 I/MugiSpeed( 4425): readnovelfull lane0 CALL 1646ms polls=0 size=3447 err=null plugin.popularNovels(1, { showLatestNovels: false, filters: plugin.fil
+01-01 18:05:36.667 I/MugiSpeed( 4425): allnovel lane0 CALL 1264ms polls=0 size=3235 err=null plugin.popularNovels(1, { showLatestNovels: false, filters: plugin.fil
+01-01 18:05:36.670 I/MugiSpeed( 4425): allnovel lane0 CALL 335ms polls=0 size=5 err=null typeof plugin.resolveUrl === 'function'
+01-01 18:05:36.922 I/MugiSpeed( 4425): allnovel FETCH head=184ms net=170 body=44ms 62KB code=200 waited=true hops=0 https://novelfull.com/quick-transmigration-cannon-fodders-record-of-counterattacks.html
+01-01 18:05:37.492 I/MugiSpeed( 4425): allnovel FETCH head=293ms net=292 body=138ms 693KB code=200 waited=true hops=0 https://novelfull.com/ajax-chapter-option?novelId=1048
+01-01 18:05:38.043 I/MugiSpeed( 4425): allnovel lane0 CALL 1368ms polls=0 size=683669 err=null plugin.parseNovel('quick-transmigration-cannon-fodders-record-of-count
+01-01 18:05:50.335 I/MugiSpeed( 4425): royalroad QUICK 8004ms story=null tags=null https://www.royalroad.com/fiction/117311
+01-01 18:05:50.337 I/MugiSpeed( 4425): royalroad lane0 CALL 1ms polls=0 size=5 err=null typeof plugin.resolveUrl === 'function'
+01-01 18:05:57.252 I/MugiSpeed( 4425): allnovel QUICK 810ms story=348 tags=0 https://novelfull.com/genius-daddy-in-the-city.html
+01-01 18:05:57.253 I/MugiSpeed( 4425): allnovel QUICK 812ms story=785 tags=0 https://novelfull.com/library-of-heavens-path.html
+01-01 18:05:57.271 I/MugiSpeed( 4425): allnovel QUICK 830ms story=2020 tags=0 https://novelfull.com/chasing-my-ceo-husband.html
+01-01 18:05:57.278 I/MugiSpeed( 4425): allnovel QUICK 837ms story=430 tags=0 https://novelfull.com/martial-peak.html
+01-01 18:05:57.595 I/MugiSpeed( 4425): allnovel FETCH head=257ms net=255 body=1ms 61KB code=200 waited=true hops=0 https://novelfull.com/chasing-my-ceo-husband.html
+01-01 18:05:57.835 I/MugiSpeed( 4425): allnovel QUICK 1394ms story=760 tags=0 https://novelfull.com/hidden-marriage.html
+01-01 18:05:57.837 I/MugiSpeed( 4425): allnovel QUICK 1396ms story=407 tags=0 https://novelfull.com/trial-marriage-husband-need-to-work-hard.html
+01-01 18:05:57.838 I/MugiSpeed( 4425): allnovel QUICK 1397ms story=1030 tags=0 https://novelfull.com/perfect-secret-love-the-bad-new-wife-is-a-little-sweet.html
+01-01 18:05:57.839 I/MugiSpeed( 4425): allnovel QUICK 1398ms story=404 tags=0 https://novelfull.com/infinite-mana-in-the-apocalypse.html
+01-01 18:05:57.925 I/MugiSpeed( 4425): allnovel FETCH head=276ms net=270 body=0ms 66KB code=200 waited=false hops=0 https://novelfull.com/ajax-chapter-option?novelId=1892
+01-01 18:05:58.234 I/MugiSpeed( 4425): allnovel FETCH head=357ms net=355 body=45ms 59KB code=200 waited=true hops=0 https://novelfull.com/martial-peak.html
+01-01 18:05:58.268 I/MugiSpeed( 4425): allnovel QUICK 1827ms story=1881 tags=0 https://novelfull.com/my-loyal-husband-after-our-divorce.html
+01-01 18:05:58.769 I/MugiSpeed( 4425): allnovel QUICK 2328ms story=1027 tags=0 https://novelfull.com/zero-to-hero-in-the-martial-arts-library.html
+01-01 18:05:58.773 I/MugiSpeed( 4425): allnovel QUICK 2330ms story=709 tags=0 https://novelfull.com/martial-arts-master.html
+01-01 18:05:58.775 I/MugiSpeed( 4425): allnovel QUICK 2334ms story=291 tags=0 https://novelfull.com/divine-throne-of-primordial-blood.html
+01-01 18:05:58.776 I/MugiSpeed( 4425): allnovel QUICK 2333ms story=813 tags=0 https://novelfull.com/the-good-for-nothing-seventh-miss.html
+01-01 18:05:59.070 I/MugiSpeed( 4425): allnovel FETCH head=415ms net=409 body=298ms 734KB code=200 waited=true hops=0 https://novelfull.com/ajax-chapter-option?novelId=208
+01-01 18:05:59.124 I/MugiSpeed( 4425): allnovel QUICK 2681ms story=1673 tags=0 https://novelfull.com/awakened-multi-talented-goddess-is-doted.html
+01-01 18:05:59.907 I/MugiSpeed( 4425): allnovel lane0 CALL 2164ms polls=0 size=706382 err=null plugin.parseNovel('martial-peak.html')
+01-01 18:06:00.496 I/MugiSpeed( 4425): allnovel FETCH head=165ms net=160 body=1ms 58KB code=200 waited=true hops=0 https://novelfull.com/library-of-heavens-path.html
+01-01 18:06:00.919 I/MugiSpeed( 4425): allnovel FETCH head=296ms net=296 body=115ms 335KB code=200 waited=true hops=0 https://novelfull.com/ajax-chapter-option?novelId=116
+01-01 18:06:00.953 I/MugiSpeed( 4425): allnovel lane0 CALL 628ms polls=0 size=327860 err=null plugin.parseNovel('library-of-heavens-path.html')
+01-01 18:06:01.534 I/MugiSpeed( 4425): allnovel FETCH head=170ms net=164 body=1ms 60KB code=200 waited=true hops=0 https://novelfull.com/hidden-marriage.html
+01-01 18:06:01.925 I/MugiSpeed( 4425): allnovel FETCH head=265ms net=265 body=119ms 301KB code=200 waited=true hops=0 https://novelfull.com/ajax-chapter-option?novelId=184
+01-01 18:06:01.959 I/MugiSpeed( 4425): allnovel lane0 CALL 600ms polls=0 size=294418 err=null plugin.parseNovel('hidden-marriage.html')
+01-01 18:06:02.587 I/MugiSpeed( 4425): allnovel FETCH head=163ms net=156 body=1ms 61KB code=200 waited=true hops=0 https://novelfull.com/trial-marriage-husband-need-to-work-hard.html
+01-01 18:06:02.887 I/MugiSpeed( 4425): allnovel FETCH head=291ms net=290 body=2ms 223KB code=200 waited=true hops=0 https://novelfull.com/ajax-chapter-option?novelId=222
+01-01 18:06:02.908 I/MugiSpeed( 4425): allnovel lane0 CALL 496ms polls=0 size=219879 err=null plugin.parseNovel('trial-marriage-husband-need-to-work-hard.html')
+01-01 18:06:03.473 I/MugiSpeed( 4425): allnovel FETCH head=160ms net=157 body=1ms 63KB code=200 waited=true hops=0 https://novelfull.com/perfect-secret-love-the-bad-new-wife-is-a-little-sweet.html
+01-01 18:06:03.917 I/MugiSpeed( 4425): allnovel FETCH head=301ms net=300 body=130ms 447KB code=200 waited=true hops=0 https://novelfull.com/ajax-chapter-option?novelId=252
+01-01 18:06:04.039 I/MugiSpeed( 4425): allnovel lane0 CALL 727ms polls=0 size=441537 err=null plugin.parseNovel('perfect-secret-love-the-bad-new-wife-is-a-little-sw
+01-01 18:06:04.626 I/MugiSpeed( 4425): allnovel FETCH head=175ms net=169 body=0ms 58KB code=200 waited=true hops=0 https://novelfull.com/infinite-mana-in-the-apocalypse.html
+01-01 18:06:05.103 I/MugiSpeed( 4425): allnovel FETCH head=316ms net=315 body=142ms 929KB code=200 waited=true hops=0 https://novelfull.com/ajax-chapter-option?novelId=836
+01-01 18:06:05.194 I/MugiSpeed( 4425): allnovel lane0 CALL 749ms polls=0 size=908196 err=null plugin.parseNovel('infinite-mana-in-the-apocalypse.html')
+01-01 18:06:05.772 I/MugiSpeed( 4425): allnovel FETCH head=167ms net=165 body=3ms 58KB code=200 waited=true hops=0 https://novelfull.com/my-loyal-husband-after-our-divorce.html
+01-01 18:06:06.059 I/MugiSpeed( 4425): allnovel FETCH head=278ms net=277 body=1ms 164KB code=200 waited=true hops=0 https://novelfull.com/ajax-chapter-option?novelId=1570
+01-01 18:06:06.076 I/MugiSpeed( 4425): allnovel lane0 CALL 475ms polls=0 size=163523 err=null plugin.parseNovel('my-loyal-husband-after-our-divorce.html')
+01-01 18:06:06.700 I/MugiSpeed( 4425): allnovel FETCH head=176ms net=172 body=1ms 58KB code=200 waited=true hops=0 https://novelfull.com/zero-to-hero-in-the-martial-arts-library.html
+01-01 18:06:06.979 I/MugiSpeed( 4425): allnovel FETCH head=270ms net=268 body=1ms 164KB code=200 waited=true hops=0 https://novelfull.com/ajax-chapter-option?novelId=1080
+01-01 18:06:07.004 I/MugiSpeed( 4425): allnovel lane0 CALL 517ms polls=0 size=163386 err=null plugin.parseNovel('zero-to-hero-in-the-martial-arts-library.html')
+01-01 18:06:07.570 I/MugiSpeed( 4425): allnovel FETCH head=160ms net=158 body=1ms 57KB code=200 waited=true hops=0 https://novelfull.com/martial-arts-master.html
+01-01 18:06:07.726 I/MugiSpeed( 4425): allnovel FETCH head=145ms net=143 body=3ms 80KB code=200 waited=true hops=0 https://novelfull.com/ajax-chapter-option?novelId=571
+01-01 18:06:07.768 I/MugiSpeed( 4425): allnovel lane0 CALL 361ms polls=0 size=77970 err=null plugin.parseNovel('martial-arts-master.html')
+01-01 18:06:08.327 I/MugiSpeed( 4425): allnovel FETCH head=153ms net=151 body=1ms 59KB code=200 waited=true hops=0 https://novelfull.com/divine-throne-of-primordial-blood.html
+01-01 18:06:08.607 I/MugiSpeed( 4425): allnovel FETCH head=273ms net=272 body=0ms 163KB code=200 waited=true hops=0 https://novelfull.com/ajax-chapter-option?novelId=454
+01-01 18:06:08.624 I/MugiSpeed( 4425): allnovel lane0 CALL 453ms polls=0 size=159939 err=null plugin.parseNovel('divine-throne-of-primordial-blood.html')
+01-01 18:06:09.185 I/MugiSpeed( 4425): allnovel FETCH head=155ms net=150 body=1ms 62KB code=200 waited=true hops=0 https://novelfull.com/the-good-for-nothing-seventh-miss.html
+01-01 18:06:09.500 I/MugiSpeed( 4425): allnovel FETCH head=306ms net=304 body=2ms 443KB code=200 waited=true hops=0 https://novelfull.com/ajax-chapter-option?novelId=608
+01-01 18:06:09.558 I/MugiSpeed( 4425): allnovel lane0 CALL 531ms polls=0 size=434771 err=null plugin.parseNovel('the-good-for-nothing-seventh-miss.html')
+01-01 18:06:10.138 I/MugiSpeed( 4425): allnovel FETCH head=164ms net=158 body=1ms 58KB code=200 waited=true hops=0 https://novelfull.com/awakened-multi-talented-goddess-is-doted.html
+01-01 18:06:10.411 I/MugiSpeed( 4425): allnovel FETCH head=262ms net=260 body=3ms 98KB code=200 waited=true hops=0 https://novelfull.com/ajax-chapter-option?novelId=1196
+01-01 18:06:10.421 I/MugiSpeed( 4425): allnovel lane0 CALL 457ms polls=0 size=97081 err=null plugin.parseNovel('awakened-multi-talented-goddess-is-doted.html')
+
+==== novelbin page
+--------- beginning of main
+01-01 18:06:26.922 I/MugiSpeed( 5000): allnovel RUNTIME 5ms protobuf=false size=60806
+01-01 18:06:26.939 I/MugiSpeed( 5000): allnovel lane0 START 164ms code=26747
+01-01 18:06:28.185 I/MugiSpeed( 5000): allnovel FETCH head=1238ms net=823 body=1ms 66KB code=200 waited=true hops=0 https://novelfull.com/most-popular?page=1
+01-01 18:06:28.245 I/MugiSpeed( 5000): allnovel lane0 CALL 1305ms polls=0 size=3235 err=null plugin.popularNovels(1, { showLatestNovels: false, filters: plugin.fil
+01-01 18:06:58.885 I/MugiSpeed( 5000): readnovelfull RUNTIME 10ms protobuf=false size=60806
+01-01 18:06:58.914 I/MugiSpeed( 5000): novelbin RUNTIME 21ms protobuf=false size=60806
+01-01 18:06:59.017 I/MugiSpeed( 5000): royalroad RUNTIME 110ms protobuf=false size=60806
+01-01 18:06:59.044 I/MugiSpeed( 5000): readnovelfull lane0 START 196ms code=26856
+01-01 18:06:59.044 I/MugiSpeed( 5000): FWN.com RUNTIME 125ms protobuf=false size=60806
+01-01 18:06:59.046 I/MugiSpeed( 5000): novelbin lane0 START 199ms code=9285
+01-01 18:06:59.056 I/MugiSpeed( 5000): royalroad lane0 START 209ms code=22258
+01-01 18:06:59.260 I/MugiSpeed( 5000): novelbin FETCH head=6ms net=58 body=0ms 2KB code=200 waited=true hops=0 https://boxnovela.b-cdn.net/lists/web_popular.json
+01-01 18:06:59.267 I/MugiSpeed( 5000): novelbin lane0 CALL 221ms polls=0 size=1869 err=null plugin.popularNovels(1, { showLatestNovels: false, filters: plugin.fil
+01-01 18:06:59.273 I/MugiSpeed( 5000): allnovel FETCH head=425ms net=421 body=5ms 67KB code=200 waited=true hops=0 https://novelfull.com/latest-release-novel?page=1
+01-01 18:06:59.282 I/MugiSpeed( 5000): FWN.com lane0 START 434ms code=34623
+01-01 18:06:59.397 I/MugiSpeed( 5000): allnovel lane0 CALL 559ms polls=0 size=3904 err=null plugin.popularNovels(1, { showLatestNovels: true, filters: plugin.filt
+01-01 18:06:59.770 I/MugiSpeed( 5000): royalroad FETCH head=470ms net=333 body=2ms 242KB code=200 waited=true hops=0 https://www.royalroad.com/fictions/search?page=1&minPages=0&maxPages=20000&minRating=0.0&maxRating=5.0&status=ALL&orderBy=relevance&dir=desc&type=ALL
+01-01 18:06:59.824 I/MugiSpeed( 5000): FWN.com FETCH head=516ms net=419 body=2ms 113KB code=200 waited=true hops=0 https://freewebnovel.com/sort/most-popular
+01-01 18:06:59.960 I/MugiSpeed( 5000): novelbin FETCH head=2ms net=149 body=0ms 4KB code=200 waited=true hops=0 https://boxnovela.b-cdn.net/lists/web_latest_1.json
+01-01 18:06:59.988 I/MugiSpeed( 5000): royalroad lane0 CALL 932ms polls=0 size=3594 err=null plugin.popularNovels(1, { showLatestNovels: false, filters: plugin.fil
+01-01 18:07:00.034 I/MugiSpeed( 5000): novelbin lane0 CALL 86ms polls=0 size=4393 err=null plugin.popularNovels(1, { showLatestNovels: true, filters: plugin.filt
+01-01 18:07:00.057 I/MugiSpeed( 5000): FWN.com lane0 CALL 775ms polls=0 size=3043 err=null plugin.popularNovels(1, { showLatestNovels: false, filters: plugin.fil
+01-01 18:07:00.121 I/MugiSpeed( 5000): FWN.com RUNTIME 4ms protobuf=false size=60806
+01-01 18:07:00.234 I/MugiSpeed( 5000): royalroad RUNTIME 91ms protobuf=false size=60806
+01-01 18:07:00.235 I/MugiSpeed( 5000): readnovelfull FETCH head=917ms net=784 body=1ms 43KB code=200 waited=true hops=0 https://readnovelfull.com/novel-list/most-popular-novel?page=1
+01-01 18:07:00.246 I/MugiSpeed( 5000): readnovelfull RUNTIME 109ms protobuf=false size=60806
+01-01 18:07:00.279 I/MugiSpeed( 5000): royalroad lane1 START 293ms code=22258
+01-01 18:07:00.354 I/MugiSpeed( 5000): FWN.com lane1 START 360ms code=34623
+01-01 18:07:00.360 I/MugiSpeed( 5000): readnovelfull lane1 START 316ms code=26856
+01-01 18:07:00.431 I/MugiSpeed( 5000): readnovelfull lane0 CALL 1387ms polls=0 size=3447 err=null plugin.popularNovels(1, { showLatestNovels: false, filters: plugin.fil
+01-01 18:07:00.585 I/MugiSpeed( 5000): FWN.com FETCH head=222ms net=214 body=1ms 114KB code=200 waited=true hops=0 https://freewebnovel.com/sort/latest-release
+01-01 18:07:00.682 I/MugiSpeed( 5000): royalroad FETCH head=193ms net=189 body=140ms 245KB code=200 waited=true hops=0 https://www.royalroad.com/fictions/search?page=1&orderBy=last_update&orderBy=relevance&minPages=0&maxPages=20000&minRating=0.0&maxRating=5.0&status=ALL&dir=desc&type=ALL
+01-01 18:07:00.751 I/MugiSpeed( 5000): FWN.com lane1 CALL 397ms polls=0 size=3535 err=null plugin.popularNovels(1, { showLatestNovels: true, filters: plugin.filt
+01-01 18:07:00.775 I/MugiSpeed( 5000): readnovelfull FETCH head=344ms net=339 body=33ms 45KB code=200 waited=true hops=0 https://readnovelfull.com/novel-list/latest-release-novel?page=1
+01-01 18:07:00.809 I/MugiSpeed( 5000): readnovelfull lane1 CALL 449ms polls=0 size=3951 err=null plugin.popularNovels(1, { showLatestNovels: true, filters: plugin.filt
+01-01 18:07:01.088 I/MugiSpeed( 5000): royalroad lane1 CALL 794ms polls=0 size=3728 err=null plugin.popularNovels(1, { showLatestNovels: true, filters: plugin.filt
+01-01 18:07:03.538 I/MugiSpeed( 5000): FWN.com QUICK 845ms story=893 tags=7 https://freewebnovel.com/novel/the-ink-dragons-ascension
+01-01 18:07:10.694 I/MugiSpeed( 5000): royalroad QUICK 8001ms story=null tags=null https://www.royalroad.com/fiction/211606
+01-01 18:07:10.696 I/MugiSpeed( 5000): royalroad lane0 CALL 1ms polls=0 size=5 err=null typeof plugin.resolveUrl === 'function'
+01-01 18:08:17.869 I/MugiSpeed( 5000): novelbin FETCH head=474ms net=225 body=1ms 5KB code=200 waited=true hops=0 https://boxnovela.b-cdn.net/lists/web_status_completed_1.json
+01-01 18:08:17.871 I/MugiSpeed( 5000): novelbin lane0 CALL 485ms polls=0 size=5344 err=null plugin.popularNovels(1, { showLatestNovels: false, filters: {"genre":{
+01-01 18:08:18.021 I/MugiSpeed( 5000): novelbin RUNTIME 128ms protobuf=false size=60806
+01-01 18:08:18.050 I/MugiSpeed( 5000): novelbin lane1 START 158ms code=9285
+01-01 18:08:18.409 I/MugiSpeed( 5000): novelbin FETCH head=300ms net=296 body=50ms 5KB code=200 waited=true hops=0 https://boxnovela.b-cdn.net/lists/web_genre_action_1.json
+01-01 18:08:18.411 I/MugiSpeed( 5000): novelbin lane1 CALL 360ms polls=0 size=4899 err=null plugin.popularNovels(1, { showLatestNovels: false, filters: {"genre":{
+01-01 18:08:19.503 I/MugiSpeed( 5000): novelbin QUICK 1120ms story=null tags=0 https://novelbin.xyz/novel/chaos-heavenly-emperors-decree
+01-01 18:08:19.504 I/MugiSpeed( 5000): novelbin QUICK 1121ms story=null tags=0 https://novelbin.xyz/novel/flying-dust
+01-01 18:08:19.506 I/MugiSpeed( 5000): novelbin QUICK 1123ms story=null tags=0 https://novelbin.xyz/novel/make-me-yours-alpha
+01-01 18:08:19.506 I/MugiSpeed( 5000): novelbin QUICK 1123ms story=null tags=0 https://novelbin.xyz/novel/bollywood-royalty
+01-01 18:08:19.508 I/MugiSpeed( 5000): novelbin lane0 CALL 1ms polls=0 size=4 err=null typeof plugin.resolveUrl === 'function'
+01-01 18:08:19.560 I/MugiSpeed( 5000): novelbin lane0 CALL 1ms polls=0 size=46 err=null plugin.resolveUrl('__tsundoku_path_probe__')
+01-01 18:08:19.726 I/MugiSpeed( 5000): novelbin FETCH head=156ms net=154 body=4ms 0KB code=200 waited=true hops=0 https://boxnovela.b-cdn.net/novel/flying-dust.json
+01-01 18:08:20.135 I/MugiSpeed( 5000): novelbin FETCH head=407ms net=399 body=0ms 10KB code=200 waited=true hops=0 https://boxnovela.b-cdn.net/chapters/9127730.json
+01-01 18:08:20.184 I/MugiSpeed( 5000): novelbin lane0 CALL 623ms polls=0 size=9065 err=null plugin.parseNovel('novel/flying-dust')
+01-01 18:08:20.487 I/MugiSpeed( 5000): novelbin QUICK 2104ms story=null tags=0 https://novelbin.xyz/novel/fated-to-the-cursed-werewolf-king
+01-01 18:08:20.489 I/MugiSpeed( 5000): novelbin QUICK 2106ms story=null tags=0 https://novelbin.xyz/novel/eternal-life-by-daily-divination
+01-01 18:08:21.006 I/MugiSpeed( 5000): novelbin FETCH head=368ms net=367 body=1ms 1KB code=200 waited=true hops=0 https://boxnovela.b-cdn.net/novel/make-me-yours-alpha.json
+01-01 18:08:21.188 I/MugiSpeed( 5000): novelbin FETCH head=166ms net=157 body=6ms 34KB code=200 waited=true hops=0 https://boxnovela.b-cdn.net/chapters/6855241.json
+01-01 18:08:21.202 I/MugiSpeed( 5000): novelbin lane0 CALL 568ms polls=0 size=25484 err=null plugin.parseNovel('novel/make-me-yours-alpha')
+01-01 18:08:21.915 I/MugiSpeed( 5000): novelbin FETCH head=280ms net=273 body=0ms 1KB code=200 waited=true hops=0 https://boxnovela.b-cdn.net/novel/bollywood-royalty.json
+01-01 18:08:22.143 I/MugiSpeed( 5000): novelbin FETCH head=211ms net=195 body=8ms 1KB code=200 waited=true hops=0 https://boxnovela.b-cdn.net/chapters/8017529.json
+01-01 18:08:22.151 I/MugiSpeed( 5000): novelbin lane0 CALL 531ms polls=0 size=4062 err=null plugin.parseNovel('novel/bollywood-royalty')
+01-01 18:08:22.839 I/MugiSpeed( 5000): novelbin FETCH head=264ms net=258 body=1ms 0KB code=200 waited=true hops=0 https://boxnovela.b-cdn.net/novel/chaos-heavenly-emperors-decree.json
+01-01 18:08:23.019 I/MugiSpeed( 5000): novelbin FETCH head=165ms net=156 body=0ms 0KB code=200 waited=true hops=0 https://boxnovela.b-cdn.net/chapters/9122507.json
+01-01 18:08:23.020 I/MugiSpeed( 5000): novelbin lane0 CALL 448ms polls=0 size=1342 err=null plugin.parseNovel('novel/chaos-heavenly-emperors-decree')
+01-01 18:08:23.654 I/MugiSpeed( 5000): novelbin FETCH head=156ms net=153 body=6ms 0KB code=200 waited=true hops=0 https://boxnovela.b-cdn.net/novel/fated-to-the-cursed-werewolf-king.json
+01-01 18:08:23.816 I/MugiSpeed( 5000): novelbin FETCH head=151ms net=150 body=3ms 28KB code=200 waited=true hops=0 https://boxnovela.b-cdn.net/chapters/8016394.json
+01-01 18:08:23.819 I/MugiSpeed( 5000): novelbin lane0 CALL 336ms polls=0 size=21968 err=null plugin.parseNovel('novel/fated-to-the-cursed-werewolf-king')
+01-01 18:08:24.379 I/MugiSpeed( 5000): novelbin FETCH head=156ms net=154 body=0ms 1KB code=200 waited=true hops=0 https://boxnovela.b-cdn.net/novel/eternal-life-by-daily-divination.json
+01-01 18:08:25.356 I/MugiSpeed( 5000): novelbin FETCH head=856ms net=854 body=118ms 253KB code=200 waited=true hops=0 https://boxnovela.b-cdn.net/chapters/3627492.json
+01-01 18:08:25.374 I/MugiSpeed( 5000): novelbin lane0 CALL 1153ms polls=0 size=165037 err=null plugin.parseNovel('novel/eternal-life-by-daily-divination')
+
