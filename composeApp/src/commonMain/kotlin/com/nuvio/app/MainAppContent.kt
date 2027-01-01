@@ -1415,6 +1415,14 @@ internal fun MainAppContent(
             }
         }
 
+        // an episode picked on a book's page in Library
+        val askedToPlay by com.nuvio.app.features.anidrama.MugiAnimeLink.play.collectAsState()
+        LaunchedEffect(askedToPlay) {
+            val item = askedToPlay ?: return@LaunchedEffect
+            com.nuvio.app.features.anidrama.MugiAnimeLink.play.value = null
+            openContinueWatching(item, false, false)
+        }
+
         val onContinueWatchingStartFromBeginning: (ContinueWatchingItem) -> Unit = { item ->
             openContinueWatching(item, false, true)
         }
