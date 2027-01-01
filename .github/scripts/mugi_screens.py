@@ -3048,7 +3048,7 @@ def new81_checks(f):
                     item = item.replace('\\"', "&quot;")
                     rows = "".join(f'<string name="watched_payload_{i}">{item}</string>' for i in range(6))
                     open("/tmp/nuvio_watched.xml", "w").write("<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map>" + rows + "</map>")
-                    adb("push /tmp/nuvio_watched.xml /data/local/tmp/nuvio_watched.xml"); open("/tmp/w.sh", "w").write('D=/data/data/$1/shared_prefs\ncp /data/local/tmp/nuvio_watched.xml $D/\nchown $(stat -c %u:%g $D) $D/nuvio_watched.xml\nchmod 660 $D/nuvio_watched.xml\n'); adb("push /tmp/w.sh /data/local/tmp/w.sh"); adb(f"shell sh /data/local/tmp/w.sh {PKG}")
+                    adb("push /tmp/nuvio_watched.xml /data/local/tmp/nuvio_watched.xml"); open("/tmp/w.sh", "w").write('D=/data/data/$1/shared_prefs\ncp /data/local/tmp/nuvio_watched.xml $D/\nchown $(stat -c %u:%g $D) $D/nuvio_watched.xml\nchmod 660 $D/nuvio_watched.xml\nrestorecon $D/nuvio_watched.xml\n'); adb("push /tmp/w.sh /data/local/tmp/w.sh"); adb(f"shell sh /data/local/tmp/w.sh {PKG}")
                 def look(name): adb(f"shell sh /data/local/tmp/look.sh {PKG} {name}")
                 def book(i, wait=16):
                     adb(f"shell am start -W -n {PKG}/eu.kanade.tachiyomi.ui.main.MainActivity -a eu.kanade.tachiyomi.SHOW_MANGA --el manga {i}"); time.sleep(wait)
@@ -3064,6 +3064,11 @@ def new81_checks(f):
                     put(f"insert into chapters(manga_id,url,name,read,bookmark,last_page_read,chapter_number,source_order,date_fetch,date_upload) with recursive c(n) as (select 1 union all select n+1 from c where n<{n}) select {b},'{u}','Chapter '||c.n,0,0,0,c.n,{n}-c.n,1700000000000,1700000000000 from c;")
                 print("rows", put("select count(*) from chapters; select _id, title from mangas;"), flush=True)
                 watched(277); restart(); book(B, 26)
+                # its real cover, from what AniList answered
+                open("/tmp/c.sh", "w").write("grep -rhaoE 'https:[^\" ]*media/manga/cover/large/bx30598-[A-Za-z0-9]+[.](jpg|png)' /data/data/$1/cache /data/data/$1/files | head -1\n"); adb("push /tmp/c.sh /data/local/tmp/c.sh")
+                art = (adb(f"shell sh /data/local/tmp/c.sh {PKG}") or "").strip().replace("\\/", "/"); print("art", art, flush=True)
+                if art:
+                    adb(f"shell am force-stop {PKG}"); put(f"update mangas set thumbnail_url='{art}', cover_last_modified={stamp + 5} where _id={B};"); restart(); book(B, 24)
                 shot(f, "k1_book"); print("WORDS", texts(), flush=True); alive("the book page")
                 ok(len(here("Chapters", "Preview", "Library", "More", "Start Ch. 1")) == 5, "tabs and the bar are there"); ok(bool(here("Whole story")), "the whole story"); ok(bool(here("277 of 328 watched")), "how far in the anime"); ok(bool(here("Ep. 278")), "the next episode")
                 ok(tap_desc("All episodes"), "the arrow"); time.sleep(5); shot(f, "k2_episodes"); print("EP", texts(), flush=True); ok(bool(here("Season 3")), "the seasons"); back(); time.sleep(3)
@@ -3084,6 +3089,9 @@ def new81_checks(f):
                 adb(f"shell am force-stop {PKG}"); look("BOOK"); restart(); book(ids[0], 20); shot(f, "m3_unknown"); alive("a book nobody knows")
                 print("CRASH1", adb("logcat -b crash -d")[-6000:], flush=True)
                 adb(f"shell am force-stop {PKG}"); adb(f"shell sh /data/local/tmp/own.sh {PKG}"); restart(); island("Home"); time.sleep(12)
+                at = [(x, y) for t, d, x, y in nodes() if t == "Novels" and y < h * 0.2]
+                if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(10)
+                shot(f, "n0_novels")
                 top = [(x, y) for t, d, x, y in nodes() if (d or "") == "Lantern Reads" or t == "Lantern Reads"]
                 if top:
                     adb(f"shell input tap {top[0][0]} {top[0][1]}"); time.sleep(25); find("Popular and new today"); time.sleep(3); shot(f, "n1_plugin_rows"); find("Popular this week, everywhere"); shot(f, "n2_plugin_rows"); print("ROWS", texts(), flush=True); ok(bool(here("Popular this week, everywhere", "Popular and new today")), "rows from everywhere on a plugin"); alive("plugin rows")
@@ -3102,7 +3110,6 @@ def new81_checks(f):
                     if at: adb(f"shell input tap {at[-1][0]} {at[-1][1]}")
                     time.sleep(12); got = clear(); print("ROW", tracker, name, got, flush=True)
                     ok(bool(at) and "Nothing here right now" not in got and any(any(k in t for k in ("1st", "2nd", "3rd", "%")) for t in got), f"{tracker}, {name}: books came"); shot(f, f"{pic or 'x'}_{tracker.lower()}_{name.split()[0].lower()}"); alive(f"{tracker} {name}")
-                side("Manga")
                 add("MyAnimeList", "Top rated", "a"); add("MangaUpdates", "Popular this week", ""); add("Kitsu", "Trending", "")
                 at = [(x, y) for t, d, x, y in nodes() if t == "1st" or (t or "").endswith(" 1st")]
                 if at:
@@ -3111,7 +3118,6 @@ def new81_checks(f):
                 if at:
                     adb(f"shell input tap {at[-1][0]} {at[-1][1]}"); time.sleep(8); slide(0.5, 0.75, 0.5, 0.2); slide(0.5, 0.75, 0.5, 0.2); time.sleep(5); shot(f, "c_all"); alive("the whole list"); back(); time.sleep(3)
                 for _ in range(8): slide(0.5, 0.35, 0.5, 0.8)
-                side("Novels"); add("MyAnimeList", "Top rated", "d")
                 adb(f"shell am force-stop {PKG}"); adb(f"shell sh /data/local/tmp/look.sh {PKG} SAKURA"); restart(); time.sleep(8); find("MangaUpdates"); time.sleep(6); shot(f, "e_light"); alive("after a restart")
                 print("CRASH", adb("logcat -b crash -d")[-6000:], flush=True); return
             if os.environ.get("MUGI_ONLY") == "home91":
