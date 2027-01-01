@@ -139,8 +139,8 @@ fun FenrirSplash() {
             return
         }
     }
-    // MugiVerse: Three Tides (red, purple and gold sweeps meet in a compass star, then the logo),
-    // 3.33 s, once per start; tap to skip.
+    // MugiVerse: The cut (the icon is cut in two, he stands behind it, the name lands),
+    // 2.4 s, once per start; tap to skip.
     if (com.nuvio.app.mugi.MugiStyle.enabled.value) {
         val leave = remember { androidx.compose.animation.core.Animatable(1f) }
         var ending by remember { mutableStateOf(false) }
@@ -166,7 +166,7 @@ fun FenrirSplash() {
         var choosing by remember { mutableStateOf(switching && withChooser) }
         val introDone: () -> Unit = { if (withChooser) { choosing = true } else { ending = true } }
         LaunchedEffect(Unit) {
-            if (!switching) delay(6000)
+            if (switching) com.nuvio.app.mugi.MugiIntroReady.ready = true else delay(12_000)
             if (!choosing) introDone()
         }
         Box(
@@ -188,6 +188,7 @@ fun FenrirSplash() {
         }
         return
     }
+    com.nuvio.app.mugi.MugiIntroReady.ready = true
     // Fenrir: the opening film (the wolf's eyes, the chains, FENRIR VAULT), played by the phone's
     // video player. Falls back to the drawn animation below where there's no player.
     val film = FenrirSplashVideo.player
