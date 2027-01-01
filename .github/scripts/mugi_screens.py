@@ -3085,10 +3085,7 @@ def new81_checks(f):
                 if tap_text("Go to 420", exact=True): time.sleep(5); shot(f, "k4_go"); ok(bool(here("The anime stopped here")), "the line where the anime stopped")
                 put(f"update chapters set read=1 where manga_id={B} and chapter_number<=420; update chapters set last_page_read=7 where manga_id={B} and chapter_number=421;")
                 adb(f"shell am force-stop {PKG}"); restart(); book(B, 20); shot(f, "k5_reading"); print("READ", texts(), flush=True); ok(bool(here("You are here")), "opens at your chapter"); ok(bool(here("Continue")), "Continue")
-                slide(0.5, 0.3, 0.5, 0.85); slide(0.5, 0.3, 0.5, 0.85); slide(0.5, 0.3, 0.5, 0.85)
-                for _ in range(40):
-                    if here("Show your reading"): break
-                    adb(f"shell input swipe {int(w*0.5)} {int(h*0.3)} {int(w*0.5)} {int(h*0.85)} 90"); time.sleep(0.6)
+                adb(f"shell input tap {int(w * 0.9)} {int(h * 0.825)}"); time.sleep(5)  # the arrow back to the top
                 time.sleep(2); ok(tap_desc("Show your reading"), "the switch is there"); time.sleep(3); shot(f, "k5_switch"); print("SWITCH", texts(), flush=True); ok(bool(here(" left")), "how far you read"); ok(tap_desc("Show the anime"), "switch back"); time.sleep(3); ok(bool(here("277 of 328 watched")), "the anime again")
                 for t in ("Story", "Preview", "Reviews"):
                     tap_text(t, exact=True); time.sleep(8); shot(f, "k6_" + t.lower()); alive(t)
