@@ -3029,7 +3029,7 @@ def new81_checks(f):
             if os.environ.get("MUGI_ONLY") == "open94":
                 # the opening as you see it: from the phone's home screen, twice, and with motion turned off
                 adb("logcat -b crash -c")
-                def opening(name, secs=14):
+                def opening(name, secs=26):
                     adb(f"shell am force-stop {PKG}"); adb("shell input keyevent KEYCODE_HOME"); time.sleep(3)
                     sh(f"adb shell screenrecord --time-limit {secs} --bit-rate 12000000 /sdcard/{name}.mp4 >/dev/null 2>&1 &", timeout=5); time.sleep(1.5)
                     adb(f"shell monkey -p {PKG} -c android.intent.category.LAUNCHER 1 >/dev/null"); time.sleep(secs + 3)

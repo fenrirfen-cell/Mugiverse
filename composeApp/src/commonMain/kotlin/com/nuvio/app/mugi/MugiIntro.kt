@@ -63,6 +63,12 @@ private const val MidY = PageH / 2
 /** When the opening is over, in seconds. */
 internal const val MugiIntroEnd = 2.43f
 
+/** The opening's first picture is there: the phone's own start screen, which shows the same icon, may go. */
+object MugiIntroReady {
+    @kotlin.concurrent.Volatile
+    var ready = false
+}
+
 /** A moment where everything stands still and is there, for people who turned motion off. */
 private const val StillAt = 1.9f
 
@@ -139,15 +145,20 @@ fun MugiVerseIntro(onFinished: () -> Unit, reduceMotion: Boolean = false) {
             done()
             return@LaunchedEffect
         }
+        // the first picture is drawn before the phone's start screen lets go of the same icon
+        withFrameNanos { }
+        withFrameNanos { }
+        MugiIntroReady.ready = true
         if (reduceMotion) {
             kotlinx.coroutines.delay(600)
         } else {
-            // Advanced by drawn frames (at most 34 ms each) so a busy cold start can't skip the motion.
+            // Advanced by drawn frames (short ones while the app is still starting) so a busy cold start can't skip the
+            // motion; a slow phone shows fewer pictures of it, not a longer one.
             var last = -1L
             var t = time
             while (t < MugiIntroEnd) {
                 withFrameNanos { now ->
-                    if (last >= 0) t = (t + ((now - last) / 1_000_000_000f).coerceAtMost(0.034f)).coerceAtMost(MugiIntroEnd)
+                    if (last >= 0) t = (t + ((now - last) / 1_000_000_000f).coerceAtMost(if (t < 0.27f) 0.034f else 0.1f)).coerceAtMost(MugiIntroEnd)
                     last = now
                 }
                 time = t

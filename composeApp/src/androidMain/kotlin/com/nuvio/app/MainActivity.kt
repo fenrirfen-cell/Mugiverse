@@ -102,7 +102,15 @@ open class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        val startScreen = installSplashScreen()
+        // MugiVerse: the start screen shows the icon the opening begins with, so it stays until the opening is drawn
+        // (never longer than 2 s) and then goes at once instead of fading over it
+        val until = android.os.SystemClock.uptimeMillis() + 2_000
+        startScreen.setKeepOnScreenCondition {
+            !com.nuvio.app.mugi.MugiIntroReady.ready && !com.nuvio.app.readmode.FenrirWhatsNew.splashDone.value && !redirectedToReadMode &&
+                android.os.SystemClock.uptimeMillis() < until
+        }
+        startScreen.setOnExitAnimationListener { it.remove() }
         // MugiVerse: a wolf howl on a fresh start (setting in Settings; quiet on silent/vibrate).
         fenrirHowlSetup()
         // The opening animation starts the howl in time with the wolf; going straight to Read has no animation.

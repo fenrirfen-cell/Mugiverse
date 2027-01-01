@@ -166,7 +166,7 @@ fun FenrirSplash() {
         var choosing by remember { mutableStateOf(switching && withChooser) }
         val introDone: () -> Unit = { if (withChooser) { choosing = true } else { ending = true } }
         LaunchedEffect(Unit) {
-            if (!switching) delay(6000)
+            if (switching) com.nuvio.app.mugi.MugiIntroReady.ready = true else delay(12_000)
             if (!choosing) introDone()
         }
         Box(
@@ -188,6 +188,7 @@ fun FenrirSplash() {
         }
         return
     }
+    com.nuvio.app.mugi.MugiIntroReady.ready = true
     // Fenrir: the opening film (the wolf's eyes, the chains, FENRIR VAULT), played by the phone's
     // video player. Falls back to the drawn animation below where there's no player.
     val film = FenrirSplashVideo.player
