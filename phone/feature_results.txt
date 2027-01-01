@@ -1,0 +1,7 @@
+PASS new81: More for Home
+PASS new81: open1: the app is open after it
+PASS new81: the app is still open: open1
+PASS new81: open2: the app is open after it
+PASS new81: the app is still open: open2
+PASS new81: open_still: the app is open after it
+PASS new81: the app is still open: open_still
