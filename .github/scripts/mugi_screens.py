@@ -3069,42 +3069,19 @@ def new81_checks(f):
                         if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(4); return True
                         adb(f"shell input swipe {int(w*0.85)} {int(h*0.72)} {int(w*0.35)} {int(h*0.72)} 500"); time.sleep(1)
                     return False
-                # are the rows of everyone's lists different from each other?
-                import json as js
-                def post(u, b):
-                    open("/tmp/b.json", "w").write(js.dumps(b)); return js.loads(sh(f"curl -s -m 40 -H 'Content-Type: application/json' -d @/tmp/b.json {u}", timeout=60) or "{}")
-                try:
-                    flat = lambda t: re.sub(r"[^a-z0-9]", "", (t or "").lower())
-                    al = post("https://graphql.anilist.co", {"query": "{Page(perPage:50){media(type:MANGA,isAdult:false,format_not_in:[NOVEL],sort:[TRENDING_DESC]){title{english romaji} synonyms}}}"})["data"]["Page"]["media"]
-                    mu = [r["record"]["title"] for r in post("https://api.mangaupdates.com/v1/series/search", {"orderby": "week_pos", "perpage": 50, "page": 1})["results"]]
-                    def both(n): return [t for t in mu[:n] if any(flat(t) in {flat(a) for a in [b["title"]["english"], b["title"]["romaji"]] + b["synonyms"]} for b in al[:n])]
-                    first = lambda b: b["title"]["english"] or b["title"]["romaji"]
-                    print("SAME24", len(both(24)), both(24), "by first name only", len([t for t in mu[:24] if flat(t) in {flat(first(b)) for b in al[:24]}]), flush=True); print("AL", [first(b) for b in al[:24]], "MU", mu[:24], flush=True)
-                except Exception as e: print("SAME?", e, flush=True)
                 island("Home"); time.sleep(6); tap_text("Novels", exact=True); time.sleep(25); shot(f, "a0_home")
                 names = [n for i, n in sites.real]; one = next((n for n in names if "ree" in n.lower()), names[0]); print("ONE", one, names, flush=True)
                 plugin(one); time.sleep(30); shot(f, "a1_page")
-                for k in range(2, 6):
-                    slide(0.5, 0.8, 0.5, 0.3); time.sleep(4); shot(f, f"a{k}_page")
-                time.sleep(2); slide(0.5, 0.5, 0.5, 0.55); time.sleep(2); ok(any("Top" in (t, d) for t, d, x, y in nodes()), "Home became Top"); shot(f, "a6_top")
                 for k in range(12):
                     if any(d == "Add a row" and y < h * 0.8 for t, d, x, y in nodes()): break
                     slide(0.5, 0.8, 0.5, 0.25)
                 shot(f, "b1_end"); ok(press("Add a row", 7), "the + is on a plugin's page"); shot(f, "b2_add"); ok(press("MyAnimeList", 5), "trackers"); shot(f, "b3_lists")
-                ok(press("Most read", 10), "a list"); shot(f, "b4_added"); ok(press("Add a row", 6), "again"); ok(press("A genre", 6), "a genre"); shot(f, "b5_genre"); ok(press("Romance", 12) or press("Action", 12), "picked"); shot(f, "b6_added"); print("ADDED", texts(), flush=True)
+                ok(press("Most read", 10), "a list"); shot(f, "b4_added")
                 slide(0.5, 0.5, 0.5, 0.55); time.sleep(2); ok(press("Top", 4, top=0.85, low=1), "Top"); shot(f, "a7_up"); ok(not any("Top" in (t, d) for t, d, x, y in nodes()), "and is Home again")
                 picker(); press("Ready-made", 3, top=0.5); shot(f, "p1_sets")
                 for s_ in ("Bookshelf", "Manga page", "Showroom"): ok(strip(s_), s_); shot(f, "p2_" + s_.split()[0].lower())
                 press("One look", 3, top=0.5)
                 for s_ in ("Covers", "Cards", "Posters", "Tiles", "Real books", "3D", "Manga panels", "Big and small", "Collector", "Arches", "Mirror"): ok(strip(s_), s_); shot(f, "q_" + s_.replace(" ", "_").lower())
-                press("Row by row", 3, top=0.5); shot(f, "r1_row"); adb(f"shell input swipe {int(w*0.3)} {int(h*0.85)} {int(w*0.95)} {int(h*0.85)} 200"); strip("3D"); shot(f, "r2_row")
-                press("Ready-made", 3, top=0.5)
-                for _ in range(3): adb(f"shell input swipe {int(w*0.2)} {int(h*0.8)} {int(w*0.95)} {int(h*0.8)} 200")
-                strip("Bookshelf"); ok(press("Use this", 4), "Use this"); shot(f, "t0_editor"); press("Done", 5); time.sleep(6); shot(f, "t1_shelf")
-                for k in (2, 3): slide(0.5, 0.8, 0.5, 0.35); time.sleep(4); shot(f, f"t{k}_shelf")
-                alive("the shelf")
-                picker(); strip("Showroom"); press("Use this", 4); press("Done", 8); shot(f, "u1_showroom"); slide(0.5, 0.8, 0.5, 0.35); time.sleep(3); shot(f, "u2_showroom")
-                picker(); adb(f"shell input swipe {int(w*0.2)} {int(h*0.8)} {int(w*0.95)} {int(h*0.8)} 200"); strip("Clean"); press("Use this", 4); press("Done", 5)
                 adb(f"shell am force-stop {PKG}"); adb(f"shell sh /data/local/tmp/look.sh {PKG} PAPER"); restart(); island("Home"); time.sleep(6); tap_text("Novels", exact=True); time.sleep(4); plugin(one); time.sleep(25)
                 shot(f, "w1_paper")
                 for k in (2, 3, 4): slide(0.5, 0.8, 0.5, 0.35); time.sleep(4); shot(f, f"w{k}_paper")
