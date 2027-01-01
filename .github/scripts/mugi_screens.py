@@ -3087,6 +3087,10 @@ def new81_checks(f):
                 shot(f, "l3_next"); tap_text("Not yet", exact=True); time.sleep(5); shot(f, "l4_found"); ok(bool(here("Found it")), "it found the spot"); back(); time.sleep(3); shot(f, "l5_after"); alive("Find my spot")
                 adb(f"shell am force-stop {PKG}"); watched(277); look("PAPER"); restart(); book(B, 24); shot(f, "m1_paper"); slide(0.5, 0.75, 0.5, 0.35); time.sleep(2); shot(f, "m2_paper_chapters"); ok(tap_desc("All episodes") or True, "x"); alive("Paper")
                 adb(f"shell am force-stop {PKG}"); look("BOOK"); restart(); book(ids[0], 20); shot(f, "m3_unknown"); alive("a book nobody knows")
+                # search: the whole story under the book
+                open("/tmp/f.sh", "w").write('for R in /sdcard/MugiRead /sdcard/Tsundoku /sdcard/Documents /sdcard/Documents/MugiRead; do [ -d "$R/local/Alpha Voyage" ] && cp -r "$R/local/Alpha Voyage" "$R/local/Fairy Tail"; done\n'); adb("push /tmp/f.sh /data/local/tmp/f.sh"); adb("shell sh /data/local/tmp/f.sh")
+                adb(f"shell \"am start -W -n {PKG}/eu.kanade.tachiyomi.ui.main.MainActivity -a eu.kanade.tachiyomi.SEARCH --es query 'Fairy Tail'\""); time.sleep(14); shot(f, "o1_search_all")
+                tap_text("Local source", exact=True); time.sleep(16); shot(f, "o2_search_story"); print("SEARCH", texts(), flush=True); ok(any("books in this story" in t for t in texts()), "search shows the whole story"); alive("search")
                 print("CRASH1", adb("logcat -b crash -d")[-6000:], flush=True)
                 adb(f"shell am force-stop {PKG}"); adb(f"shell sh /data/local/tmp/own.sh {PKG}"); restart(); island("Home"); time.sleep(12)
                 at = [(x, y) for t, d, x, y in nodes() if t == "Novels" and y < h * 0.2]
