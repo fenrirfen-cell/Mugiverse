@@ -2814,19 +2814,20 @@ def new81_checks(f):
         open(f"/tmp/plug/{n}", "w").write(text)
     if os.environ.get("MUGI_ONLY") == "speed95":
         for n in os.listdir("/tmp/plug"): os.remove(f"/tmp/plug/{n}")
-        import urllib.request
+        import json, urllib.request
         def web(u): return urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=40).read().decode()
         every = []
         for u in ("https://raw.githubusercontent.com/LNReader/lnreader-plugins/plugins/v3.0.0/.dist/plugins.min.json", "https://raw.githubusercontent.com/LNReader/lnreader-plugins/plugins/v2.0.0/.dist/plugins.min.json"):
             try: every = json.loads(web(u)); break
             except Exception as e: print("list", u, e, flush=True)
         print("plugins", len(every), flush=True); sites.real = []
-        for want in ("royalroad", "novelfire", "novelbin", "FWN.com", "novelhall", "lightnovelpub", "ReN", "wuxiaworld", "allnovelfull"):
-            for q in every:
-                if q["id"].lower() == want.lower():
-                    try:
-                        open(f"/tmp/plug/{q['id']}.js", "w").write(web(q["url"])); open(f"/tmp/plug/{q['id']}.json", "w").write(json.dumps({k: q.get(k, "") for k in ("id", "name", "site", "lang", "version", "url", "iconUrl")})); sites.real.append((q["id"], q["name"]))
-                    except Exception as e: print(want, e, flush=True)
+        eng = [q for q in every if str(q.get("lang", "")).startswith("English")]; print("IDS", [q["id"] for q in eng], flush=True)
+        for want in ("royalroad", "novelfire", "novelbin", "freewebnovel", "novelhall", "lightnovelworld", "wuxiaworld", "readnovelfull", "scribblehub", "allnovel"):
+            q = next((q for q in eng if want in re.sub(r"[^a-z]", "", (q["id"] + q["name"] + q["site"]).lower())), None)
+            if not q or any(q["id"] == r[0] for r in sites.real): continue
+            try:
+                open(f"/tmp/plug/{q['id']}.js", "w").write(web(q["url"])); open(f"/tmp/plug/{q['id']}.json", "w").write(json.dumps({k: q.get(k, "") for k in ("id", "name", "site", "lang", "version", "url", "iconUrl")})); sites.real.append((q["id"], q["name"]))
+            except Exception as e: print(want, e, flush=True)
         print("REAL", sites.real, flush=True)
     for root in ("/sdcard/MugiRead", "/sdcard/Tsundoku", "/sdcard/Documents", "/sdcard/Documents/MugiRead"):
         adb(f"shell mkdir -p {root}/lnreader_plugins"); adb(f"push /tmp/plug/. {root}/lnreader_plugins/")
@@ -3048,7 +3049,7 @@ def new81_checks(f):
                     open(f"{f}/speed.txt", "a").write(f"==== {tag}\n{t}\n")
                 def ask(q):
                     open("/tmp/q.sh", "w").write(f'sqlite3 /data/data/$1/databases/tachiyomi.db "{q}"\n'); adb("push /tmp/q.sh /data/local/tmp/q.sh"); return (adb(f"shell sh /data/local/tmp/q.sh {PKG}") or "").strip()
-                os.makedirs(f, exist_ok=True); tap_text("Novels", exact=True); time.sleep(30); shot(f, "s0_home"); log("home")
+                os.makedirs(f, exist_ok=True); island("Home"); time.sleep(5); tap_text("Novels", exact=True); time.sleep(35); shot(f, "s0_home"); log("home")
                 for i, name in sites.real:
                     before = set(ask("select distinct source from mangas").split())
                     had = int(ask("select coalesce(max(_id),0) from mangas") or 0); got = False
@@ -3058,7 +3059,7 @@ def new81_checks(f):
                         adb(f"shell input swipe {int(w*0.85)} {int(h*0.145)} {int(w*0.35)} {int(h*0.145)} 300"); time.sleep(1)
                     print("OPEN", name, got, flush=True)
                     if not got: left(); continue
-                    for s_ in (4, 10): time.sleep(s_ if s_ == 4 else 6); shot(f, f"s1_{i}_{s_}s")
+                    for s_ in (4, 10): time.sleep(2); shot(f, f"s1_{i}_{s_}s")
                     time.sleep(14); shot(f, f"s1_{i}_late"); log(f"{i} page")
                     new = ask(f"select _id from mangas where _id>{had} order by _id limit 3").split()
                     for b in new[:2]:
