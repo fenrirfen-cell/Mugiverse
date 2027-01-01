@@ -3055,8 +3055,9 @@ def new81_checks(f):
                 def here(*n): return [x for x in n if any(x in (t or "") or x in (d or "") for t, d, _, _ in nodes())]
                 adb(f"shell am force-stop {PKG}")
                 ids = ["9002", "9001"]; B = ids[1]
+                stamp = int(time.time() * 1000)
                 def new(i, title, url, author, text, cover, status):
-                    print(put(f"insert into mangas(_id,source,url,title,author,artist,description,genre,status,thumbnail_url,favorite,last_update,initialized,viewer,chapter_flags,cover_last_modified,date_added) values ({i},0,'{url}','{title}','{author}','{author}','{text}','Action, Adventure, Comedy, Drama, Ecchi, Fantasy',{status},'{cover}',1,{now},1,0,0,{now},{now});"), flush=True)
+                    print(put(f"insert into mangas(_id,source,url,title,author,artist,description,genre,status,thumbnail_url,favorite,last_update,initialized,viewer,chapter_flags,cover_last_modified,date_added) values ({i},0,'{url}','{title}','{author}','{author}','{text}','Action, Adventure, Comedy, Drama, Ecchi, Fantasy',{status},'{cover}',1,{stamp},1,0,0,{stamp},{stamp});"), flush=True)
                 new(B, "Fairy Tail", "Alpha Voyage", "Hiro Mashima", "Cute girl wizard Lucy wants to join the Fairy Tail, a club for the most powerful wizards. But instead, her ambitions land her in the clutches of a gang of unsavory pirates led by a devious magician.", "https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx30598-KTPZoZpPLDyL.jpg", 2)
                 new(ids[0], "Beta Harbor", "Beta Harbor", "Nobody", "A book that AniList does not know.", "", 1)
                 for b, n, u in ((B, 545, "Alpha Voyage/Chapter 1.cbz"), (ids[0], 3, "Beta Harbor/Chapter 1.cbz")):
