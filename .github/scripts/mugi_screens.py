@@ -3058,14 +3058,15 @@ def new81_checks(f):
                 stamp = int(time.time() * 1000)
                 def new(i, title, url, author, text, cover, status):
                     print(put(f"insert into mangas(_id,source,url,title,author,artist,description,genre,status,thumbnail_url,favorite,last_update,initialized,viewer,chapter_flags,cover_last_modified,date_added) values ({i},0,'{url}','{title}','{author}','{author}','{text}','Action, Adventure, Comedy, Drama, Ecchi, Fantasy',{status},'{cover}',1,{stamp},1,0,0,{stamp},{stamp});"), flush=True)
-                new(B, "Fairy Tail", "Alpha Voyage", "Hiro Mashima", "Cute girl wizard Lucy wants to join the Fairy Tail, a club for the most powerful wizards. But instead, her ambitions land her in the clutches of a gang of unsavory pirates led by a devious magician.", "https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx30598-KTPZoZpPLDyL.jpg", 2)
+                open("/tmp/f.sh", "w").write('for R in /sdcard/MugiRead /sdcard/Tsundoku /sdcard/Documents /sdcard/Documents/MugiRead; do [ -d "$R/local/Alpha Voyage" ] && cp -r "$R/local/Alpha Voyage" "$R/local/Fairy Tail"; done\n'); adb("push /tmp/f.sh /data/local/tmp/f.sh"); adb("shell sh /data/local/tmp/f.sh")
+                new(B, "Fairy Tail", "Fairy Tail", "Hiro Mashima", "Cute girl wizard Lucy wants to join the Fairy Tail, a club for the most powerful wizards. But instead, her ambitions land her in the clutches of a gang of unsavory pirates led by a devious magician.", "https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx30598-KTPZoZpPLDyL.jpg", 2)
                 new(ids[0], "Beta Harbor", "Beta Harbor", "Nobody", "A book that AniList does not know.", "", 1)
-                for b, n, u in ((B, 545, "Alpha Voyage/Chapter 1.cbz"), (ids[0], 3, "Beta Harbor/Chapter 1.cbz")):
+                for b, n, u in ((B, 545, "Fairy Tail/Chapter 1.cbz"), (ids[0], 3, "Beta Harbor/Chapter 1.cbz")):
                     put(f"insert into chapters(manga_id,url,name,read,bookmark,last_page_read,chapter_number,source_order,date_fetch,date_upload) with recursive c(n) as (select 1 union all select n+1 from c where n<{n}) select {b},'{u}','Chapter '||c.n,0,0,0,c.n,{n}-c.n,1700000000000,1700000000000 from c;")
                 print("rows", put("select count(*) from chapters; select _id, title from mangas;"), flush=True)
                 watched(277); restart(); book(B, 26)
                 # its real cover, from what AniList answered
-                open("/tmp/c.sh", "w").write("grep -rhaoE 'https:[^ \"]*30598-[A-Za-z0-9]+[.](jpg|png)' /data/data/$1/cache /data/data/$1/files | grep cover | grep large | head -1\n"); adb("push /tmp/c.sh /data/local/tmp/c.sh")
+                open("/tmp/c.sh", "w").write("grep -rhaoE 'https:[^ \"]*30598-[A-Za-z0-9]+[.](jpg|png)' /data/data/$1/cache /data/data/$1/files | grep cover | head -1\n"); adb("push /tmp/c.sh /data/local/tmp/c.sh")
                 art = (adb(f"shell sh /data/local/tmp/c.sh {PKG}") or "").strip().replace("\\/", "/"); print("art", art, flush=True)
                 if art:
                     adb(f"shell am force-stop {PKG}"); put(f"update mangas set thumbnail_url='{art}', cover_last_modified={stamp + 5} where _id={B};"); restart(); book(B, 24)
@@ -3088,7 +3089,6 @@ def new81_checks(f):
                 adb(f"shell am force-stop {PKG}"); watched(277); look("PAPER"); restart(); book(B, 24); shot(f, "m1_paper"); slide(0.5, 0.75, 0.5, 0.35); time.sleep(2); shot(f, "m2_paper_chapters"); ok(tap_desc("All episodes") or True, "x"); alive("Paper")
                 adb(f"shell am force-stop {PKG}"); look("BOOK"); restart(); book(ids[0], 20); shot(f, "m3_unknown"); alive("a book nobody knows")
                 # search: the whole story under the book
-                open("/tmp/f.sh", "w").write('for R in /sdcard/MugiRead /sdcard/Tsundoku /sdcard/Documents /sdcard/Documents/MugiRead; do [ -d "$R/local/Alpha Voyage" ] && cp -r "$R/local/Alpha Voyage" "$R/local/Fairy Tail"; done\n'); adb("push /tmp/f.sh /data/local/tmp/f.sh"); adb("shell sh /data/local/tmp/f.sh")
                 adb(f"shell \"am start -W -n {PKG}/eu.kanade.tachiyomi.ui.main.MainActivity -a eu.kanade.tachiyomi.SEARCH --es query 'Fairy Tail'\""); time.sleep(14); shot(f, "o1_search_all")
                 tap_text("Local source", exact=True); time.sleep(16); shot(f, "o2_search_story"); print("SEARCH", texts(), flush=True); ok(any("books in this story" in t for t in texts()), "search shows the whole story"); alive("search")
                 print("CRASH1", adb("logcat -b crash -d")[-6000:], flush=True)
