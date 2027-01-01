@@ -1,6 +1,5 @@
 package com.nuvio.app.features.anidrama
 
-import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.watched.WatchedRepository
 import com.nuvio.app.features.watchprogress.ContinueWatchingItem
@@ -8,7 +7,6 @@ import com.nuvio.app.features.watchprogress.WatchProgressEntry
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -33,6 +31,24 @@ object MugiAnimeLink {
 
     /** An episode that Library asked to play; the app's own player flow picks it up. */
     val play = MutableStateFlow<ContinueWatchingItem?>(null)
+
+    /**
+     * The saved watch history as it lies on this phone, for when Library is open and Cinema hasn't started yet. Cinema's
+     * own lists are never started from here: without its storage they would load empty and stay empty.
+     */
+    var savedWatched: () -> String? = { null }
+    var savedProgress: () -> String? = { null }
+
+    private fun watchedItems(): List<com.nuvio.app.features.watched.WatchedItem> {
+        val live = WatchedRepository.uiState.value
+        if (live.isLoaded) return live.items
+        val p = savedWatched()?.takeIf { it.isNotBlank() }?.let { runCatching { json.decodeFromString<com.nuvio.app.features.watched.StoredWatchedPayload>(it) }.getOrNull() } ?: return emptyList()
+        return p.items + p.providerPayloads.values.flatMap { it.items + com.nuvio.app.features.watched.expandProviderWatchedItems(it.itemGroups) }
+    }
+
+    private fun progressEntries(): List<WatchProgressEntry> = WatchProgressRepository.uiState.value.entries.ifEmpty {
+        savedProgress()?.takeIf { it.isNotBlank() }?.let { com.nuvio.app.features.watchprogress.WatchProgressCodec.decodeEntries(it) }.orEmpty()
+    }
 
     internal data class Ids(val kitsu: String?, val mal: String?, val imdb: String?, val tmdb: String?)
 
@@ -89,18 +105,15 @@ object MugiAnimeLink {
             ) as? JsonArray
         }
         val ids = parts.mapIndexed { i, p -> idsOf(rows?.getOrNull(i) as? JsonObject).let { if (it.mal == null && p.mal != null) it.copy(mal = p.mal.toString()) else it } }
-        // the whole show under one id is the best list of episodes there is
-        val first = ids.first()
-        val asks = listOfNotNull(first.imdb?.let { "series" to it }, first.tmdb?.let { "series" to "tmdb:$it" })
-        var videos = emptyList<MetaVideo>()
-        var type: String? = null
-        var id: String? = null
-        for ((t, i) in asks) {
-            val meta = quiet { withTimeoutOrNull(12_000) { MetaDetailsRepository.fetch(t, i) } } ?: continue
-            val list = meta.videos.filter { (it.season ?: 0) >= 1 && it.episode != null }.distinctBy { it.season to it.episode }
-                .sortedWith(compareBy({ it.season }, { it.episode }))
-            if (list.isNotEmpty()) { videos = list; type = meta.type; id = i; break }
-        }
+        // the whole show under one id: Cinemeta's public list, asked directly, so it works before Cinema has started too
+        val imdb = ids.firstNotNullOfOrNull { it.imdb }
+        val videos = if (imdb == null) emptyList() else quiet {
+            val meta = "https://v3-cinemeta.strem.io/meta/series/$imdb.json"
+            val root = json.parseToJsonElement(AniDramaDiskCache.text(meta, 2 * AniDramaDiskCache.DAY) { com.nuvio.app.features.addons.httpGetText(meta) }) as? JsonObject
+            ((root?.get("meta") as? JsonObject)?.get("videos") as? JsonArray)?.mapNotNull(::video)
+        }.orEmpty().distinctBy { it.season to it.episode }.sortedWith(compareBy({ it.season }, { it.episode }))
+        val type = if (videos.isEmpty()) null else "series"
+        val id = if (videos.isEmpty()) null else imdb
         return Known(ids, videos, type, id).also { if (rows != null && videos.isNotEmpty()) known[key] = it }
     }
 
@@ -114,11 +127,24 @@ object MugiAnimeLink {
         null
     }
 
+    /** Pure (tested): one episode of a public list; specials aren't counted. */
+    internal fun video(e: kotlinx.serialization.json.JsonElement): MetaVideo? {
+        val o = e as? JsonObject ?: return null
+        fun s(vararg k: String) = k.firstNotNullOfOrNull { (o[it] as? JsonPrimitive)?.contentOrNull?.takeIf { v -> v.isNotBlank() && v != "null" } }
+        val season = s("season")?.toIntOrNull()?.takeIf { it >= 1 } ?: return null
+        val episode = (s("episode") ?: s("number"))?.toIntOrNull()?.takeIf { it >= 1 } ?: return null
+        return MetaVideo(
+            id = s("id") ?: return null, title = s("name", "title").orEmpty(), released = s("released", "firstAired"), thumbnail = s("thumbnail"),
+            season = season, episode = episode, overview = s("overview", "description"),
+        )
+    }
+
     private class Saved(val parents: List<Set<String>>, val shared: Set<String>, val order: List<Pair<Int, Int>>)
 
     private fun saved(parts: List<Part>, k: Known): Saved {
         val first = k.ids.first()
-        val shared = setOfNotNull(first.imdb, first.tmdb?.let { "tmdb:$it" })
+        // the list's own id counts for all seasons together, and so does the first season's
+        val shared = setOfNotNull(k.id, first.imdb, first.tmdb?.let { "tmdb:$it" })
         val own = parts.mapIndexed { i, p ->
             val m = k.ids[i]
             setOfNotNull("anilist:${p.aniList}", m.kitsu?.let { "kitsu:$it" }, m.mal?.let { "mal:$it" }, m.imdb, m.tmdb?.let { "tmdb:$it" }) - shared
@@ -128,17 +154,15 @@ object MugiAnimeLink {
 
     suspend fun progress(parts: List<Part>): Result? {
         if (parts.isEmpty()) return null
-        WatchedRepository.ensureLoaded()
-        WatchProgressRepository.ensureLoaded()
         val k = look(parts)
         val s = saved(parts, k)
         val counts = parts.map { it.episodes }
         fun at(parent: String, season: Int?, episode: Int?) = place(parent, season, episode, counts, s.parents, s.shared, s.order)
         val seen = HashSet<Int>()
         var touched = 0L
-        WatchedRepository.uiState.value.items.forEach { w -> at(w.id, w.season, w.episode)?.let { seen += it; touched = maxOf(touched, w.markedAtEpochMs) } }
+        watchedItems().forEach { w -> at(w.id, w.season, w.episode)?.let { seen += it; touched = maxOf(touched, w.markedAtEpochMs) } }
         val open = HashMap<Int, WatchProgressEntry>()
-        WatchProgressRepository.uiState.value.entries.forEach { e ->
+        progressEntries().forEach { e ->
             val n = at(e.parentMetaId, e.seasonNumber, e.episodeNumber) ?: return@forEach
             touched = maxOf(touched, e.lastUpdatedEpochMs)
             if (e.isEffectivelyCompleted) seen += n else if (e.progressFraction > 0.02f) open[n] = e
@@ -164,7 +188,7 @@ object MugiAnimeLink {
         val k = look(parts)
         val s = saved(parts, k)
         val counts = parts.map { it.episodes }
-        val e = WatchProgressRepository.uiState.value.entries
+        val e = progressEntries()
             .filter { place(it.parentMetaId, it.seasonNumber, it.episodeNumber, counts, s.parents, s.shared, s.order) == n }.maxByOrNull { it.lastUpdatedEpochMs }
         val v = k.videos.getOrNull(n - 1)
         if (e != null || (v != null && k.id != null && k.type != null)) {

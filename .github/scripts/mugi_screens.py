@@ -3065,7 +3065,7 @@ def new81_checks(f):
                 print("rows", put("select count(*) from chapters; select _id, title from mangas;"), flush=True)
                 watched(277); restart(); book(B, 26)
                 # its real cover, from what AniList answered
-                open("/tmp/c.sh", "w").write("grep -rhaoE 'https:[^\" ]*media/manga/cover/large/bx30598-[A-Za-z0-9]+[.](jpg|png)' /data/data/$1/cache /data/data/$1/files | head -1\n"); adb("push /tmp/c.sh /data/local/tmp/c.sh")
+                open("/tmp/c.sh", "w").write("grep -rhaoE 'https:[^ \"]*30598-[A-Za-z0-9]+[.](jpg|png)' /data/data/$1/cache /data/data/$1/files | grep cover | grep large | head -1\n"); adb("push /tmp/c.sh /data/local/tmp/c.sh")
                 art = (adb(f"shell sh /data/local/tmp/c.sh {PKG}") or "").strip().replace("\\/", "/"); print("art", art, flush=True)
                 if art:
                     adb(f"shell am force-stop {PKG}"); put(f"update mangas set thumbnail_url='{art}', cover_last_modified={stamp + 5} where _id={B};"); restart(); book(B, 24)
@@ -3110,7 +3110,7 @@ def new81_checks(f):
                     if at: adb(f"shell input tap {at[-1][0]} {at[-1][1]}")
                     time.sleep(12); got = clear(); print("ROW", tracker, name, got, flush=True)
                     ok(bool(at) and "Nothing here right now" not in got and any(any(k in t for k in ("1st", "2nd", "3rd", "%")) for t in got), f"{tracker}, {name}: books came"); shot(f, f"{pic or 'x'}_{tracker.lower()}_{name.split()[0].lower()}"); alive(f"{tracker} {name}")
-                add("MyAnimeList", "Top rated", "a"); add("MangaUpdates", "Popular this week", ""); add("Kitsu", "Trending", "")
+                add("MyAnimeList", "Top rated", "a"); add("MangaUpdates", "Popular this week", ""); add("Kitsu", "Most read", "")
                 at = [(x, y) for t, d, x, y in nodes() if t == "1st" or (t or "").endswith(" 1st")]
                 if at:
                     adb(f"shell input tap {at[0][0]} {at[0][1] - int(h * 0.06)}"); time.sleep(8); shot(f, "b_book"); ok(any("has no chapters" in t for t in texts()), "a book asks your sources"); back(); time.sleep(3)

@@ -103,6 +103,11 @@ internal object AtlasExpansionWiring {
         }
         // a book's page: how far you are in its anime, and playing the next episode
         fun parts(all: List<EmbeddedHost.AnimePart>) = all.map { com.nuvio.app.features.anidrama.MugiAnimeLink.Part(it.aniList, it.mal, it.title, it.cover, it.episodes) }
+        fun cinemaProfile(): Int = com.nuvio.app.core.storage.MugiLocalProfileGate.localSlot ?: runCatching {
+            org.json.JSONObject(app.getSharedPreferences("nuvio_profile_cache", Context.MODE_PRIVATE).getString("profile_payload", null).orEmpty()).optInt("activeProfileIndex", 1)
+        }.getOrDefault(1)
+        com.nuvio.app.features.anidrama.MugiAnimeLink.savedWatched = { app.getSharedPreferences("nuvio_watched", Context.MODE_PRIVATE).getString("watched_payload_${cinemaProfile()}", null) }
+        com.nuvio.app.features.anidrama.MugiAnimeLink.savedProgress = { app.getSharedPreferences("nuvio_watch_progress", Context.MODE_PRIVATE).getString("watch_progress_payload_${cinemaProfile()}", null) }
         EmbeddedHost.animeProgress = { all ->
             com.nuvio.app.features.anidrama.MugiAnimeLink.progress(parts(all))?.let { r ->
                 EmbeddedHost.AnimeProgress(

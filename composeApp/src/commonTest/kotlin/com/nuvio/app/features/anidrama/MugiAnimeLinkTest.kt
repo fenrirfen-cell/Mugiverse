@@ -30,4 +30,10 @@ class MugiAnimeLinkTest {
         assertTrue(MugiAnimeLink.same(listOf(12, null), 15))
         assertFalse(MugiAnimeLink.same(parts, 0))
     }
+
+    @Test
+    fun readsAPublicEpisodeListWithoutSpecials() {
+        val j = kotlinx.serialization.json.Json.parseToJsonElement("""[{"id":"tt1:1:2","season":1,"episode":2,"name":"Two","overview":"x"},{"id":"tt1:0:1","season":0,"episode":1}]""") as kotlinx.serialization.json.JsonArray
+        assertEquals(listOf(1 to 2), j.mapNotNull(MugiAnimeLink::video).map { it.season to it.episode })
+    }
 }
