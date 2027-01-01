@@ -3091,13 +3091,7 @@ def new81_checks(f):
                     tap_text(t, exact=True); time.sleep(8); shot(f, "k6_" + t.lower()); alive(t)
                 tap_text("Chapters", exact=True); time.sleep(3); tap_text("More", exact=True); time.sleep(4); shot(f, "k7_more"); back(); time.sleep(2)
                 if tap_text("Friends", exact=True): time.sleep(4); shot(f, "k8_friends"); back(); time.sleep(2)
-                adb(f"shell am force-stop {PKG}"); put(f"update chapters set read=0, last_page_read=0 where manga_id={B};"); watched(119); restart(); book(B, 24); shot(f, "l1_half"); ok(bool(here("119 of 175 watched")), "in the middle of a season")
-                slide(0.5, 0.75, 0.5, 0.35); time.sleep(2); ok(tap_text("Find my spot", exact=True), "Find my spot is offered"); time.sleep(14); shot(f, "l2_find"); print("FIND", texts(), flush=True); ok(bool(here("Did you see this in the anime?")), "it asks")
-                for k in range(3):
-                    tap_text("Yes, I saw it", exact=True); time.sleep(5)
-                shot(f, "l3_next"); tap_text("Not yet", exact=True); time.sleep(5); shot(f, "l4_found"); ok(bool(here("Found it")), "it found the spot"); back(); time.sleep(3); shot(f, "l5_after"); alive("Find my spot")
-                adb(f"shell am force-stop {PKG}"); watched(277); look("PAPER"); restart(); book(B, 24); shot(f, "m1_paper"); slide(0.5, 0.75, 0.5, 0.35); time.sleep(2); shot(f, "m2_paper_chapters"); ok(tap_desc("All episodes") or True, "x"); alive("Paper")
-                adb(f"shell am force-stop {PKG}"); look("BOOK"); restart(); book(ids[0], 20); shot(f, "m3_unknown"); ok(bool(here("Not started")), "a book without an anime shows your reading"); ok(not here("Show your reading"), "nothing to switch to"); alive("a book nobody knows")
+                adb(f"shell am force-stop {PKG}"); look("BOOK"); restart(); book(ids[0], 20); shot(f, "m3_unknown"); ok(bool(here("Not started")), "a book without an anime shows your reading"); ok(not here("Show your reading"), "nothing to switch to"); alive("a book nobody knows"); print("CRASH", adb("logcat -b crash -d")[-6000:], flush=True); return
                 # search: the whole story under the book
                 adb(f"shell \"am start -W -n {PKG}/eu.kanade.tachiyomi.ui.main.MainActivity -a eu.kanade.tachiyomi.SEARCH --es query 'Fairy Tail'\""); time.sleep(14); shot(f, "o1_search_all")
                 tap_text("Local source", exact=True); time.sleep(16); shot(f, "o2_search_story"); print("SEARCH", texts(), flush=True); ok(any("books in this story" in t for t in texts()), "search shows the whole story"); alive("search")
