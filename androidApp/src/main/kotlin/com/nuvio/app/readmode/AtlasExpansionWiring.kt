@@ -101,6 +101,25 @@ internal object AtlasExpansionWiring {
             AtlasXNav.openDetailsFromLibrary(com.nuvio.app.features.anidrama.atlasAniListPreview(aniListId, malId, isMovie, title, cover))
             modes.openWatch(activity)
         }
+        // a book's page: how far you are in its anime, and playing the next episode
+        fun parts(all: List<EmbeddedHost.AnimePart>) = all.map { com.nuvio.app.features.anidrama.MugiAnimeLink.Part(it.aniList, it.mal, it.title, it.cover, it.episodes) }
+        fun cinemaProfile(): Int = com.nuvio.app.core.storage.MugiLocalProfileGate.localSlot ?: runCatching {
+            org.json.JSONObject(app.getSharedPreferences("nuvio_profile_cache", Context.MODE_PRIVATE).getString("profile_payload", null).orEmpty()).optInt("activeProfileIndex", 1)
+        }.getOrDefault(1)
+        com.nuvio.app.features.anidrama.MugiAnimeLink.savedWatched = { app.getSharedPreferences("nuvio_watched", Context.MODE_PRIVATE).getString("watched_payload_${cinemaProfile()}", null) }
+        com.nuvio.app.features.anidrama.MugiAnimeLink.savedProgress = { app.getSharedPreferences("nuvio_watch_progress", Context.MODE_PRIVATE).getString("watch_progress_payload_${cinemaProfile()}", null) }
+        EmbeddedHost.animeProgress = { all ->
+            com.nuvio.app.features.anidrama.MugiAnimeLink.progress(parts(all))?.let { r ->
+                EmbeddedHost.AnimeProgress(
+                    r.episodes.map { EmbeddedHost.AnimeEpisode(it.n, it.name, it.picture, it.story, it.date, it.watched, it.fraction, it.minutesLeft) },
+                    r.touchedAt,
+                )
+            }
+        }
+        EmbeddedHost.playAnime = { activity, all, n ->
+            com.nuvio.app.features.anidrama.MugiAnimeLink.open(parts(all), n)?.let { AtlasXNav.openDetailsFromLibrary(it) }
+            modes.openWatch(activity)
+        }
         // Reading Atlas: can your add-ons play this anime? (released ≠ available)
         EmbeddedHost.watchAccess = { ids, isMovie -> com.nuvio.app.features.anidrama.atlasWatchAccess(ids, isMovie).label }
         // Reading Atlas 2.0: one following system — follows from the Library live in Release Radar (and its alerts)

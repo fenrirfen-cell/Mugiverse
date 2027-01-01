@@ -252,7 +252,7 @@ internal object MugiFriendsNews {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(com.nuvio.app.R.drawable.ic_notification_small)
-            .setColor(0xFF5CC4F5.toInt())
+            .setColor(0xFF7C4DFF.toInt())
             .setContentTitle("MugiVerse Friends")
             .setContentText(text)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)

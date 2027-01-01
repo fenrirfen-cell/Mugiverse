@@ -63,7 +63,7 @@ internal object MugiFriendsNotes {
 
     private fun base(context: Context, hidden: String): NotificationCompat.Builder {
         val channel = MugiFriendsNews.channel(context)
-        fun plain() = NotificationCompat.Builder(context, channel).setSmallIcon(com.nuvio.app.R.drawable.ic_notification_small).setColor(0xFF5CC4F5.toInt())
+        fun plain() = NotificationCompat.Builder(context, channel).setSmallIcon(com.nuvio.app.R.drawable.ic_notification_small).setColor(0xFF7C4DFF.toInt())
         return plain().setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true).setGroup(GROUP)
             // the locked phone, when Android is set to hide private things
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -77,7 +77,7 @@ internal object MugiFriendsNotes {
             // two or more together: Android folds them under this one
             if (showing(context).size > 1) NotificationManagerCompat.from(context).notify(
                 GROUP_ID,
-                NotificationCompat.Builder(context, MugiFriendsNews.channel(context)).setSmallIcon(com.nuvio.app.R.drawable.ic_notification_small).setColor(0xFF5CC4F5.toInt())
+                NotificationCompat.Builder(context, MugiFriendsNews.channel(context)).setSmallIcon(com.nuvio.app.R.drawable.ic_notification_small).setColor(0xFF7C4DFF.toInt())
                     .setContentTitle("MugiVerse Friends").setGroup(GROUP).setGroupSummary(true).setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
                     .setAutoCancel(true).setContentIntent(open(context, "home") {}).build(),
             )

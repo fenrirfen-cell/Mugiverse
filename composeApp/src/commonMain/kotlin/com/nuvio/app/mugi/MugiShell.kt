@@ -713,15 +713,15 @@ fun MugiProfileAvatar(mode: MugiMode, voyage: Boolean = false) {
 /** The gold straw-hat emblem (design handoff p.4/p.6): the hat in a thin gold ring, 44 dp, opens the icon menu. */
 @Composable
 fun MugiGoldHat() {
-    // the gold compass with the red-ribbon straw hat on top (handoff p.4/p.6), 52 dp so it reads at a glance
+    // the app icon, 52 dp so it reads at a glance
     Box(
         Modifier
             .size(52.dp)
             .semantics { contentDescription = "Menu: Home, Sources and Trackers" },
         contentAlignment = Alignment.Center,
     ) {
-        // r734 handoff: the actual MugiVerse launcher icon artwork (androidApp ic_launcher_fenrir_round: straw hat over
-        // the gold compass on its navy disc), not a cut-out redraw
+        // r734 handoff: the actual MugiVerse launcher icon artwork (androidApp ic_launcher_fenrir_round: the curly-haired
+        // traveller under the moon with his compass), not a redraw
         Image(painterResource(Res.drawable.mugi_launcher_icon), null, Modifier.size(48.dp).clip(CircleShape), contentScale = ContentScale.Fit)
     }
 }
