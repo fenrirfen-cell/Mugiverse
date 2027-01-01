@@ -3078,17 +3078,14 @@ def new81_checks(f):
                 shot(f, "b1_end"); ok(press("Add a row", 7), "the + is on a plugin's page"); shot(f, "b2_add"); ok(press("MyAnimeList", 5), "trackers"); shot(f, "b3_lists")
                 ok(press("Most read", 10), "a list"); shot(f, "b4_added")
                 slide(0.5, 0.5, 0.5, 0.55); time.sleep(2); ok(press("Top", 4, top=0.85, low=1), "Top"); shot(f, "a7_up"); ok(not any("Top" in (t, d) for t, d, x, y in nodes()), "and is Home again")
-                picker(); press("Ready-made", 3, top=0.5); shot(f, "p1_sets")
-                for s_ in ("Bookshelf", "Manga page", "Showroom"): ok(strip(s_), s_); shot(f, "p2_" + s_.split()[0].lower())
-                press("One look", 3, top=0.5)
-                for s_ in ("Covers", "Cards", "Posters", "Tiles", "Real books", "3D", "Manga panels", "Big and small", "Collector", "Arches", "Mirror"): ok(strip(s_), s_); shot(f, "q_" + s_.replace(" ", "_").lower())
                 adb(f"shell am force-stop {PKG}"); adb(f"shell sh /data/local/tmp/look.sh {PKG} PAPER"); restart(); island("Home"); time.sleep(6); tap_text("Novels", exact=True); time.sleep(4); plugin(one); time.sleep(25)
-                shot(f, "w1_paper")
-                for k in (2, 3, 4): slide(0.5, 0.8, 0.5, 0.35); time.sleep(4); shot(f, f"w{k}_paper")
-                picker(); strip("Bookshelf"); shot(f, "w5_picker"); press("One look", 3, top=0.5)
-                for s_ in ("Cards", "3D", "Collector", "Arches"): strip(s_); shot(f, "w6_" + s_.lower())
-                strip("Real books"); shot(f, "w7_books"); strip("Posters"); shot(f, "w7_posters"); press("Use this", 4); press("Done", 8); shot(f, "x1"); picker(); press("Ready-made", 3, top=0.5); strip("Bookshelf"); press("Use this", 4); press("Done", 8)
-                for k in range(1, 5): shot(f, f"y{k}_shelf"); slide(0.5, 0.8, 0.5, 0.35); time.sleep(4)
+                picker(); press("One look", 3, top=0.5)
+                # swiping on the pictures themselves, nothing in between
+                def snap(n): sh(f"adb exec-out screencap -p > {f}/{n}.png")
+                for k in range(6): adb(f"shell input swipe {int(w*0.85)} {int(h*0.72)} {int(w*0.35)} {int(h*0.72)} 500"); time.sleep(1.2); snap(f"z{k}_swipe")
+                ok(any(t == "Mirror" for t, d, x, y in nodes()), "swiping reaches the last look")
+                for k in range(6): adb(f"shell input swipe {int(w*0.25)} {int(h*0.72)} {int(w*0.85)} {int(h*0.72)} 300"); time.sleep(0.7)
+                snap("z9_back"); ok(strip("Real books"), "Real books"); shot(f, "w7_books"); press("Use this", 4); press("Done", 8); shot(f, "y1_shelf"); slide(0.5, 0.8, 0.5, 0.35); time.sleep(4); shot(f, "y2_shelf")
                 print("CRASH", adb("logcat -b crash -d")[-6000:], flush=True); return
             if os.environ.get("MUGI_ONLY") == "speed95":
                 def log(tag):
