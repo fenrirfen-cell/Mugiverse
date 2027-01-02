@@ -2812,7 +2812,7 @@ def new81_checks(f):
     os.makedirs("/tmp/plug", exist_ok=True)
     for n, text in sites.files().items():
         open(f"/tmp/plug/{n}", "w").write(text)
-    if os.environ.get("MUGI_ONLY") in ("speed95", "rows95"):
+    if os.environ.get("MUGI_ONLY") in ("speed95", "rows95", "new96"):
         for n in os.listdir("/tmp/plug"): os.remove(f"/tmp/plug/{n}")
         import json, urllib.request
         def web(u): return urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=40).read().decode()
@@ -2902,7 +2902,15 @@ def new81_checks(f):
         here("Home"); time.sleep(6); shot(f, "s28_home_color"); island("Library"); time.sleep(5); tap_text("No thanks", exact=True); time.sleep(1); shot(f, "s29_library_color"); return
     if os.environ.get("MUGI_ONLY") in ("glass87", "set87", "new96"):
         w, h = size()
-        top_menu(); tap_text("Edit Home", exact=True); time.sleep(3); tap_text("Together", exact=True); time.sleep(1); tap_text("Done", exact=True)
+        if os.environ.get("MUGI_ONLY") == "new96":
+            tap_text("Novels", exact=True); time.sleep(25)
+            for _, name in sites.real[:3]:
+                for _ in range(5):
+                    at = [(x, y) for t, d, x, y in nodes() if name in (t, d) and y < h * 0.3]
+                    if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(22); break
+                    adb(f"shell input swipe {int(w*0.85)} {int(h*0.145)} {int(w*0.35)} {int(h*0.145)} 300"); time.sleep(1)
+        else:
+            top_menu(); tap_text("Edit Home", exact=True); time.sleep(3); tap_text("Together", exact=True); time.sleep(1); tap_text("Done", exact=True)
         n = ""
         for k in range(10):
             time.sleep(6); before, n = n, (adb(f"shell \"sqlite3 /data/data/{PKG}/databases/tachiyomi.db 'select count(*) from mangas'\"") or "").strip(); print("books on the phone:", n, flush=True)
@@ -2945,9 +2953,11 @@ def new81_checks(f):
             island("Home"); time.sleep(7); shot(f, "h1_home")
             for k in range(4): adb(f"shell input swipe {w//2} {int(h*0.7)} {w//2} {int(h*0.3)} 700"); time.sleep(2.5); shot(f, f"h2_home_{k}")
             adb(f"shell input swipe {w//2} {int(h*0.3)} {w//2} {int(h*0.8)} 200"); adb(f"shell input swipe {w//2} {int(h*0.3)} {w//2} {int(h*0.8)} 200"); adb(f"shell input swipe {w//2} {int(h*0.3)} {w//2} {int(h*0.8)} 200"); time.sleep(3)
-            for n in ("Lantern Reads", "Harbor Novels", "Quill House"):
-                if tap_text(n, exact=True): break
-            time.sleep(9); shot(f, "p1_plugin"); print("plugin", words()[:500], flush=True); ok("Genres" in words(), "the genres are in the island"); ok("Surprise me" in words(), "Surprise me is there")
+            island("Home"); time.sleep(2)
+            for n in [q for _, q in sites.real]:
+                at = [(x, y) for t, d, x, y in nodes() if n in (t, d) and y < h * 0.35]
+                if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); print("ONE", n, flush=True); break
+            time.sleep(22); shot(f, "p1_plugin"); print("plugin", words()[:500], flush=True); ok("Genres" in words(), "the genres are in the island"); ok("Surprise me" in words(), "Surprise me is there")
             ok(tap_text("Genres", exact=True), "the island grows"); time.sleep(3); shot(f, "p2_tags")
             tag = next((t for t, d, x, y in nodes() if y > h * 0.7 and t and t not in ("All", "Home", "Top", "Updates", "Library", "Settings", "Worlds", "Genres", "Watch")), None); print("tag", tag, flush=True)
             if tag: tap_text(tag, exact=True); time.sleep(7); shot(f, "p3_picked"); ok(f"Genres: {tag}" in words() or tag in words(), "every row follows")
@@ -2956,6 +2966,27 @@ def new81_checks(f):
             adb(f"shell input swipe {w//2} {int(h*0.4)} {w//2} {int(h*0.5)} 500"); time.sleep(3); shot(f, "p6_up")
             adb(f"shell input swipe {int(w*0.3)} {int(h*0.5)} {int(w*0.3)} {int(h*0.5)} 1200"); time.sleep(5); shot(f, "p7_hold"); ok("Book info" in words(), "holding shows a preview"); back(); time.sleep(2)
             tap_text("All", exact=True); time.sleep(6); shot(f, "p8_all"); back(); time.sleep(3)
+            def press(name, wait=4, low=1.0):
+                at = [(x, y) for t, d, x, y in nodes() if name in (t, d) and y < h * low]
+                if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(wait)
+                return bool(at)
+            if not on_island(): restart()
+            # Change this page
+            island("Home"); time.sleep(5); press("More", 3, 0.3); ok(press("Change this page", 5), "Change this page"); shot(f, "q1_rows")
+            for k, t in enumerate(("Looks", "Top", "Theme")): ok(press(t, 4), f"tab {t}"); shot(f, f"q{k+2}_{t.lower()}")
+            ok(press("Done", 4), "one Done"); shot(f, "q5_done")
+            # search
+            ok(press("Search", 8, 0.3), "search"); shot(f, "r0_search_all")
+            for n in [q for _, q in sites.real]:
+                if press(n, 12, 0.5): break
+            shot(f, "r1_search"); ok("Popular here" in words() and "All tags" in words(), "genres and popular")
+            ok(press("All tags", 4), "all tags"); shot(f, "r2_all_tags"); press("Action", 2); press("Romance", 1); press("Romance", 2); shot(f, "r3_tags_picked"); press("Show books", 14); shot(f, "r4_tag_books")
+            def look(pic):
+                at = [(x, y) for t, d, x, y in nodes() if (d or "").endswith("instead")]; ok(bool(at), "the look button")
+                if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(6)
+                shot(f, pic)
+            look("r5_posters"); look("r6_stories"); look("r7_best")
+            adb(f"shell input swipe {w//2} {int(h*0.7)} {w//2} {int(h*0.3)} 700"); time.sleep(3); shot(f, "r8_down"); back(); time.sleep(2)
             if not on_island(): restart()
             island("Settings"); time.sleep(4)
             for n in ("Library & Reader", "Appearance & layout"):
