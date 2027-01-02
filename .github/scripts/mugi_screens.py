@@ -48,7 +48,7 @@ def section(name):
 # The workflow saves a phone that has done all that, and they start from it (MUGI_PHONE=ready). "phone" makes that phone.
 # Changed something in that beginning? Raise PHONE_VERSION, so the next run makes a new one.
 PHONE_VERSION = 1
-FROM_SAVED = ("new81", "tab83", "top84", "set86", "glass87", "set87", "style87", "plug87", "last87", "fin87", "sort87", "home88", "home89", "home90", "home91", "home93", "open94", "speed95", "rows95", "new96")
+FROM_SAVED = ("new81", "tab83", "top84", "set86", "glass87", "set87", "style87", "plug87", "last87", "fin87", "sort87", "home88", "home89", "home90", "home91", "home93", "open94", "speed95", "rows95", "new96", "watch96")
 READY = os.environ.get("MUGI_PHONE") == "ready" and os.environ["MUGI_ONLY"] in FROM_SAVED
 
 
@@ -4605,6 +4605,106 @@ def make_phone(f):
         print("the phone didn't get through its setup; it isn't saved", flush=True)
 
 
+def fake_addons():
+    """Six Stremio add-ons on the computer that runs the phone, each with a few real titles from Cinemeta."""
+    import json, threading, urllib.request
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    names = ["Harbor", "Pinebox", "Moonreel", "Tidepool", "Lantern Cinema", "Reef"]
+    pool = {}
+    for kind in ("movie", "series"):
+        try:
+            r = urllib.request.Request(f"https://v3-cinemeta.strem.io/catalog/{kind}/top.json", headers={"User-Agent": "Mozilla/5.0"})
+            pool[kind] = json.load(urllib.request.urlopen(r, timeout=40))["metas"]
+        except Exception as e:
+            print("no titles:", kind, e, flush=True); pool[kind] = []
+        print("titles", kind, len(pool[kind]), flush=True)
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+        def do_GET(self):
+            p = [x for x in self.path.split("?")[0].split("/") if x]
+            i = int(p[0][1:]) if p and p[0][1:].isdigit() else 0
+            kind = "application/json"
+            if p[-1] == "icon.png": body, kind = _cover_png(64, 64, i), "image/png"
+            elif p[-1] == "manifest.json":
+                body = json.dumps({"id": f"test.a{i}", "version": "1.0.0", "name": names[i], "description": "Test", "logo": f"http://10.0.2.2:8099/a{i}/icon.png", "resources": ["catalog"], "types": ["movie", "series"],
+                                   "catalogs": [{"type": t, "id": f"{c}{t}", "name": f"{names[i]} {c}"} for c in ("new", "best") for t in ("movie", "series")]}).encode()
+            elif len(p) > 3 and p[1] == "catalog":
+                list_ = pool.get(p[2], []); at = i * 12 + (6 if "best" in p[3] else 0)
+                body = json.dumps({"metas": list_[at:at + 14]}).encode()
+            else: body = b"{}"
+            self.send_response(200); self.send_header("Content-Type", kind); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+    threading.Thread(target=ThreadingHTTPServer(("0.0.0.0", 8099), H).serve_forever, daemon=True).start()
+    return [f"http://10.0.2.2:8099/a{i}/manifest.json" for i in range(len(names))]
+
+
+def watch96_checks(f):
+    """The Watch makeover: glass Home, source pills, the trailer on the big card."""
+    def ok(c, what): flog(bool(c), f"watch96: {what}")
+    def said(): return " | ".join(x for t, d, _, _ in nodes() for x in (t, d) if x)
+    def tap_d(*labels, top=1.0, last=False):
+        h = size()[1]; hit = [(x, y) for t, d, x, y in nodes() if any((d or t) == l or (d or t).startswith(l + ",") for l in labels) and y < h * top]
+        if hit: adb(f"shell input tap {hit[-1 if last else 0][0]} {hit[-1 if last else 0][1]}"); time.sleep(3)
+        return bool(hit)
+    urls = fake_addons()
+    p = f"/data/data/{PKG}/shared_prefs/nuvio_addons.xml"
+    adb(f"shell am force-stop {PKG}"); adb(f"pull {p} /tmp/addons.xml")
+    x = open("/tmp/addons.xml", encoding="utf-8").read(); print(x[:900], flush=True)
+    x = re.sub(r'(<string name="installed_manifest_urls_\d+">)([^<]*)', lambda m: m.group(1) + m.group(2) + "&#10;" + "&#10;".join(urls), x)
+    open("/tmp/addons.xml", "w", encoding="utf-8").write(x)
+    own = adb(f"shell stat -c %u:%g {p}").strip(); adb(f"push /tmp/addons.xml {p}"); adb(f"shell chown {own} {p}"); adb(f"shell chmod 660 {p}")
+    # something to continue: a movie and an episode, on this test phone only
+    import json
+    now = int(time.time() * 1000); art = "https://images.metahub.space"
+    seen = [dict(contentType="movie", parentMetaId="tt1160419", parentMetaType="movie", videoId="tt1160419", title="Dune", poster=f"{art}/poster/medium/tt1160419/img", background=f"{art}/background/medium/tt1160419/img", lastPositionMs=5400000, durationMs=9300000, lastUpdatedEpochMs=now - 60000),
+            dict(contentType="movie", parentMetaId="tt0816692", parentMetaType="movie", videoId="tt0816692", title="Interstellar", poster=f"{art}/poster/medium/tt0816692/img", background=f"{art}/background/medium/tt0816692/img", lastPositionMs=1800000, durationMs=10140000, lastUpdatedEpochMs=now - 120000),
+            dict(contentType="series", parentMetaId="tt0903747", parentMetaType="series", videoId="tt0903747:2:3", title="Breaking Bad", seasonNumber=2, episodeNumber=3, episodeTitle="Bit by a Dead Bee", poster=f"{art}/poster/medium/tt0903747/img", background=f"{art}/background/medium/tt0903747/img", lastPositionMs=1500000, durationMs=2820000, lastUpdatedEpochMs=now - 180000)]
+    q = f"/data/data/{PKG}/shared_prefs/nuvio_watch_progress.xml"
+    open("/tmp/prog.xml", "w").write('<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<map><string name="watch_progress_payload_1">' + html.escape(json.dumps({"entries": seen})) + "</string></map>\n")
+    adb(f"push /tmp/prog.xml {q}"); adb(f"shell chown {own} {q}"); adb(f"shell chmod 660 {q}")
+    adb("logcat -b crash -c")
+    if os.environ.get("MUGI_SIZE", "").startswith("fold_cover"):  # the owner's closed Fold: 416 x 573 dp
+        adb("shell wm size 1248x1718"); adb("shell wm density 480"); time.sleep(4)
+    w, h = size()
+    adb(f"shell monkey -p {PKG} -c android.intent.category.LAUNCHER 1"); time.sleep(22)
+    for _ in range(7):
+        s = said()
+        if "Who's watching?" in s: tap_text("Continue", exact=True) or adb(f"shell input tap {w//2} {int(h*0.86)}"); time.sleep(12)
+        elif "Movies" in s and "TV Shows" in s: break
+        else:  # the saved phone was left on the reading side: over by Worlds
+            shot(f, f"w00_where_{_}")
+            if PKG not in adb("shell dumpsys window | grep mCurrentFocus"): adb(f"shell monkey -p {PKG} -c android.intent.category.LAUNCHER 1"); time.sleep(12); continue
+            for t in ("No thanks", "Not now", "Skip"): tap_text(t, exact=True)
+            if "Where to?" in s or ("Watch" in s and "Worlds" not in s): tap_text("Watch", exact=True); time.sleep(2); tap_text("Open", exact=True)
+            else:
+                island("Worlds"); time.sleep(3)
+                # the card on the left is Watch: to the middle first, then open it
+                if not any(t == "Watch" for t in texts()): adb(f"shell input tap {int(w*0.05)} {int(h*0.42)}"); time.sleep(3)
+                shot(f, f"w00_worlds_{_}"); tap_text("Open", exact=True) if "Watch" in texts() else None
+            time.sleep(12)
+    time.sleep(14); shot(f, "w01_home"); s = said()
+    ok("Popular now" in s, "the big card is there"); ok("Stremio" in s, "the Stremio pill is there"); ok("Continue watching" in s, "Continue watching shows without scrolling (only with something to continue)")
+    for k in range(5): time.sleep(3); shot(f, f"w02_trailer_{k}")
+    hat = [(x, y) for t, d, x, y in nodes() if (d or "").startswith("Menu") and y < h * 0.25]
+    if hat: adb(f"shell input tap {hat[0][0]} {hat[0][1]}"); time.sleep(2); ok("Trackers" in said(), "the icon opens its menu"); shot(f, "w02_menu"); ("Trackers" in said()) and back()
+    ok(tap_d("Stremio", top=0.35), "the pill opens"); shot(f, "w03_open"); s = said()
+    ok("Next sources" in s, "there's an arrow for the next ones")
+    tap_d("Next sources", top=0.35); shot(f, "w04_next")
+    tap_d("Next sources", top=0.35); shot(f, "w05_last")
+    tap_d("Back to the first sources", top=0.35)
+    name = next((n for n in ("Harbor", "Lantern Cinema", "Cinemeta", "Moonreel") if tap_d(n, top=0.35)), None)
+    ok(name, f"a source can be picked: {name}"); time.sleep(8); shot(f, "w06_picked"); ok(name and name in said(), "its name is on the pill")
+    scroll(900); shot(f, "w07_picked_rows"); scroll(-3000); scroll(-3000)
+    ok(tap_d("Home, everything together", top=0.35), "the house is there"); time.sleep(5)
+    for tab, pic in (("TV Shows", "w08_tv"), ("Anime", "w09_anime"), ("Asian Drama", "w10_drama")):
+        tap_text(tab, exact=True); time.sleep(14); shot(f, pic)
+    scroll(900); shot(f, "w11_drama_down")
+    scroll(-3000); scroll(-3000); tap_text("Movies", exact=True); time.sleep(8)
+    for k in range(5): scroll(700); shot(f, f"w12_down_{k}")
+    adb(f"shell settings put system font_scale 1.3"); time.sleep(5); home(); time.sleep(4); shot(f, "w13_big_letters"); adb("shell settings put system font_scale 1.0")
+    print("TRAILER", adb("logcat -d | grep -iE \"MugiTrailer|trailer extractor\" | tail -30"), flush=True)
+    crash = adb("logcat -b crash -d"); ok("FATAL" not in crash, "nothing crashed"); print("CRASH", crash[-5000:], flush=True)
+
+
 def save_results(f):
     # phones that share a check each have their own list; the workflow puts them together
     name = "feature_results.txt" if PARTS == 1 else f"feature_results_{PART}.txt"
@@ -4620,7 +4720,7 @@ def run(tag):
     if READY:
         enter_saved()
         try:
-            new81_checks(f)
+            (watch96_checks if os.environ["MUGI_ONLY"] == "watch96" else new81_checks)(f)
         except SavedPhoneFailed:
             pass
         except Exception as e:
@@ -4684,7 +4784,7 @@ def run(tag):
         return
     if os.environ.get("MUGI_ONLY") in ("new80", "src80", "logo82") + FROM_SAVED:
         try:
-            {"src80": src80_checks, "logo82": logo82_checks, "new80": new80_checks}.get(os.environ["MUGI_ONLY"], new81_checks)(f)
+            {"src80": src80_checks, "logo82": logo82_checks, "new80": new80_checks, "watch96": watch96_checks}.get(os.environ["MUGI_ONLY"], new81_checks)(f)
         except Exception as e:
             flog(False, f"{os.environ['MUGI_ONLY']} stopped: {e}")
         save_results(f)
