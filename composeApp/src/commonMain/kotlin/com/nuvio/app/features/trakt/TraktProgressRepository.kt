@@ -1457,17 +1457,13 @@ object TraktProgressRepository {
     }
 
     private fun recentWatchCutoffMs(): Long? {
-        val daysCap = normalizeTraktContinueWatchingDaysCap(
-            TraktSettingsRepository.uiState.value.continueWatchingDaysCap,
-        )
+        val daysCap = TraktSettingsRepository.uiState.value.continueWatchingDaysCap
         if (daysCap == TRAKT_CONTINUE_WATCHING_DAYS_CAP_ALL) return null
         return TraktPlatformClock.nowEpochMs() - (daysCap.toLong() * MILLIS_PER_DAY)
     }
 
     private fun isAllHistoryWindow(): Boolean =
-        normalizeTraktContinueWatchingDaysCap(
-            TraktSettingsRepository.uiState.value.continueWatchingDaysCap,
-        ) == TRAKT_CONTINUE_WATCHING_DAYS_CAP_ALL
+        TraktSettingsRepository.uiState.value.continueWatchingDaysCap == TRAKT_CONTINUE_WATCHING_DAYS_CAP_ALL
 
     private fun epochMsToTraktIso(epochMs: Long): String {
         val totalSeconds = epochMs.coerceAtLeast(0L) / 1000L

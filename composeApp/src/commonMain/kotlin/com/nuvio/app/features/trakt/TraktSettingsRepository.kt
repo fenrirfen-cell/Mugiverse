@@ -25,20 +25,8 @@ val DEFAULT_LIBRARY_SOURCE_MODE: LibrarySourceMode =
 fun librarySourceModeFromStorage(value: String?): LibrarySourceMode =
     com.nuvio.app.features.tracking.librarySourceModeFromStorage(value)
 
+/** Trakt's Continue watching always uses the whole history: a day limit silently hid older shows and films. */
 const val TRAKT_CONTINUE_WATCHING_DAYS_CAP_ALL = 0
-const val TRAKT_DEFAULT_CONTINUE_WATCHING_DAYS_CAP = 60
-const val TRAKT_MIN_CONTINUE_WATCHING_DAYS_CAP = 7
-const val TRAKT_MAX_CONTINUE_WATCHING_DAYS_CAP = 365
-
-val TraktContinueWatchingDaysOptions: List<Int> = listOf(
-    14,
-    30,
-    TRAKT_DEFAULT_CONTINUE_WATCHING_DAYS_CAP,
-    90,
-    180,
-    TRAKT_MAX_CONTINUE_WATCHING_DAYS_CAP,
-    TRAKT_CONTINUE_WATCHING_DAYS_CAP_ALL,
-)
 
 @Serializable
 enum class MoreLikeThisSourcePreference {
@@ -56,7 +44,7 @@ val DEFAULT_MORE_LIKE_THIS_SOURCE: MoreLikeThisSourcePreference = MoreLikeThisSo
 
 data class TraktSettingsUiState(
     val watchProgressSource: WatchProgressSource = DEFAULT_WATCH_PROGRESS_SOURCE,
-    val continueWatchingDaysCap: Int = TRAKT_DEFAULT_CONTINUE_WATCHING_DAYS_CAP,
+    val continueWatchingDaysCap: Int = TRAKT_CONTINUE_WATCHING_DAYS_CAP_ALL,
     val librarySourceMode: LibrarySourceMode = DEFAULT_LIBRARY_SOURCE_MODE,
     val moreLikeThisSource: MoreLikeThisSourcePreference = DEFAULT_MORE_LIKE_THIS_SOURCE,
     val simklAnimeIdPreference: SimklAnimeIdPreference = DEFAULT_SIMKL_ANIME_ID_PREFERENCE,
@@ -66,7 +54,7 @@ data class TraktSettingsUiState(
 @Serializable
 private data class StoredTraktSettings(
     val watchProgressSource: String? = null,
-    val continueWatchingDaysCap: Int = TRAKT_DEFAULT_CONTINUE_WATCHING_DAYS_CAP,
+    val continueWatchingDaysCap: Int = TRAKT_CONTINUE_WATCHING_DAYS_CAP_ALL,
     val librarySourceMode: String? = null,
     val moreLikeThisSource: String? = null,
     val simklAnimeIdPreference: String? = null,
@@ -117,14 +105,6 @@ object TraktSettingsRepository {
         _uiState.value = nextState
     }
 
-    fun setContinueWatchingDaysCap(days: Int) {
-        ensureLoaded()
-        val normalized = normalizeTraktContinueWatchingDaysCap(days)
-        if (_uiState.value.continueWatchingDaysCap == normalized) return
-        _uiState.value = _uiState.value.copy(continueWatchingDaysCap = normalized)
-        persist()
-    }
-
     fun setLibrarySourceMode(mode: LibrarySourceMode) {
         ensureLoaded()
         if (_uiState.value.librarySourceMode == mode) return
@@ -170,7 +150,8 @@ object TraktSettingsRepository {
         _uiState.value = if (stored != null) {
             TraktSettingsUiState(
                 watchProgressSource = WatchProgressSource.fromStorage(stored.watchProgressSource),
-                continueWatchingDaysCap = normalizeTraktContinueWatchingDaysCap(stored.continueWatchingDaysCap),
+                // A limit saved by an older version is dropped here.
+                continueWatchingDaysCap = TRAKT_CONTINUE_WATCHING_DAYS_CAP_ALL,
                 librarySourceMode = librarySourceModeFromStorage(stored.librarySourceMode),
                 moreLikeThisSource = MoreLikeThisSourcePreference.fromStorage(stored.moreLikeThisSource),
                 simklAnimeIdPreference = SimklAnimeIdPreference.fromStorage(stored.simklAnimeIdPreference),
@@ -196,49 +177,3 @@ object TraktSettingsRepository {
         )
     }
 }
-
-fun normalizeTraktContinueWatchingDaysCap(days: Int): Int =
-    if (days == TRAKT_CONTINUE_WATCHING_DAYS_CAP_ALL) {
-        TRAKT_CONTINUE_WATCHING_DAYS_CAP_ALL
-    } else {
-        days.coerceIn(TRAKT_MIN_CONTINUE_WATCHING_DAYS_CAP, TRAKT_MAX_CONTINUE_WATCHING_DAYS_CAP)
-    }
-
-fun shouldUseTraktProgress(
-    isAuthenticated: Boolean,
-    source: WatchProgressSource,
-): Boolean = isAuthenticated && source == WatchProgressSource.TRAKT
-
-fun effectiveWatchProgressSource(
-    isTraktAuthenticated: Boolean,
-    requestedSource: WatchProgressSource,
-): WatchProgressSource =
-    if (shouldUseTraktProgress(
-            isAuthenticated = isTraktAuthenticated,
-            source = requestedSource,
-        )
-    ) {
-        WatchProgressSource.TRAKT
-    } else {
-        WatchProgressSource.NUVIO_SYNC
-    }
-
-fun effectiveLibrarySourceMode(
-    isAuthenticated: Boolean,
-    source: LibrarySourceMode,
-): LibrarySourceMode =
-    if (isAuthenticated && source == LibrarySourceMode.TRAKT) {
-        LibrarySourceMode.TRAKT
-    } else {
-        LibrarySourceMode.LOCAL
-    }
-
-fun shouldUseTraktLibrary(
-    isAuthenticated: Boolean,
-    source: LibrarySourceMode,
-): Boolean = effectiveLibrarySourceMode(isAuthenticated, source) == LibrarySourceMode.TRAKT
-
-fun shouldUseTraktMoreLikeThis(
-    isAuthenticated: Boolean,
-    source: MoreLikeThisSourcePreference,
-): Boolean = isAuthenticated && source == MoreLikeThisSourcePreference.TRAKT

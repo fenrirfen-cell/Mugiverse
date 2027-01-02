@@ -75,11 +75,10 @@ class TraktSettingsRepositoryTest {
     }
 
     @Test
-    fun `continue watching cap normalizes finite windows and all history`() {
-        assertEquals(TRAKT_CONTINUE_WATCHING_DAYS_CAP_ALL, normalizeTraktContinueWatchingDaysCap(0))
-        assertEquals(7, normalizeTraktContinueWatchingDaysCap(1))
-        assertEquals(60, normalizeTraktContinueWatchingDaysCap(60))
-        assertEquals(365, normalizeTraktContinueWatchingDaysCap(999))
+    fun `continue watching always uses all history`() {
+        val daysCap = TraktSettingsUiState().continueWatchingDaysCap
+        assertEquals(TRAKT_CONTINUE_WATCHING_DAYS_CAP_ALL, daysCap)
+        assertEquals(null, TraktTrackingProgressProvider.continueWatchingCutoffEpochMs(daysCap, nowEpochMs = 100L))
     }
 
     @Test

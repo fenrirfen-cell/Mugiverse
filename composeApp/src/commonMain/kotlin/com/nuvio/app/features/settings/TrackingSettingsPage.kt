@@ -38,11 +38,8 @@ import com.nuvio.app.features.tracking.WatchProgressSource
 import com.nuvio.app.features.tracking.effectiveLibrarySourceMode
 import com.nuvio.app.features.tracking.effectiveWatchProgressSource
 import com.nuvio.app.features.trakt.MoreLikeThisSourcePreference
-import com.nuvio.app.features.trakt.TRAKT_CONTINUE_WATCHING_DAYS_CAP_ALL
 import com.nuvio.app.features.trakt.TraktAuthUiState
 import com.nuvio.app.features.trakt.TraktConnectionMode
-import com.nuvio.app.features.trakt.TraktContinueWatchingDaysOptions
-import com.nuvio.app.features.trakt.normalizeTraktContinueWatchingDaysCap
 import com.nuvio.app.features.watchprogress.WatchProgressSourceCoordinator
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.Res
@@ -63,7 +60,6 @@ import nuvio.composeapp.generated.resources.settings_tracking_source_fallback
 import nuvio.composeapp.generated.resources.settings_tracking_tmdb_recommendations_description
 import nuvio.composeapp.generated.resources.settings_tracking_trakt_library_description
 import nuvio.composeapp.generated.resources.settings_tracking_trakt_progress_description
-import nuvio.composeapp.generated.resources.settings_tracking_trakt_progress_required
 import nuvio.composeapp.generated.resources.settings_tracking_trakt_recommendations_description
 import nuvio.composeapp.generated.resources.settings_tracking_viewing_discovery
 import nuvio.composeapp.generated.resources.settings_tracking_anime_id_dialog_subtitle
@@ -94,12 +90,6 @@ import nuvio.composeapp.generated.resources.settings_trakt_comments
 import nuvio.composeapp.generated.resources.settings_trakt_comments_description
 import nuvio.composeapp.generated.resources.tracking_source_simkl
 import nuvio.composeapp.generated.resources.tracking_watch_progress_dialog_subtitle
-import nuvio.composeapp.generated.resources.trakt_all_history
-import nuvio.composeapp.generated.resources.trakt_continue_watching_subtitle
-import nuvio.composeapp.generated.resources.trakt_continue_watching_window
-import nuvio.composeapp.generated.resources.trakt_cw_window_subtitle
-import nuvio.composeapp.generated.resources.trakt_cw_window_title
-import nuvio.composeapp.generated.resources.trakt_days_format
 import nuvio.composeapp.generated.resources.trakt_library_source_dialog_subtitle
 import nuvio.composeapp.generated.resources.trakt_library_source_dialog_title
 import nuvio.composeapp.generated.resources.trakt_library_source_nuvio
@@ -168,7 +158,6 @@ internal fun LazyListScope.trackingSettingsContent(
             ) {
                 TrackingViewingAndDiscovery(
                     isTablet = isTablet,
-                    settingsUiState = settingsUiState,
                     traktConnected = true,
                     commentsEnabled = commentsEnabled,
                     onCommentsEnabledChange = onCommentsEnabledChange,
@@ -382,39 +371,19 @@ private fun TrackingDataSources(
     }
 }
 
-private enum class TrackingViewingPicker {
-    CONTINUE_WATCHING,
-}
-
 @Composable
 private fun TrackingViewingAndDiscovery(
     isTablet: Boolean,
-    settingsUiState: TrackingSettingsUiState,
     traktConnected: Boolean,
     commentsEnabled: Boolean,
     onCommentsEnabledChange: (Boolean) -> Unit,
 ) {
-    var activePickerName by rememberSaveable { mutableStateOf<String?>(null) }
-    val activePicker = activePickerName?.let(TrackingViewingPicker::valueOf)
-    val traktProgressActive = traktConnected && settingsUiState.watchProgressSource == WatchProgressSource.TRAKT
     val connectTraktFirst = stringResource(
         Res.string.settings_tracking_connect_first,
         TrackingBrand.TRAKT.displayName,
     )
 
     SettingsGroup(isTablet = isTablet) {
-        TrackingPreferenceActionRow(
-            title = stringResource(Res.string.trakt_continue_watching_window),
-            description = stringResource(
-                if (traktProgressActive) Res.string.trakt_continue_watching_subtitle
-                else Res.string.settings_tracking_trakt_progress_required,
-            ),
-            value = continueWatchingDaysCapLabel(settingsUiState.continueWatchingDaysCap),
-            enabled = traktProgressActive,
-            isTablet = isTablet,
-            onClick = { activePickerName = TrackingViewingPicker.CONTINUE_WATCHING.name },
-        )
-        SettingsGroupDivider(isTablet = isTablet)
         SettingsSwitchRow(
             title = stringResource(Res.string.settings_trakt_comments),
             description = listOfNotNull(
@@ -426,19 +395,6 @@ private fun TrackingViewingAndDiscovery(
             isTablet = isTablet,
             onCheckedChange = onCommentsEnabledChange,
         )
-    }
-
-    when (activePicker) {
-        TrackingViewingPicker.CONTINUE_WATCHING -> TrackingAdaptivePicker(
-            isTablet = isTablet,
-            title = stringResource(Res.string.trakt_cw_window_title),
-            subtitle = stringResource(Res.string.trakt_cw_window_subtitle),
-            selectedValue = normalizeTraktContinueWatchingDaysCap(settingsUiState.continueWatchingDaysCap),
-            options = continueWatchingOptions(),
-            onSelected = TrackingSettingsRepository::setContinueWatchingDaysCap,
-            onDismiss = { activePickerName = null },
-        )
-        null -> Unit
     }
 }
 
@@ -592,16 +548,6 @@ private fun watchProgressSourceOptions(
 }
 
 @Composable
-private fun continueWatchingOptions(): List<TrackingPickerOption<Int>> =
-    TraktContinueWatchingDaysOptions.map { days ->
-        val normalizedDays = normalizeTraktContinueWatchingDaysCap(days)
-        TrackingPickerOption(
-            value = normalizedDays,
-            title = continueWatchingDaysCapLabel(normalizedDays),
-        )
-    }
-
-@Composable
 private fun recommendationsSourceOptions(
     traktConnected: Boolean,
 ): List<TrackingPickerOption<MoreLikeThisSourcePreference>> {
@@ -694,16 +640,6 @@ private fun moreLikeThisSourceLabel(source: MoreLikeThisSourcePreference): Strin
     MoreLikeThisSourcePreference.TRAKT -> stringResource(Res.string.trakt_more_like_this_source_trakt)
     MoreLikeThisSourcePreference.TMDB -> stringResource(Res.string.trakt_more_like_this_source_tmdb)
     MoreLikeThisSourcePreference.SIMKL -> stringResource(Res.string.trakt_more_like_this_source_simkl)
-}
-
-@Composable
-private fun continueWatchingDaysCapLabel(daysCap: Int): String {
-    val normalized = normalizeTraktContinueWatchingDaysCap(daysCap)
-    return if (normalized == TRAKT_CONTINUE_WATCHING_DAYS_CAP_ALL) {
-        stringResource(Res.string.trakt_all_history)
-    } else {
-        stringResource(Res.string.trakt_days_format, normalized)
-    }
 }
 
 internal fun effectiveTrackingRecommendationsSource(

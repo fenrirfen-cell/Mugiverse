@@ -22,9 +22,8 @@ object TraktTrackingProgressProvider : TrackingProgressProvider {
     override fun showIdSiblings() = TraktProgressRepository.getShowIdSiblings()
 
     override fun continueWatchingCutoffEpochMs(daysCap: Int, nowEpochMs: Long): Long? {
-        val normalizedDaysCap = normalizeTraktContinueWatchingDaysCap(daysCap)
-        if (normalizedDaysCap == TRAKT_CONTINUE_WATCHING_DAYS_CAP_ALL) return null
-        return nowEpochMs - normalizedDaysCap.toLong() * MILLIS_PER_DAY
+        if (daysCap == TRAKT_CONTINUE_WATCHING_DAYS_CAP_ALL) return null
+        return nowEpochMs - daysCap.toLong() * MILLIS_PER_DAY
     }
 
     override fun shouldUseAsNextUpSeed(entry: WatchProgressEntry, nowEpochMs: Long): Boolean {
