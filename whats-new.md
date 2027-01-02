@@ -2,7 +2,7 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build. Keep it to at most 4 short points (only the first 4 are shown).
 
-- Every row now sits in the same kind of card, so the page looks like one whole. The looks are redone too: real books on a shelf, a proper 3D row and more
-- New way to pick how rows look: see your own page while you choose a ready-made set, one look, or a look for each row
-- Novel plugins load their pages much faster, and tell you when a site is down
-- Add rows to a plugin's page with the + at its end, and more tracker rows are there by themselves. Scrolled down? Home in the bar becomes Top
+- Genres now sit in the bottom bar of every plugin: tap one to see only those books, tap again to leave it out, newest first. Surprise me picks a book for you
+- New ways to show Continue Reading: Book Row, Turntable, Mirror, Line, and a better Poster and Spines
+- New search page with genre pictures and three ways to see what it found. Hold a cover for a quick look, without adding it
+- Change this page shows your page while you change it, and every theme can be made lighter or darker
