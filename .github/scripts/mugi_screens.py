@@ -2980,7 +2980,9 @@ def new81_checks(f):
             for k, t in enumerate(("Looks", "Top", "Theme")): ok(press(t, 4), f"tab {t}"); shot(f, f"q{k+2}_{t.lower()}")
             ok(press("Done", 4), "one Done"); shot(f, "q5_done"); restart(); island("Home"); time.sleep(6)
             # search
-            ok(press("Search", 8, 0.3), "search"); shot(f, "r0_search_all")
+            at = [(x, y) for t, d, x, y in nodes() if (d or "").startswith("Search") and y < h * 0.3]; ok(bool(at), "search")
+            if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(8)
+            shot(f, "r0_search_all")
             for n in [q for _, q in sites.real]:
                 if press(n, 12, 0.5): break
             shot(f, "r1_search"); ok("Popular here" in words() and "All tags" in words(), "genres and popular")
@@ -2990,7 +2992,13 @@ def new81_checks(f):
                 if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(6)
                 shot(f, pic)
             look("r5_posters"); look("r6_stories"); look("r7_best")
-            adb(f"shell input swipe {w//2} {int(h*0.7)} {w//2} {int(h*0.3)} 700"); time.sleep(3); shot(f, "r8_down"); back(); time.sleep(2)
+            adb(f"shell input swipe {w//2} {int(h*0.7)} {w//2} {int(h*0.3)} 700"); time.sleep(3); shot(f, "r8_down"); restart(); island("Home"); time.sleep(6)
+            at = [(x, y) for t, d, x, y in nodes() if (d or "").startswith("Search") and y < h * 0.3]
+            if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(8)
+            for n in [q for _, q in sites.real]:
+                if press(n, 6, 0.5): break
+            press("Name or tag", 2); adb("shell input text heaven"); adb("shell input keyevent 66"); time.sleep(16); shot(f, "r9_words"); ok("Search all plugins" in words(), "the small button"); look("r9b_words"); look("r9c_words")
+            slide(0.5, 0.75, 0.5, 0.3); shot(f, "r9d_down"); back(); time.sleep(2)
             if not on_island(): restart()
             island("Settings"); time.sleep(4)
             for n in ("Library & Reader", "Appearance & layout"):
