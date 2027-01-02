@@ -53,7 +53,6 @@ internal class MugiTrailerState(private val key: String?) {
     fun progress(v: Float) { at = v.coerceIn(0f, 1f) }
     fun sound() { muted = !muted }
     fun over() {
-        println("MugiTrailer $key over, started=$started")
         // it never started: don't look for it again
         if (!started && key != null) MugiTrailerPreview.none += key
         done = true; clear()
@@ -70,7 +69,6 @@ internal fun rememberMugiTrailer(key: String?, play: Boolean): MugiTrailerState 
         if (!play) { state.clear(); return@LaunchedEffect }
         if (key == null || state.done || key in MugiTrailerPreview.none) return@LaunchedEffect
         if (!MugiTrailerPreview.allowed(s.trailerPreview, s.trailerOnMobileData, MugiTrailerPreview.metered(), MugiMotion.reduceMotion(), AppFeaturePolicy.heroTrailerPlaybackSupported)) {
-            println("MugiTrailer off: metered=${MugiTrailerPreview.metered()} still=${MugiMotion.reduceMotion()} supported=${AppFeaturePolicy.heroTrailerPlaybackSupported}")
             return@LaunchedEffect
         }
         delay(MugiTrailerPreview.WAIT_MS)
@@ -78,13 +76,11 @@ internal fun rememberMugiTrailer(key: String?, play: Boolean): MugiTrailerState 
         try {
             val trailer = selectHeroTrailer(TmdbMetadataService.trailersFor(key.substringAfter(':'), key.substringBefore(':')))
             val found = trailer?.let { TrailerPlaybackResolver.resolveFromYouTubeUrl(it.youtubePlaybackUrl()) }
-            println("MugiTrailer $key trailer=${trailer?.key} found=${found != null}")
             if (found == null || found.videoUrl.isBlank()) { MugiTrailerPreview.none += key; state.done = true }
             else { state.source = found; state.playing = true }
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Throwable) {
-            println("MugiTrailer $key failed: $e")
+        } catch (_: Throwable) {
             state.done = true
         } finally {
             state.looking = false

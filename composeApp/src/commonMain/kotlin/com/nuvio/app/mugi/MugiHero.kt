@@ -95,6 +95,22 @@ private fun Backdrop(hero: MugiHeroBackdrop.Shown) {
     }
 }
 
+/**
+ * The same colors inside the bottom bar (owner, Jan 2: "why is the island purple?"), a little lighter than the page so the
+ * bar stands out. Solid: nothing behind it shows through its words.
+ */
+@Composable
+internal fun MugiHeroTint(modifier: Modifier = Modifier) {
+    val hero = MugiHeroBackdrop.shown.takeIf { MugiWatch.selectorShown.value && MugiGlassCards.on() }
+    Crossfade(hero, modifier = modifier, animationSpec = tween(420), label = "bar") { now ->
+        if (now != null) Box(Modifier.fillMaxSize().background(MugiModern.Background)) {
+            Pictures(now, soft = true, Modifier.fillMaxSize().graphicsLayer { alpha = 0.8f }.blur(24.dp))
+            Box(Modifier.fillMaxSize().background(MugiModern.Background.copy(alpha = 0.5f)))
+            Box(Modifier.fillMaxSize().background(MugiGlassCards.body))
+        }
+    }
+}
+
 @Composable
 private fun Pictures(hero: MugiHeroBackdrop.Shown, soft: Boolean, modifier: Modifier) {
     val context = LocalPlatformContext.current

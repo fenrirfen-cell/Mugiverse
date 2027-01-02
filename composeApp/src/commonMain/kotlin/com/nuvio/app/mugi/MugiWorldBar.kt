@@ -65,6 +65,8 @@ internal fun MugiWorldBar(world: MugiWorld, items: List<MugiNavItem>, enabled: B
                     Brush.linearGradient(if (world == MugiWorld.SHORTS) listOf(Color(0xFF6A2558), Color(0xFF451B3D), Color(0xFF7A2650)) else listOf(Color(0xFF3B2A78), Color(0xFF2A1D55), Color(0xFF4B2D7A))),
                 ),
             )
+            // Watch: the colors of the show on the big card, like the page around it
+            if (world == MugiWorld.WATCH) MugiHeroTint(Modifier.matchParentSize())
             Box(Modifier.matchParentSize().border(1.dp, Color(0x33FFFFFF), shape))
             Row(Modifier.fillMaxSize().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 items.forEach { i -> Tab(i, i.selected, accent, enabled = true, dot = i.friendsDot && badge.total > 0, Modifier.weight(1f), i.onClick) }
