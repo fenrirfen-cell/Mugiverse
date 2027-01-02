@@ -2,7 +2,7 @@
 
 Short notes for the next build, shown in the app after updating. Edit these before each build. Keep it to at most 4 short points (only the first 4 are shown).
 
-- A new Home for Movies, TV Shows, Anime and Asian Drama: glass cards, 3D posters and a page that takes its color from the show
-- Stremio, CloudStream and Aniyomi each have a button under the tabs. Tap one, pick a source, and the house brings you back
-- Trailers can play without sound on the big card after two seconds on Wi-Fi. Turn them off under Appearance & Motion
-- Tap the MugiVerse icon for Trackers, Assistant, updates and Edit page
+- Genres now sit in the bottom bar of every plugin: tap one to see only those books, tap again to leave it out, newest first. Surprise me picks a book for you
+- New ways to show Continue Reading: Book Row, Turntable, Mirror, Line, and a better Poster and Spines
+- New search page with genre pictures and three ways to see what it found. Hold a cover for a quick look, without adding it
+- Change this page shows your page while you change it, and every theme can be lighter or darker. Preview, Reviews and Library search are no longer black
