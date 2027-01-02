@@ -4,6 +4,7 @@ import com.nuvio.app.features.catalog.CatalogTarget
 import com.nuvio.app.features.home.HomeCatalogSection
 import com.nuvio.app.features.home.HomeUiState
 import com.nuvio.app.features.home.MetaPreview
+import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -68,5 +69,13 @@ class MugiGlassHomeTest {
         assertFalse(MugiStarterAddons.wanted(due = false, addons = 0, plugins = 0))
         assertFalse(MugiStarterAddons.wanted(due = true, addons = 1, plugins = 0))
         assertFalse(MugiStarterAddons.wanted(due = true, addons = 0, plugins = 2))
+    }
+
+    @Test
+    fun continueWatchingShowsUnderTheBigCard() {
+        // the closed Fold: header, card, space and the next card's name end above the bottom bar
+        val card = mugiPopularHeight(573.dp, 190.dp, 96.dp, 1f)
+        assertTrue(190.dp + card + MugiGlassCards.gap + 46.dp <= 573.dp - 96.dp)
+        assertEquals(320.dp, mugiPopularHeight(900.dp, 190.dp, 96.dp, 1f))
     }
 }

@@ -84,7 +84,7 @@ fun MugiLogoMenu(onDismiss: () -> Unit) {
                     .padding(start = 16.dp, end = 16.dp, top = 9.dp, bottom = 14.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
             ) {
                 Box(Modifier.align(Alignment.CenterHorizontally).size(width = 38.dp, height = 4.dp).clip(CircleShape).background(Color(0x66FFFFFF)))
-                Text("${category.label} lists from", color = MugiModern.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp, bottom = 9.dp, start = 2.dp))
+                Text("Lists for ${category.label} come from", color = MugiModern.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp, bottom = 9.dp, start = 2.dp))
                 val active = MugiBrowseFrom.active(category)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MugiBrowseFrom.providersFor(category).forEach { p ->

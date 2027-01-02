@@ -166,7 +166,14 @@ fun MugiCardTitle(title: String, modifier: Modifier = Modifier, icon: ImageVecto
 internal fun mugiPopularHeight(): Dp {
     val density = LocalDensity.current
     val window = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
-    return (window * 0.42f).coerceIn(244.dp, 320.dp) * density.fontScale.coerceIn(1f, 1.25f)
+    val dock = MugiBarSpace.height.value.takeIf { it > 0.dp } ?: 100.dp
+    return mugiPopularHeight(window, com.nuvio.app.readmode.modeBarHeight(), dock, density.fontScale)
+}
+
+/** What's left between the header and the bottom bar, less the next card's name (unit-tested). */
+internal fun mugiPopularHeight(window: Dp, header: Dp, dock: Dp, letters: Float): Dp {
+    val larger = letters.coerceIn(1f, 1.25f)
+    return (window - header - dock - MugiGlassCards.gap - 50.dp).coerceIn(212.dp * larger, 320.dp * larger)
 }
 
 /** Long names get smaller letters so they stay beside the posters (unit-tested). */
@@ -268,8 +275,10 @@ private fun PopularPage(p: FenrirHeroPage, next: List<FenrirHeroPage>, film: Flo
         Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = "Details for ${p.title}", onClick = p.onInfo),
     ) {
         val wide = maxWidth >= 560.dp
+        // little room (the closed Fold): smaller letters, so Play always shows whole
+        val tight = maxHeight < 196.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.25f)
         // the posters stand on the card's lower edge with a little reflection under them
-        val tall = (maxHeight - 18.dp).coerceIn(150.dp, if (wide) 250.dp else 216.dp)
+        val tall = (maxHeight - 16.dp).coerceIn(130.dp, if (wide) 250.dp else 216.dp)
         val front = tall * (2f / 3f)
         val room = if (wide) front * 2.5f else front * 1.32f
         Box(Modifier.align(Alignment.TopEnd).fillMaxHeight().width(room).graphicsLayer { alpha = 1f - film }) {
@@ -289,14 +298,14 @@ private fun PopularPage(p: FenrirHeroPage, next: List<FenrirHeroPage>, film: Flo
                 com.nuvio.app.readmode.heroTag(p.tag), color = MugiGlassCards.gold, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             if (film > 0.5f) Spacer(Modifier.weight(1f))
-            val size = if (film > 0.5f) 22 else mugiTitleSize(p.title) + if (wide) 5 else 0
+            val size = if (film > 0.5f) 22 else mugiTitleSize(p.title) + (if (wide) 5 else 0) - if (tight) 5 else 0
             Text(
                 p.title, color = Color.White, fontSize = size.sp, lineHeight = (size * 1.07f).sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp,
-                maxLines = if (film > 0.5f) 1 else if (size <= 26) 3 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
+                maxLines = if (film > 0.5f) 1 else if (size <= 26 && !tight) 3 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
             )
             val details = (listOfNotNull(p.rating?.let { "★ $it" }) + p.meta.orEmpty().split(" • ", "  ·  ", " · ").map { it.trim() }.filter { it.isNotEmpty() } + listOfNotNull(p.audio)).distinct()
             if (film <= 0.5f && details.isNotEmpty()) Text(
-                details.joinToString("  ·  "), color = Color(0xFFE9E3F2), fontSize = 13.5.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp),
+                details.joinToString("  ·  "), color = Color(0xFFE9E3F2), fontSize = 13.5.sp, lineHeight = 18.sp, maxLines = if (tight) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp),
             )
             if (film <= 0.5f) Spacer(Modifier.weight(1f)) else Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
