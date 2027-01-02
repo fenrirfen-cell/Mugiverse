@@ -177,3 +177,42 @@ object TraktSettingsRepository {
         )
     }
 }
+
+fun shouldUseTraktProgress(
+    isAuthenticated: Boolean,
+    source: WatchProgressSource,
+): Boolean = isAuthenticated && source == WatchProgressSource.TRAKT
+
+fun effectiveWatchProgressSource(
+    isTraktAuthenticated: Boolean,
+    requestedSource: WatchProgressSource,
+): WatchProgressSource =
+    if (shouldUseTraktProgress(
+            isAuthenticated = isTraktAuthenticated,
+            source = requestedSource,
+        )
+    ) {
+        WatchProgressSource.TRAKT
+    } else {
+        WatchProgressSource.NUVIO_SYNC
+    }
+
+fun effectiveLibrarySourceMode(
+    isAuthenticated: Boolean,
+    source: LibrarySourceMode,
+): LibrarySourceMode =
+    if (isAuthenticated && source == LibrarySourceMode.TRAKT) {
+        LibrarySourceMode.TRAKT
+    } else {
+        LibrarySourceMode.LOCAL
+    }
+
+fun shouldUseTraktLibrary(
+    isAuthenticated: Boolean,
+    source: LibrarySourceMode,
+): Boolean = effectiveLibrarySourceMode(isAuthenticated, source) == LibrarySourceMode.TRAKT
+
+fun shouldUseTraktMoreLikeThis(
+    isAuthenticated: Boolean,
+    source: MoreLikeThisSourcePreference,
+): Boolean = isAuthenticated && source == MoreLikeThisSourcePreference.TRAKT
