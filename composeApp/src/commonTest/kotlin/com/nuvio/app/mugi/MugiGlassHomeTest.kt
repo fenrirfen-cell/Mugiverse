@@ -4,6 +4,7 @@ import com.nuvio.app.features.catalog.CatalogTarget
 import com.nuvio.app.features.home.HomeCatalogSection
 import com.nuvio.app.features.home.HomeUiState
 import com.nuvio.app.features.home.MetaPreview
+import com.nuvio.app.features.watchprogress.ContinueWatchingItem
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -76,6 +77,54 @@ class MugiGlassHomeTest {
         // the closed Fold: header, card, space and the next card's name end above the bottom bar
         val card = mugiPopularHeight(573.dp, 190.dp, 96.dp, 1f)
         assertTrue(190.dp + card + MugiGlassCards.gap + 46.dp <= 573.dp - 96.dp)
-        assertEquals(320.dp, mugiPopularHeight(900.dp, 190.dp, 96.dp, 1f))
+        assertEquals(380.dp, mugiPopularHeight(900.dp, 190.dp, 96.dp, 1f))
+    }
+
+    private fun title(id: String, type: String) = MetaPreview(id = id, type = type, name = id, poster = "p")
+
+    @Test
+    fun eightTitlesOnEveryTab() {
+        val mixed = (1..40).map { title("$it", if (it % 5 == 0) "movie" else "series") }
+        val kept = MugiWatch.enoughOfEach(mixed, 12)
+        assertEquals(8, kept.count { it.type == "movie" })
+        assertEquals(12, kept.count { it.type == "series" })
+        assertEquals(8, MugiWatch.featured(kept, emptyList(), WatchKind.MOVIES).size)
+        assertEquals(8, MugiWatch.featured(kept, emptyList(), WatchKind.TV_SHOWS).size)
+    }
+
+    @Test
+    fun rowsFillTheBigCardWhenItsListsHaveTooFew() {
+        fun row(key: String, vararg items: MetaPreview) = HomeCatalogSection(
+            key = key, title = key, subtitle = "", addonName = "a", target = CatalogTarget.Addon(manifestUrl = "a", contentType = "movie", catalogId = key), items = items.toList(),
+        )
+        val rows = listOf(row("x", title("a", "movie"), title("b", "movie")), row("y", title("c", "movie"), title("s", "series")))
+        assertEquals(listOf("1", "a", "c", "b"), MugiWatch.featured(listOf(title("1", "movie")), rows, WatchKind.MOVIES).map { it.id })
+        // the big card is switched off: it stays off
+        assertTrue(MugiWatch.featured(emptyList(), rows, WatchKind.MOVIES).isEmpty())
+    }
+
+    @Test
+    fun whatIsLeftInWords() {
+        assertEquals("7% watched", MugiWatch.left(0, 0, 0.07f, upNext = false))
+        assertEquals("Up next", MugiWatch.left(0, 0, 0f, upNext = true))
+        assertEquals("", MugiWatch.left(0, 0, 0f, upNext = false))
+        assertEquals("1h 5m left", MugiWatch.left(9_300_000, 5_400_000, 0.58f, upNext = false))
+    }
+
+    @Test
+    fun smallTrailersAreNotPlayed() {
+        assertTrue(MugiTrailerPreview.tooSmall(360))
+        assertFalse(MugiTrailerPreview.tooSmall(720))
+        assertFalse(MugiTrailerPreview.tooSmall(0))
+    }
+
+    @Test
+    fun thisTabsOwnComeFirstInContinueWatching() {
+        fun going(id: String, type: String) = ContinueWatchingItem(
+            parentMetaId = id, parentMetaType = type, videoId = id, title = id, subtitle = "", imageUrl = null, resumePositionMs = 0, durationMs = 0, progressFraction = 0f,
+        )
+        val all = listOf(going("t1", "series"), going("m1", "movie"), going("t2", "series"))
+        assertEquals(listOf("m1", "t1", "t2"), MugiWatch.resumeHere(all, WatchKind.MOVIES).map { it.parentMetaId })
+        assertEquals(listOf("t1", "t2", "m1"), MugiWatch.resumeHere(all, WatchKind.TV_SHOWS).map { it.parentMetaId })
     }
 }

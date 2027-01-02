@@ -4549,7 +4549,7 @@ def watch96_checks(f):
     import json
     now = int(time.time() * 1000); art = "https://images.metahub.space"
     seen = [dict(contentType="movie", parentMetaId="tt1160419", parentMetaType="movie", videoId="tt1160419", title="Dune", poster=f"{art}/poster/medium/tt1160419/img", background=f"{art}/background/medium/tt1160419/img", lastPositionMs=5400000, durationMs=9300000, lastUpdatedEpochMs=now - 60000),
-            dict(contentType="movie", parentMetaId="tt0816692", parentMetaType="movie", videoId="tt0816692", title="Interstellar", poster=f"{art}/poster/medium/tt0816692/img", background=f"{art}/background/medium/tt0816692/img", lastPositionMs=1800000, durationMs=10140000, lastUpdatedEpochMs=now - 120000),
+            dict(contentType="movie", parentMetaId="tt0816692", parentMetaType="movie", videoId="tt0816692", title="Interstellar", poster=f"{art}/poster/medium/tt0816692/img", background=f"{art}/background/medium/tt0816692/img", lastPositionMs=0, durationMs=0, progressPercent=7.0, lastUpdatedEpochMs=now - 120000),
             dict(contentType="series", parentMetaId="tt0903747", parentMetaType="series", videoId="tt0903747:2:3", title="Breaking Bad", seasonNumber=2, episodeNumber=3, episodeTitle="Bit by a Dead Bee", poster=f"{art}/poster/medium/tt0903747/img", background=f"{art}/background/medium/tt0903747/img", lastPositionMs=1500000, durationMs=2820000, lastUpdatedEpochMs=now - 180000)]
     q = f"/data/data/{PKG}/shared_prefs/nuvio_watch_progress.xml"
     open("/tmp/prog.xml", "w").write('<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<map><string name="watch_progress_payload_1">' + html.escape(json.dumps({"entries": seen})) + "</string></map>\n")
@@ -4576,7 +4576,9 @@ def watch96_checks(f):
             time.sleep(12)
     time.sleep(14); shot(f, "w01_home"); s = said()
     ok("Popular now" in s, "the big card is there"); ok("Stremio" in s, "the Stremio pill is there"); ok("Continue watching" in s, "Continue watching shows without scrolling (only with something to continue)")
+    many = re.search(r"\d+ of (\d+)", s); ok(many and int(many[1]) >= 6, f"enough titles on the big card: {many and many[0]}")
     for k in range(5): time.sleep(3); shot(f, f"w02_trailer_{k}")
+    scroll(260); shot(f, "w02_resume"); s = said(); ok("Interstellar" in s or "Breaking Bad" in s, "Continue watching has shows too on Movies"); scroll(-3000)
     hat = [(x, y) for t, d, x, y in nodes() if (d or "").startswith("Menu") and y < h * 0.25]
     if hat: adb(f"shell input tap {hat[0][0]} {hat[0][1]}"); time.sleep(2); ok("Trackers" in said(), "the icon opens its menu"); shot(f, "w02_menu"); ("Trackers" in said()) and back()
     ok(tap_d("Stremio", top=0.35), "the pill opens"); shot(f, "w03_open"); s = said()

@@ -501,7 +501,7 @@ internal fun MainTabsDestination(
                                                 val solid = androidx.compose.ui.graphics.Color.Black
                                                 drawRect(
                                                     androidx.compose.ui.graphics.Brush.verticalGradient(
-                                                        0f to androidx.compose.ui.graphics.Color.Transparent, 0.41f to solid.copy(alpha = 0.83f), 0.70f to solid, 1f to solid,
+                                                        0f to androidx.compose.ui.graphics.Color.Transparent, 0.32f to solid.copy(alpha = 0.83f), 0.46f to solid, 1f to solid,
                                                         startY = from, endY = bottom,
                                                     ),
                                                     topLeft = androidx.compose.ui.geometry.Offset(0f, from),

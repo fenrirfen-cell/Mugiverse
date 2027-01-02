@@ -1,5 +1,6 @@
 package com.nuvio.app.features.home
 
+import com.nuvio.app.mugi.MugiWatch
 import com.nuvio.app.features.addons.ManagedAddon
 import com.nuvio.app.features.addons.AddonRepository
 import com.nuvio.app.features.addons.enabledAddons
@@ -219,7 +220,7 @@ object HomeRepository {
                 .flatMap { section -> section.items }
                 .distinctBy { item -> "${item.type}:${item.id}" }
                 .shuffled(heroRandom)
-                .take(HOME_HERO_ITEM_LIMIT)
+                .let { all -> MugiWatch.enoughOfEach(all, HOME_HERO_ITEM_LIMIT) }
         } else {
             emptyList()
         }
@@ -468,7 +469,8 @@ object HomeRepository {
         source.catalogRouteKey()
 }
 
-private const val HOME_HERO_ITEM_LIMIT = 8
+// of movies, and as many of shows: Watch shows one kind at a time
+private const val HOME_HERO_ITEM_LIMIT = 12
 private const val HOME_COLLECTION_HERO_SOURCE_LIMIT = 6
 private const val HOME_COLLECTION_HERO_SOURCE_ITEM_LIMIT = 8
 private const val HOME_CATALOG_FETCH_WINDOW = 4

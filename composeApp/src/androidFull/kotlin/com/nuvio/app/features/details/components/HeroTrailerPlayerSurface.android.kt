@@ -32,6 +32,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MergingMediaSource
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import com.nuvio.app.features.player.PlatformPlaybackDataSourceFactory
 import com.nuvio.app.features.trailer.LetterboxDetector
 import com.nuvio.app.features.trailer.LetterboxSampler
@@ -59,18 +60,26 @@ actual fun HeroTrailerPlayerSurface(
     val latestOnError = rememberUpdatedState(onError)
     var playerContainer by remember { mutableStateOf<HeroTrailerTextureContainer?>(null) }
 
-    val dataSourceFactory = remember(context) {
+    // YouTube's big files are read in parts; a playlist already comes in parts and its links can't take the extra words
+    val playlist = sourceUrl.contains(".m3u8") || sourceUrl.contains("/hls_")
+    val dataSourceFactory = remember(context, playlist) {
         PlatformPlaybackDataSourceFactory.create(
             context = context,
             defaultRequestHeaders = emptyMap(),
             defaultResponseHeaders = emptyMap(),
-            useYoutubeChunkedPlayback = true,
+            useYoutubeChunkedPlayback = !playlist,
         )
     }
     val exoPlayer = remember(sourceUrl, sourceAudioUrl, dataSourceFactory) {
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
         ExoPlayer.Builder(context)
             .setMediaSourceFactory(mediaSourceFactory)
+            // a playlist of sizes starts small and blurry by itself: the sharpest one up to 1440 lines, from the first second
+            .setTrackSelector(
+                DefaultTrackSelector(context).apply {
+                    setParameters(buildUponParameters().setMaxVideoSize(Int.MAX_VALUE, 1440).setForceHighestSupportedBitrate(true))
+                },
+            )
             .build()
             .apply {
                 if (!sourceAudioUrl.isNullOrBlank()) {

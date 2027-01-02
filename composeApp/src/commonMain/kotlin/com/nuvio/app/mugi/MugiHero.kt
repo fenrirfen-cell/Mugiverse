@@ -90,7 +90,7 @@ fun MugiHeroBackdropLayer() {
 private fun Backdrop(hero: MugiHeroBackdrop.Shown) {
     val page = MugiModern.Background
     Box(Modifier.fillMaxSize()) {
-        Pictures(hero, soft = true, Modifier.fillMaxSize().graphicsLayer { alpha = 0.8f }.blur(56.dp))
+        Pictures(hero, soft = true, Modifier.fillMaxSize().graphicsLayer { alpha = 0.8f }.blur(72.dp))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to page.copy(alpha = 0.5f), 0.35f to page.copy(alpha = 0.44f), 0.75f to page.copy(alpha = 0.62f), 1f to page.copy(alpha = 0.8f))))
     }
 }
@@ -104,7 +104,7 @@ internal fun MugiHeroTint(modifier: Modifier = Modifier) {
     val hero = MugiHeroBackdrop.shown.takeIf { MugiWatch.selectorShown.value && MugiGlassCards.on() }
     Crossfade(hero, modifier = modifier, animationSpec = tween(420), label = "bar") { now ->
         if (now != null) Box(Modifier.fillMaxSize().background(MugiModern.Background)) {
-            Pictures(now, soft = true, Modifier.fillMaxSize().graphicsLayer { alpha = 0.8f }.blur(24.dp))
+            Pictures(now, soft = true, Modifier.fillMaxSize().graphicsLayer { alpha = 0.8f }.blur(44.dp))
             Box(Modifier.fillMaxSize().background(MugiModern.Background.copy(alpha = 0.5f)))
             Box(Modifier.fillMaxSize().background(MugiGlassCards.body))
         }
@@ -122,7 +122,8 @@ private fun Pictures(hero: MugiHeroBackdrop.Shown, soft: Boolean, modifier: Modi
             AsyncImage(
                 model = remember(url, soft) { ImageRequest.Builder(context).data(url).apply { if (soft) { size(12, 8); precision(coil3.size.Precision.EXACT) } }.build() },
                 contentDescription = null,
-                contentScale = if (soft) ContentScale.FillBounds else ContentScale.Crop,
+                // never stretched: a wide picture pulled over a tall page became stripes (owner, Jan 2)
+                contentScale = ContentScale.Crop,
                 // keep faces (usually in the upper middle of a backdrop)
                 alignment = BiasAlignment(0f, -0.3f),
                 filterQuality = if (soft) FilterQuality.High else FilterQuality.Low,

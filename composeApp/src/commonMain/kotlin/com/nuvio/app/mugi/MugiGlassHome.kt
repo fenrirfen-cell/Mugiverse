@@ -20,10 +20,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
@@ -47,20 +47,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
@@ -83,7 +77,6 @@ import androidx.lifecycle.compose.currentStateAsState
 import coil3.compose.AsyncImage
 import com.nuvio.app.core.ui.LocalScreenActive
 import com.nuvio.app.features.details.components.HeroTrailerPlayerSurface
-import com.nuvio.app.features.trailer.TrailerPlaybackSource
 import com.nuvio.app.readmode.FenrirHeroPage
 import com.nuvio.app.readmode.MugiHeaderScroll
 
@@ -173,7 +166,7 @@ internal fun mugiPopularHeight(): Dp {
 /** What's left between the header and the bottom bar, less the next card's name (unit-tested). */
 internal fun mugiPopularHeight(window: Dp, header: Dp, dock: Dp, letters: Float): Dp {
     val larger = letters.coerceIn(1f, 1.25f)
-    return (window - header - dock - MugiGlassCards.gap - 50.dp).coerceIn(212.dp * larger, 320.dp * larger)
+    return (window - header - dock - MugiGlassCards.gap - 50.dp).coerceIn(212.dp * larger, 380.dp * larger)
 }
 
 /** Long names get smaller letters so they stay beside the posters (unit-tested). */
@@ -217,21 +210,23 @@ fun MugiPopularCard(pages: List<FenrirHeroPage>, modifier: Modifier = Modifier, 
     }
     val film by animateFloatAsState(if (preview.showing) 1f else 0f, tween(500), label = "trailer")
 
+    val position = { pager.currentPage + pager.currentPageOffsetFraction }
     Box(
         modifier.fillMaxWidth().padding(horizontal = MugiGlassCards.side).padding(bottom = MugiGlassCards.gap)
-            .mugiHeroBackdrop(images) { pager.currentPage + pager.currentPageOffsetFraction }
+            .mugiHeroBackdrop(images, position)
             .height(mugiPopularHeight()).mugiGlassBody(),
     ) {
+        Spotlight(pages, position)
         preview.source?.let { s ->
-            Box(Modifier.fillMaxSize().graphicsLayer { alpha = film }) {
-                HeroTrailerPlayerSurface(
-                    sourceUrl = s.videoUrl, sourceAudioUrl = s.audioUrl, playWhenReady = preview.playing, muted = preview.muted,
-                    modifier = Modifier.fillMaxSize(), onReady = preview::ready, onEnded = preview::over, onError = preview::over, onProgress = preview::progress,
-                )
-                // the words stay readable over any picture
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x8C0F0A1A), 0.3f to Color(0x1A0F0A1A), 0.55f to Color(0x590F0A1A), 1f to Color(0xD90F0A1A))))
-            }
+            HeroTrailerPlayerSurface(
+                sourceUrl = s.videoUrl, sourceAudioUrl = s.audioUrl, playWhenReady = preview.playing, muted = preview.muted,
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = film },
+                onReady = preview::ready, onEnded = preview::over, onError = preview::over, onProgress = preview::progress,
+            )
         }
+        // the words stay readable over any picture; a trailer keeps its middle clear
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x9E0F0A1A), 0.24f to Color(0x1F0F0A1A), 0.5f to Color(0x260F0A1A), 1f to Color(0xD90F0A1A))))
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - film }.background(Brush.horizontalGradient(0f to Color(0x8C0F0A1A), 0.62f to Color(0x000F0A1A))))
         Column(Modifier.fillMaxSize().padding(top = 6.dp)) {
             MugiCardTitle(heading, Modifier.padding(horizontal = MugiGlassCards.inner), icon = MugiGlassCards.Crown, onAll = onAll, end = {
                 if (pages.size > 1) Row(
@@ -242,7 +237,7 @@ fun MugiPopularCard(pages: List<FenrirHeroPage>, modifier: Modifier = Modifier, 
             })
             HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth().weight(1f), key = { now.getOrNull(it)?.key ?: "gone-$it" }) { i ->
                 val p = now.getOrNull(i) ?: return@HorizontalPager
-                PopularPage(p, listOf(1, 2).mapNotNull { n -> if (now.size > n) now[(i + n) % now.size] else null }, if (i == settled) film else 0f)
+                PopularPage(p, if (i == settled) film else 0f)
             }
         }
         if (preview.showing) {
@@ -269,45 +264,58 @@ private fun GlassRound(icon: ImageVector, label: String, onClick: () -> Unit) {
     }
 }
 
+/** The wide pictures of the titles, each melting into the next as you swipe: the word-free one when TMDB has it. */
 @Composable
-private fun PopularPage(p: FenrirHeroPage, next: List<FenrirHeroPage>, film: Float) {
+private fun Spotlight(pages: List<FenrirHeroPage>, position: () -> Float) {
+    val at by rememberUpdatedState(position)
+    val near by remember(pages) { derivedStateOf { at().let { p -> (p.toInt() - 1)..(p.toInt() + 2) } } }
+    pages.forEachIndexed { i, p ->
+        if (i !in near) return@forEachIndexed
+        androidx.compose.runtime.key(p.key) {
+            val clean by androidx.compose.runtime.produceState<String?>(null, p.key) {
+                if (p.textlessLookup) value = runCatching { com.nuvio.app.features.tmdb.TmdbService.textlessBackdrop(p.key.substringAfter(':'), p.key.substringBefore(':')) }.getOrNull()
+            }
+            val art = clean ?: p.image ?: p.poster
+            if (!art.isNullOrBlank()) AsyncImage(
+                model = art, contentDescription = null, contentScale = ContentScale.Crop,
+                // faces are usually in the upper middle
+                alignment = BiasAlignment(0f, -0.35f),
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = MugiHeroBackdrop.strength(i, at()) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun PopularPage(p: FenrirHeroPage, film: Float) {
     BoxWithConstraints(
         Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = "Details for ${p.title}", onClick = p.onInfo),
     ) {
         val wide = maxWidth >= 560.dp
         // little room (the closed Fold): smaller letters, so Play always shows whole
         val tight = maxHeight < 196.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.25f)
-        // the posters stand on the card's lower edge with a little reflection under them
-        val tall = (maxHeight - 16.dp).coerceIn(130.dp, if (wide) 250.dp else 216.dp)
-        val front = tall * (2f / 3f)
-        val room = if (wide) front * 2.5f else front * 1.32f
-        Box(Modifier.align(Alignment.TopEnd).fillMaxHeight().width(room).graphicsLayer { alpha = 1f - film }) {
-            val step = if (wide) front * 0.72f else front * 0.24f
-            next.getOrNull(1)?.let { Poster(it, front * 0.74f, tall * 0.74f, front * 0.3f + step * 1.9f, tall * 0.18f, 0.55f) }
-            next.getOrNull(0)?.let { Poster(it, front * 0.86f, tall * 0.86f, front * 0.17f + step, tall * 0.09f, 0.8f) }
-            Poster(p, front, tall, 0.dp, 0.dp, 1f)
-        }
+        val playing = film > 0.5f
         Column(
-            Modifier.fillMaxHeight().width(if (film > 0.5f || wide) maxWidth - (if (film > 0.5f) 60.dp else room) else maxWidth - room + 2.dp)
-                .padding(start = MugiGlassCards.inner, bottom = 9.dp, end = 8.dp),
+            Modifier.align(Alignment.BottomStart).widthIn(max = 560.dp).fillMaxWidth()
+                // room for the speaker button while the trailer is on
+                .padding(start = MugiGlassCards.inner, bottom = 9.dp, end = if (playing) 60.dp else MugiGlassCards.inner),
         ) {
-            if (film > 0.5f) Text(
+            if (playing) Text(
                 "Trailer", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0x8C180F2A)).padding(horizontal = 8.dp, vertical = 2.dp),
             ) else if (!p.tag.isNullOrBlank()) Text(
                 com.nuvio.app.readmode.heroTag(p.tag), color = MugiGlassCards.gold, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            if (film > 0.5f) Spacer(Modifier.weight(1f))
-            val size = if (film > 0.5f) 22 else mugiTitleSize(p.title) + (if (wide) 5 else 0) - if (tight) 5 else 0
+            val size = if (playing) 22 else mugiTitleSize(p.title) + (if (wide) 8 else 3) - if (tight) 6 else 0
             Text(
                 p.title, color = Color.White, fontSize = size.sp, lineHeight = (size * 1.07f).sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp,
-                maxLines = if (film > 0.5f) 1 else if (size <= 26 && !tight) 3 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
+                maxLines = if (playing) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp),
             )
             val details = (listOfNotNull(p.rating?.let { "★ $it" }) + p.meta.orEmpty().split(" • ", "  ·  ", " · ").map { it.trim() }.filter { it.isNotEmpty() } + listOfNotNull(p.audio)).distinct()
-            if (film <= 0.5f && details.isNotEmpty()) Text(
-                details.joinToString("  ·  "), color = Color(0xFFE9E3F2), fontSize = 13.5.sp, lineHeight = 18.sp, maxLines = if (tight) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp),
+            if (!playing && details.isNotEmpty()) Text(
+                details.joinToString("  ·  "), color = Color(0xFFF1ECF8), fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
             )
-            if (film <= 0.5f) Spacer(Modifier.weight(1f)) else Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(if (tight || playing) 4.dp else 9.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(
                     Modifier.height(42.dp).clip(RoundedCornerShape(21.dp)).background(Color.White).clickable(role = Role.Button, onClickLabel = "Play ${p.title}", onClick = p.onPlay).padding(start = 18.dp, end = 21.dp),
@@ -326,29 +334,6 @@ private fun PopularPage(p: FenrirHeroPage, next: List<FenrirHeroPage>, film: Flo
     }
 }
 
-/** One standing poster: turned a little, a light edge, and its reflection on the glass. */
-@Composable
-private fun Poster(p: FenrirHeroPage, width: Dp, height: Dp, x: Dp, y: Dp, light: Float) {
-    val art = p.poster ?: p.image
-    val round = RoundedCornerShape(12.dp)
-    Box(
-        Modifier.offset(x = x, y = y).width(width).height(height + 22.dp)
-            .graphicsLayer { rotationY = -13f; cameraDistance = 14f * density; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) },
-    ) {
-        Box(Modifier.fillMaxWidth().height(height).graphicsLayer { shadowElevation = 14.dp.toPx(); shape = round; clip = true }.background(Color(0xFF241A38)).border(1.dp, MugiGlass.PosterEdge, round)) {
-            if (!art.isNullOrBlank()) AsyncImage(model = art, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            if (light < 1f) Box(Modifier.fillMaxSize().background(Color(0xFF120A20).copy(alpha = 1f - light)))
-        }
-        if (!art.isNullOrBlank()) AsyncImage(
-            model = art, contentDescription = null, contentScale = ContentScale.Crop, alignment = BiasAlignment(0f, 1f),
-            modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().height(20.dp)
-                .graphicsLayer { scaleY = -1f; alpha = 0.32f * light; compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent { drawContent(); drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)), blendMode = BlendMode.DstIn) }
-                .clip(RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp)),
-        )
-    }
-}
-
 // ---------------------------------------------------------------------------- Continue watching
 
 /** Continue watching on glass: the name, what's left and how far you are, on the picture itself. */
@@ -364,8 +349,10 @@ internal fun MugiGlassResume(title: String, entries: List<ResumeUi>, thumbnail: 
         LazyRow(contentPadding = PaddingValues(horizontal = MugiGlassCards.inner), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(entries, key = { it.id }) { item ->
                 val shape = RoundedCornerShape(15.dp)
+                // one on its own fills the card
+                val size = if (entries.size == 1) Modifier.widthIn(max = 420.dp).fillParentMaxWidth().height(150.dp) else Modifier.width(222.dp).height(126.dp)
                 Box(
-                    Modifier.width(222.dp).height(126.dp).clip(shape).background(Color(0xFF241A38)).border(1.dp, MugiGlass.PosterEdge, shape)
+                    size.clip(shape).background(Color(0xFF241A38)).border(1.dp, MugiGlass.PosterEdge, shape)
                         .combinedClickable(onClickLabel = "Resume ${item.title}", onLongClickLabel = "More for ${item.title}", onLongClick = { onMenu(item.id) }, onClick = { onResume(item.id) }),
                 ) {
                     thumbnail(item)

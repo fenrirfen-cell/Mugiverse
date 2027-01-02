@@ -30,6 +30,28 @@ object MugiWatch {
     fun filterHero(items: List<MetaPreview>, kind: WatchKind): List<MetaPreview> =
         items.filter { matches(it.type, kind) }
 
+    /** How many titles the big card goes through. */
+    const val FEATURED = 8
+
+    /** Up to [each] movies and up to [each] shows, in the order they came (unit-tested). */
+    fun enoughOfEach(items: List<MetaPreview>, each: Int): List<MetaPreview> {
+        var movies = 0; var shows = 0
+        return items.filter { if (isMovie(it.type)) ++movies <= each else ++shows <= each }
+    }
+
+    /**
+     * The big card's titles on this tab. When the lists picked for it have too few of this kind, the first titles of the
+     * page's own rows fill it up, one row after the other (unit-tested). Empty when the big card is switched off.
+     */
+    fun featured(items: List<MetaPreview>, sections: List<HomeCatalogSection>, kind: WatchKind): List<MetaPreview> {
+        if (items.isEmpty()) return emptyList()
+        val own = filterHero(items, kind)
+        if (own.size >= FEATURED) return own.take(FEATURED)
+        val rows = sections.map { s -> s.items.filter { matches(it.type, kind) && !(it.banner ?: it.poster).isNullOrBlank() } }.filter { it.isNotEmpty() }
+        val more = (0 until (rows.maxOfOrNull { it.size } ?: 0)).asSequence().flatMap { n -> rows.asSequence().mapNotNull { it.getOrNull(n) } }
+        return (own.asSequence() + more).distinctBy { "${it.type}:${it.id}" }.take(FEATURED).toList()
+    }
+
     /** The row with only this kind's titles, or null when none are left. */
     fun filterSection(section: HomeCatalogSection, kind: WatchKind): HomeCatalogSection? {
         val kept = section.items.filter { matches(it.type, kind) }
@@ -43,6 +65,26 @@ object MugiWatch {
             matches(it.parentMetaType, kind) &&
                 com.nuvio.app.voyage.watchModeOf(it.parentMetaId, it.parentMetaType) == com.nuvio.app.voyage.VoyageMode.WATCH
         }
+
+    /**
+     * Continue watching on Movies and TV Shows: everything you're in the middle of there, this tab's own first (owner,
+     * Jan 2: with only this tab's kind it looked as if Trakt's list was gone). Unit-tested.
+     */
+    fun resumeHere(items: List<ContinueWatchingItem>, kind: WatchKind): List<ContinueWatchingItem> {
+        val other = if (kind == WatchKind.MOVIES) WatchKind.TV_SHOWS else WatchKind.MOVIES
+        return filterResume(items, kind) + filterResume(items, other)
+    }
+
+    /** What's left in words. Trakt only knows how much of it you've seen, not how long it is (unit-tested). */
+    internal fun left(durationMs: Long, positionMs: Long, fraction: Float, upNext: Boolean): String {
+        val leftMs = (durationMs - positionMs).coerceAtLeast(0)
+        return when {
+            durationMs <= 0 && upNext -> "Up next"
+            durationMs <= 0 -> (fraction * 100).toInt().let { if (it in 1..99) "$it% watched" else "" }
+            leftMs >= 3_600_000 -> "${leftMs / 3_600_000}h ${(leftMs % 3_600_000) / 60_000}m left"
+            else -> "${(leftMs / 60_000).coerceAtLeast(1)} min left"
+        }
+    }
 }
 
 /** Continue Watching as separate rope-framed cards with the sailing progress line. */
@@ -59,12 +101,7 @@ fun MugiContinueWatching(
     val byId = items.associateBy { "${it.parentMetaId}:${it.videoId}" }
     val entries = items.map { item ->
         val fraction = (item.resumeProgressFraction ?: item.progressFraction).takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
-        val leftMs = if (item.durationMs > 0) (item.durationMs - item.resumePositionMs).coerceAtLeast(0) else 0L
-        val left = when {
-            item.durationMs <= 0 -> if (item.isNextUp) "Up next" else ""
-            leftMs >= 3_600_000 -> "${leftMs / 3_600_000}h ${(leftMs % 3_600_000) / 60_000}m left"
-            else -> "${(leftMs / 60_000).coerceAtLeast(1)} min left"
-        }
+        val left = MugiWatch.left(item.durationMs, item.resumePositionMs, fraction, item.isNextUp)
         val ep = if (item.seasonNumber != null && item.episodeNumber != null) "S${item.seasonNumber} E${item.episodeNumber}" else null
         ResumeUi(
             id = "${item.parentMetaId}:${item.videoId}",

@@ -42,4 +42,23 @@ class InAppYouTubeExtractorSingleUrlTest {
         assertNull(extractor.extractSingleUrl("   "))
         assertNull(TrailerPlaybackResolver.resolveSingleUrlFromYouTubeUrl(""))
     }
+
+    private fun video(client: String, height: Int) =
+        StreamCandidate(client = client, priority = 0, url = "$client-$height", score = height.toDouble(), hasN = false, height = height, fps = 30, ext = "mp4")
+
+    @Test
+    fun `a small picture from the usual client loses to a sharp one`() {
+        assertEquals("ios-1080", extractor.pickSharpVideo(listOf(video("visionos", 360), video("ios", 1080)), "visionos")?.url)
+        assertEquals("visionos-720", extractor.pickSharpVideo(listOf(video("visionos", 720), video("ios", 1080)), "visionos")?.url)
+        assertEquals("visionos-1440", extractor.pickSharpVideo(listOf(video("visionos", 2160), video("visionos", 1440)), "visionos")?.url)
+        assertNull(extractor.pickSharpVideo(emptyList(), "visionos"))
+    }
+
+    @Test
+    fun `the playlist wins when the files are small`() {
+        kotlin.test.assertTrue(extractor.manifestIsSharper(1080, 360, 360))
+        kotlin.test.assertTrue(extractor.manifestIsSharper(1080, 0, 360))
+        kotlin.test.assertFalse(extractor.manifestIsSharper(1080, 1080, 360))
+        kotlin.test.assertFalse(extractor.manifestIsSharper(360, 360, 360))
+    }
 }

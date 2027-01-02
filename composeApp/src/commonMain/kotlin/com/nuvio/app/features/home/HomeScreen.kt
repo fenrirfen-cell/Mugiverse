@@ -184,7 +184,6 @@ fun HomeScreen(
     }
     val homeUiState = filteredHome.state
     androidx.compose.runtime.SideEffect { RepeatRows.report("home", filteredHome.hidden) }
-    HomeHeroMetaLoadEffect(homeUiState.heroItems)
     val homeSettingsUiState by remember {
         HomeCatalogSettingsRepository.snapshot()
         HomeCatalogSettingsRepository.uiState
@@ -606,14 +605,16 @@ fun HomeScreen(
         }
     }
     val cwShown = remember(continueWatchingItems, mugiHome, mugiKind, mugiAniIds, mugiDramaIds) {
-        if (mugiHome) com.nuvio.app.mugi.MugiWatch.filterResume(continueWatchingItems, mugiKind) else continueWatchingItems
+        if (mugiHome) com.nuvio.app.mugi.MugiWatch.resumeHere(continueWatchingItems, mugiKind) else continueWatchingItems
     }
     val upcomingShown = remember(upcomingItems, mugiHome, mugiKind, mugiAniIds, mugiDramaIds) {
         if (mugiHome) com.nuvio.app.mugi.MugiWatch.filterResume(upcomingItems, mugiKind) else upcomingItems
     }
-    val heroShown = remember(homeUiState.heroItems, mugiHome, mugiKind) {
-        if (mugiHome) com.nuvio.app.mugi.MugiWatch.filterHero(homeUiState.heroItems, mugiKind) else homeUiState.heroItems
+    val heroShown = remember(homeUiState.heroItems, homeUiState.sections, mugiHome, mugiKind) {
+        if (mugiHome) com.nuvio.app.mugi.MugiWatch.featured(homeUiState.heroItems, homeUiState.sections, mugiKind)
+        else homeUiState.heroItems.take(com.nuvio.app.mugi.MugiWatch.FEATURED)
     }
+    HomeHeroMetaLoadEffect(heroShown)
 
     ScreenActivityEffect(activeProfileId, continueWatchingItems.isNotEmpty(), hasUserScrolledContinueWatching) { active ->
         if (!active) return@ScreenActivityEffect

@@ -31,6 +31,12 @@ object MugiTrailerPreview {
     internal fun allowed(on: Boolean, onMobileData: Boolean, metered: Boolean, reduceMotion: Boolean, supported: Boolean): Boolean =
         on && supported && !reduceMotion && (onMobileData || !metered)
 
+    /** Old uploads in a small size only when there's nothing better (unit-tested). */
+    internal fun sharp(all: List<com.nuvio.app.features.details.MetaTrailer>) = all.filter { (it.size ?: 0) >= 720 }.ifEmpty { all }
+
+    /** Smaller than this it's a blur on the big card: the picture of the show stays instead. 0 is unknown (unit-tested). */
+    internal fun tooSmall(height: Int): Boolean = height in 1 until 480
+
     /** Titles looked up since the app started that had no trailer (or whose trailer didn't play). */
     internal val none = HashSet<String>()
 }
@@ -74,9 +80,9 @@ internal fun rememberMugiTrailer(key: String?, play: Boolean): MugiTrailerState 
         delay(MugiTrailerPreview.WAIT_MS)
         state.looking = true
         try {
-            val trailer = selectHeroTrailer(TmdbMetadataService.trailersFor(key.substringAfter(':'), key.substringBefore(':')))
+            val trailer = selectHeroTrailer(MugiTrailerPreview.sharp(TmdbMetadataService.trailersFor(key.substringAfter(':'), key.substringBefore(':'))))
             val found = trailer?.let { TrailerPlaybackResolver.resolveFromYouTubeUrl(it.youtubePlaybackUrl()) }
-            if (found == null || found.videoUrl.isBlank()) { MugiTrailerPreview.none += key; state.done = true }
+            if (found == null || found.videoUrl.isBlank() || MugiTrailerPreview.tooSmall(found.height)) { MugiTrailerPreview.none += key; state.done = true }
             else { state.source = found; state.playing = true }
         } catch (e: CancellationException) {
             throw e

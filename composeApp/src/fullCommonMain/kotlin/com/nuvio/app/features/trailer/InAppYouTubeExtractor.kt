@@ -15,6 +15,8 @@ internal const val TRAILER_REQUEST_TIMEOUT_MS = 20_000L
 
 private const val EXTRACTOR_TIMEOUT_MS = 30_000L
 private const val PREFERRED_SEPARATE_CLIENT = "visionos"
+private const val SHARP_HEIGHT = 720
+private const val MAX_HEIGHT = 1440
 
 private val VIDEO_ID_REGEX = Regex("^[a-zA-Z0-9_-]{11}$")
 private val API_KEY_REGEX = Regex("\"INNERTUBE_API_KEY\":\"([^\"]+)\"")
@@ -315,7 +317,13 @@ class InAppYouTubeExtractor {
         if (singleUrl) {
             return singleUrlSource(bestManifest, bestProgressive)
         }
-        val bestVideo = pickBestForClient(adaptiveVideo, PREFERRED_SEPARATE_CLIENT)
+        val bestVideo = pickSharpVideo(adaptiveVideo, PREFERRED_SEPARATE_CLIENT)
+        if (bestManifest != null && manifestIsSharper(bestManifest.height, bestVideo?.height ?: 0, bestProgressive?.height ?: 0)) {
+            selectSingleUrlManifest(bestManifest)?.let {
+                log.i { "Trailer $videoId: playlist, ${bestManifest.height}p" }
+                return TrailerPlaybackSource(videoUrl = it, height = bestManifest.height)
+            }
+        }
         val bestAudio = pickBestForClient(adaptiveAudio, PREFERRED_SEPARATE_CLIENT)
 
         return TrailerExtractionPlatform.buildPlaybackSource(
@@ -323,7 +331,11 @@ class InAppYouTubeExtractor {
             bestProgressive = bestProgressive,
             bestVideo = bestVideo,
             bestAudio = bestAudio,
-        )
+        )?.let { source ->
+            val height = if (bestVideo != null && source.audioUrl != null) bestVideo.height else maxOf(bestManifest?.height ?: 0, bestProgressive?.height ?: 0)
+            log.i { "Trailer $videoId: ${height}p" }
+            source.copy(height = height)
+        }
     }
 
     private suspend fun singleUrlSource(
@@ -564,6 +576,21 @@ class InAppYouTubeExtractor {
                 .thenBy { it.priority },
         )
     }
+
+    /**
+     * The sharpest picture up to [MAX_HEIGHT] lines from the client whose links work best, or from any other client when
+     * that one only has a small picture (blurry on the big card).
+     */
+    internal fun pickSharpVideo(items: List<StreamCandidate>, clientKey: String): StreamCandidate? {
+        val fits = items.filter { it.height <= MAX_HEIGHT }.ifEmpty { items }
+        val usual = pickBestForClient(fits, clientKey) ?: return null
+        if (usual.height >= SHARP_HEIGHT) return usual
+        return sortCandidates(fits).firstOrNull()?.takeIf { it.height > usual.height } ?: usual
+    }
+
+    /** The playlist has sound and every size, so it wins when the separate files are small. */
+    internal fun manifestIsSharper(manifest: Int, video: Int, progressive: Int): Boolean =
+        video < SHARP_HEIGHT && manifest > maxOf(video, progressive)
 
     private fun pickBestForClient(items: List<StreamCandidate>, clientKey: String): StreamCandidate? {
         val sameClient = items.filter { it.client == clientKey }
