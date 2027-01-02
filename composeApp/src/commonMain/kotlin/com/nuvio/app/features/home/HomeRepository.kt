@@ -238,6 +238,9 @@ object HomeRepository {
         )
     }
 
+    /** One list on its own, for an add-on's own page. */
+    internal suspend fun sectionOf(definition: HomeCatalogDefinition, forceRefresh: Boolean): HomeCatalogSection = definition.toSection(forceRefresh)
+
     private suspend fun HomeCatalogDefinition.toSection(forceRefresh: Boolean): HomeCatalogSection {
         serverConnectionId?.let { connectionId -> return toServerSection(connectionId) }
         CustomPosterUrlRepository.ensureLoaded()

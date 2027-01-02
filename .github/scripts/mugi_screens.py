@@ -4559,11 +4559,13 @@ def watch96_checks(f):
             if PKG not in adb("shell dumpsys window | grep mCurrentFocus"): adb(f"shell monkey -p {PKG} -c android.intent.category.LAUNCHER 1"); time.sleep(12); continue
             for t in ("No thanks", "Not now", "Skip"): tap_text(t, exact=True)
             if "Where to?" in s or ("Watch" in s and "Worlds" not in s): tap_text("Watch", exact=True); time.sleep(2); tap_text("Open", exact=True)
-            else: island("Worlds"); time.sleep(3); shot(f, f"w00_worlds_{_}"); tap_text("Watch", exact=True); time.sleep(2); tap_text("Open", exact=True)
+            else: island("Worlds"); time.sleep(3); shot(f, f"w00_worlds_{_}"); (any(t == "Watch" and 0 < x < w for t, d, x, y in nodes()) or adb(f"shell input swipe {int(w*0.25)} {int(h*0.4)} {int(w*0.8)} {int(h*0.4)} 300") and None); time.sleep(2); shot(f, f"w00_worlds_{_}b"); tap_text("Watch", exact=True); time.sleep(2); tap_text("Open", exact=True)
             time.sleep(12)
     time.sleep(14); shot(f, "w01_home"); s = said()
     ok("Popular now" in s, "the big card is there"); ok("Stremio" in s, "the Stremio pill is there"); ok("Continue watching" in s, "Continue watching shows without scrolling (only with something to continue)")
     for k in range(5): time.sleep(3); shot(f, f"w02_trailer_{k}")
+    hat = [(x, y) for t, d, x, y in nodes() if (d or "").startswith("Menu") and y < h * 0.25]
+    if hat: adb(f"shell input tap {hat[0][0]} {hat[0][1]}"); time.sleep(3); shot(f, "w02_menu"); back()
     ok(tap_d("Stremio", top=0.35), "the pill opens"); shot(f, "w03_open"); s = said()
     ok("Next sources" in s, "there's an arrow for the next ones")
     tap_d("Next sources", top=0.35); shot(f, "w04_next")
@@ -4579,6 +4581,7 @@ def watch96_checks(f):
     scroll(-3000); scroll(-3000); tap_text("Movies", exact=True); time.sleep(8)
     for k in range(5): scroll(700); shot(f, f"w12_down_{k}")
     adb(f"shell settings put system font_scale 1.3"); time.sleep(5); home(); time.sleep(4); shot(f, "w13_big_letters"); adb("shell settings put system font_scale 1.0")
+    print("TRAILER", adb("logcat -d | grep MugiTrailer | tail -30"), flush=True)
     crash = adb("logcat -b crash -d"); ok("FATAL" not in crash, "nothing crashed"); print("CRASH", crash[-5000:], flush=True)
 
 

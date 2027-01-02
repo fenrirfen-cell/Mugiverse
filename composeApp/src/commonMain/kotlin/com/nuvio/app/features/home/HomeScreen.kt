@@ -174,9 +174,11 @@ fun HomeScreen(
     // one add-on picked from the Stremio pill: only its own rows
     val onlyAddon = com.nuvio.app.mugi.MugiStremioHome.picked.collectAsStateWithLifecycle().value?.takeIf { com.nuvio.app.mugi.MugiGlassCards.on() }
     val glass = com.nuvio.app.mugi.MugiGlassCards.on()
+    val onlyPage by com.nuvio.app.mugi.MugiStremioHome.page.collectAsStateWithLifecycle()
+    LaunchedEffect(onlyAddon) { onlyAddon?.let { com.nuvio.app.mugi.MugiStremioHome.open(it) } }
     val repeatsPage = remember(onlyAddon) { RowRepeats.Page() }
-    val filteredHome = remember(rawHomeUiState, aniDramaAvailable, keepAniDramaRowsOnHome, pinnedRows, hideRepeats, shownAnyway, onlyAddon) {
-        val base = com.nuvio.app.features.anidrama.AniDramaRows.filterHome(com.nuvio.app.mugi.MugiStremioHome.only(rawHomeUiState, onlyAddon), aniDramaAvailable, keepAniDramaRowsOnHome)
+    val filteredHome = remember(rawHomeUiState, aniDramaAvailable, keepAniDramaRowsOnHome, pinnedRows, hideRepeats, shownAnyway, onlyAddon, onlyPage) {
+        val base = com.nuvio.app.features.anidrama.AniDramaRows.filterHome(com.nuvio.app.mugi.MugiStremioHome.only(rawHomeUiState, onlyAddon, onlyPage), aniDramaAvailable, keepAniDramaRowsOnHome)
         if (com.nuvio.app.readmode.ReadModeBridge.isAvailable && hideRepeats) com.nuvio.app.readmode.FenrirHomeFilter.apply(base, pinnedRows + shownAnyway.keys, repeatsPage)
         else com.nuvio.app.readmode.FenrirHomeFilter.Filtered(base, emptyList())
     }
@@ -946,8 +948,9 @@ fun HomeScreen(
     val sectionsMap = remember(homeUiState.sections) {
         homeUiState.sections.associateBy(HomeCatalogSection::key)
     }
-    val enabledHomeItems = remember(homeSettingsUiState.items) {
-        homeSettingsUiState.items.filter { it.enabled }
+    val enabledHomeItems = remember(homeSettingsUiState.items, onlyAddon, homeUiState.sections.takeIf { onlyAddon != null }) {
+        if (onlyAddon != null) homeUiState.sections.map { HomeCatalogSettingsItem(key = it.key, defaultTitle = it.title, addonName = it.addonName) }
+        else homeSettingsUiState.items.filter { it.enabled }
     }
     val keyedEnabledHomeItems = remember(enabledHomeItems) {
         enabledHomeItems.withDuplicateSafeLazyKeys(HomeCatalogSettingsItem::key)
@@ -1174,6 +1177,7 @@ fun HomeScreen(
                     // CloudStream source's rows when one is picked.
                     NetworkStatusRepository.requestRefresh(force = true)
                     HomeRepository.refresh(AddonRepository.uiState.value.addons.enabledAddons(), force = true)
+                    onlyAddon?.let { com.nuvio.app.mugi.MugiStremioHome.open(it, force = true) }
                     val sourceId = fenrirSourceId
                     if (sourceId != null) {
                         com.nuvio.app.readmode.FenrirSourceHome.load(sourceId, force = true)
@@ -1221,6 +1225,8 @@ fun HomeScreen(
                 .then(if (com.nuvio.app.mugi.mugiOn()) Modifier.nestedScroll(com.nuvio.app.readmode.MugiHeaderScroll.innerConnection) else Modifier),
             background = if (mugiPage) Color.Transparent else null,
             carefulToTop = false,
+            // the glass cards bring their own space
+            itemGap = if (glass) 0.dp else null,
             horizontalPadding = 0.dp,
             // With a CloudStream source picked, the mode-bar spacer already leaves room for the top
             // bar, so no extra top padding: the source pill sits right under FENRIR WATCH.

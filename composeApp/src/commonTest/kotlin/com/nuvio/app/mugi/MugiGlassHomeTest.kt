@@ -37,11 +37,14 @@ class MugiGlassHomeTest {
             target = CatalogTarget.Addon(manifestUrl = url, contentType = type, catalogId = id),
             items = listOf(MetaPreview(id = id, type = type, name = id, poster = "p")),
         )
-        val all = HomeUiState(sections = listOf(row("a", "1", "movie"), row("b", "2", "movie"), row("a", "3", "series")))
-        val one = MugiStremioHome.only(all, "a")
+        val all = HomeUiState(sections = listOf(row("b", "2", "movie")))
+        val one = MugiStremioHome.only(all, "a", MugiStremioHome.Page("a", loading = false, sections = listOf(row("a", "1", "movie"), row("a", "3", "series"))))
         assertEquals(listOf("a:1", "a:3"), one.sections.map { it.key })
         assertEquals(listOf("1", "3"), one.heroItems.map { it.id })
-        assertEquals(all, MugiStremioHome.only(all, null))
+        assertEquals(all, MugiStremioHome.only(all, null, null))
+        // another add-on's page is still there for a moment: nothing of it shows
+        val late = MugiStremioHome.only(all, "a", MugiStremioHome.Page("b", loading = false, sections = all.sections))
+        assertTrue(late.isLoading && late.sections.isEmpty())
     }
 
     @Test

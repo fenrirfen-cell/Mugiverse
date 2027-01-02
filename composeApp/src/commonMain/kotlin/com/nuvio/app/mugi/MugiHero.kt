@@ -28,6 +28,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
@@ -89,7 +90,7 @@ fun MugiHeroBackdropLayer() {
 private fun Backdrop(hero: MugiHeroBackdrop.Shown) {
     val page = MugiModern.Background
     Box(Modifier.fillMaxSize()) {
-        Pictures(hero, soft = true, Modifier.fillMaxSize().graphicsLayer { alpha = 0.8f })
+        Pictures(hero, soft = true, Modifier.fillMaxSize().graphicsLayer { alpha = 0.8f }.blur(56.dp))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to page.copy(alpha = 0.5f), 0.35f to page.copy(alpha = 0.44f), 0.75f to page.copy(alpha = 0.62f), 1f to page.copy(alpha = 0.8f))))
     }
 }
@@ -103,7 +104,7 @@ private fun Pictures(hero: MugiHeroBackdrop.Shown, soft: Boolean, modifier: Modi
         hero.images.forEachIndexed { i, url ->
             if (i !in near || url.isNullOrBlank()) return@forEachIndexed
             AsyncImage(
-                model = remember(url, soft) { ImageRequest.Builder(context).data(url).apply { if (soft) size(32, 18) }.build() },
+                model = remember(url, soft) { ImageRequest.Builder(context).data(url).apply { if (soft) { size(12, 8); precision(coil3.size.Precision.EXACT) } }.build() },
                 contentDescription = null,
                 contentScale = if (soft) ContentScale.FillBounds else ContentScale.Crop,
                 // keep faces (usually in the upper middle of a backdrop)

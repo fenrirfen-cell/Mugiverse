@@ -1024,12 +1024,14 @@ private fun OverviewColumn(
     LaunchedEffect(region) { kotlinx.coroutines.delay(4_000); waited = true }
     val ready = ownReady || waited || !hideRepeats
     val onlyAddon = com.nuvio.app.mugi.MugiStremioHome.picked.collectAsStateWithLifecycle().value?.takeIf { com.nuvio.app.mugi.MugiGlassCards.on() }
+    val onlyPage by com.nuvio.app.mugi.MugiStremioHome.page.collectAsStateWithLifecycle()
+    LaunchedEffect(onlyAddon) { onlyAddon?.let { com.nuvio.app.mugi.MugiStremioHome.open(it) } }
     val page = remember(region, onlyAddon) { RowRepeats.Page() }
     val split = remember(homeState.sections, homeState.isLoading, region, own, pinned, hideRepeats, shownAnyway, ready, onlyAddon) {
         if (hideRepeats && ready && onlyAddon == null) AniDramaRows.splitFor(page, homeState.isLoading, region, homeState.sections, own, pinned + shownAnyway.keys) else null
     }
-    val addonSections = remember(split, homeState.sections, region, ready, onlyAddon) {
-        if (onlyAddon != null) AniDramaRows.sectionsFor(region, homeState.sections).filter { com.nuvio.app.mugi.MugiStremioHome.urlOf(it) == onlyAddon }
+    val addonSections = remember(split, homeState.sections, region, ready, onlyAddon, onlyPage) {
+        if (onlyAddon != null) AniDramaRows.sectionsFor(region, onlyPage?.takeIf { it.url == onlyAddon }?.sections.orEmpty())
         else if (!ready) emptyList() else split?.kept ?: AniDramaRows.sectionsFor(region, homeState.sections)
     }
     val repeats = remember(split) { split?.hiddenRows().orEmpty() }
@@ -1085,7 +1087,7 @@ private fun OverviewColumn(
         if (onlyAddon == null) {
             if (because != null) item(key = "because-$region") { because() }
             shelves()
-        } else if (addonSections.isEmpty() && !homeState.isLoading) item(key = "only-empty") { com.nuvio.app.mugi.MugiNothingHere() }
+        } else if (addonSections.isEmpty() && onlyPage?.let { it.url == onlyAddon && !it.loading } == true) item(key = "only-empty") { com.nuvio.app.mugi.MugiNothingHere() }
         if (addonSections.isNotEmpty()) {
             if (onlyAddon == null) item(key = "addons-title") {
                 Text(

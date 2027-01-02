@@ -84,6 +84,8 @@ fun NuvioScreen(
     background: androidx.compose.ui.graphics.Color? = null,
     /** Return to top only after scrolling up: most pages have switches or buttons where it sits. */
     carefulToTop: Boolean = true,
+    /** Space between the items; null is the usual one. */
+    itemGap: Dp? = null,
     content: LazyListScope.() -> Unit,
 ) {
     com.nuvio.app.mugi.ReturnToTop(listState, careful = carefulToTop)
@@ -100,7 +102,7 @@ fun NuvioScreen(
             end = horizontalPadding,
             bottom = nuvioSafeBottomPadding(tokens.spacing.screenBottom),
         ).withVerticalBar(),
-        verticalArrangement = Arrangement.spacedBy(tokens.spacing.listGap),
+        verticalArrangement = Arrangement.spacedBy(itemGap ?: tokens.spacing.listGap),
         content = content,
     )
 }

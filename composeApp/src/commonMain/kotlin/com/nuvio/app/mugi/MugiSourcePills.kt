@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.nuvio.app.features.addons.AddonRepository
+import com.nuvio.app.features.addons.ManagedAddon
 import com.nuvio.app.features.anidrama.AniDramaRegion
 import com.nuvio.app.features.anidrama.AniDramaRows
 import com.nuvio.app.features.catalog.CatalogTarget
@@ -73,6 +74,7 @@ import com.nuvio.app.features.home.HomeCatalogSection
 import com.nuvio.app.features.home.HomeRepository
 import com.nuvio.app.features.home.HomeUiState
 import com.nuvio.app.features.home.MetaPreview
+import com.nuvio.app.features.home.buildHomeCatalogDefinitions
 import com.nuvio.app.readmode.FenrirPluginHost
 import com.nuvio.app.readmode.FenrirPlugins
 import com.nuvio.app.readmode.FenrirSourceFlags
@@ -81,10 +83,19 @@ import com.nuvio.app.readmode.FenrirSourceHome
 import com.nuvio.app.readmode.FenrirSourceSections
 import com.nuvio.app.readmode.FenrirSourcesHub
 import com.nuvio.app.voyage.VoyageBridge
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.app_aniyomi
 import nuvio.composeapp.generated.resources.app_cloudstream
@@ -105,25 +116,66 @@ object MugiStremioHome {
     private val _picked = MutableStateFlow<String?>(null)
     val picked: StateFlow<String?> = _picked.asStateFlow()
 
+    /** The picked add-on's own page: every list it has, also the ones that are off on Home. */
+    data class Page(val url: String, val loading: Boolean, val sections: List<HomeCatalogSection>)
+    private val _page = MutableStateFlow<Page?>(null)
+    val page: StateFlow<Page?> = _page.asStateFlow()
+    private val kept = HashMap<String, List<HomeCatalogSection>>()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var job: Job? = null
+
     fun load() { _picked.value = VoyageBridge.load(KEY)?.takeIf { it.isNotBlank() } }
 
     fun pick(manifestUrl: String?) {
         if (_picked.value == manifestUrl) return
         _picked.value = manifestUrl
         VoyageBridge.save(KEY, manifestUrl.orEmpty())
+        if (manifestUrl != null) open(manifestUrl)
     }
 
-    internal fun urlOf(section: HomeCatalogSection): String? = (section.target as? CatalogTarget.Addon)?.manifestUrl
+    /** Loads the page; the lists from last time show until the new ones are in. */
+    fun open(manifestUrl: String, force: Boolean = false) {
+        if (!force && _page.value?.url == manifestUrl) return
+        job?.cancel()
+        _page.value = Page(manifestUrl, loading = true, sections = kept[manifestUrl].orEmpty())
+        job = scope.launch {
+            // right after the app starts the add-on itself may still be loading
+            val addon = withTimeoutOrNull(20_000) {
+                AddonRepository.uiState.mapNotNull { s -> s.addons.firstOrNull { it.manifestUrl == manifestUrl && it.isActive } }.first()
+            }
+            val rows = ArrayList<HomeCatalogSection>()
+            addon?.let { buildHomeCatalogDefinitions(listOf(it)) }.orEmpty().take(40).chunked(4).forEach { few ->
+                rows += few.map { d -> async { runCatching { HomeRepository.sectionOf(d, force) }.getOrNull() } }.awaitAll().filterNotNull().filter { it.items.isNotEmpty() }
+                // one after another, so what you're looking at doesn't move
+                if (rows.size > _page.value?.sections.orEmpty().size) _page.value = Page(manifestUrl, loading = true, sections = rows.toList())
+            }
+            if (rows.isNotEmpty()) kept[manifestUrl] = rows
+            _page.value = Page(manifestUrl, loading = false, sections = rows.ifEmpty { kept[manifestUrl].orEmpty() })
+        }
+    }
 
-    /** Only [manifestUrl]'s rows, with the big card from its own titles (unit-tested). */
-    fun only(state: HomeUiState, manifestUrl: String?): HomeUiState {
+    /** Home with only this add-on's lists, and the big card from its own titles (unit-tested). */
+    fun only(state: HomeUiState, manifestUrl: String?, page: Page?): HomeUiState {
         if (manifestUrl == null) return state
-        val rows = state.sections.filter { urlOf(it) == manifestUrl }
+        val rows = page?.takeIf { it.url == manifestUrl }?.sections.orEmpty()
         // a few of each kind, so Movies and TV Shows both have a card
         val titles = rows.flatMap { it.items }.filter { !it.poster.isNullOrBlank() || !it.banner.isNullOrBlank() }.distinctBy { "${it.type}:${it.id}" }
         fun lead(list: List<MetaPreview>) = (list.filter { !it.banner.isNullOrBlank() } + list).distinct().take(6)
         val (movies, shows) = titles.partition { MugiWatch.matches(it.type, WatchKind.MOVIES) }
-        return state.copy(sections = rows, heroItems = lead(movies) + lead(shows))
+        return state.copy(isLoading = page == null || page.url != manifestUrl || page.loading, sections = rows, heroItems = lead(movies) + lead(shows))
+    }
+
+    /** Whether [addon] has a list for [category]; told from the lists' names, so nothing is loaded for it. */
+    internal fun has(addon: ManagedAddon, category: MugiAether.Category, region: AniDramaRegion): Boolean = addon.manifest?.catalogs.orEmpty().any { c ->
+        if (c.extra.any { it.isRequired }) return@any false
+        val at = AniDramaRows.regionOf(
+            HomeCatalogSection(key = "", title = c.name, subtitle = "", addonName = addon.manifest?.name.orEmpty(), target = CatalogTarget.Addon(addon.manifestUrl, c.type, c.id), items = emptyList()),
+        )
+        when (category) {
+            MugiAether.Category.MOVIES -> at == null && MugiWatch.matches(c.type, WatchKind.MOVIES)
+            MugiAether.Category.TV -> at == null && !MugiWatch.matches(c.type, WatchKind.MOVIES)
+            else -> at == region
+        }
     }
 }
 
@@ -171,16 +223,12 @@ private fun sourcesOf(kind: MugiSourceKind, category: MugiAether.Category): List
     val anime = category == MugiAether.Category.ANIME || category == MugiAether.Category.DRAMA
     if (kind == MugiSourceKind.STREMIO) {
         val addons by AddonRepository.uiState.collectAsStateWithLifecycle()
-        val home by HomeRepository.uiState.collectAsStateWithLifecycle()
         val region by MugiAniState.region.collectAsStateWithLifecycle()
-        return remember(addons, home.sections, category, region, times) {
-            // only the ones that have something for this tab
-            val urls = when {
-                anime -> AniDramaRows.sectionsFor(AniDramaRegion.entries.getOrElse(region) { AniDramaRegion.Anime }, home.sections)
-                else -> home.sections.filter { AniDramaRows.regionOf(it) == null && MugiWatch.filterSection(it, if (category == MugiAether.Category.TV) WatchKind.TV_SHOWS else WatchKind.MOVIES) != null }
-            }.mapNotNullTo(HashSet()) { MugiStremioHome.urlOf(it) }
+        return remember(addons, category, region, times) {
+            val at = AniDramaRegion.entries.getOrElse(region) { AniDramaRegion.Anime }
             MugiSourcePills.order(
-                addons.addons.filter { it.isActive && it.manifestUrl in urls }.map { a ->
+                // only the ones that have something for this tab, also when their lists are off on Home
+                addons.addons.filter { it.isActive && MugiStremioHome.has(it, category, at) }.map { a ->
                     MugiPillSource(a.manifestUrl, a.displayTitle, a.manifest?.logoUrl, kind, a.errorMessage?.let { Color(RED) }, a.errorMessage?.let { "not answering" })
                 },
                 times,
@@ -326,12 +374,12 @@ private fun Pills(category: MugiAether.Category, source: String?, onHome: () -> 
 private fun ClosedPills(kinds: List<MugiSourceKind>, now: MugiPillSource?) {
     val all = (kinds + listOfNotNull(now?.kind)).distinct().sortedBy { it.ordinal }
     if (all.isEmpty()) {
-        Box(Modifier.fillMaxHeight().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = "Add sources") { FenrirSourcesHub.openAdd() }, contentAlignment = Alignment.Center) {
-            PillShape(false) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.fillMaxHeight().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = "Add sources") { FenrirSourcesHub.openAdd() }, contentAlignment = Alignment.Center) { PillShape(false) {
                 Icon(Icons.Rounded.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
                 Spacer(Modifier.width(5.dp))
                 Text("Add sources", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            }
+            } }
         }
         return
     }
