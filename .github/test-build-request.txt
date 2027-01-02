@@ -1,3 +1,3 @@
-50174673459
-test-visual-r762
-Category row: no empty gap before the star button, the visible tabs share the room evenly. Includes r761.
+53291453902
+test-watch-r1132
+Watch makeover, first part: new Home, source pills, small menu behind the icon, trailers on the big card, three starter add-ons for new accounts. Based on beta 95. Show page, Search and My List still have the old look.
