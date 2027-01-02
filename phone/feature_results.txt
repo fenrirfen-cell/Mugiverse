@@ -1,0 +1,6 @@
+PASS new81: search in the Library
+FAIL new81: a book opens
+FAIL new81: the novel's preview
+PASS new81: a manga with pages
+PASS new81: arrows
+PASS new81: a page big
