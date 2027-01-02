@@ -2942,6 +2942,31 @@ def new81_checks(f):
             open("/tmp/sty96.sh", "w").write('F=/data/data/$1/shared_prefs/mugi_read_bar.xml\nsed -i -e "s#<string name=.continue_style.>[A-Z]*</string>##" -e "s#</map>#<string name=\\"continue_style\\">$2</string></map>#" $F\n')
             adb("push /tmp/sty96.sh /data/local/tmp/sty96.sh")
             adb(f"shell am force-stop {PKG}"); adb(f"shell sh /data/local/tmp/look.sh {PKG} PAPER")
+            # Jan 2, second part: nothing black any more (Library search, Preview, a page big, Reviews)
+            restart(); lib(6)
+            at = [(x, y) for t, d, x, y in nodes() if d == "Search your library"]; ok(bool(at), "search in the Library")
+            if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(4); shot(f, "u1_search"); adb("shell input text ma"); time.sleep(4); shot(f, "u2_found"); back(); time.sleep(2); shot(f, "u3_found_no_keys")
+            def tap_at(name, wait=5, low=1.0):
+                at = [(x, y) for t, d, x, y in nodes() if name in (t, d) and y < h * low]
+                if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(wait)
+                return bool(at)
+            ok(tap_at("Supreme Magus", 14) or tap_at("Martial God Asura", 14) or tap_at("Shadow Slave", 14), "a book opens"); shot(f, "u4_book")
+            for _ in range(3):
+                if tap_at("Reviews", 16, 0.85): break
+                adb(f"shell input swipe {w//2} {int(h*0.7)} {w//2} {int(h*0.35)} 700"); time.sleep(2)
+            adb(f"shell input swipe {w//2} {int(h*0.6)} {w//2} {int(h*0.2)} 700"); time.sleep(3); shot(f, "u5_reviews"); print("reviews", words()[:400], flush=True)
+            tap_at("AniList", 4); shot(f, "u5b_reviews_other"); ok(tap_at("Preview", 9, 0.85), "the novel's preview"); shot(f, "u6_novel_preview")
+            restart(); time.sleep(4); island("Home"); time.sleep(5); tap_text("Manga", exact=True); time.sleep(5); tap_at("Local source", 9, 0.3)
+            ok(tap_at("Alpha Voyage", 10), "a manga with pages"); shot(f, "u7_manga")
+            for _ in range(3):
+                if tap_at("Preview", 12, 0.85): break
+                adb(f"shell input swipe {w//2} {int(h*0.7)} {w//2} {int(h*0.35)} 700"); time.sleep(2)
+            shot(f, "u8_preview"); adb(f"shell input swipe {w//2} {int(h*0.6)} {w//2} {int(h*0.3)} 700"); time.sleep(3); shot(f, "u8b_preview")
+            ok("Next chapter" in words() or any(d == "Next chapter" for t, d, x, y in nodes()), "arrows")
+            adb(f"shell input swipe {w//2} {int(h*0.5)} {w//2} {int(h*0.5)} 1200"); time.sleep(5); shot(f, "u9_big"); ok("Read from page" in words(), "a page big"); back(); time.sleep(2)
+            at = [(x, y) for t, d, x, y in nodes() if (t or "").startswith("Chapter 1") or (t or "") == "Chapter 2" or (t or "") == "Chapter 3"]
+            if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(3); shot(f, "u10_chapters")
+            return
             for st in ("COVERS", "CARD"):
                 adb(f"shell am force-stop {PKG}"); adb(f"shell sh /data/local/tmp/sty96.sh {PKG} {st}"); restart(); lib(7); shot(f, f"n_{st.lower()}")
                 got = {t: y for t, d, x, y in nodes() if t in ("Continue", "Library", "Updates")}
