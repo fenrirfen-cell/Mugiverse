@@ -58,4 +58,12 @@ class MugiGlassHomeTest {
         assertTrue(mugiTitleSize("Dune") > mugiTitleSize("The Lord of the Rings"))
         assertTrue(mugiTitleSize("The Lord of the Rings") > mugiTitleSize("The Lord of the Rings: The Return of the King"))
     }
+
+    @Test
+    fun starterAddonsOnlyForNewPeople() {
+        assertTrue(MugiStarterAddons.wanted(due = true, addons = 0, plugins = 0))
+        assertFalse(MugiStarterAddons.wanted(due = false, addons = 0, plugins = 0))
+        assertFalse(MugiStarterAddons.wanted(due = true, addons = 1, plugins = 0))
+        assertFalse(MugiStarterAddons.wanted(due = true, addons = 0, plugins = 2))
+    }
 }

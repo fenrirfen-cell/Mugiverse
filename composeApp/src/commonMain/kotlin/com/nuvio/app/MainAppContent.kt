@@ -343,6 +343,8 @@ internal fun MainAppContent(
             state.activeProfile ?: state.profiles.firstOrNull()
         }
         val activeProfileIndex by ProfileRepository.state.collectMappedAsState { it.activeProfile?.profileIndex }
+        // a brand-new account starts with three add-ons
+        LaunchedEffect(activeProfileIndex) { if (ownsAppRuntime && activeProfileIndex != null) com.nuvio.app.mugi.MugiStarterAddons.addIfNew() }
     val playerSettingsUiState by remember {
         PlayerSettingsRepository.ensureLoaded()
         PlayerSettingsRepository.uiState

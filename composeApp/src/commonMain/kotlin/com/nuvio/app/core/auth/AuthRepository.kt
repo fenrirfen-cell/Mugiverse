@@ -144,6 +144,7 @@ object AuthRepository {
         _error.value = null
         val userId = Uuid.random().toString()
         AuthStorage.saveAnonymousUserId(userId)
+        com.nuvio.app.mugi.MugiStarterAddons.newAccount()
         _state.value = AuthState.Authenticated(
             userId = userId,
             email = null,
@@ -153,12 +154,15 @@ object AuthRepository {
 
     suspend fun signUpWithEmail(email: String, password: String): Result<Unit> = runCatching {
         _error.value = null
+        // before: the sign-up itself opens the app
+        com.nuvio.app.mugi.MugiStarterAddons.newAccount()
         SupabaseProvider.client.auth.signUpWith(Email) {
             this.email = email
             this.password = password
         }
         Unit
     }.onFailure { e ->
+        com.nuvio.app.mugi.MugiStarterAddons.knownAccount()
         log.e(e) { "Email sign-up failed" }
         _error.value = e.safeAuthErrorDescription()
             ?: getString(Res.string.auth_sign_up_failed)
@@ -166,6 +170,7 @@ object AuthRepository {
 
     suspend fun signInWithEmail(email: String, password: String): Result<Unit> = runCatching {
         _error.value = null
+        com.nuvio.app.mugi.MugiStarterAddons.knownAccount()
         SupabaseProvider.client.auth.signInWith(Email) {
             this.email = email
             this.password = password

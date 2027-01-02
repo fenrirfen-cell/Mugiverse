@@ -4550,11 +4550,17 @@ def watch96_checks(f):
         adb("shell wm size 1248x1718"); adb("shell wm density 480"); time.sleep(4)
     w, h = size()
     adb(f"shell monkey -p {PKG} -c android.intent.category.LAUNCHER 1"); time.sleep(22)
-    for _ in range(4):
+    for _ in range(7):
         s = said()
         if "Who's watching?" in s: tap_text("Continue", exact=True) or adb(f"shell input tap {w//2} {int(h*0.86)}"); time.sleep(12)
         elif "Movies" in s and "TV Shows" in s: break
-        else: shot(f, "w00_where"); tap_text("Watch", "Watching", exact=True) or back(); time.sleep(6)
+        else:  # the saved phone was left on the reading side: over by Worlds
+            shot(f, f"w00_where_{_}")
+            if PKG not in adb("shell dumpsys window | grep mCurrentFocus"): adb(f"shell monkey -p {PKG} -c android.intent.category.LAUNCHER 1"); time.sleep(12); continue
+            for t in ("No thanks", "Not now", "Skip"): tap_text(t, exact=True)
+            if "Where to?" in s or ("Watch" in s and "Worlds" not in s): tap_text("Watch", exact=True); time.sleep(2); tap_text("Open", exact=True)
+            else: island("Worlds"); time.sleep(3); shot(f, f"w00_worlds_{_}"); tap_text("Watch", exact=True); time.sleep(2); tap_text("Open", exact=True)
+            time.sleep(12)
     time.sleep(14); shot(f, "w01_home"); s = said()
     ok("Popular now" in s, "the big card is there"); ok("Stremio" in s, "the Stremio pill is there"); ok("Continue watching" in s, "Continue watching shows without scrolling (only with something to continue)")
     for k in range(5): time.sleep(3); shot(f, f"w02_trailer_{k}")

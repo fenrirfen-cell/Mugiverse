@@ -91,7 +91,8 @@ object FenrirSourceHome {
     fun select(sourceId: String?) {
         _selected.value = sourceId
         persist?.invoke(sourceId)
-        if (sourceId != null) load(sourceId)
+        // one source at a time: a picked Stremio add-on gives way
+        if (sourceId != null) { com.nuvio.app.mugi.MugiStremioHome.pick(null); load(sourceId) }
     }
 
     /** Loads [sourceId]'s rows; shows the last ones straight away while refreshing. */

@@ -673,7 +673,7 @@ internal fun MainTabsDestination(
                                     onAll = { from ->
                                         com.nuvio.app.mugi.MugiSourcePills.open.value = null
                                         if (from == com.nuvio.app.mugi.MugiSourceKind.STREMIO) com.nuvio.app.readmode.FenrirSourcesHub.go(com.nuvio.app.readmode.FenrirSourcesHub.Screen.Stremio)
-                                        else { com.nuvio.app.readmode.HatPickerMemory.sourcesOpen.value = true; aetherSources = true }
+                                        else aetherSources = true
                                     },
                                 )
                                 androidx.compose.foundation.layout.Spacer(Modifier.height(com.nuvio.app.mugi.MugiAether.tabsGap))

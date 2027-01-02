@@ -151,7 +151,9 @@ fun FenrirWordmarkSourceButton(
             )
         }
     }
-    if (open) {
+    // Modern (owner, Jan 2): the pills hold the sources, so the icon opens a small menu of its own
+    if (open && com.nuvio.app.mugi.MugiAether.on && com.nuvio.app.mugi.mugiOnNow()) com.nuvio.app.mugi.MugiLogoMenu { open = false }
+    else if (open) {
         FenrirSourcePickerPanel(
             selected = selected,
             section = section,
@@ -417,9 +419,6 @@ private fun FenrirSourcePickerPanel(
                 var ayQuery by remember { mutableStateOf("") }
                 var csShowHidden by remember { mutableStateOf(false) }
                 var ayShowHidden by remember { mutableStateOf(false) }
-                // starts closed and remembers your last choice while the app runs (owner report Dec 18: it always came open)
-                var sourcesOpen by HatPickerMemory.sourcesOpen
-                var browseFromOpen by remember { mutableStateOf(false) }
                 LazyColumn(Modifier.weight(1f, fill = false)) {
                     if (sheet) {
                         // design handoff p.6, in this order: Home · Sources (expandable, Aniyomi / CloudStream, check on
@@ -431,14 +430,10 @@ private fun FenrirSourcePickerPanel(
                             noPlugins = noPlugins,
                             ayEntries = ayEntries,
                             csEntries = csEntries,
-                            sourcesOpen = sourcesOpen,
-                            onToggleSources = { sourcesOpen = !sourcesOpen },
                             ayQuery = ayQuery,
                             onAyQuery = { ayQuery = it },
                             csQuery = csQuery,
                             onCsQuery = { csQuery = it },
-                            browseFromOpen = browseFromOpen,
-                            onToggleBrowseFrom = { browseFromOpen = !browseFromOpen },
                         )
                     } else {
                     // Fenrir: For you lives here (it left the bottom bar)
@@ -800,33 +795,13 @@ private fun androidx.compose.foundation.lazy.LazyListScope.hatSheetItems(
     noPlugins: Boolean,
     ayEntries: List<PickerEntry>,
     csEntries: List<PickerEntry>,
-    sourcesOpen: Boolean,
-    onToggleSources: () -> Unit,
     ayQuery: String,
     onAyQuery: (String) -> Unit,
     csQuery: String,
     onCsQuery: (String) -> Unit,
-    browseFromOpen: Boolean,
-    onToggleBrowseFrom: () -> Unit,
 ) {
-    // Home: the default Cinema feed; never waits for an extension
-    item(key = "hat-home") {
-        HatRow(Icons.Rounded.Home, "Home", "Default Cinema feed", onClick = { onPick(null) }, divider = true)
-    }
-    item(key = "hat-sources") {
-        val pc = LocalPickerColors.current
-        HatRow(
-            null, "Sources", null, onClick = onToggleSources, big = true,
-            end = {
-                Icon(
-                    if (sourcesOpen) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                    contentDescription = if (sourcesOpen) "Collapse sources" else "Expand sources",
-                    tint = pc.secondary,
-                )
-            },
-        )
-    }
-    if (sourcesOpen) {
+    // (owner, Jan 2) only the sources: the house is under the tabs, and the rest is behind the MugiVerse icon
+    run {
         if (noPlugins || (ayEntries.isEmpty() && csEntries.isEmpty())) {
             item(key = "hat-sources-empty") {
                 Text(
@@ -838,47 +813,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.hatSheetItems(
         }
         hatSourceGroup("ay", "Aniyomi", ayEntries, selected, ayQuery, onAyQuery, onPick, FenrirPlugins.aniyomi)
         hatSourceGroup("cs", "CloudStream", csEntries, selected, csQuery, onCsQuery, onPick, FenrirPlugins.cloudStream)
-    }
-    item(key = "hat-browse-from") {
-        val pc = LocalPickerColors.current
-        val cat by com.nuvio.app.mugi.MugiBrowseFrom.category.collectAsStateWithLifecycle()
-        HatRow(
-            Icons.Rounded.Layers, "Browse from", "AniList · MAL · TMDB · Simkl", onClick = onToggleBrowseFrom, divider = !browseFromOpen,
-        )
-    }
-    if (browseFromOpen) {
-        item(key = "hat-bf-list") {
-            // only the providers that support the category on screen; MAL / Simkl disabled ("Coming soon")
-            val cat by com.nuvio.app.mugi.MugiBrowseFrom.category.collectAsStateWithLifecycle()
-            val active = com.nuvio.app.mugi.MugiBrowseFrom.active(cat)
-            Column {
-                com.nuvio.app.mugi.MugiBrowseFrom.providersFor(cat).forEach { p ->
-                    Box(Modifier.graphicsLayer { alpha = if (p.available) 1f else 0.45f }) {
-                        HatRow(
-                            null, p.label,
-                            if (p.available) "Supplies ${cat.label} on Home and in Search" else "Coming soon",
-                            indent = true,
-                            onClick = {},
-                            end = { HatCheck(p == active) },
-                        )
-                    }
-                }
-            }
-        }
-    }
-    item(key = "hat-trackers") {
-        val n = com.nuvio.app.mugi.MugiTrackersRow.connectedCount()
-        HatRow(
-            Icons.Rounded.Link, "Trackers", if (n == 0) "None connected" else "$n connected",
-            onClick = { onDismiss(); com.nuvio.app.mugi.MugiTrackersRow.open() }, end = { HatChevron() }, divider = true,
-        )
-    }
-    // Owner (Dec 14): Assistant is its own row near the bottom, outside the Sources group
-    if (com.nuvio.app.readmode.ReadModeBridge.isAvailable) item(key = "hat-assistant") {
-        HatRow(
-            com.nuvio.app.mugi.MugiAether.AssistantIcon, "Assistant", "Ask about what to watch",
-            onClick = { onDismiss(); com.nuvio.app.assistant.AssistantController.show() }, end = { HatChevron() },
-        )
     }
 }
 
@@ -1383,10 +1317,7 @@ private fun SourceIcon(iconUrl: String?, letter: String?, size: androidx.compose
         if (letter == null) {
             Icon(Icons.Rounded.Home, contentDescription = null, tint = Color(0xFFD3D1C7), modifier = Modifier.size(size * 0.5f))
         } else {
-            Text(letter, color = Color(0xFFB4B2A9), fontSize = (size.value * 0.42f).sp, fontWeight = FontWeight.SemiBold)
-            if (!iconUrl.isNullOrBlank()) {
-                AsyncImage(model = iconUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            }
+            com.nuvio.app.mugi.MugiSourceLogo(iconUrl, letter, (size.value * 0.42f).sp, Color(0xFFB4B2A9))
         }
     }
 }
@@ -2079,10 +2010,4 @@ fun FenrirCloudStreamTag(parentMetaId: String, modifier: Modifier = Modifier) {
             .background(Color(0xE63A1F25))
             .padding(horizontal = 7.dp, vertical = 2.dp),
     )
-}
-
-
-/** The source picker's open/closed Sources group, kept between openings while the app runs (starts closed). */
-internal object HatPickerMemory {
-    val sourcesOpen = androidx.compose.runtime.mutableStateOf(false)
 }

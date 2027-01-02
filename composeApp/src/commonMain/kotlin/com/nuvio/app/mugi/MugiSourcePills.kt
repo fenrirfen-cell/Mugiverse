@@ -461,8 +461,7 @@ private fun KindArt(kind: MugiSourceKind, size: Dp) {
 private fun SourceArt(s: MugiPillSource, size: Dp) {
     Box(Modifier.size(size)) {
         Box(Modifier.fillMaxSize().clip(if (s.kind == MugiSourceKind.ANIYOMI) CircleShape else RoundedCornerShape(size * 0.3f)).background(Color(0xFF5A3F8C)), contentAlignment = Alignment.Center) {
-            Text(s.name.take(1).uppercase(), color = Color.White, fontSize = (size.value * 0.55f).sp, lineHeight = (size.value * 0.6f).sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-            if (!s.icon.isNullOrBlank()) AsyncImage(model = s.icon, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            MugiSourceLogo(s.icon, s.name.take(1).uppercase(), (size.value * 0.55f).sp, Color.White, FontWeight.ExtraBold)
         }
         if (s.trouble != null) Box(Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-3).dp).size(8.dp).clip(CircleShape).background(Color(0xFF3A2B52)).padding(1.dp).clip(CircleShape).background(s.trouble))
     }
