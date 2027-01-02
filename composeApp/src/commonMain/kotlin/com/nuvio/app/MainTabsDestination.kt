@@ -628,30 +628,55 @@ internal fun MainTabsDestination(
                                     .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + com.nuvio.app.mugi.MugiAether.environmentTop + com.nuvio.app.mugi.MugiHeaderSpace.extra.value),
                             ) {
                                 // (no Cinema | Library row: the island's Library button switches, design handoff p.2)
-                                Box(Modifier.fillMaxWidth().height(50.dp), contentAlignment = Alignment.Center) {
-                                    com.nuvio.app.mugi.MugiAether.CategorySelector(
-                                        selected = category,
-                                        onSelect = { c ->
-                                            when (c) {
-                                                com.nuvio.app.mugi.MugiAether.Category.MOVIES, com.nuvio.app.mugi.MugiAether.Category.TV -> {
-                                                    // Movies / TV Shows always means the Stremio add-on home again
-                                                    if (mugiSource != null) com.nuvio.app.readmode.FenrirSourceHome.select(null)
-                                                    com.nuvio.app.mugi.MugiWatch.kind.value =
-                                                        if (c == com.nuvio.app.mugi.MugiAether.Category.TV) com.nuvio.app.mugi.WatchKind.TV_SHOWS else com.nuvio.app.mugi.WatchKind.MOVIES
-                                                    if (selectedTab != AppScreenTab.Home) onTabSelected(AppScreenTab.Home)
-                                                }
-                                                com.nuvio.app.mugi.MugiAether.Category.ANIME -> {
-                                                    com.nuvio.app.mugi.MugiAniState.region.value = 0
-                                                    if (selectedTab != AppScreenTab.AniDrama && aniDramaAvailable) onTabSelected(AppScreenTab.AniDrama)
-                                                }
-                                                com.nuvio.app.mugi.MugiAether.Category.DRAMA -> {
-                                                    com.nuvio.app.mugi.MugiAniState.region.value = com.nuvio.app.mugi.MugiAniState.lastDrama
-                                                    if (selectedTab != AppScreenTab.AniDrama && aniDramaAvailable) onTabSelected(AppScreenTab.AniDrama)
-                                                }
-                                            }
-                                        },
-                                    )
+                                fun toAnime(drama: Boolean) {
+                                    com.nuvio.app.mugi.MugiAniState.region.value = if (drama) com.nuvio.app.mugi.MugiAniState.lastDrama else 0
+                                    if (selectedTab != AppScreenTab.AniDrama && aniDramaAvailable) onTabSelected(AppScreenTab.AniDrama)
                                 }
+                                val onAnime = category == com.nuvio.app.mugi.MugiAether.Category.ANIME || category == com.nuvio.app.mugi.MugiAether.Category.DRAMA
+                                com.nuvio.app.mugi.MugiTabsCard(
+                                    category = category,
+                                    onCategory = { c ->
+                                        when (c) {
+                                            com.nuvio.app.mugi.MugiAether.Category.MOVIES, com.nuvio.app.mugi.MugiAether.Category.TV -> {
+                                                // Movies / TV Shows always means the Stremio add-on home again
+                                                if (mugiSource != null) com.nuvio.app.readmode.FenrirSourceHome.select(null)
+                                                com.nuvio.app.mugi.MugiWatch.kind.value =
+                                                    if (c == com.nuvio.app.mugi.MugiAether.Category.TV) com.nuvio.app.mugi.WatchKind.TV_SHOWS else com.nuvio.app.mugi.WatchKind.MOVIES
+                                                if (selectedTab != AppScreenTab.Home) onTabSelected(AppScreenTab.Home)
+                                            }
+                                            com.nuvio.app.mugi.MugiAether.Category.ANIME -> toAnime(false)
+                                            com.nuvio.app.mugi.MugiAether.Category.DRAMA -> toAnime(true)
+                                        }
+                                    },
+                                    source = if (sourceOnHome) mugiSource else null,
+                                    // the house: this tab with everything together again
+                                    onHome = {
+                                        com.nuvio.app.mugi.MugiStremioHome.pick(null)
+                                        if (sourceOnHome) {
+                                            com.nuvio.app.readmode.FenrirSourceHome.select(null)
+                                            if (onAnime) toAnime(category == com.nuvio.app.mugi.MugiAether.Category.DRAMA)
+                                        }
+                                    },
+                                    onPick = { from, id ->
+                                        com.nuvio.app.mugi.MugiSourcePills.open.value = null
+                                        com.nuvio.app.mugi.MugiSourceUse.used(id)
+                                        if (from == com.nuvio.app.mugi.MugiSourceKind.STREMIO) {
+                                            com.nuvio.app.readmode.FenrirSourceHome.select(null)
+                                            com.nuvio.app.mugi.MugiStremioHome.pick(id)
+                                            if (onAnime) toAnime(category == com.nuvio.app.mugi.MugiAether.Category.DRAMA)
+                                        } else {
+                                            com.nuvio.app.mugi.MugiStremioHome.pick(null)
+                                            com.nuvio.app.readmode.FenrirSourceHome.select(id)
+                                            if (selectedTab != AppScreenTab.Home) onTabSelected(AppScreenTab.Home)
+                                        }
+                                    },
+                                    onAll = { from ->
+                                        com.nuvio.app.mugi.MugiSourcePills.open.value = null
+                                        if (from == com.nuvio.app.mugi.MugiSourceKind.STREMIO) com.nuvio.app.readmode.FenrirSourcesHub.go(com.nuvio.app.readmode.FenrirSourcesHub.Screen.Stremio)
+                                        else { com.nuvio.app.readmode.HatPickerMemory.sourcesOpen.value = true; aetherSources = true }
+                                    },
+                                )
+                                androidx.compose.foundation.layout.Spacer(Modifier.height(com.nuvio.app.mugi.MugiAether.tabsGap))
                                 // under the hero on pages that have one, here on the others
                                 val tools: @Composable (Boolean) -> Unit = { onPage ->
                                     com.nuvio.app.mugi.MugiAether.ToolsRow(
@@ -713,6 +738,7 @@ internal fun MainTabsDestination(
                                 ) {
                                     com.nuvio.app.mugi.MugiCatalogs.SlimBar(
                                         label = category.label,
+                                        onSourcePicked = { if (selectedTab != AppScreenTab.Home) onTabSelected(AppScreenTab.Home) },
                                         onCatalogs = if (showKind) ({ com.nuvio.app.mugi.MugiCatalogs.sheetOpen.value = true }) else null,
                                         parts = if (!showKind && showAniPicker) {
                                             val drama = category == com.nuvio.app.mugi.MugiAether.Category.DRAMA
@@ -765,7 +791,8 @@ internal fun MainTabsDestination(
                         }
                         // Modern: the picked source as a big page title under the header (owner Dec 17);
                         // Voyage keeps the small line beside the logo
-                        val sourceTitle = selectedTab == AppScreenTab.Home && mugiSource != null && com.nuvio.app.mugi.MugiAppStyle.modern
+                        // (owner, Jan 2: in Modern the source's own pill says where you are, so no big title over the page)
+                        val sourceTitle = false
                         androidx.compose.runtime.SideEffect { com.nuvio.app.readmode.MugiSourceTitleSpace.shown.value = sourceTitle }
                         if (sourceTitle) {
                             com.nuvio.app.readmode.MugiSourceTitle(
@@ -776,7 +803,7 @@ internal fun MainTabsDestination(
                                     .fillMaxWidth()
                                     .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 2.dp + 76.dp + com.nuvio.app.mugi.MugiHeaderSpace.extra.value),
                             )
-                        } else if (selectedTab == AppScreenTab.Home) {
+                        } else if (selectedTab == AppScreenTab.Home && !com.nuvio.app.mugi.MugiAppStyle.modern) {
                             com.nuvio.app.readmode.FenrirSourcePillOverlay(
                                 modifier = Modifier
                                     .align(Alignment.TopStart)

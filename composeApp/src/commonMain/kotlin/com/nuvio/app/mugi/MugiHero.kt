@@ -3,6 +3,7 @@ package com.nuvio.app.mugi
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -47,83 +48,49 @@ import com.nuvio.app.core.ui.LocalScreenActive
 import com.nuvio.app.readmode.MugiHeaderScroll
 
 /**
- * The picture at the top of Movies, TV, Anime, Asian Drama and plugin pages (owner-approved mockup, Dec 27: "it look
- * disconnected"). It has no edges: it goes up behind the header, fades into the page below, and leaves a little of its
- * color behind the first row. The page itself is cut off under the header, so the picture is drawn behind the page and
- * follows the hero's real place on it.
+ * The colors behind Movies, TV, Anime, Asian Drama and plugin pages, from the title on the big card. The page itself is
+ * cut off under the header, so they are drawn behind the page.
  */
 object MugiHeroBackdrop {
     /** [position]: the page of [images] in view, with the part of a swipe (1.4 = 40% on the way from 1 to 2). */
     class Shown(val images: List<String?>, val position: () -> Float)
 
     internal var shown by mutableStateOf<Shown?>(null)
-    /** Where the hero ends right now, and where it ends with the page at its top (px from the top of the window). */
-    internal var bottomPx by mutableFloatStateOf(0f)
-    internal var restPx by mutableFloatStateOf(0f)
 
     /** Pure (unit-tested): how strongly picture [i] shows at [position]. */
     internal fun strength(i: Int, position: Float): Float = (1f - kotlin.math.abs(position - i)).coerceIn(0f, 1f)
 }
 
-/** Put on the hero: its picture is drawn behind the page while this page is the one on screen. */
+/** Put on the hero: the page takes this title's colors, and keeps them when the hero itself scrolls out of sight. */
 @Composable
 fun Modifier.mugiHeroBackdrop(images: List<String?>, position: () -> Float): Modifier {
     val active = LocalScreenActive.current
     val mine = remember(images) { MugiHeroBackdrop.Shown(images, position) }
     DisposableEffect(mine, active) {
         if (active) MugiHeroBackdrop.shown = mine
-        onDispose { if (MugiHeroBackdrop.shown === mine) MugiHeroBackdrop.shown = null }
+        else if (MugiHeroBackdrop.shown === mine) MugiHeroBackdrop.shown = null
+        onDispose { }
     }
-    val bottom = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(active) {
-        if (active) snapshotFlow { bottom.floatValue to (MugiHeaderScroll.offsetPx == 0f) }.collect { (b, atTop) ->
-            if (b == 0f) return@collect
-            MugiHeroBackdrop.bottomPx = b
-            if (atTop || MugiHeroBackdrop.restPx == 0f) MugiHeroBackdrop.restPx = b
-        }
-    }
-    return this.onGloballyPositioned { bottom.floatValue = it.positionInWindow().y + it.size.height }
+    return this
 }
 
 /** Behind the page and the header, over the purple page. */
 @Composable
 fun MugiHeroBackdropLayer() {
-    // another tab or category: the old picture melts into the new one
-    Crossfade(MugiHeroBackdrop.shown, animationSpec = tween(280), label = "hero") { hero -> if (hero != null) Backdrop(hero) }
+    // another tab or category: the old colors melt into the new ones
+    Crossfade(MugiHeroBackdrop.shown, animationSpec = tween(420), label = "hero") { hero -> if (hero != null) Backdrop(hero) }
 }
 
+/**
+ * The featured show's colors over the whole page (owner, Jan 2: like the Reading side): a tiny copy of its picture
+ * stretched to the page, so nothing sharp shows, and dark enough everywhere for white words.
+ */
 @Composable
 private fun Backdrop(hero: MugiHeroBackdrop.Shown) {
-    val density = LocalDensity.current
-    val top = remember { mutableFloatStateOf(0f) }
-    val restPx = MugiHeroBackdrop.restPx - top.floatValue
-    if (restPx <= 0f) return
-    val rest = with(density) { restPx.toDp() }
-    val glow = rest + 170.dp
     val page = MugiModern.Background
-    Box(Modifier.fillMaxSize().onGloballyPositioned { top.floatValue = it.positionInWindow().y }) {
-        Box(Modifier.fillMaxWidth().height(glow).graphicsLayer { translationY = MugiHeroBackdrop.bottomPx - MugiHeroBackdrop.restPx }) {
-            // the picture's colors: a tiny copy stretched over everything, so nothing sharp shows behind the header or the
-            // buttons, and faces in the picture aren't zoomed in to fill the height
-            Pictures(hero, soft = true, Modifier.fillMaxWidth().height(glow).fade(0f to 0.85f, 0.55f * (rest / glow) to 0.7f, rest / glow to 0.34f, 1f to 0f))
-            // the picture itself, melting into those colors above and into the page below
-            // (it starts under the tabs, so nobody's face is behind them)
-            Pictures(hero, soft = false, Modifier.padding(top = rest * 0.2f).fillMaxWidth().height(rest * 0.8f).fade(0f to 0f, 0.2f to 1f, 0.52f to 1f, 0.76f to 0.45f, 0.96f to 0f))
-            // darker behind the clock, icons and tabs, and behind the words
-            Box(
-                Modifier.fillMaxWidth().height(rest).background(
-                    Brush.verticalGradient(
-                        0f to page.copy(alpha = 0.84f), 0.24f to page.copy(alpha = 0.68f), 0.42f to page.copy(alpha = 0.08f), 0.52f to page.copy(alpha = 0.14f),
-                        0.78f to page.copy(alpha = 0.5f), 1f to Color.Transparent,
-                    ),
-                ),
-            )
-            Box(
-                Modifier.fillMaxWidth().height(rest).fade(0.36f to 0f, 0.58f to 1f, 0.85f to 1f, 1f to 0f).background(
-                    Brush.horizontalGradient(0f to page.copy(alpha = 0.66f), 0.5f to page.copy(alpha = 0.3f), 0.85f to Color.Transparent),
-                ),
-            )
-        }
+    Box(Modifier.fillMaxSize()) {
+        Pictures(hero, soft = true, Modifier.fillMaxSize().graphicsLayer { alpha = 0.8f })
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to page.copy(alpha = 0.5f), 0.35f to page.copy(alpha = 0.44f), 0.75f to page.copy(alpha = 0.62f), 1f to page.copy(alpha = 0.8f))))
     }
 }
 
@@ -147,14 +114,6 @@ private fun Pictures(hero: MugiHeroBackdrop.Shown, soft: Boolean, modifier: Modi
         }
     }
 }
-
-/** Fades the content itself: how much of it is left at each height. */
-private fun Modifier.fade(vararg stops: Pair<Float, Float>): Modifier = this
-    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-    .drawWithContent {
-        drawContent()
-        drawRect(Brush.verticalGradient(*stops.map { (at, a) -> at to Color.Black.copy(alpha = a) }.toTypedArray()), blendMode = BlendMode.DstIn)
-    }
 
 /**
  * Calendar, Catalogs and the filters: under the picture, right above the rows they change (owner, Dec 27: the bar over
@@ -182,17 +141,17 @@ object MugiPageTools {
     @Composable
     fun OnPage(modifier: Modifier = Modifier) { Box(modifier.fillMaxWidth()) { content?.invoke() } }
 
-    private val fill = Color(0x26C9A7FF)
+    private val fill get() = MugiGlassCards.pill
 
     /** One soft button per part; [small] (the sliders) is a round one at the end. */
     @Composable
     internal fun Pills(parts: List<@Composable (Modifier) -> Unit>, small: (@Composable (Modifier) -> Unit)?) {
-        val shape = RoundedCornerShape(20.dp)
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        val shape = RoundedCornerShape(22.dp)
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 0.dp, bottom = 11.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             parts.forEach { part ->
-                Box((if (parts.size == 1) Modifier.width(150.dp) else Modifier.weight(1f)).height(40.dp).clip(shape).background(fill)) { part(Modifier.fillMaxSize()) }
+                Box((if (parts.size == 1) Modifier.width(150.dp) else Modifier.weight(1f)).height(44.dp).clip(shape).background(fill).border(1.dp, MugiGlassCards.pillEdge, shape)) { part(Modifier.fillMaxSize()) }
             }
-            if (small != null) Box(Modifier.size(40.dp).clip(CircleShape).background(fill)) { small(Modifier.fillMaxSize()) }
+            if (small != null) Box(Modifier.size(44.dp).clip(CircleShape).background(fill).border(1.dp, MugiGlassCards.pillEdge, CircleShape)) { small(Modifier.fillMaxSize()) }
         }
     }
 }

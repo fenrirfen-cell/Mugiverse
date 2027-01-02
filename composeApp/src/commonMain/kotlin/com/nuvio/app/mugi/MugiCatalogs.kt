@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.sp
 import com.nuvio.app.features.home.HomeCatalogSettingsItem
 import com.nuvio.app.features.home.HomeCatalogSettingsRepository
 import com.nuvio.app.features.home.RepeatRows
+import nuvio.composeapp.generated.resources.mugi_launcher_icon
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -115,6 +116,7 @@ object MugiCatalogs {
         label: String, onCatalogs: (() -> Unit)?, modifier: Modifier = Modifier,
         /** Anime / Asian Drama: the list menu and K / C / J or Sub / Dub, as in the full header (they were out of reach once you scrolled). */
         parts: List<@Composable (Modifier) -> Unit> = emptyList(),
+        onSourcePicked: () -> Unit = {},
     ) {
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         Box(
@@ -129,14 +131,20 @@ object MugiCatalogs {
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 6.dp)
                     .height(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MugiGlass.Smoke)
-                    .border(1.dp, MugiGlass.Edge, RoundedCornerShape(12.dp))
-                    .padding(start = 14.dp),
+                    .mugiGlassBody(22.dp)
+                    .padding(start = 3.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                // the icon opens its menu from here too
+                com.nuvio.app.readmode.FenrirWordmarkSourceButton(onPicked = onSourcePicked, label = { _ ->
+                    androidx.compose.foundation.Image(
+                        org.jetbrains.compose.resources.painterResource(nuvio.composeapp.generated.resources.Res.drawable.mugi_launcher_icon), contentDescription = "Menu",
+                        modifier = Modifier.size(36.dp).clip(androidx.compose.foundation.shape.CircleShape),
+                    )
+                })
+                Spacer(Modifier.width(10.dp))
                 Text(
-                    label, color = MugiModern.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                    label, color = MugiModern.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                 )
                 if (onCatalogs != null) CatalogsButton(onCatalogs, bordered = false)

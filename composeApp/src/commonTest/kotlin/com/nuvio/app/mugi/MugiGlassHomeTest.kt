@@ -1,0 +1,61 @@
+package com.nuvio.app.mugi
+
+import com.nuvio.app.features.catalog.CatalogTarget
+import com.nuvio.app.features.home.HomeCatalogSection
+import com.nuvio.app.features.home.HomeUiState
+import com.nuvio.app.features.home.MetaPreview
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class MugiGlassHomeTest {
+    private fun source(name: String, pin: Int = Int.MAX_VALUE) = MugiPillSource(name, name, null, MugiSourceKind.CLOUDSTREAM, null, null, pin)
+
+    @Test
+    fun pinnedThenMostUsedThenByName() {
+        val list = listOf(source("Zeta"), source("alpha"), source("Beta"), source("Pin", pin = 0))
+        assertEquals(listOf("Pin", "Zeta", "alpha", "Beta"), MugiSourcePills.order(list, mapOf("Zeta" to 4)).map { it.name })
+    }
+
+    @Test
+    fun threeOnTheSmallScreenMoreWhenOpened() {
+        assertEquals(3, MugiSourcePills.atOnce(296f))
+        assertEquals(5, MugiSourcePills.atOnce(700f))
+    }
+
+    @Test
+    fun savedUseIsReadBack() {
+        assertEquals(mapOf("Harbor" to 3, "ay:12" to 1), MugiSourceUse.read("3\tHarbor\nbroken\n1\tay:12\n"))
+        assertEquals(emptyMap(), MugiSourceUse.read(null))
+    }
+
+    @Test
+    fun oneAddonShowsOnlyItsRows() {
+        fun row(url: String, id: String, type: String) = HomeCatalogSection(
+            key = "$url:$id", title = id, subtitle = "", addonName = url,
+            target = CatalogTarget.Addon(manifestUrl = url, contentType = type, catalogId = id),
+            items = listOf(MetaPreview(id = id, type = type, name = id, poster = "p")),
+        )
+        val all = HomeUiState(sections = listOf(row("a", "1", "movie"), row("b", "2", "movie"), row("a", "3", "series")))
+        val one = MugiStremioHome.only(all, "a")
+        assertEquals(listOf("a:1", "a:3"), one.sections.map { it.key })
+        assertEquals(listOf("1", "3"), one.heroItems.map { it.id })
+        assertEquals(all, MugiStremioHome.only(all, null))
+    }
+
+    @Test
+    fun trailersOnlyWhereAllowed() {
+        assertTrue(MugiTrailerPreview.allowed(on = true, onMobileData = false, metered = false, reduceMotion = false, supported = true))
+        assertFalse(MugiTrailerPreview.allowed(on = true, onMobileData = false, metered = true, reduceMotion = false, supported = true))
+        assertTrue(MugiTrailerPreview.allowed(on = true, onMobileData = true, metered = true, reduceMotion = false, supported = true))
+        assertFalse(MugiTrailerPreview.allowed(on = false, onMobileData = true, metered = false, reduceMotion = false, supported = true))
+        assertFalse(MugiTrailerPreview.allowed(on = true, onMobileData = true, metered = false, reduceMotion = true, supported = true))
+    }
+
+    @Test
+    fun longNamesGetSmallerLetters() {
+        assertTrue(mugiTitleSize("Dune") > mugiTitleSize("The Lord of the Rings"))
+        assertTrue(mugiTitleSize("The Lord of the Rings") > mugiTitleSize("The Lord of the Rings: The Return of the King"))
+    }
+}

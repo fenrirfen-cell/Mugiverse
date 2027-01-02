@@ -1023,12 +1023,14 @@ private fun OverviewColumn(
     var waited by remember(region) { mutableStateOf(false) }
     LaunchedEffect(region) { kotlinx.coroutines.delay(4_000); waited = true }
     val ready = ownReady || waited || !hideRepeats
-    val page = remember(region) { RowRepeats.Page() }
-    val split = remember(homeState.sections, homeState.isLoading, region, own, pinned, hideRepeats, shownAnyway, ready) {
-        if (hideRepeats && ready) AniDramaRows.splitFor(page, homeState.isLoading, region, homeState.sections, own, pinned + shownAnyway.keys) else null
+    val onlyAddon = com.nuvio.app.mugi.MugiStremioHome.picked.collectAsStateWithLifecycle().value?.takeIf { com.nuvio.app.mugi.MugiGlassCards.on() }
+    val page = remember(region, onlyAddon) { RowRepeats.Page() }
+    val split = remember(homeState.sections, homeState.isLoading, region, own, pinned, hideRepeats, shownAnyway, ready, onlyAddon) {
+        if (hideRepeats && ready && onlyAddon == null) AniDramaRows.splitFor(page, homeState.isLoading, region, homeState.sections, own, pinned + shownAnyway.keys) else null
     }
-    val addonSections = remember(split, homeState.sections, region, ready) {
-        if (!ready) emptyList() else split?.kept ?: AniDramaRows.sectionsFor(region, homeState.sections)
+    val addonSections = remember(split, homeState.sections, region, ready, onlyAddon) {
+        if (onlyAddon != null) AniDramaRows.sectionsFor(region, homeState.sections).filter { com.nuvio.app.mugi.MugiStremioHome.urlOf(it) == onlyAddon }
+        else if (!ready) emptyList() else split?.kept ?: AniDramaRows.sectionsFor(region, homeState.sections)
     }
     val repeats = remember(split) { split?.hiddenRows().orEmpty() }
     androidx.compose.runtime.SideEffect { RepeatRows.report("anidrama", repeats) }
@@ -1068,21 +1070,24 @@ private fun OverviewColumn(
             if (com.nuvio.app.mugi.mugiOn()) Modifier.nestedScroll(com.nuvio.app.readmode.MugiHeaderScroll.innerConnection) else Modifier,
         ),
         // Modern: the filters sit right under the category selector
-        contentPadding = PaddingValues(top = if (com.nuvio.app.mugi.MugiAppStyle.modern) 2.dp else 12.dp, bottom = nuvioSafeBottomPadding(24.dp)),
+        contentPadding = PaddingValues(top = if (com.nuvio.app.mugi.MugiGlassCards.on()) 0.dp else if (com.nuvio.app.mugi.MugiAppStyle.modern) 2.dp else 12.dp, bottom = nuvioSafeBottomPadding(24.dp)),
         // Modern: tighter rows (no big gaps around Spotlight; an empty Continue Watching adds little)
-        verticalArrangement = Arrangement.spacedBy(if (com.nuvio.app.mugi.MugiAppStyle.modern) 8.dp else 18.dp),
+        verticalArrangement = Arrangement.spacedBy(if (com.nuvio.app.mugi.MugiGlassCards.on()) 0.dp else if (com.nuvio.app.mugi.MugiAppStyle.modern) 8.dp else 18.dp),
     ) {
         // list-driven header: room for the full header at the top of the list
         item(key = "mugi-header-room") { com.nuvio.app.readmode.MugiListHeaderRoom() }
         // MugiVerse: the filters, then the Spotlight cards, then Continue Watching (this category's shows; hidden when empty)
         topHeader?.let { h -> item(key = "ani-filters") { h() } }
-        if (spotlight != null) item(key = "spotlight-$region") { spotlight() }
-        if (toolsOnPage) item(key = "mugi-tools") { com.nuvio.app.mugi.MugiPageTools.OnPage() }
+        // one add-on picked from the Stremio pill: only its own rows
+        if (onlyAddon == null && spotlight != null) item(key = "spotlight-$region") { spotlight() }
         item(key = "continue-$region") { AniDramaContinueRow(region) }
-        if (because != null) item(key = "because-$region") { because() }
-        shelves()
+        if (toolsOnPage) item(key = "mugi-tools") { com.nuvio.app.mugi.MugiPageTools.OnPage() }
+        if (onlyAddon == null) {
+            if (because != null) item(key = "because-$region") { because() }
+            shelves()
+        } else if (addonSections.isEmpty() && !homeState.isLoading) item(key = "only-empty") { com.nuvio.app.mugi.MugiNothingHere() }
         if (addonSections.isNotEmpty()) {
-            item(key = "addons-title") {
+            if (onlyAddon == null) item(key = "addons-title") {
                 Text(
                     text = "From your add-ons",
                     style = MaterialTheme.typography.labelLarge,
@@ -1094,12 +1099,15 @@ private fun OverviewColumn(
                 val row = remember(section, leads) {
                     leads?.let { l -> section.copy(items = l.order(section.key, section.title, section.items) { it.rowTitle() }) } ?: section
                 }
-                HomeCatalogRowSection(
-                    section = row,
-                    onViewAllClick = onCatalogClick?.let { open -> { open(section) } },
-                    onPosterClick = onPosterClick,
-                    onPosterLongClick = onPosterLongClick,
-                )
+                com.nuvio.app.mugi.MugiRowCard {
+                    HomeCatalogRowSection(
+                        section = row,
+                        sectionPadding = if (com.nuvio.app.mugi.MugiGlassCards.on()) com.nuvio.app.mugi.MugiGlassCards.inner else null,
+                        onViewAllClick = onCatalogClick?.let { open -> { open(section) } },
+                        onPosterClick = onPosterClick,
+                        onPosterLongClick = onPosterLongClick,
+                    )
+                }
             }
         }
         // only with add-on rows to talk about
@@ -1497,6 +1505,7 @@ private fun AniSpotlight(items: List<AniDramaItem>, tag: String, onItemClick: (A
             com.nuvio.app.readmode.FenrirHeroPage(
                 key = if (lookupId != null) "series:$lookupId" else "${meta.type}:${meta.id}",
                 image = item.backdrop ?: item.poster,
+                poster = item.poster,
                 logo = null,
                 title = item.title,
                 tag = "$tag #${i + 1}",

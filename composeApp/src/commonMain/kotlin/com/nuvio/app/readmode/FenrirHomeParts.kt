@@ -191,6 +191,8 @@ class FenrirHeroPage(
     val fill: Boolean = false,
     /** r736 (Asian Drama hero): year · genre and the rating on ONE line, so the footer is tighter. */
     val compactMeta: Boolean = false,
+    /** The upright poster, for the fan on the glass card (null: [image]). */
+    val poster: String? = null,
 )
 
 /**
@@ -199,8 +201,13 @@ class FenrirHeroPage(
  * Swipe or wait to move on.
  */
 @Composable
-fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, modifier: Modifier = Modifier) {
+fun FenrirBleedHero(pages: List<FenrirHeroPage>, height: Dp, topBarRoom: Dp, modifier: Modifier = Modifier, heading: String = "Popular now", onAll: (() -> Unit)? = null) {
     if (pages.isEmpty()) return
+    // Modern (owner, Jan 2): the featured titles on a glass card, on all four tabs and on a source's own page
+    if (com.nuvio.app.mugi.MugiGlassCards.on()) {
+        com.nuvio.app.mugi.MugiPopularCard(pages, modifier, heading, onAll)
+        return
+    }
     val currentPages = androidx.compose.runtime.rememberUpdatedState(pages)
     val heroMugi = com.nuvio.app.mugi.mugiOn()
     // Modern (Aether): the approved full-bleed layout (owner, Dec 14: "La Bola Negra" at 1:06 in 38713.mp4) on all

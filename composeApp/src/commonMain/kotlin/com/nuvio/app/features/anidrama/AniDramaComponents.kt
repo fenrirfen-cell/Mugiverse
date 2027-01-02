@@ -313,8 +313,10 @@ internal fun AniDramaShelf(
     val shown = androidx.compose.runtime.remember(now, leads) {
         leads?.order(title, title, now, keep = now.any { it.rank != null }) { com.nuvio.app.features.home.RowTitle(it.matchIds, it.title, it.year?.take(4)?.toIntOrNull(), null) } ?: now
     }
+    val edge = if (com.nuvio.app.mugi.MugiGlassCards.on()) com.nuvio.app.mugi.MugiGlassCards.inner else 16.dp
+    com.nuvio.app.mugi.MugiRowCard(top = 6.dp) {
     Column(modifier = modifier.fillMaxWidth()) {
-        if (com.nuvio.app.mugi.mugiOn()) com.nuvio.app.mugi.MugiRowHeader(title, null, 16.dp, onSeeAll) else Row(
+        if (com.nuvio.app.mugi.mugiOn()) com.nuvio.app.mugi.MugiRowHeader(title, null, edge, onSeeAll) else Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -338,10 +340,10 @@ internal fun AniDramaShelf(
         when {
             items.isNotEmpty() -> androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
                 // MugiVerse: three cards across on phones (wider screens keep a comfortable size and show more)
-                val mugiWidth = if (maxWidth < 600.dp) ((maxWidth - 32.dp - 20.dp) / 3).coerceIn(96.dp, 150.dp) else 150.dp
+                val mugiWidth = if (maxWidth < 600.dp) ((maxWidth - edge * 2 - 20.dp) / 3).coerceIn(96.dp, 150.dp) else 150.dp
                 val width = if (com.nuvio.app.mugi.mugiOn()) mugiWidth else tileWidth
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    contentPadding = PaddingValues(horizontal = edge),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(shown, key = { it.key }) { item ->
@@ -358,6 +360,7 @@ internal fun AniDramaShelf(
             loading -> AniDramaLoading(Modifier.fillMaxWidth().height(tileWidth * 1.5f))
             else -> AniDramaMessage("Nothing here right now.", Modifier.padding(horizontal = 16.dp))
         }
+    }
     }
 }
 

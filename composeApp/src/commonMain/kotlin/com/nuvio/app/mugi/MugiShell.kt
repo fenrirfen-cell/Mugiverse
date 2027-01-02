@@ -588,8 +588,8 @@ fun MugiModernHeader(mode: MugiMode, modifier: Modifier = Modifier, onSourcePick
     Row(
         Modifier
             .fillMaxWidth()
-            .height(76.dp)
-            .padding(horizontal = 12.dp, vertical = 4.dp),
+            .height(if (MugiAether.on) 56.dp else 76.dp)
+            .padding(horizontal = 12.dp, vertical = if (MugiAether.on) 2.dp else 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val narrow = false

@@ -1804,6 +1804,14 @@ private fun AppearanceMotionScreen(onBack: () -> Unit, bottom: androidx.compose.
                 MotionDivider()
                 MotionRow(androidx.compose.material.icons.Icons.Rounded.PlayCircleOutline, "Spotlight autoplay", "Spotlight moves to the next title every 8 seconds on Home", s.spotlightAutoplay) { set(s.copy(spotlightAutoplay = it)) }
                 MotionDivider()
+                if (com.nuvio.app.core.build.AppFeaturePolicy.heroTrailerPlaybackSupported) {
+                    MotionRow(androidx.compose.material.icons.Icons.Rounded.PlayCircleOutline, "Trailers on Home", "The trailer plays without sound on the big card after two seconds", s.trailerPreview) { set(s.copy(trailerPreview = it)) }
+                    MotionDivider()
+                    if (s.trailerPreview) {
+                        MotionRow(androidx.compose.material.icons.Icons.Rounded.PlayCircleOutline, "Trailers on mobile data", "Off: only on Wi-Fi", s.trailerOnMobileData) { set(s.copy(trailerOnMobileData = it)) }
+                        MotionDivider()
+                    }
+                }
                 MotionRow(androidx.compose.material.icons.Icons.Rounded.CalendarMonth, "Week starts on Sunday", "For the Read and Ani-Drama calendars (Monday when off)", s.weekStartsSunday) { set(s.copy(weekStartsSunday = it)) }
             }
         }

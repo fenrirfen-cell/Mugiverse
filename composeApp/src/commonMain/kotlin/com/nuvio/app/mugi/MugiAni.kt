@@ -130,6 +130,7 @@ private fun chipIcon(label: String): ImageVector = when (label.lowercase()) {
  */
 @Composable
 fun MugiRowHeader(title: String, subtitle: String?, horizontalPadding: androidx.compose.ui.unit.Dp, onSeeAll: (() -> Unit)?) {
+    if (MugiGlassCards.on()) { MugiCardTitle(title, Modifier.padding(horizontal = horizontalPadding), onAll = onSeeAll); return }
     // Ani-Drama rows: the name on a parchment scroll, "See all ›" in gold on the right
     Row(
         Modifier.fillMaxWidth().padding(start = (horizontalPadding - 6.dp).coerceAtLeast(0.dp), end = (horizontalPadding - 8.dp).coerceAtLeast(0.dp)),

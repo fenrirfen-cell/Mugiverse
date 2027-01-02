@@ -14,6 +14,7 @@ actual fun HeroTrailerPlayerSurface(
     onReady: () -> Unit,
     onEnded: () -> Unit,
     onError: () -> Unit,
+    onProgress: (Float) -> Unit,
 ) {
     LaunchedEffect(sourceUrl) {
         onError()

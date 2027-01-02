@@ -42,6 +42,7 @@ fun MugiResumeRail(art:MugiArt,mode:MugiMode,entries:List<ResumeUi>,
                    thumbnail:@Composable (ResumeUi)->Unit,onResume:(String)->Unit,onMenu:(String)->Unit,
                    title:String="Continue Watching", onSeeAll:(() -> Unit)? = null) {
     if(entries.isEmpty()) return
+    if (MugiGlassCards.on()) { MugiGlassResume(title, entries, thumbnail, onResume, onMenu, onSeeAll); return }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // Cards keep their size (16:9 thumbnail + text); wider screens show more of them instead of
         // stretching. Phone / Fold cover: one full card and a peek of the next.

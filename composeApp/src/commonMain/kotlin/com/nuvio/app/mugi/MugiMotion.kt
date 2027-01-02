@@ -39,6 +39,9 @@ data class MugiMotionSettings(
     val swipeHintShown: Int = 0,
     /** Settings → "Show the swipe tip": one explicit replay (doesn't touch the automatic budget). */
     val swipeHintReplay: Boolean = false,
+    /** The trailer plays on the big Home card after two seconds (Wi-Fi only unless the next one is on). */
+    val trailerPreview: Boolean = true,
+    val trailerOnMobileData: Boolean = false,
 )
 
 object MugiMotion {
@@ -51,6 +54,8 @@ object MugiMotion {
 
     /** Reads the saved choices (called once the app's storage is wired up). */
     fun load() {
+        MugiStremioHome.load()
+        MugiSourceUse.load()
         VoyageBridge.load(KEY)?.let { raw ->
             runCatching { json.decodeFromString(MugiMotionSettings.serializer(), raw) }.getOrNull()?.let { _settings.value = it }
         }

@@ -99,7 +99,10 @@ object MugiAether {
     val on: Boolean get() = MugiAppStyle.modern
 
     /** Where Cinema | Library starts under the logo row (was 84, then 80). */
-    val environmentTop = 72.dp
+    val environmentTop = 58.dp
+    /** The glass card with the tabs and the source pills, and the space under it. */
+    val tabsCard = 92.dp
+    val tabsGap = 8.dp
     /** Gap between Cinema | Library and the categories (was 8). */
     val categoryGap = 4.dp
     /** Calendar / Catalogs / Sources row: 50 high with 5 above and below (buttons 40, were 44). */
@@ -116,7 +119,8 @@ object MugiAether {
     // (0 while the page draws them under its hero)
     val extraHeight get() = if (MugiPageTools.onPage) 0.dp else toolsRowHeight - toolsRowPad
     /** modeBarHeight's share above Cinema | Library beyond the standard 70: environmentTop - 70 + toolsRowPad. */
-    val logoExtra = environmentTop - 70.dp + toolsRowPad
+    // (the tabs' own 50 dp are counted there already)
+    val logoExtra get() = environmentTop - 70.dp + (tabsCard - 50.dp) + tabsGap
 
     enum class Category(val label: String) { MOVIES("Movies"), TV("TV Shows"), ANIME("Anime"), DRAMA("Asian Drama") }
 

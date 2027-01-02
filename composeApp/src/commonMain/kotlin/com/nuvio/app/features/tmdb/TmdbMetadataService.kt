@@ -1310,6 +1310,18 @@ object TmdbMetadataService {
         return result
     }
 
+    /** Trailers of one title by its add-on id ("tt…", "tmdb:…"), for the preview on Home. Empty when there are none. */
+    suspend fun trailersFor(id: String, type: String): List<MetaTrailer> {
+        if (!id.startsWith("tt") && !id.startsWith("tmdb:")) return emptyList()
+        if (TmdbSettingsRepository.effectiveApiKey().isBlank()) return emptyList()
+        val mediaType = TmdbService.normalizeMediaType(type).takeIf { it == "movie" || it == "tv" } ?: return emptyList()
+        val tmdbId = TmdbService.ensureTmdbId(id, mediaType)?.toIntOrNull() ?: return emptyList()
+        val language = normalizeTmdbLanguage(TmdbSettingsRepository.snapshot().language)
+        // the title's own trailers are enough; the seasons (one request each) only when it has none
+        val own = fetchTmdbVideos(endpoint = "$mediaType/$tmdbId/videos", language = language).map { it.toMetaTrailer(seasonNumber = null, displayName = it.name) }
+        return own.ifEmpty { fetchTrailers(tmdbId, mediaType, language) }
+    }
+
     private suspend fun fetchTrailers(
         tmdbId: Int,
         mediaType: String,

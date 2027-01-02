@@ -1404,7 +1404,8 @@ fun LazyListScope.fenrirSourceHomeHeader(
     horizontalPadding: androidx.compose.ui.unit.Dp,
 ) {
     item(key = "fenrir_source_header", contentType = "fenrir_source_header") {
-        Spacer(Modifier.fillMaxWidth().height(4.dp))
+        if (com.nuvio.app.mugi.MugiGlassCards.on()) com.nuvio.app.mugi.MugiSourceBar(source?.name ?: sourceId.removePrefix("ay:"), sourceId)
+        else Spacer(Modifier.fillMaxWidth().height(4.dp))
     }
 }
 
@@ -1516,7 +1517,7 @@ fun LazyListScope.fenrirSourceHomeHero(state: FenrirSourceHomeState, source: Fen
             }
         }
         val h = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
-        FenrirBleedHero(pages = pages, height = (h * 0.50f).coerceIn(340.dp, 480.dp), topBarRoom = modeBarContentRoom())
+        FenrirBleedHero(pages = pages, height = (h * 0.50f).coerceIn(340.dp, 480.dp), topBarRoom = modeBarContentRoom(), heading = "Featured", onAll = { FenrirSourceHomeUi.seeAll.value = row })
     }
 }
 
@@ -1573,18 +1574,20 @@ fun LazyListScope.fenrirSourceHomeItems(
                 item(key = "fenrir_source_top10_${top.title}", contentType = "fenrir_top10") {
                     // numbered, so it keeps its order; the rows below make way for it
                     remember(top, leads) { leads?.order("top10", "Top 10 today", top.items, keep = true) { FenrirSourceHome.rowTitle(it) } }
-                    FenrirTop10Row(
-                        title = "Top 10 today",
-                        subtitle = listOfNotNull(top.title, source?.name).joinToString(" · "),
-                        entries = top.items.take(10).map { FenrirTopEntry(it.hit.key, it.hit.title, it.hit.poster) { openItem(it) } },
-                        horizontalPadding = horizontalPadding,
-                    )
+                    com.nuvio.app.mugi.MugiRowCard {
+                        FenrirTop10Row(
+                            title = "Top 10 today",
+                            subtitle = listOfNotNull(top.title, source?.name).joinToString(" · "),
+                            entries = top.items.take(10).map { FenrirTopEntry(it.hit.key, it.hit.title, it.hit.poster) { openItem(it) } },
+                            horizontalPadding = horizontalPadding,
+                        )
+                    }
                 }
             }
             state.rows.forEachIndexed { index, row ->
                 item(key = "fenrir_source_row_${index}_${row.title}", contentType = "fenrir_source_row") {
                     val items = remember(row, leads) { leads?.order("$index:${row.title}", row.title, row.items) { FenrirSourceHome.rowTitle(it) } ?: row.items }
-                    SourceRowSection(row, items, horizontalPadding, source?.name)
+                    com.nuvio.app.mugi.MugiRowCard { SourceRowSection(row, items, horizontalPadding, source?.name) }
                 }
             }
             if (state.loading) {
@@ -1596,7 +1599,7 @@ fun LazyListScope.fenrirSourceHomeItems(
 
 @Composable
 private fun SourceRowSection(row: FenrirHomeRow, shown: List<FenrirHomeItem>, horizontalPadding: androidx.compose.ui.unit.Dp, sourceName: String? = null) {
-    Column(Modifier.fillMaxWidth().padding(top = 18.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = if (com.nuvio.app.mugi.MugiGlassCards.on()) 6.dp else 18.dp)) {
         // Fenrir: bold title, the site it comes from, a round › for See all
         FenrirRowHeader(
             title = row.title,

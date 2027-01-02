@@ -256,6 +256,9 @@ class NuvioReadApplication : App() {
         EmbeddedHost.modernLookProvider = { com.nuvio.app.mugi.MugiAppStyle.modern }
         installMugiProfiles()
         val power = getSystemService(android.os.PowerManager::class.java)
+        com.nuvio.app.mugi.MugiTrailerPreview.metered = {
+            runCatching { (getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).isActiveNetworkMetered }.getOrDefault(true)
+        }
         com.nuvio.app.mugi.MugiStyle.systemReduceMotion = {
             // the phone's animations are off, or Battery Saver is on: the moving decorations rest
             runCatching {

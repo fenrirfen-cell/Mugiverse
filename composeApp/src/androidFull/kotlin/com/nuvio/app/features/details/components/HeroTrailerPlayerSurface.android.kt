@@ -49,6 +49,7 @@ actual fun HeroTrailerPlayerSurface(
     onReady: () -> Unit,
     onEnded: () -> Unit,
     onError: () -> Unit,
+    onProgress: (Float) -> Unit,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -175,6 +176,15 @@ actual fun HeroTrailerPlayerSurface(
             exoPlayer.play()
         } else {
             exoPlayer.pause()
+        }
+    }
+
+    val latestOnProgress = rememberUpdatedState(onProgress)
+    LaunchedEffect(exoPlayer, playWhenReady) {
+        while (playWhenReady) {
+            val length = exoPlayer.duration
+            if (length > 0) latestOnProgress.value((exoPlayer.currentPosition.toFloat() / length).coerceIn(0f, 1f))
+            delay(250)
         }
     }
 

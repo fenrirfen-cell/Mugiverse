@@ -171,9 +171,12 @@ fun HomeScreen(
     val pinnedRows by HomeCatalogSettingsRepository.uiState.collectMappedAsState { s -> s.items.filter { it.pinned }.mapTo(HashSet()) { it.key } as Set<String> }
     val hideRepeats by RepeatRows.on.collectAsStateWithLifecycle()
     val shownAnyway by RepeatRows.shownAnyway.collectAsStateWithLifecycle()
-    val repeatsPage = remember { RowRepeats.Page() }
-    val filteredHome = remember(rawHomeUiState, aniDramaAvailable, keepAniDramaRowsOnHome, pinnedRows, hideRepeats, shownAnyway) {
-        val base = com.nuvio.app.features.anidrama.AniDramaRows.filterHome(rawHomeUiState, aniDramaAvailable, keepAniDramaRowsOnHome)
+    // one add-on picked from the Stremio pill: only its own rows
+    val onlyAddon = com.nuvio.app.mugi.MugiStremioHome.picked.collectAsStateWithLifecycle().value?.takeIf { com.nuvio.app.mugi.MugiGlassCards.on() }
+    val glass = com.nuvio.app.mugi.MugiGlassCards.on()
+    val repeatsPage = remember(onlyAddon) { RowRepeats.Page() }
+    val filteredHome = remember(rawHomeUiState, aniDramaAvailable, keepAniDramaRowsOnHome, pinnedRows, hideRepeats, shownAnyway, onlyAddon) {
+        val base = com.nuvio.app.features.anidrama.AniDramaRows.filterHome(com.nuvio.app.mugi.MugiStremioHome.only(rawHomeUiState, onlyAddon), aniDramaAvailable, keepAniDramaRowsOnHome)
         if (com.nuvio.app.readmode.ReadModeBridge.isAvailable && hideRepeats) com.nuvio.app.readmode.FenrirHomeFilter.apply(base, pinnedRows + shownAnyway.keys, repeatsPage)
         else com.nuvio.app.readmode.FenrirHomeFilter.Filtered(base, emptyList())
     }
@@ -952,10 +955,10 @@ fun HomeScreen(
     val freshLeads = remember(mugiKind) { FreshLeads() }.takeIf { hideRepeats && com.nuvio.app.readmode.ReadModeBridge.isAvailable }
     // Aether catalog organizer: which rows are on screen (same rules as the list below), and
     // jumps to a row by its stable key. Nothing is reloaded; it only scrolls.
-    val mugiRenderedRows = remember(keyedEnabledHomeItems, sectionsMap, collectionsMap, mugiHome, mugiKind) {
+    val mugiRenderedRows = remember(onlyAddon, keyedEnabledHomeItems, sectionsMap, collectionsMap, mugiHome, mugiKind) {
         keyedEnabledHomeItems.filter { k ->
             val s = k.value
-            if (s.isCollection) collectionsMap[s.key] != null
+            if (s.isCollection) onlyAddon == null && collectionsMap[s.key] != null
             else (sectionsMap[s.key]?.let { if (mugiHome) com.nuvio.app.mugi.MugiWatch.filterSection(it, mugiKind) else it })?.items?.isNotEmpty() == true
         }
     }
@@ -1070,9 +1073,10 @@ fun HomeScreen(
     androidx.compose.runtime.SideEffect { RepeatRows.report("source", sourceHidden) }
     // a different feed starts at its top, with the full header (gold-hat menu → source, or Back to Home)
     val lastFeed = androidx.compose.runtime.remember { arrayOf<Any?>(Unit) }
-    LaunchedEffect(fenrirSourceId) {
-        if (lastFeed[0] != Unit && lastFeed[0] != fenrirSourceId) runCatching { homeListState.scrollToItem(0) }
-        lastFeed[0] = fenrirSourceId
+    LaunchedEffect(fenrirSourceId, onlyAddon) {
+        val feed = fenrirSourceId ?: onlyAddon
+        if (lastFeed[0] != Unit && lastFeed[0] != feed) runCatching { homeListState.scrollToItem(0) }
+        lastFeed[0] = feed
         fenrirSourceId?.let { com.nuvio.app.readmode.FenrirSourceHome.load(it) }
     }
     val showHeroSlot = fenrirSourceId == null && shouldShowHomeHeroSlot(
@@ -1110,6 +1114,9 @@ fun HomeScreen(
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val homeSectionPadding = homeSectionHorizontalPaddingForWidth(maxWidth.value)
+        // inside the glass cards
+        val rowPadding = if (glass) com.nuvio.app.mugi.MugiGlassCards.inner else homeSectionPadding
+        val rowBottom = if (glass) 0.dp else 12.dp
         val posterCardStyle = rememberPosterCardStyleUiState()
         val continueWatchingLayout = rememberContinueWatchingLayout(maxWidth.value, posterCardStyle)
         val nativeBottomNavigationOverlayHeight =
@@ -1300,10 +1307,13 @@ fun HomeScreen(
             val pageTools: () -> Unit = {
                 item(key = "mugi_tools", contentType = "mugi_tools") { com.nuvio.app.mugi.MugiPageTools.OnPage() }
             }
-            if (toolsOnPage && fenrirSourceId == null) {
-                pageTools()
-                item(key = "mugi_discover", contentType = "mugi_discover") {
-                    com.nuvio.app.mugi.MugiDiscover.Section(mugiKind, homeSectionPadding) { m -> onPosterClick?.invoke(m) }
+            // (after Continue watching, so that shows without scrolling: owner, Jan 2)
+            val afterContinue: () -> Unit = {
+                if (toolsOnPage) pageTools()
+                if (toolsOnPage && fenrirSourceId == null) {
+                    item(key = "mugi_discover", contentType = "mugi_discover") {
+                        com.nuvio.app.mugi.MugiDiscover.Section(mugiKind, homeSectionPadding) { m -> onPosterClick?.invoke(m) }
+                    }
                 }
             }
 
@@ -1322,7 +1332,6 @@ fun HomeScreen(
                             source = com.nuvio.app.readmode.FenrirSourceHome.sourceInfo(heroSourceId),
                         )
                     }
-                    if (toolsOnPage) pageTools()
                     homeContinueWatchingSections(
                         preferences = continueWatchingPreferences,
                         continueWatchingItems = cwShown,
@@ -1337,13 +1346,14 @@ fun HomeScreen(
                         onItemLongPress = onContinueWatchingLongPress,
                         disintegrationRequest = continueWatchingDisintegrationRequest,
                     )
+                    afterContinue()
                     val sourceId = fenrirSourceId.orEmpty()
                     fenrirSourceHomeItems(
                         state = fenrirSourceState.takeIf { it.sourceId == sourceId }
                             ?: com.nuvio.app.readmode.FenrirSourceHomeState(sourceId, loading = true),
                         source = com.nuvio.app.readmode.FenrirSourceHome.sourceInfo(sourceId),
                         sourceId = sourceId,
-                        horizontalPadding = homeSectionPadding,
+                        horizontalPadding = rowPadding,
                         leads = sourceLeads,
                     )
                 }
@@ -1363,6 +1373,7 @@ fun HomeScreen(
                         onItemLongPress = onContinueWatchingLongPress,
                         disintegrationRequest = continueWatchingDisintegrationRequest,
                     )
+                    afterContinue()
                     items(
                         count = 3,
                         key = { "home_skeleton_$it" },
@@ -1389,6 +1400,7 @@ fun HomeScreen(
                         onItemLongPress = onContinueWatchingLongPress,
                         disintegrationRequest = continueWatchingDisintegrationRequest,
                     )
+                    afterContinue()
                     item(key = "home_empty", contentType = "empty") {
                         when {
                             networkStatusUiState.isOfflineLike && addonManifestErrorMessage != null -> {
@@ -1481,27 +1493,31 @@ fun HomeScreen(
                         onItemLongPress = onContinueWatchingLongPress,
                         disintegrationRequest = continueWatchingDisintegrationRequest,
                     )
+                    afterContinue()
                     // Atlas expansion: optional Rediscover shelf (local data only, deduplicated against Continue Watching)
-                    if (mugiHome) {
+                    if (mugiHome && onlyAddon == null) {
                         item(key = "atlas_rediscover", contentType = "atlas_rediscover") {
                             com.nuvio.app.features.atlas.expansion.RediscoveryShelf(movies = mugiKind == com.nuvio.app.mugi.WatchKind.MOVIES, onOpen = onPosterClick)
                         }
                     }
                     // Fenrir: "Top 10" from your first home list, with big numbers beside the posters
-                    if (fenrirStyleOn) {
+                    if (onlyAddon != null && homeUiState.sections.isEmpty() && !homeUiState.isLoading) item(key = "only_empty") { com.nuvio.app.mugi.MugiNothingHere() }
+                    if (fenrirStyleOn && onlyAddon == null) {
                         // Modern Cinema: TMDB's weekly trending ranking (cached) instead of repeating the
                         // first add-on catalog; that catalog is still used if TMDB isn't available
                         val trendingTop = if (mugiHome && com.nuvio.app.mugi.MugiAppStyle.modern) mugiTrendingTop else emptyList()
                         if (trendingTop.size >= 5) {
                             item(key = "fenrir_top10", contentType = "fenrir_top10") {
-                                com.nuvio.app.readmode.FenrirTop10Row(
-                                    title = if (mugiKind == com.nuvio.app.mugi.WatchKind.MOVIES) "Top 10 Movies" else "Top 10 TV Shows",
-                                    subtitle = "Trending this week · TMDB",
-                                    entries = trendingTop.map { m ->
-                                        com.nuvio.app.readmode.FenrirTopEntry("${m.type}:${m.id}", m.name, m.poster) { onPosterClick?.invoke(m) }
-                                    },
-                                    horizontalPadding = homeSectionPadding,
-                                )
+                                com.nuvio.app.mugi.MugiRowCard {
+                                    com.nuvio.app.readmode.FenrirTop10Row(
+                                        title = if (mugiKind == com.nuvio.app.mugi.WatchKind.MOVIES) "Top 10 Movies" else "Top 10 TV Shows",
+                                        subtitle = "Trending this week · TMDB",
+                                        entries = trendingTop.map { m ->
+                                            com.nuvio.app.readmode.FenrirTopEntry("${m.type}:${m.id}", m.name, m.poster) { onPosterClick?.invoke(m) }
+                                        },
+                                        horizontalPadding = rowPadding,
+                                    )
+                                }
                             }
                         }
                         val topSection = if (trendingTop.size >= 5) null else homeUiState.sections
@@ -1510,42 +1526,46 @@ fun HomeScreen(
                             .firstOrNull { it.items.size >= 5 }
                         if (topSection != null) {
                             item(key = "fenrir_top10", contentType = "fenrir_top10") {
-                                com.nuvio.app.readmode.FenrirTop10Row(
-                                    title = if (mugiHome) (if (mugiKind == com.nuvio.app.mugi.WatchKind.MOVIES) "Top 10 Movies" else "Top 10 TV Shows") else "Top 10 today",
-                                    subtitle = topSection.title,
-                                    entries = topSection.items.take(10).map { m ->
-                                        com.nuvio.app.readmode.FenrirTopEntry("${m.type}:${m.id}", m.name, m.poster) { onPosterClick?.invoke(m) }
-                                    },
-                                    horizontalPadding = homeSectionPadding,
-                                )
+                                com.nuvio.app.mugi.MugiRowCard {
+                                    com.nuvio.app.readmode.FenrirTop10Row(
+                                        title = if (mugiHome) (if (mugiKind == com.nuvio.app.mugi.WatchKind.MOVIES) "Top 10 Movies" else "Top 10 TV Shows") else "Top 10 today",
+                                        subtitle = topSection.title,
+                                        entries = topSection.items.take(10).map { m ->
+                                            com.nuvio.app.readmode.FenrirTopEntry("${m.type}:${m.id}", m.name, m.poster) { onPosterClick?.invoke(m) }
+                                        },
+                                        horizontalPadding = rowPadding,
+                                    )
+                                }
                             }
                         }
                     }
 
                     // Modern Cinema: For You as a regular Home shelf (owner, Dec 14 17:56 ET; PDF p.4) — the cached
                     // "titles like the ones you watched" rows, this tab's kind only; the heading opens the full panel
-                    if (mugiHome && com.nuvio.app.mugi.MugiAppStyle.modern) {
+                    if (mugiHome && onlyAddon == null && com.nuvio.app.mugi.MugiAppStyle.modern) {
                         val forYou = mugiForYou.filter { com.nuvio.app.mugi.MugiWatch.matches(it.type, mugiKind) }
                         if (forYou.size >= 3) {
                             item(key = "mugi_for_you", contentType = "catalog") {
-                                HomeCatalogRowSection(
-                                    section = HomeCatalogSection(
-                                        key = "mugi_for_you",
-                                        title = "For You",
-                                        subtitle = "",
-                                        addonName = "",
-                                        target = com.nuvio.app.features.catalog.CatalogTarget.Library(contentType = if (mugiKind == com.nuvio.app.mugi.WatchKind.MOVIES) "movie" else "series", sectionType = "for_you"),
-                                        items = forYou,
-                                    ),
-                                    entries = forYou.take(HOME_CATALOG_PREVIEW_LIMIT),
-                                    modifier = Modifier.padding(bottom = 12.dp),
-                                    sectionPadding = homeSectionPadding,
-                                    onViewAllClick = { com.nuvio.app.readmode.FenrirForYou.show() },
-                                    watchedKeys = watchedUiState.watchedKeys,
-                                    fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
-                                    onPosterClick = onPosterClick,
-                                    onPosterLongClick = onPosterLongClick,
-                                )
+                                com.nuvio.app.mugi.MugiRowCard {
+                                    HomeCatalogRowSection(
+                                        section = HomeCatalogSection(
+                                            key = "mugi_for_you",
+                                            title = "For You",
+                                            subtitle = "",
+                                            addonName = "",
+                                            target = com.nuvio.app.features.catalog.CatalogTarget.Library(contentType = if (mugiKind == com.nuvio.app.mugi.WatchKind.MOVIES) "movie" else "series", sectionType = "for_you"),
+                                            items = forYou,
+                                        ),
+                                        entries = forYou.take(HOME_CATALOG_PREVIEW_LIMIT),
+                                        modifier = Modifier.padding(bottom = rowBottom),
+                                        sectionPadding = rowPadding,
+                                        onViewAllClick = { com.nuvio.app.readmode.FenrirForYou.show() },
+                                        watchedKeys = watchedUiState.watchedKeys,
+                                        fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
+                                        onPosterClick = onPosterClick,
+                                        onPosterLongClick = onPosterLongClick,
+                                    )
+                                }
                             }
                         }
                     }
@@ -1553,16 +1573,18 @@ fun HomeScreen(
                     keyedEnabledHomeItems.forEach { keyedSettingsItem ->
                         val settingsItem = keyedSettingsItem.value
                         if (settingsItem.isCollection) {
-                            val collection = collectionsMap[settingsItem.key]
+                            val collection = collectionsMap[settingsItem.key].takeIf { onlyAddon == null }
                             if (collection != null) {
                                 item(key = keyedSettingsItem.lazyKey, contentType = "collection") {
-                                    HomeCollectionRowSection(
-                                        collection = collection,
-                                        modifier = Modifier.padding(bottom = 12.dp),
-                                        sectionPadding = homeSectionPadding,
-                                        animateGifs = animateCollectionGifs,
-                                        onFolderClick = onFolderClick,
-                                    )
+                                    com.nuvio.app.mugi.MugiRowCard(top = 12.dp) {
+                                        HomeCollectionRowSection(
+                                            collection = collection,
+                                            modifier = Modifier.padding(bottom = rowBottom),
+                                            sectionPadding = rowPadding,
+                                            animateGifs = animateCollectionGifs,
+                                            onFolderClick = onFolderClick,
+                                        )
+                                    }
                                 }
                             }
                         } else {
@@ -1573,21 +1595,23 @@ fun HomeScreen(
                                     val entries = remember(section, freshLeads) {
                                         (freshLeads?.order(section.key, section.title, section.items) { it.rowTitle() } ?: section.items).take(HOME_CATALOG_PREVIEW_LIMIT)
                                     }
-                                    HomeCatalogRowSection(
-                                        section = section,
-                                        entries = entries,
-                                        modifier = Modifier.padding(bottom = 12.dp),
-                                        sectionPadding = homeSectionPadding,
-                                        onViewAllClick = if (section.canOpenCatalog(HOME_CATALOG_PREVIEW_LIMIT)) {
-                                            onCatalogClick?.let { { it(section) } }
-                                        } else {
-                                            null
-                                        },
-                                        watchedKeys = watchedUiState.watchedKeys,
-                                        fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
-                                        onPosterClick = onPosterClick,
-                                        onPosterLongClick = onPosterLongClick,
-                                    )
+                                    com.nuvio.app.mugi.MugiRowCard {
+                                        HomeCatalogRowSection(
+                                            section = section,
+                                            entries = entries,
+                                            modifier = Modifier.padding(bottom = rowBottom),
+                                            sectionPadding = rowPadding,
+                                            onViewAllClick = if (section.canOpenCatalog(HOME_CATALOG_PREVIEW_LIMIT)) {
+                                                onCatalogClick?.let { { it(section) } }
+                                            } else {
+                                                null
+                                            },
+                                            watchedKeys = watchedUiState.watchedKeys,
+                                            fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
+                                            onPosterClick = onPosterClick,
+                                            onPosterLongClick = onPosterLongClick,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1633,7 +1657,7 @@ private fun LazyListScope.homeContinueWatchingSections(
     if (mugi) {
         if (continueWatchingItems.isNotEmpty()) {
             item(key = HOME_CONTINUE_WATCHING_SECTION_KEY, contentType = "continue_watching") {
-                androidx.compose.foundation.layout.Box(Modifier.padding(bottom = HomeContinueWatchingSectionBottomPadding)) {
+                androidx.compose.foundation.layout.Box(Modifier.padding(bottom = if (com.nuvio.app.mugi.MugiGlassCards.on()) 0.dp else HomeContinueWatchingSectionBottomPadding)) {
                     com.nuvio.app.mugi.MugiContinueWatching(
                         items = continueWatchingItems,
                         mode = com.nuvio.app.mugi.MugiMode.WATCH,
@@ -1646,7 +1670,7 @@ private fun LazyListScope.homeContinueWatchingSections(
         if (upcomingItems.isNotEmpty()) {
             item(key = HOME_UPCOMING_SECTION_KEY, contentType = "continue_watching") {
                 val upTitle = stringResource(Res.string.upcoming_section_title)
-                androidx.compose.foundation.layout.Box(Modifier.padding(bottom = HomeContinueWatchingSectionBottomPadding)) {
+                androidx.compose.foundation.layout.Box(Modifier.padding(bottom = if (com.nuvio.app.mugi.MugiGlassCards.on()) 0.dp else HomeContinueWatchingSectionBottomPadding)) {
                     com.nuvio.app.mugi.MugiContinueWatching(
                         items = upcomingItems,
                         mode = com.nuvio.app.mugi.MugiMode.WATCH,

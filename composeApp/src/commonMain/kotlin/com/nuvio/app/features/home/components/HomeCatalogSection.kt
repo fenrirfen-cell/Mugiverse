@@ -84,7 +84,7 @@ private fun HomeCatalogRowSectionContent(
     val fenrirStyle by com.nuvio.app.readmode.FenrirStyle.enabled.collectAsStateWithLifecycle()
     if (fenrirStyle) {
         // Fenrir Home: bold title, where it comes from, a round › for See all (posters show Nuvio's own rating)
-        Column(modifier.padding(top = 14.dp)) {
+        Column(modifier.padding(top = if (com.nuvio.app.mugi.MugiGlassCards.on()) 6.dp else 14.dp)) {
             com.nuvio.app.readmode.FenrirRowHeader(
                 title = section.title,
                 subtitle = section.addonName.takeIf { it.isNotBlank() && it != section.title },

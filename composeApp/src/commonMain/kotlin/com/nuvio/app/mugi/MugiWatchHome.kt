@@ -158,6 +158,7 @@ private fun plateFor(title: String, subtitle: String?): PlateStyle {
  */
 @Composable
 fun MugiWatchRowHeader(title: String, subtitle: String?, horizontalPadding: Dp, onSeeAll: (() -> Unit)?) {
+    if (MugiGlassCards.on()) { MugiCardTitle(title, Modifier.padding(horizontal = horizontalPadding), onAll = onSeeAll); return }
     // the walnut plaque on the left, "See all ›" on its own at the right
     Row(
         Modifier.fillMaxWidth().padding(start = (horizontalPadding - 4.dp).coerceAtLeast(0.dp), end = (horizontalPadding - 8.dp).coerceAtLeast(0.dp), top = 2.dp, bottom = 2.dp),
@@ -280,7 +281,7 @@ fun MugiTop10Row(
     horizontalPadding: Dp,
 ) {
     if (entries.size < 3) return
-    Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = if (MugiGlassCards.on()) 6.dp else 14.dp)) {
         MugiWatchRowHeader(title, subtitle, horizontalPadding, onSeeAll = null)
         Spacer(Modifier.height(6.dp))
         LazyRow(

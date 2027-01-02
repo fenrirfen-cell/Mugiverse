@@ -75,6 +75,7 @@ fun FenrirHeroCard(
             com.nuvio.app.readmode.FenrirHeroPage(
                 key = "${item.type}:${item.id}",
                 image = item.banner ?: item.landscapePoster ?: item.poster,
+                poster = item.poster,
                 // catalog "background" pictures are wide and word-free; landscape posters and posters carry the title
                 imageTextless = !item.banner.isNullOrBlank(),
                 logo = item.logo?.takeIf { it.isNotBlank() },

@@ -13,4 +13,6 @@ expect fun HeroTrailerPlayerSurface(
     onReady: () -> Unit,
     onEnded: () -> Unit,
     onError: () -> Unit,
+    /** How far the trailer is, 0 to 1, a few times a second. */
+    onProgress: (Float) -> Unit = {},
 )
