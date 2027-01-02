@@ -4545,6 +4545,15 @@ def watch96_checks(f):
     x = re.sub(r'(<string name="installed_manifest_urls_\d+">)([^<]*)', lambda m: m.group(1) + m.group(2) + "&#10;" + "&#10;".join(urls), x)
     open("/tmp/addons.xml", "w", encoding="utf-8").write(x)
     own = adb(f"shell stat -c %u:%g {p}").strip(); adb(f"push /tmp/addons.xml {p}"); adb(f"shell chown {own} {p}"); adb(f"shell chmod 660 {p}")
+    # something to continue: a movie and an episode, on this test phone only
+    import json
+    now = int(time.time() * 1000); art = "https://images.metahub.space"
+    seen = [dict(contentType="movie", parentMetaId="tt1160419", parentMetaType="movie", videoId="tt1160419", title="Dune", poster=f"{art}/poster/medium/tt1160419/img", background=f"{art}/background/medium/tt1160419/img", lastPositionMs=5400000, durationMs=9300000, lastUpdatedEpochMs=now - 60000),
+            dict(contentType="movie", parentMetaId="tt0816692", parentMetaType="movie", videoId="tt0816692", title="Interstellar", poster=f"{art}/poster/medium/tt0816692/img", background=f"{art}/background/medium/tt0816692/img", lastPositionMs=1800000, durationMs=10140000, lastUpdatedEpochMs=now - 120000),
+            dict(contentType="series", parentMetaId="tt0903747", parentMetaType="series", videoId="tt0903747:2:3", title="Breaking Bad", seasonNumber=2, episodeNumber=3, episodeTitle="Bit by a Dead Bee", poster=f"{art}/poster/medium/tt0903747/img", background=f"{art}/background/medium/tt0903747/img", lastPositionMs=1500000, durationMs=2820000, lastUpdatedEpochMs=now - 180000)]
+    q = f"/data/data/{PKG}/shared_prefs/nuvio_watch_progress.xml"
+    open("/tmp/prog.xml", "w").write('<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<map><string name="watch_progress_payload_1">' + html.escape(json.dumps({"entries": seen})) + "</string></map>\n")
+    adb(f"push /tmp/prog.xml {q}"); adb(f"shell chown {own} {q}"); adb(f"shell chmod 660 {q}")
     adb("logcat -b crash -c")
     if os.environ.get("MUGI_SIZE", "").startswith("fold_cover"):  # the owner's closed Fold: 416 x 573 dp
         adb("shell wm size 1248x1718"); adb("shell wm density 480"); time.sleep(4)
@@ -4559,13 +4568,17 @@ def watch96_checks(f):
             if PKG not in adb("shell dumpsys window | grep mCurrentFocus"): adb(f"shell monkey -p {PKG} -c android.intent.category.LAUNCHER 1"); time.sleep(12); continue
             for t in ("No thanks", "Not now", "Skip"): tap_text(t, exact=True)
             if "Where to?" in s or ("Watch" in s and "Worlds" not in s): tap_text("Watch", exact=True); time.sleep(2); tap_text("Open", exact=True)
-            else: island("Worlds"); time.sleep(3); shot(f, f"w00_worlds_{_}"); (any(t == "Watch" and 0 < x < w for t, d, x, y in nodes()) or adb(f"shell input swipe {int(w*0.25)} {int(h*0.4)} {int(w*0.8)} {int(h*0.4)} 300") and None); time.sleep(2); shot(f, f"w00_worlds_{_}b"); tap_text("Watch", exact=True); time.sleep(2); tap_text("Open", exact=True)
+            else:
+                island("Worlds"); time.sleep(3)
+                # the card on the left is Watch: to the middle first, then open it
+                if not any(t == "Watch" for t in texts()): adb(f"shell input tap {int(w*0.05)} {int(h*0.42)}"); time.sleep(3)
+                shot(f, f"w00_worlds_{_}"); tap_text("Open", exact=True) if "Watch" in texts() else None
             time.sleep(12)
     time.sleep(14); shot(f, "w01_home"); s = said()
     ok("Popular now" in s, "the big card is there"); ok("Stremio" in s, "the Stremio pill is there"); ok("Continue watching" in s, "Continue watching shows without scrolling (only with something to continue)")
     for k in range(5): time.sleep(3); shot(f, f"w02_trailer_{k}")
     hat = [(x, y) for t, d, x, y in nodes() if (d or "").startswith("Menu") and y < h * 0.25]
-    if hat: adb(f"shell input tap {hat[0][0]} {hat[0][1]}"); time.sleep(3); shot(f, "w02_menu"); back()
+    if hat: adb(f"shell input tap {hat[0][0]} {hat[0][1]}"); time.sleep(2); ok("Trackers" in said(), "the icon opens its menu"); shot(f, "w02_menu"); ("Trackers" in said()) and back()
     ok(tap_d("Stremio", top=0.35), "the pill opens"); shot(f, "w03_open"); s = said()
     ok("Next sources" in s, "there's an arrow for the next ones")
     tap_d("Next sources", top=0.35); shot(f, "w04_next")
@@ -4581,7 +4594,7 @@ def watch96_checks(f):
     scroll(-3000); scroll(-3000); tap_text("Movies", exact=True); time.sleep(8)
     for k in range(5): scroll(700); shot(f, f"w12_down_{k}")
     adb(f"shell settings put system font_scale 1.3"); time.sleep(5); home(); time.sleep(4); shot(f, "w13_big_letters"); adb("shell settings put system font_scale 1.0")
-    print("TRAILER", adb("logcat -d | grep MugiTrailer | tail -30"), flush=True)
+    print("TRAILER", adb("logcat -d | grep -iE \"MugiTrailer|trailer extractor\" | tail -30"), flush=True)
     crash = adb("logcat -b crash -d"); ok("FATAL" not in crash, "nothing crashed"); print("CRASH", crash[-5000:], flush=True)
 
 
