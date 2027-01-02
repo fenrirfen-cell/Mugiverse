@@ -83,13 +83,17 @@ class MugiGlassHomeTest {
     private fun title(id: String, type: String) = MetaPreview(id = id, type = type, name = id, poster = "p")
 
     @Test
-    fun eightTitlesOnEveryTab() {
+    fun enoughTitlesOnEveryTab() {
         val mixed = (1..40).map { title("$it", if (it % 5 == 0) "movie" else "series") }
         val kept = MugiWatch.enoughOfEach(mixed, 12)
         assertEquals(8, kept.count { it.type == "movie" })
         assertEquals(12, kept.count { it.type == "series" })
         assertEquals(8, MugiWatch.featured(kept, emptyList(), WatchKind.MOVIES).size)
-        assertEquals(8, MugiWatch.featured(kept, emptyList(), WatchKind.TV_SHOWS).size)
+        assertEquals(10, MugiWatch.featured(kept, emptyList(), WatchKind.TV_SHOWS).size)
+        // this week's ranking comes first, in its own order, and never on the other tab
+        val top = (1..10).map { title("top$it", "movie") }
+        assertEquals(top, MugiWatch.featured(kept, emptyList(), WatchKind.MOVIES, top))
+        assertEquals(10, MugiWatch.featured(kept, emptyList(), WatchKind.TV_SHOWS, top).count { it.type == "series" })
     }
 
     @Test

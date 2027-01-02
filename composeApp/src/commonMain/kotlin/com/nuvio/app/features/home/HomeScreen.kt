@@ -610,9 +610,12 @@ fun HomeScreen(
     val upcomingShown = remember(upcomingItems, mugiHome, mugiKind, mugiAniIds, mugiDramaIds) {
         if (mugiHome) com.nuvio.app.mugi.MugiWatch.filterResume(upcomingItems, mugiKind) else upcomingItems
     }
-    val heroShown = remember(homeUiState.heroItems, homeUiState.sections, mugiHome, mugiKind) {
-        if (mugiHome) com.nuvio.app.mugi.MugiWatch.featured(homeUiState.heroItems, homeUiState.sections, mugiKind)
-        else homeUiState.heroItems.take(com.nuvio.app.mugi.MugiWatch.FEATURED)
+    val mugiTrendingTop by androidx.compose.runtime.produceState(emptyList<MetaPreview>(), mugiHome, mugiKind) {
+        value = if (mugiHome && com.nuvio.app.mugi.MugiAppStyle.modern) com.nuvio.app.mugi.MugiTop10.trending(mugiKind) else emptyList()
+    }
+    val heroShown = remember(homeUiState.heroItems, homeUiState.sections, mugiHome, mugiKind, mugiTrendingTop, onlyAddon) {
+        if (mugiHome) com.nuvio.app.mugi.MugiWatch.featured(homeUiState.heroItems, homeUiState.sections, mugiKind, ranking = if (onlyAddon == null) mugiTrendingTop else emptyList())
+        else homeUiState.heroItems.take(8)
     }
     HomeHeroMetaLoadEffect(heroShown)
 
@@ -969,9 +972,6 @@ fun HomeScreen(
     androidx.compose.runtime.SideEffect {
         val keys = mugiRenderedRows.mapTo(HashSet()) { it.value.key }
         if (com.nuvio.app.mugi.MugiCatalogs.renderedKeys.value != keys) com.nuvio.app.mugi.MugiCatalogs.renderedKeys.value = keys
-    }
-    val mugiTrendingTop by androidx.compose.runtime.produceState(emptyList<MetaPreview>(), mugiHome, mugiKind) {
-        value = if (mugiHome && com.nuvio.app.mugi.MugiAppStyle.modern) com.nuvio.app.mugi.MugiTop10.trending(mugiKind) else emptyList()
     }
     // Modern Cinema: For You shelf rows (cached; refreshed in the background, never opens the panel)
     val forYouRows by com.nuvio.app.readmode.FenrirForYou.rows.collectAsStateWithLifecycle()

@@ -31,7 +31,7 @@ object MugiWatch {
         items.filter { matches(it.type, kind) }
 
     /** How many titles the big card goes through. */
-    const val FEATURED = 8
+    const val FEATURED = 10
 
     /** Up to [each] movies and up to [each] shows, in the order they came (unit-tested). */
     fun enoughOfEach(items: List<MetaPreview>, each: Int): List<MetaPreview> {
@@ -40,11 +40,14 @@ object MugiWatch {
     }
 
     /**
-     * The big card's titles on this tab. When the lists picked for it have too few of this kind, the first titles of the
+     * The big card's titles on this tab: this week's Top 10 in its own order (owner, Jan 2: "like top 10"). Without that
+     * ranking, the lists picked for the card, as in Nuvio (which mixes movies and shows). When the lists picked for it have too few of this kind, the first titles of the
      * page's own rows fill it up, one row after the other (unit-tested). Empty when the big card is switched off.
      */
-    fun featured(items: List<MetaPreview>, sections: List<HomeCatalogSection>, kind: WatchKind): List<MetaPreview> {
+    fun featured(items: List<MetaPreview>, sections: List<HomeCatalogSection>, kind: WatchKind, ranking: List<MetaPreview> = emptyList()): List<MetaPreview> {
         if (items.isEmpty()) return emptyList()
+        // the other tab's ranking can still be there for a moment
+        if (ranking.size >= 5 && ranking.all { matches(it.type, kind) }) return ranking.take(FEATURED)
         val own = filterHero(items, kind)
         if (own.size >= FEATURED) return own.take(FEATURED)
         val rows = sections.map { s -> s.items.filter { matches(it.type, kind) && !(it.banner ?: it.poster).isNullOrBlank() } }.filter { it.isNotEmpty() }

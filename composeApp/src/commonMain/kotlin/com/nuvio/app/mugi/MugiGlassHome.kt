@@ -205,7 +205,7 @@ fun MugiPopularCard(pages: List<FenrirHeroPage>, modifier: Modifier = Modifier, 
     // on to the next title after a while, never while you touch it or a trailer is on
     LaunchedEffect(settled, pages.size, watching, dragged, preview.busy, motion.spotlightAutoplay) {
         if (pages.size < 2 || !watching || dragged || preview.busy || !motion.spotlightAutoplay || MugiMotion.reduceMotion()) return@LaunchedEffect
-        kotlinx.coroutines.delay(10_000)
+        kotlinx.coroutines.delay(8_000)
         pager.animateScrollToPage((pager.currentPage + 1) % pages.size, animationSpec = tween(450))
     }
     val film by animateFloatAsState(if (preview.showing) 1f else 0f, tween(500), label = "trailer")
