@@ -38,7 +38,7 @@ jobs:
         run: |
           set -e
           NEW=$(ls new/*.apk | head -n1)
-          gh release download fenrir-1.1.0-beta.3-r649 -p '*.apk' -D old
+          gh release download fenrir-1.1.0-beta.3-r1126 -p '*.apk' -D old
           OLD=$(ls old/*.apk | head -n1)
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)
           echo "== package / version"; "$BT/aapt2" dump badging "$NEW" | grep -E "^package" ; "$BT/aapt2" dump badging "$OLD" | grep -E "^package"
@@ -52,7 +52,7 @@ jobs:
           # account + tracker keys: every 64-hex id and the Supabase key in the published build must be in this one too
           keys() { for d in $(unzip -Z1 "$1" | grep -E '^classes[0-9]*\.dex$'); do unzip -p "$1" "$d" | strings -n 20; done | grep -oE '\b[0-9a-f]{64}\b|eyJhbGciOi[A-Za-z0-9._-]{40,}|https://[a-z0-9]{20}\.supabase\.co' | sort -u; }
           keys "$OLD" > old.txt; keys "$NEW" > new.txt
-          echo "keys in r649: $(wc -l < old.txt), in new: $(wc -l < new.txt), missing: $(comm -23 old.txt new.txt | wc -l)"
+          echo "keys in beta 95: $(wc -l < old.txt), in new: $(wc -l < new.txt), missing: $(comm -23 old.txt new.txt | wc -l)"
           [ -s old.txt ] && [ "$(comm -23 old.txt new.txt | wc -l)" -eq 0 ] || { echo "::error::Account/tracker keys missing from the new APK"; exit 1; }
       - name: Post pre-release
         env:
