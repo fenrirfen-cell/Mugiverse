@@ -2950,20 +2950,23 @@ def new81_checks(f):
                     adb(f"shell input swipe {int(w*0.7)} {int(h*0.45)} {int(w*0.35)} {int(h*0.45)} 500"); time.sleep(3); shot(f, f"n_{st.lower()}_next")
             b = [(x, y) for t, d, x, y in nodes() if d == "Continue Reading style"]; ok(bool(b), "the style button")
             if b: adb(f"shell input tap {b[0][0]} {b[0][1]}"); time.sleep(3); shot(f, "n_styles"); back(); time.sleep(2)
-            island("Home"); time.sleep(7); shot(f, "h1_home")
-            for k in range(4): adb(f"shell input swipe {w//2} {int(h*0.7)} {w//2} {int(h*0.3)} 700"); time.sleep(2.5); shot(f, f"h2_home_{k}")
-            adb(f"shell input swipe {w//2} {int(h*0.3)} {w//2} {int(h*0.8)} 200"); adb(f"shell input swipe {w//2} {int(h*0.3)} {w//2} {int(h*0.8)} 200"); adb(f"shell input swipe {w//2} {int(h*0.3)} {w//2} {int(h*0.8)} 200"); time.sleep(3)
+            island("Home"); time.sleep(12); shot(f, "h1_home")
+            def slide(x0, y0, x1, y1, n=10):
+                adb(f"shell input motionevent DOWN {int(w*x0)} {int(h*y0)}")
+                for k in range(1, n + 1): adb(f"shell input motionevent MOVE {int(w*(x0+(x1-x0)*k/n))} {int(h*(y0+(y1-y0)*k/n))}")
+                adb(f"shell input motionevent UP {int(w*x1)} {int(h*y1)}"); time.sleep(3)
+            for k in range(6): slide(0.5, 0.72, 0.5, 0.2); shot(f, f"h2_home_{k}")
+            restart(); 
             island("Home"); time.sleep(2)
             for n in [q for _, q in sites.real]:
-                at = [(x, y) for t, d, x, y in nodes() if n in (t, d) and y < h * 0.35]
+                at = [(x, y) for t, d, x, y in nodes() if n in (t, d) and y < h * 0.23]
                 if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); print("ONE", n, flush=True); break
             time.sleep(22); shot(f, "p1_plugin"); print("plugin", words()[:500], flush=True); ok("Genres" in words(), "the genres are in the island"); ok("Surprise me" in words(), "Surprise me is there")
             ok(tap_text("Genres", exact=True), "the island grows"); time.sleep(3); shot(f, "p2_tags")
             tag = next((t for t, d, x, y in nodes() if y > h * 0.7 and t and t not in ("All", "Home", "Top", "Updates", "Library", "Settings", "Worlds", "Genres", "Watch")), None); print("tag", tag, flush=True)
             if tag: tap_text(tag, exact=True); time.sleep(7); shot(f, "p3_picked"); ok(f"Genres: {tag}" in words() or tag in words(), "every row follows")
             tap_text("All tags", exact=True); time.sleep(3); shot(f, "p4_all_tags"); tap_text("Show books", exact=True); time.sleep(3)
-            adb(f"shell input swipe {w//2} {int(h*0.6)} {w//2} {int(h*0.3)} 700"); time.sleep(3); shot(f, "p5_down")
-            adb(f"shell input swipe {w//2} {int(h*0.4)} {w//2} {int(h*0.5)} 500"); time.sleep(3); shot(f, "p6_up")
+            slide(0.5, 0.65, 0.5, 0.25); shot(f, "p5_down"); slide(0.5, 0.65, 0.5, 0.25); shot(f, "p5b_down"); slide(0.5, 0.4, 0.5, 0.52); shot(f, "p6_up")
             adb(f"shell input swipe {int(w*0.3)} {int(h*0.5)} {int(w*0.3)} {int(h*0.5)} 1200"); time.sleep(5); shot(f, "p7_hold"); ok("Book info" in words(), "holding shows a preview"); back(); time.sleep(2)
             tap_text("All", exact=True); time.sleep(6); shot(f, "p8_all"); back(); time.sleep(3)
             def press(name, wait=4, low=1.0):
@@ -2972,15 +2975,15 @@ def new81_checks(f):
                 return bool(at)
             if not on_island(): restart()
             # Change this page
-            island("Home"); time.sleep(5); press("More", 3, 0.3); ok(press("Change this page", 5), "Change this page"); shot(f, "q1_rows")
+            restart(); island("Home"); time.sleep(8); top_menu(); time.sleep(2); ok(press("Change this page", 5), "Change this page"); shot(f, "q1_rows")
             for k, t in enumerate(("Looks", "Top", "Theme")): ok(press(t, 4), f"tab {t}"); shot(f, f"q{k+2}_{t.lower()}")
-            ok(press("Done", 4), "one Done"); shot(f, "q5_done")
+            ok(press("Done", 4), "one Done"); shot(f, "q5_done"); restart(); island("Home"); time.sleep(6)
             # search
             ok(press("Search", 8, 0.3), "search"); shot(f, "r0_search_all")
             for n in [q for _, q in sites.real]:
                 if press(n, 12, 0.5): break
             shot(f, "r1_search"); ok("Popular here" in words() and "All tags" in words(), "genres and popular")
-            ok(press("All tags", 4), "all tags"); shot(f, "r2_all_tags"); press("Action", 2); press("Romance", 1); press("Romance", 2); shot(f, "r3_tags_picked"); press("Show books", 14); shot(f, "r4_tag_books")
+            ok(press("All tags", 4), "all tags"); shot(f, "r2_all_tags"); press("Comedy", 2); press("Adventure", 2); press("Adventure", 2); shot(f, "r3_tags_picked"); press("Show books", 14); shot(f, "r4_tag_books")
             def look(pic):
                 at = [(x, y) for t, d, x, y in nodes() if (d or "").endswith("instead")]; ok(bool(at), "the look button")
                 if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(6)
