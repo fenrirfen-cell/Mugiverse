@@ -2963,8 +2963,8 @@ def new81_checks(f):
                 if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); print("ONE", n, flush=True); break
             time.sleep(22); shot(f, "p1_plugin"); print("plugin", words()[:500], flush=True); ok("Genres" in words(), "the genres are in the island"); ok("Surprise me" in words(), "Surprise me is there")
             ok(tap_text("Genres", exact=True), "the island grows"); time.sleep(3); shot(f, "p2_tags")
-            tag = next((t for t, d, x, y in nodes() if y > h * 0.7 and t and t not in ("All", "Home", "Top", "Updates", "Library", "Settings", "Worlds", "Genres", "Watch")), None); print("tag", tag, flush=True)
-            if tag: tap_text(tag, exact=True); time.sleep(7); shot(f, "p3_picked"); ok(f"Genres: {tag}" in words() or tag in words(), "every row follows")
+            tag = next((t for t, d, x, y in nodes() if y > h * 0.7 and t and t not in ("All", "Home", "Top", "Updates", "Library", "Settings", "Worlds", "Genres", "Watch", "Show genres", "Top", "Read", "Another") and len(t) < 20 and h * 0.76 < y < h * 0.81), None); print("tag", tag, flush=True)
+            if tag: tap_text(tag, exact=True); time.sleep(16); shot(f, "p3_picked"); adb(f"shell input swipe {w//2} {int(h*0.6)} {w//2} {int(h*0.25)} 900"); time.sleep(4); shot(f, "p3b_picked_down"); adb(f"shell input swipe {w//2} {int(h*0.3)} {w//2} {int(h*0.65)} 900"); time.sleep(3); ok(f"Genres: {tag}" in words() or tag in words(), "every row follows")
             tap_text("All tags", exact=True); time.sleep(3); shot(f, "p4_all_tags"); tap_text("Show books", exact=True); time.sleep(3)
             slide(0.5, 0.65, 0.5, 0.25); shot(f, "p5_down"); slide(0.5, 0.65, 0.5, 0.25); shot(f, "p5b_down"); slide(0.5, 0.4, 0.5, 0.52); shot(f, "p6_up")
             adb(f"shell input swipe {int(w*0.3)} {int(h*0.5)} {int(w*0.3)} {int(h*0.5)} 1200"); time.sleep(5); shot(f, "p7_hold"); ok("Book info" in words(), "holding shows a preview"); back(); time.sleep(2)
