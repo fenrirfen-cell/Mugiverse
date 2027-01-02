@@ -2961,7 +2961,7 @@ def new81_checks(f):
             for _ in range(3):
                 if tap_at("Preview", 12, 0.85): break
                 adb(f"shell input swipe {w//2} {int(h*0.7)} {w//2} {int(h*0.35)} 700"); time.sleep(2)
-            shot(f, "u8_preview"); adb(f"shell input swipe {w//2} {int(h*0.6)} {w//2} {int(h*0.3)} 700"); time.sleep(3); shot(f, "u8b_preview")
+            shot(f, "u8_preview"); adb(f"shell input swipe {w//2} {int(h*0.7)} {w//2} {int(h*0.2)} 800"); adb(f"shell input swipe {w//2} {int(h*0.7)} {w//2} {int(h*0.25)} 800"); time.sleep(3); shot(f, "u8b_preview")
             ok("Next chapter" in words() or any(d == "Next chapter" for t, d, x, y in nodes()), "arrows")
             adb(f"shell input swipe {w//2} {int(h*0.5)} {w//2} {int(h*0.5)} 1200"); time.sleep(5); shot(f, "u9_big"); ok("Read from page" in words(), "a page big"); back(); time.sleep(2)
             at = [(x, y) for t, d, x, y in nodes() if (t or "").startswith("Chapter 1") or (t or "") == "Chapter 2" or (t or "") == "Chapter 3"]
