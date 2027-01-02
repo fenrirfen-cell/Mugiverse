@@ -2957,7 +2957,7 @@ def new81_checks(f):
                 adb(f"shell input motionevent UP {int(w*x1)} {int(h*y1)}"); time.sleep(3)
             
             restart(); 
-            island("Home"); time.sleep(2)
+            time.sleep(8)
             for n in [q for _, q in sites.real]:
                 at = [(x, y) for t, d, x, y in nodes() if n in (t, d) and y < h * 0.23]
                 if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); print("ONE", n, flush=True); break
@@ -2992,7 +2992,7 @@ def new81_checks(f):
                 if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(6)
                 shot(f, pic)
             look("r5_posters"); look("r6_stories"); look("r7_best")
-            adb(f"shell input swipe {w//2} {int(h*0.7)} {w//2} {int(h*0.3)} 700"); time.sleep(3); shot(f, "r8_down"); restart(); island("Home"); time.sleep(6)
+            adb(f"shell input swipe {w//2} {int(h*0.7)} {w//2} {int(h*0.3)} 700"); time.sleep(3); shot(f, "r8_down"); restart(); time.sleep(8)
             at = [(x, y) for t, d, x, y in nodes() if (d or "").startswith("Search") and y < h * 0.3]
             if at: adb(f"shell input tap {at[0][0]} {at[0][1]}"); time.sleep(8)
             for n in [q for _, q in sites.real]:
